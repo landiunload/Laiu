@@ -83,13 +83,14 @@ theorem inventory_has_lossless_writing (word : String) (known : word ∈ Morphol
 #guard decode [⟨'и', .triple⟩] == some "иии"
 
 inductive Ligature where
-  | ki | li | em
+  | ki | li | em | ve
   deriving BEq, DecidableEq, Repr
 
 def Ligature.glyphs : Ligature → List Glyph
   | .ki => [⟨'к', .single⟩, ⟨'и', .single⟩]
   | .li => [⟨'л', .single⟩, ⟨'и', .single⟩]
   | .em => [⟨'э', .single⟩, ⟨'м', .single⟩]
+  | .ve => [⟨'в', .single⟩, ⟨'э', .single⟩]
 
 inductive CompactGlyph where
   | basic (glyph : Glyph)
@@ -104,6 +105,7 @@ private def joinPair : Glyph → Glyph → Option Ligature
   | ⟨'к', .single⟩, ⟨'и', .single⟩ => some .ki
   | ⟨'л', .single⟩, ⟨'и', .single⟩ => some .li
   | ⟨'э', .single⟩, ⟨'м', .single⟩ => some .em
+  | ⟨'в', .single⟩, ⟨'э', .single⟩ => some .ve
   | _, _ => none
 
 private theorem joined_pair_glyphs {first second : Glyph} {pair : Ligature}
@@ -111,52 +113,53 @@ private theorem joined_pair_glyphs {first second : Glyph} {pair : Ligature}
   unfold joinPair at joined
   split at joined <;> cases joined <;> rfl
 
-private def addCompact (first : Glyph) (rest : List CompactGlyph) : List CompactGlyph :=
-  match rest with
-  | .basic second :: tail =>
+def compactGlyphs : List Glyph → List CompactGlyph
+  | first :: second :: rest =>
     match joinPair first second with
-    | some pair => .joined pair :: tail
-    | none => .basic first :: rest
-  | _ => .basic first :: rest
-
-def compactGlyphs (glyphs : List Glyph) : List CompactGlyph := glyphs.foldr addCompact []
+    | some pair => .joined pair :: compactGlyphs rest
+    | none => .basic first :: compactGlyphs (second :: rest)
+  | [] => []
+  | [glyph] => [.basic glyph]
 
 def expandGlyphs (glyphs : List CompactGlyph) : List Glyph := glyphs.flatMap CompactGlyph.expand
 
-private theorem expand_addCompact (first : Glyph) (rest : List CompactGlyph) :
-    expandGlyphs (addCompact first rest) = first :: expandGlyphs rest := by
-  cases rest with
-  | nil => rfl
-  | cons head tail =>
-    cases head with
-    | joined => rfl
-    | basic second =>
-      cases joined : joinPair first second with
-      | none => simp [addCompact, joined, expandGlyphs, CompactGlyph.expand]
-      | some pair =>
-        simp [addCompact, joined, expandGlyphs, CompactGlyph.expand, joined_pair_glyphs joined]
-
 theorem expand_compactGlyphs (glyphs : List Glyph) : expandGlyphs (compactGlyphs glyphs) = glyphs := by
-  induction glyphs with
-  | nil => rfl
-  | cons first rest ih =>
-    change expandGlyphs (addCompact first (compactGlyphs rest)) = first :: rest
-    rw [expand_addCompact, ih]
+  fun_induction compactGlyphs glyphs <;>
+    simp_all [expandGlyphs, CompactGlyph.expand]
+  case case1 first second rest pair joined ih =>
+    rw [joined_pair_glyphs joined]
+    rfl
 
 theorem compactGlyphs_never_add_signs (glyphs : List Glyph) :
     (compactGlyphs glyphs).length ≤ glyphs.length := by
-  have addLength (first : Glyph) (rest : List CompactGlyph) :
-      (addCompact first rest).length ≤ rest.length + 1 := by
-    cases rest with
-    | nil => simp [addCompact]
-    | cons head tail =>
-      cases head with
-      | joined => simp [addCompact]
-      | basic second => cases joined : joinPair first second <;> simp [addCompact, joined]
-  induction glyphs with
+  fun_induction compactGlyphs glyphs <;> simp_all <;> omega
+
+private theorem compact_prefix_length (first : Glyph) (rest : List Glyph) :
+    (compactGlyphs rest).length ≤ (compactGlyphs (first :: rest)).length ∧
+    (compactGlyphs (first :: rest)).length ≤ (compactGlyphs rest).length + 1 := by
+  induction rest generalizing first with
+  | nil => simp [compactGlyphs]
+  | cons second tail ih =>
+    cases pair : joinPair first second with
+    | none => simp [compactGlyphs, pair]
+    | some pair =>
+      have bounds := ih second
+      simp only [compactGlyphs, pair, List.length_cons]
+      omega
+
+theorem compactGlyphs_minimal (alternative : List CompactGlyph) :
+    (compactGlyphs (expandGlyphs alternative)).length ≤ alternative.length := by
+  induction alternative with
   | nil => decide
-  | cons first rest ih =>
-    exact Nat.le_trans (addLength first (compactGlyphs rest)) (Nat.succ_le_succ ih)
+  | cons head tail ih =>
+    cases head with
+    | basic glyph =>
+      have bound := (compact_prefix_length glyph (expandGlyphs tail)).2
+      change (compactGlyphs (glyph :: expandGlyphs tail)).length ≤ tail.length + 1
+      omega
+    | joined pair =>
+      change (compactGlyphs (pair.glyphs ++ expandGlyphs tail)).length ≤ tail.length + 1
+      cases pair <;> simp [Ligature.glyphs, compactGlyphs, joinPair, ih]
 
 def encodeCompact (word : String) : Option (List CompactGlyph) :=
   (encode word).map compactGlyphs
@@ -179,5 +182,8 @@ theorem inventory_has_lossless_compact_writing (word : String) (known : word ∈
 #guard encodeCompact "кии" == some [.basic ⟨'к', .single⟩, .basic ⟨'и', .double⟩]
 #guard encodeCompact "кки" == none
 #guard decodeCompact [.joined .ki] == some "ки"
+#guard encodeCompact "вэм" == some [.joined .ve, .basic ⟨'м', .single⟩]
+#guard encodeCompact "вээ" == some [.basic ⟨'в', .single⟩, .basic ⟨'э', .double⟩]
+#guard encodeCompact "киэвэ" == some [.joined .ki, .basic ⟨'э', .single⟩, .joined .ve]
 
 end Laiu.Script

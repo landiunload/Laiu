@@ -1,6 +1,6 @@
 """Check how HarfBuzz renders the Laiu fonts."""
 
-from itertools import groupby, product
+from itertools import chain, groupby, product
 from pathlib import Path
 
 import uharfbuzz as hb
@@ -8,7 +8,7 @@ import uharfbuzz as hb
 
 ROOT = Path(__file__).resolve().parents[1]
 ALPHABET = "аэиоупбтквсмнрл"
-JOINED_PAIRS = ("ки", "ли", "эм")
+JOINED_PAIRS = ("ки", "ли", "эм", "вэ")
 
 
 def shape(font, text):
@@ -49,8 +49,10 @@ def check_font(path, hand=None):
     examples = (
         *ALPHABET.upper(), "ии", "иИ", "ИиИ", "киив", "арри", "и ии", "куа а",
         "кки", "ллии", "эМлИ", "кики", "л и", "э,м", "к.и", "кИ эМ",
+        "киэвэ", "мэруэвэам", "авэ", "сулавэ", "вэм", "вЭм", "ввэ", "вээ", "в э", "в,э", "вэ эм",
     )
-    for text in examples:
+    triples = ("".join(letters) for letters in product(ALPHABET, repeat=3))
+    for text in chain(examples, triples):
         runs = iter("".join(run) for _, run in groupby(text.lower()))
         first = next(runs, None)
         expected = []

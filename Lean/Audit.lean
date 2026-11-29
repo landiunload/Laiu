@@ -1166,6 +1166,21 @@ private def checkLigatures (phrases : List String) : IO Unit := do
     fun ((first, second), count) => s!"{String.ofList [first, second]} ({count})"
   IO.println s!"Связки: {phrases.length} фраз, {ordinary} / {compact} знаков. {String.intercalate ", " ranked}."
 
+private def checkRoleLigature : IO Unit := do
+  let roles := Morphology.activityRoles
+  let polite := Syntax.Person.polite
+  let forms := roles.map Morphology.ActivityRole.word ++ [polite.clearWord, Morphology.clearPossessiveForm polite]
+  for word in forms do
+    let some glyphs := Script.encodeCompact word |
+      throw (IO.userError s!"Слово «{word}» не представимо компактными знаками.")
+    let joined := glyphs.filter (· == .joined .ve)
+    require (joined.length == 1 && Script.decodeCompact glyphs == some word)
+      s!"Связка вэ не сохраняет «{word}» с экономией одного знака."
+  let singular := roles.filter (!·.plural) |>.map Morphology.ActivityRole.word
+  let ordinary := (singular.map Phonology.glyphBases).sum
+  let compact := (singular.map fun word => ((Script.encodeCompact word).getD []).length).sum
+  IO.println s!"Связка вэ: {forms.length} форм; роли в единственном числе — {ordinary} / {compact + singular.length} / {compact} знаков (обычное письмо, три и четыре связки)."
+
 private def lengthCollisions (forms : List String) (normalize : String → String) : List (List String) :=
   let profiles := forms.map normalize
   profiles.eraseDups.filterMap fun profile =>
@@ -1255,6 +1270,7 @@ def main (args : List String) : IO Unit := do
   checkGardenDialogue garden
   let benchmark ← checkBenchmarks (← IO.FS.readFile (vault / "Формальный анализ.md"))
   checkLigatures (benchmark ++ garden ++ (← dialogueTurns transfer))
+  checkRoleLigature
   checkSoundResemblances vault
   showLengthContrasts
   showSoundMergers

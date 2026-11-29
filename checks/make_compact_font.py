@@ -1,4 +1,4 @@
-"""Join three common pairs using contours from Laiu Hand."""
+"""Build the optional joined signs from Laiu Hand contours."""
 
 import argparse
 from io import BytesIO
@@ -17,6 +17,7 @@ PAIRS = {
     "ки": ("ki.join", (584, 454), (698, 604), 1060),
     "ли": ("li.join", (576, 530), (698, 604), 1060),
     "эм": ("em.join", (566, 379), (704, 476), 1270),
+    "вэ": ("ve.join", (494, 120), (706, 275), 1320),
 }
 
 
@@ -71,6 +72,7 @@ def make_font():
 def make_preview(font):
     glyphs = font.getGlyphSet()
     cmap = font.getBestCmap()
+    height = 126 + 95 * len(PAIRS)
 
     def outline(name, x, y):
         pen = SVGPathPen(glyphs)
@@ -89,14 +91,14 @@ def make_preview(font):
             f'<g fill="#543a4b">{outline(name, 474, baseline - 6)}</g>'
         )
     return (
-        '<svg xmlns="http://www.w3.org/2000/svg" width="648" height="411" viewBox="0 0 648 411"'
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="648" height="{height}" viewBox="0 0 648 {height}"'
         ' role="img" aria-labelledby="title description">\n'
-        '<title id="title">Три рукописные связки Laiu</title>\n'
-        '<desc id="description">Ки, ли и эм. Отдельные знаки слева, соединённые справа.</desc>\n'
-        '<rect width="648" height="411" fill="#f5eee3"/>\n'
+        '<title id="title">Рукописные связки Laiu</title>\n'
+        '<desc id="description">Ки, ли, эм и вэ. Отдельные знаки слева, соединённые справа.</desc>\n'
+        f'<rect width="648" height="{height}" fill="#f5eee3"/>\n'
         '<rect width="648" height="8" fill="#543a4b"/>\n'
         '<g font-family="Segoe UI, Arial, sans-serif" fill="#302822">\n'
-        '<text x="32" y="57" font-size="34" font-weight="680">Три связки Laiu</text>\n'
+        '<text x="32" y="57" font-size="34" font-weight="680">Связки Laiu</text>\n'
         '<text x="235" y="97" font-size="16" fill="#69564b">Два знака</text>\n'
         '<text x="486" y="97" font-size="16" fill="#69564b">Связка</text>\n'
         + "\n".join(rows)

@@ -4,7 +4,7 @@ import Laiu.Syntax
 namespace Laiu.Morphology
 
 def verbs : List String :=
-  ["ки", "роки", "ру", "но", "нум", "ву", "сум", "ку", "му", "мут", "ко", "лиси", "пи", "рис", "мит", "та", "ра", "мил", "ми", "лип", "тал", "тил", "ри"]
+  ["ки", "роки", "ру", "но", "нум", "ву", "сум", "ку", "му", "мут", "ко", "лиси", "пи", "рис", "мит", "та", "ра", "мил", "ми", "мэру", "лип", "тал", "тил", "ри"]
 
 def nouns : List String :=
   ["ар", "ну", "ари", "боа", "са", "со", "сок", "ти", "ил", "или", "лап", "ир", "ур", "ор", "иру", "кам", "пис", "кув", "ник", "вим", "тив", "там", "вус", "кири", "лури", "мири", "рари", "лиил"]
@@ -129,7 +129,7 @@ example : proposeCompound "ко" "ти" = none := by decide
 example : proposeCompound "киур" "ри" = none := by decide
 example : proposeCompound "сул" "и" = none := by decide
 
-example : generated.length = 179 := by decide
+example : generated.length = 184 := by decide
 example : higherNumericForms.length = 54 := by decide
 example : attach "но" "ас" = "ноас" := by rfl
 example : attach "ви" "ал" = "виал" := by rfl

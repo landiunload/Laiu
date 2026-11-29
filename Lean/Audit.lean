@@ -546,6 +546,49 @@ private def checkClearPronounProfiles : IO Unit := do
     checkSpeechGroup "Фразы с согласным в местоимении" clear
   IO.println s!"Местоимения с согласным в движении: {clauses.length} фраз, {profiles.size} разных профилей."
 
+private def checkAttemptProfiles : IO Unit := do
+  let times : List Syntax.Time := [.past, .present, .future]
+  let targets := (movementPhrases times).filter fun clause =>
+    clause.spatial == none || clause.spatial == some (.direction, .garden)
+  let mut profiles : Std.HashMap String Attempt.Clause := {}
+  let mut count := 0
+  let mut framed := 0
+  let mut saved := 0
+  for target in targets do
+    for time in times do
+      for negative in [false, true] do
+        for finished in [false, true] do
+          let clause : Attempt.Clause := ⟨⟨target.person, negative, time, finished⟩, target⟩
+          let full := Attempt.render clause
+          let short := Attempt.compact clause
+          let spoken := target.person.clearWord :: short.tail
+          let expected := Attempt.meaning clause
+          let profile := Phonology.withoutSoundLength (String.join spoken)
+          require (Attempt.parse full == some expected &&
+            Attempt.parse short == some expected && Attempt.parse spoken == some expected)
+            s!"Попытка: сокращение «{String.intercalate " " short}» меняет разбор."
+          require (short.length ≤ full.length && (short.contains "тэ" || short.length + 2 ≤ full.length))
+            s!"Попытка: неверная длина сокращения «{String.intercalate " " short}»."
+          let originalBoundaries := sharedVowelBoundaries full
+          let remainingBoundaries := sharedVowelBoundaries spoken
+          require (remainingBoundaries.length ≤ originalBoundaries.length &&
+            remainingBoundaries.all originalBoundaries.contains)
+            s!"Попытка: в сокращении «{String.intercalate " " spoken}» добавился стык одинаковых гласных."
+          if let some previous := profiles[profile]? then
+            require (previous == expected)
+              s!"Сливаются попытки «{String.intercalate " " spoken}» и «{String.intercalate " " (Attempt.render previous)}»."
+          else
+            profiles := profiles.insert profile expected
+          checkSpeechGroup "Краткая попытка" spoken
+          count := count + 1
+          if short.contains "тэ" then
+            require (short == Attempt.sharedFrame clause &&
+              (Phonology.unwantedResemblance (Attempt.short clause)).isSome)
+              s!"Лишняя рамка в «{String.intercalate " " short}»."
+            framed := framed + 1
+          saved := saved + (full.length - short.length)
+  IO.println s!"Попытка в модели движения: {count} фраз, {profiles.size} разных профилей, {framed} рамок для звучания, сэкономлено {saved} слов."
+
 private def checkReplyProfiles : IO Unit := do
   let times : List Syntax.Time := [.implicit, .past, .present, .future]
   let allClauses := movementPhrases times
@@ -877,24 +920,59 @@ private def checkDirectives (markdown : String) : IO Unit := do
       s!"«{short}» не сохраняет разбор «{full}» для адресата «{address}»."
   IO.println s!"Проверены примеры побуждений ({rows.length}). Адресат и действие сохраняются."
 
-private def checkAffection (grammar : String) : IO Unit := do
-  let adjective := "мэли"
-  let degrees := [adjective, Morphology.superlative adjective]
-  let family := degrees ++ (["ал", "у", "алам"].map (Morphology.attach adjective))
+private def checkNewRoot (root : String) (family : List String) : IO Unit := do
   let known := Morphology.reservedForms.eraseDups
-  require (family.all known.contains && Phonology.syllableCount adjective == 2 &&
-    Phonology.closedSyllableCount adjective == 0 &&
-    ["ви там", "мэли там", "мэли ир, и мил а."].all (fun phrase => grammar.contains ("`" ++ phrase ++ "`")))
-    "Не совпадают примеры `мэли` или формы ласкового прилагательного."
+  require (family.contains root && family.all known.contains && Phonology.syllableCount root == 2 &&
+    Phonology.closedSyllableCount root == 0)
+    s!"«{root}» или его производные отсутствуют в словаре либо не соблюдена форма из двух открытых слогов."
   let oldProfiles := (known.filter (!family.contains ·)).map Phonology.withoutSoundLength
   for form in family do
     require (!oldProfiles.contains (Phonology.withoutSoundLength form))
       s!"«{form}» совпадает с прежней формой без долготы."
-  let shortProfiles := oldProfiles.filter (fun form => form.length ≤ adjective.length)
+  let shortProfiles := oldProfiles.filter (fun form => form.length ≤ root.length)
   require (!(shortProfiles.any fun left =>
-    shortProfiles.any fun right => Phonology.withoutSoundLength (left ++ right) == adjective))
-    "Слово `мэли` совпадает с сочетанием двух прежних форм без долготы и границы слов."
-  IO.println s!"Мэли: {family.length} форм без совпадений с прежними формами; основное слово отлично и от двух слов подряд."
+    shortProfiles.any fun right => Phonology.withoutSoundLength (left ++ right) == root))
+    s!"«{root}» совпадает с сочетанием двух прежних форм без долготы и границы слов."
+  IO.println s!"{root}: {family.length} форм без совпадений с остальным словарём. Основное слово различимо с двумя словами подряд."
+
+private def checkAffection (grammar : String) : IO Unit := do
+  let adjective := "мэли"
+  let degrees := [adjective, Morphology.superlative adjective]
+  let family := degrees ++ (["ал", "у", "алам"].map (Morphology.attach adjective))
+  require (["ви там", "мэли там", "мэли ир, и мил а."].all (fun phrase => grammar.contains ("`" ++ phrase ++ "`")))
+    "Не совпадают примеры ласкового прилагательного."
+  checkNewRoot adjective family
+
+private def checkAttempt (markdown : String) : IO Unit := do
+  let root := Attempt.word
+  let family := Morphology.basicReservedForms.filter (·.startsWith root) |>.eraseDups
+  require (family.length == 12) "В словаре не совпадают производные глагола попытки."
+  checkNewRoot root family
+  let rows := (markdown.splitOn "\n").filterMap fun line => do
+    let [fullCell, shortCell, _] := cells line | none
+    let full ← codeWord fullCell
+    if (tokens full).contains root && (tokens full).contains "тэ" then
+      return (full, codeWord shortCell)
+    else none
+  require (rows.any (·.2.isNone) && rows.any (·.2.isSome)) "Не найдены оба типа записей попытки."
+  let mut saved := 0
+  for (full, shortened) in rows do
+    let expanded := tokens full
+    let some clause := Attempt.parse expanded |
+      throw (IO.userError s!"Не удалось разобрать попытку «{full}».")
+    match shortened with
+    | some short =>
+      let words := tokens short
+      require (Attempt.parse words == some clause && words.length + 2 ≤ expanded.length &&
+        clause.head.person == clause.target.person)
+        s!"Сокращение «{short}» меняет значение «{full}»."
+      checkSpeechGroup "Модальность.md" words
+      saved := saved + (expanded.length - words.length)
+    | none =>
+      require (clause.head.person != clause.target.person && (Attempt.compact clause).contains "тэ" &&
+        Attempt.parse (expanded.filter (!["тэ", "эт"].contains ·)) == none)
+        s!"«{full}» допускает смену исполнителя без рамки."
+  IO.println s!"Попытка в справочнике: {rows.length} примеров, сэкономлено {saved} слов."
 
 private def checkPreference (markdown : String) : IO Unit := do
   let rows := (markdown.splitOn "\n").filterMap fun line => do
@@ -1076,6 +1154,7 @@ def main (args : List String) : IO Unit := do
   checkSoundRatings sounds
   checkMovementProfiles
   checkClearPronounProfiles
+  checkAttemptProfiles
   let voice ← IO.FS.readFile (vault / "Залоги.md")
   checkVoiceExamples voice
   checkVoiceTense voice
@@ -1103,6 +1182,7 @@ def main (args : List String) : IO Unit := do
   checkTimeAnswers connectors
   let modality ← IO.FS.readFile (vault / "Модальность.md")
   checkDirectives modality
+  checkAttempt modality
   checkPreference modality
   let garden ← dialogueTurns (← IO.FS.readFile (vault / "Разговор в саду.md"))
   checkGardenDialogue garden

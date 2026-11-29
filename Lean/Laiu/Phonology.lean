@@ -107,7 +107,7 @@ example : withoutConsonantLength "муурри" ≠ withoutConsonantLength "му
 /-- Selected unwanted resemblances, written using the sounds of Laiu. -/
 private def avoidedProfiles : List String :=
   -- Russian, Spanish/Portuguese, then English (two approximations of /æ/).
-  ["каки", "кака", "сука", "пута", "путо", "паки", "пэки"]
+  ["каки", "кака", "сука", "пута", "путо", "мэко", "мэку", "паки", "пэки"]
 
 /-- Looks for complete words or runs of up to four words within one speech group. -/
 def unwantedResemblance : List String → Option (List String)

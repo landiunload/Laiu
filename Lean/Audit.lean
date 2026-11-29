@@ -1014,6 +1014,74 @@ private def checkRepetitionProfiles : IO Unit := do
       checked := checked + 1
   IO.println s!"Повторения в модели движения: {checked} фраз, {profiles.size} разных профилей."
 
+private def checkRecurrence (adverbs modality : String) : IO Unit := do
+  let root := Repetitions.againWord
+  checkNewRoot root [root]
+  let rows := (adverbs.splitOn "\n").filterMap fun line => do
+    let [written, _] := cells line | none
+    let phrase ← codeWord written
+    if (tokens phrase).contains root then
+      (Repetitions.parseModifiedMovement (tokens phrase)).map fun (movement, modifiers) =>
+        (movement.time, movement.negative, modifiers.again)
+    else none
+  require (rows == [(.past, false, true), (.future, false, true), (.future, true, true)] &&
+      adverbs.contains "`и ки ки`")
+    "В примерах со словом «снова» перепутаны время, отрицание или продолжение."
+  let attempts := (modality.splitOn "\n").filterMap fun line => do
+    let [written, _] := cells line | none
+    let phrase ← codeWord written
+    if (tokens phrase).contains root then
+      (Repetitions.parseModifiedAttempt (tokens phrase)).map fun reading =>
+        (reading.attempts.again, reading.target.again, reading.clause.target.person)
+    else none
+  require (attempts == [(true, false, .speaker), (false, true, .speaker), (false, true, .listener)])
+    "Область действия «снова» в примерах попытки расходится с разбором."
+  let invitation := (modality.splitOn "\n").flatMap (fun line => codeSpans (line.splitOn "`")) |>.find?
+    (fun phrase => phrase.startsWith ("ила " ++ root ++ " "))
+  let some invitation := invitation | throw (IO.userError "Не найдена реплика с предложением повторить попытку.")
+  let [proposal, condition] := (speechGroups invitation).filter (!·.isEmpty) |
+    throw (IO.userError "Не разделены предложение повторить попытку и условие.")
+  let first :: rest := proposal | throw (IO.userError "Не читается предложение повторить попытку.")
+  require ((Repetitions.parseModifiedAttempt proposal).map
+      (fun reading => (reading.attempts.again, reading.clause.head.person, reading.clause.head.time)) ==
+      some (true, .inclusive, .future) &&
+    Preference.parse (some ⟨first, rest⟩) condition == some (.one, ⟨first, rest⟩))
+    "В приглашении повторить попытку изменились участники, время или выбор собеседника."
+
+private def checkRecurrenceProfiles : IO Unit := do
+  let clauses := movementPhrases [.implicit, .past, .present, .future]
+  let wordProfile (words : List String) := Phonology.withoutSoundLength (String.join words)
+  let subjectAndNegation (clause : Syntax.Phrase) :=
+    clause.person.clearWord :: if clause.negative then ["ли"] else []
+  let body (clause : Syntax.Phrase) := (Syntax.render {clause with negative := false}).tail
+  let count := Repetitions.spell 2
+  let original : Std.HashSet String := .ofList <| clauses.flatMap fun clause =>
+    [wordProfile (subjectAndNegation clause ++ body clause), wordProfile (subjectAndNegation clause ++ count ++ body clause),
+      wordProfile (Syntax.render clause)]
+  let continuing : Std.HashSet String := .ofList <|
+    (clauses.filter (fun clause => clause.phase == .neutral && !clause.result)).map fun clause =>
+      wordProfile (subjectAndNegation clause ++ [clause.travel.word] ++ clause.time.words ++
+        [clause.travel.word] ++ Syntax.spatialWords clause.spatial)
+  let mut profiles : Std.HashMap String (Syntax.Phrase × Repetitions.Modifiers) := {}
+  let mut checked := 0
+  for clause in clauses do
+    for number in [none, some 2] do
+      let group := (number.map Repetitions.spell).getD []
+      let words := subjectAndNegation clause ++ group ++ [Repetitions.againWord] ++ body clause
+      let expected : Syntax.Phrase × Repetitions.Modifiers := (clause, ⟨number, true⟩)
+      let profile := wordProfile words
+      require (Repetitions.parseModifiedMovement words == some expected)
+        s!"«{String.intercalate " " words}» меняет действие или число повторов."
+      require (!original.contains profile && !continuing.contains profile)
+        s!"«{String.intercalate " " words}» сливается с прежней репликой о движении."
+      if let some previous := profiles[profile]? then
+        require (previous == expected) s!"Повторения сливаются в «{String.intercalate " " words}»."
+      else
+        profiles := profiles.insert profile expected
+      checkSpeechGroup "Новый случай действия" words
+      checked := checked + 1
+  IO.println s!"Ролу: {checked} фраз, {profiles.size} разных профилей; {original.size} обычных и {continuing.size} продолжительных для сравнения."
+
 private def checkActivityRoles (markdown : String) : IO Unit := do
   let roles := Morphology.activityRoles
   let forms := roles.map Morphology.ActivityRole.word
@@ -1328,6 +1396,8 @@ def main (args : List String) : IO Unit := do
   checkPreference modality
   checkRepetitions numbers modality questions
   checkRepetitionProfiles
+  checkRecurrence adverbs modality
+  checkRecurrenceProfiles
   let garden ← dialogueTurns (← IO.FS.readFile (vault / "Разговор в саду.md"))
   checkGardenDialogue garden
   let benchmark ← checkBenchmarks (← IO.FS.readFile (vault / "Формальный анализ.md"))

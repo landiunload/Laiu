@@ -75,25 +75,45 @@ def takeCount (words : List String) : Option Nat × List String :=
     | none => (none, words)
   | none => (none, words)
 
-private def takeAfterNegation (words : List String) : Option Nat × List String :=
+def againWord : String := "ролу"
+
+structure Modifiers where
+  count : Option Nat
+  again : Bool
+  deriving DecidableEq, Repr
+
+private def takeModifiers (words : List String) : Modifiers × List String :=
+  let (count, rest) := takeCount words
+  let (again, rest) := Syntax.takeFlag againWord rest
+  (⟨count, again⟩, rest)
+
+private def takeAfterNegation (words : List String) : Modifiers × List String :=
   let (negative, rest) := Syntax.takeFlag "ли" words
-  let (count, rest) := takeCount rest
-  (count, if negative then "ли" :: rest else rest)
+  let (modifiers, rest) := takeModifiers rest
+  (modifiers, if negative then "ли" :: rest else rest)
+
+def parseModifiedMovement (words : List String) : Option (Syntax.Phrase × Modifiers) := do
+  let subject :: rest := words | none
+  let (modifiers, body) := takeAfterNegation rest
+  let movement ← Syntax.parse (Pronouns.normalizeWord subject :: body)
+  return (movement, modifiers)
 
 def parseMovement (words : List String) : Option (Syntax.Phrase × Option Nat) := do
-  let subject :: rest := words | none
-  let (count, body) := takeAfterNegation rest
-  let movement ← Syntax.parse (Pronouns.normalizeWord subject :: body)
-  return (movement, count)
+  let (movement, modifiers) ← parseModifiedMovement words
+  if modifiers.again then none else some (movement, modifiers.count)
 
 def questionWord : String := mark "эмки"
 
-def parseMovementQuestion (words : List String) : Option Syntax.Phrase := do
+def parseModifiedMovementQuestion (words : List String) : Option (Syntax.Phrase × Bool) := do
   let question :: rest := words | none
   if question != questionWord then none
   else
-    let (movement, count) ← parseMovement rest
-    if count.isNone then some movement else none
+    let (movement, modifiers) ← parseModifiedMovement rest
+    if modifiers.count.isNone then some (movement, modifiers.again) else none
+
+def parseMovementQuestion (words : List String) : Option Syntax.Phrase := do
+  let (movement, again) ← parseModifiedMovementQuestion words
+  if again then none else some movement
 
 structure AttemptReading where
   clause : Attempt.Clause
@@ -101,7 +121,7 @@ structure AttemptReading where
   targetOccurrences : Option Nat
   deriving DecidableEq, Repr
 
-private def takeTarget (words : List String) : Option Nat × List String :=
+private def takeTarget (words : List String) : Modifiers × List String :=
   match words with
   | "тэ" :: rest =>
     match rest with
@@ -112,13 +132,19 @@ private def takeTarget (words : List String) : Option Nat × List String :=
       else
         let (count, body) := takeAfterNegation rest
         (count, "тэ" :: body)
-    | [] => (none, words)
+    | [] => (⟨none, false⟩, words)
   | _ => takeAfterNegation words
 
-def parseAttempt (words : List String) : Option AttemptReading := do
+structure ModifiedAttemptReading where
+  clause : Attempt.Clause
+  attempts : Modifiers
+  target : Modifiers
+  deriving DecidableEq, Repr
+
+def parseModifiedAttempt (words : List String) : Option ModifiedAttemptReading := do
   let subject :: rest := words | none
   let (negative, afterNegation) := Syntax.takeFlag "ли" rest
-  let (attempts, rest) := takeCount afterNegation
+  let (attempts, rest) := takeModifiers afterNegation
   let verb :: rest := rest | none
   if verb != Attempt.word then none
   else
@@ -129,6 +155,11 @@ def parseAttempt (words : List String) : Option AttemptReading := do
       [verb] ++ time.words ++ (if finished then ["ка"] else []) ++ target)
     return ⟨clause, attempts, targetOccurrences⟩
 
+def parseAttempt (words : List String) : Option AttemptReading := do
+  let reading ← parseModifiedAttempt words
+  if reading.attempts.again || reading.target.again then none
+  else some ⟨reading.clause, reading.attempts.count, reading.target.count⟩
+
 def exactly (occurrences : Nat) (events : List α) : Prop := events.length = occurrences
 
 def assertsCount (negative : Bool) (occurrences : Nat) (events : List α) : Prop :=
@@ -136,6 +167,26 @@ def assertsCount (negative : Bool) (occurrences : Nat) (events : List α) : Prop
 
 theorem zero_times_iff_no_occurrences (events : List α) : exactly 0 events ↔ events = [] := by
   cases events <;> simp [exactly]
+
+/-- The input counts earlier occurrences and new occurrences of the same action separately. -/
+def recurrenceClaim (earlier current : Nat) (exactCount : Option Nat) (negative : Bool) : Option Bool :=
+  if earlier = 0 then none
+  else
+    let positive := exactCount.elim (decide (0 < current)) (fun n => current == n)
+    some (if negative then !positive else positive)
+
+theorem recurrence_requires_an_earlier_occurrence (earlier current : Nat) (count : Option Nat)
+    (negative : Bool) : recurrenceClaim earlier current count negative = none ↔ earlier = 0 := by
+  by_cases absent : earlier = 0 <;> simp [recurrenceClaim, absent]
+
+theorem recurrence_negation_keeps_the_same_presupposition (earlier current : Nat) (count : Option Nat) :
+    recurrenceClaim earlier current count true =
+      (recurrenceClaim earlier current count false).map (!·) := by
+  by_cases absent : earlier = 0 <;> simp [recurrenceClaim, absent]
+
+theorem recurrence_counts_only_new_occurrences (earlier current count : Nat) (prior : earlier ≠ 0) :
+    recurrenceClaim earlier current (some count) false = some true ↔ current = count := by
+  simp [recurrenceClaim, prior]
 
 #guard spell 2 == ["китивэ"]
 #guard spell 21 == ["китим", "кативэ"]
@@ -153,5 +204,13 @@ example : parseMovementQuestion ["эмкивэ", "а", "ки", "ло"] =
 #guard (parseAttempt ["и", "мэру", "ло", "тэ", "авэ", "китивэ", "ки", "лу", "эт"]).map
     (fun r => (r.clause.target.person, r.clause.target.time, r.targetOccurrences)) ==
     some (.polite, .future, some 2)
+#guard (parseModifiedAttempt ["ила", "ролу", "мэру", "лу", "ки"]).map
+    (fun r => (r.attempts.again, r.target.again, r.clause.head.time)) == some (true, false, .future)
+#guard (parseModifiedAttempt ["и", "мэру", "ло", "тэ", "а", "ролу", "ки", "лу", "эт"]).map
+    (fun r => (r.attempts.again, r.target.again, r.clause.target.person)) == some (false, true, .listener)
+#guard (parseModifiedMovement ["и", "китивэ", "ролу", "ки", "ло"]).map Prod.snd ==
+    some ⟨some 2, true⟩
+#guard (parseModifiedMovement ["и", "ролу", "китивэ", "ки", "ло"]).isNone
+#guard (parseModifiedMovementQuestion ["эмкивэ", "а", "ролу", "ки", "ло"]).map Prod.snd == some true
 
 end Laiu.Repetitions

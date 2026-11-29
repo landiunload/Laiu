@@ -178,7 +178,9 @@ private def checkSoundRatings (markdown : String) : IO Unit := do
   IO.println s!"Звучание: {rows.length} пары для оценки сверены с грамматическими моделями."
 
 private def checkSpatialAnswers (markdown : String) : IO Unit := do
-  let rows := (markdown.splitOn "\n").filterMap fun line => do
+  let sectionLines := (markdown.splitOn "\n").dropWhile (fun line =>
+    line.trimAscii.toString != "### Краткие ответы о месте")
+  let rows := (sectionLines.tail.takeWhile (!·.startsWith "#")).filterMap fun line => do
     let [question, full, short] := cells line | none
     return (← codeWord question, ← codeWord full, ← codeWord short)
   require (!rows.isEmpty) "Не найдены короткие ответы на пространственные вопросы."
@@ -1082,6 +1084,55 @@ private def checkRecurrenceProfiles : IO Unit := do
       checked := checked + 1
   IO.println s!"Ролу: {checked} фраз, {profiles.size} разных профилей; {original.size} обычных и {continuing.size} продолжительных для сравнения."
 
+private def checkRepeatQuestions (markdown : String) : IO Unit := do
+  let sectionLines := (markdown.splitOn "\n").dropWhile (fun line =>
+    line.trimAscii.toString != "### Ещё раз")
+  let rows := (sectionLines.tail.takeWhile (!·.startsWith "#")).filterMap fun line => do
+    let [action, short, full] := cells line | none
+    return (← codeWord action, ← codeWord short, ← codeWord full)
+  require (!rows.isEmpty) "Не найдены короткие вопросы о повторе."
+  let mut saved := 0
+  for (action, short, full) in rows do
+    let some reference := Syntax.parse (tokens action) |
+      throw (IO.userError s!"Не читается контекст «{action}».")
+    let some expected := RepeatQuestions.parse [] (tokens full) |
+      throw (IO.userError s!"Не читается полный вопрос «{full}».")
+    let ambiguous := [reference, { reference with phase := .starts }]
+    require (RepeatQuestions.compact [reference] expected == tokens short &&
+      RepeatQuestions.parse [reference] (tokens short) == some expected &&
+      (RepeatQuestions.parse [] (tokens short)).isNone &&
+      (RepeatQuestions.parse ambiguous (tokens short)).isNone)
+      s!"«{short}» не восстанавливает «{full}» или допускает неясный контекст."
+    saved := saved + ((tokens full).length - (tokens short).length)
+  IO.println s!"Короткие вопросы о повторе: {rows.length} примеров, сэкономлено {saved} слов."
+
+private def checkRepeatQuestionProfiles : IO Unit := do
+  let times : List Syntax.Time := [.past, .present, .future]
+  let contexts := (movementPhrases times).filter fun clause =>
+    clause.spatial == none || clause.spatial == some (.location, .garden)
+  let mut count := 0
+  let mut saved := 0
+  for reference in contexts do
+    let mut profiles : Std.HashSet String := {}
+    for time in times do
+      for negative in [false, true] do
+        let expected := {reference with time, negative}
+        let full := RepeatQuestions.full expected
+        let short := RepeatQuestions.compact [reference] expected
+        let profile := Phonology.withoutSoundLength (String.join short)
+        require (RepeatQuestions.parse [reference] short == some expected &&
+          short.length == 2 + (if negative then 1 else 0) + (if time == reference.time then 0 else 1) &&
+          !profiles.contains profile && (sharedVowelBoundaries short).isEmpty)
+          s!"В контексте «{String.intercalate " " (Syntax.render reference)}» короткий вопрос «{String.intercalate " " short}» меняет разбор, длину или звук."
+        checkSpeechGroup "Короткий вопрос о повторе" short
+        profiles := profiles.insert profile
+        count := count + 1
+        saved := saved + (full.length - short.length)
+    let other := {reference with person := if reference.person == .listener then .speaker else .listener}
+    require (RepeatQuestions.compact [reference] other == RepeatQuestions.full other)
+      "В вопросе с другим исполнителем пропущено подлежащее."
+  IO.println s!"Вопросы о повторе в модели движения: {count} фраз, сэкономлено {saved} слов."
+
 private def checkActivityRoles (markdown : String) : IO Unit := do
   let roles := Morphology.activityRoles
   let forms := roles.map Morphology.ActivityRole.word
@@ -1398,6 +1449,8 @@ def main (args : List String) : IO Unit := do
   checkRepetitionProfiles
   checkRecurrence adverbs modality
   checkRecurrenceProfiles
+  checkRepeatQuestions questions
+  checkRepeatQuestionProfiles
   let garden ← dialogueTurns (← IO.FS.readFile (vault / "Разговор в саду.md"))
   checkGardenDialogue garden
   let benchmark ← checkBenchmarks (← IO.FS.readFile (vault / "Формальный анализ.md"))

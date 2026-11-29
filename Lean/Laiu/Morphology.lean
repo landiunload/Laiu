@@ -117,7 +117,18 @@ theorem extra_person_forms_are_fresh :
     extraPersonForms.filter ((basicReservedForms ++ possessiveForms).contains ·) = [] := by
   decide
 
-def reservedForms : List String := basicReservedForms ++ possessiveForms ++ extraPersonForms
+def repetitionSuffix : String := "вэ"
+
+def repetitionForms : List String :=
+  (["нэ"] ++ digits ++ higherNumericForms ++ ["эмки"]).map (attach · repetitionSuffix)
+
+theorem repetition_forms_are_fresh :
+    repetitionForms.Nodup ∧
+      repetitionForms.filter ((basicReservedForms ++ possessiveForms ++ extraPersonForms).contains ·) = [] := by
+  decide
+
+def reservedForms : List String :=
+  basicReservedForms ++ possessiveForms ++ extraPersonForms ++ repetitionForms
 
 theorem activity_roles_roundtrip :
     activityRoles.all (fun role => readActivityRole role.word == some role) = true := by decide

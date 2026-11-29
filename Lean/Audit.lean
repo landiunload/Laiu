@@ -956,6 +956,64 @@ private def matchesWords (known : Std.HashSet String) (profile : String) : Nat �
   | n + 2 => (profileSplits profile).any fun (left, right) =>
     known.contains left && matchesWords known right (n + 1)
 
+private def checkRepetitions (numbers modality questions : String) : IO Unit := do
+  let family := Morphology.repetitionForms
+  let wordProfile := Phonology.withoutSoundLength
+  let known := Morphology.reservedForms.eraseDups
+  let earlier : Std.HashSet String := .ofList ((known.filter (!family.contains ·)).map wordProfile)
+  require (family.all known.contains && (family.map wordProfile).eraseDups.length == family.length)
+    "Повторы должны однообразно кодировать числительное и вопрос."
+  for form in family do
+    require (!(matchesWords earlier (wordProfile form) 1 || matchesWords earlier (wordProfile form) 2))
+      s!"Счёт «{form}» совпадает с прежней формой или сочетанием двух слов."
+  let examples := (numbers.splitOn "\n").filterMap fun line => do
+    let [first, quantity] := cells line | none
+    let text ← codeWord first
+    if text.endsWith Morphology.repetitionSuffix then
+      return (tokens text, ← (quantity.replace " " "").toNat?)
+    else none
+  require (examples.length == 5 && examples.all (fun (parts, number) =>
+      Repetitions.parse parts == some number && Repetitions.spell number == parts))
+    "Таблица числа повторений расходится с Lean."
+  let countedAttempts := (modality.splitOn "\n").filterMap fun line => do
+    let [first, _] := cells line | none
+    let phrase ← codeWord first
+    let parts := tokens phrase
+    if parts.contains Attempt.word && parts.any (·.endsWith Morphology.repetitionSuffix) then
+      (Repetitions.parseAttempt parts).map (fun reading => (reading.attempts, reading.targetOccurrences))
+    else none
+  require (countedAttempts == [(some 2, none), (none, some 1), (some 2, some 1)])
+    "Примеры счёта попыток меняют область действия."
+  let question := (questions.splitOn "\n").flatMap (fun line => codeSpans (line.splitOn "`")) |>.find?
+    (fun exampleText => exampleText.startsWith (Repetitions.questionWord ++ " "))
+  require ((question.bind (Repetitions.parseMovementQuestion ∘ spokenTokens)).isSome)
+    "Вопрос о повторениях не читается."
+  IO.println s!"Счёт повторений: {family.length} форм, {examples.length} примеров числа и {countedAttempts.length} примера области действия."
+
+private def checkRepetitionProfiles : IO Unit := do
+  let times : List Syntax.Time := [.past, .present, .future]
+  let clauses := (movementPhrases times).filter fun clause =>
+    clause.phase == .neutral && (clause.spatial == none || clause.spatial == some (.direction, .garden))
+  let numbers := List.range 11 ++ [21, 202, 10_000_002]
+  let mut profiles : Std.HashMap String (Syntax.Phrase × Nat) := {}
+  let mut checked := 0
+  for clause in clauses do
+    let subject := clause.person.clearWord
+    let negative := if clause.negative then ["ли"] else []
+    let body := (Syntax.render { clause with negative := false }).tail
+    for number in numbers do
+      let words := [subject] ++ negative ++ Repetitions.spell number ++ body
+      require (Repetitions.parseMovement words == some (clause, some number))
+        s!"Счёт меняет действие в «{String.intercalate " " words}»."
+      let profile := Phonology.withoutSoundLength (String.join words)
+      if let some previous := profiles[profile]? then
+        require (previous == (clause, number)) s!"Сливаются реплики со счётом «{String.intercalate " " words}»."
+      else
+        profiles := profiles.insert profile (clause, number)
+      checkSpeechGroup "Фразы со счётом повторений" words
+      checked := checked + 1
+  IO.println s!"Повторения в модели движения: {checked} фраз, {profiles.size} разных профилей."
+
 private def checkActivityRoles (markdown : String) : IO Unit := do
   let roles := Morphology.activityRoles
   let forms := roles.map Morphology.ActivityRole.word
@@ -1166,10 +1224,11 @@ private def checkLigatures (phrases : List String) : IO Unit := do
     fun ((first, second), count) => s!"{String.ofList [first, second]} ({count})"
   IO.println s!"Связки: {phrases.length} фраз, {ordinary} / {compact} знаков. {String.intercalate ", " ranked}."
 
-private def checkRoleLigature : IO Unit := do
+private def checkVeLigature : IO Unit := do
   let roles := Morphology.activityRoles
-  let polite := Syntax.Person.polite
-  let forms := roles.map Morphology.ActivityRole.word ++ [polite.clearWord, Morphology.clearPossessiveForm polite]
+  let courtesy := Syntax.Person.polite
+  let forms := roles.map Morphology.ActivityRole.word ++
+    [courtesy.clearWord, Morphology.clearPossessiveForm courtesy] ++ Morphology.repetitionForms
   for word in forms do
     let some glyphs := Script.encodeCompact word |
       throw (IO.userError s!"Слово «{word}» не представимо компактными знаками.")
@@ -1227,7 +1286,8 @@ def main (args : List String) : IO Unit := do
   checkClearPronouns grammar
   checkAffection grammar
   checkActivityRoles (← IO.FS.readFile (vault / "Деривация.md"))
-  checkNumerals (← IO.FS.readFile (vault / "Числа.md"))
+  let numbers ← IO.FS.readFile (vault / "Числа.md")
+  checkNumerals numbers
   checkFrameExamples (← IO.FS.readFile (vault / "Проверка синтаксиса.md"))
   checkAttribution (← IO.FS.readFile (vault / "Вложенные предложения.md"))
   checkAttributionMarker
@@ -1266,11 +1326,13 @@ def main (args : List String) : IO Unit := do
   checkDirectives modality
   checkAttempt modality
   checkPreference modality
+  checkRepetitions numbers modality questions
+  checkRepetitionProfiles
   let garden ← dialogueTurns (← IO.FS.readFile (vault / "Разговор в саду.md"))
   checkGardenDialogue garden
   let benchmark ← checkBenchmarks (← IO.FS.readFile (vault / "Формальный анализ.md"))
   checkLigatures (benchmark ++ garden ++ (← dialogueTurns transfer))
-  checkRoleLigature
+  checkVeLigature
   checkSoundResemblances vault
   showLengthContrasts
   showSoundMergers

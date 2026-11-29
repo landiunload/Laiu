@@ -17,6 +17,7 @@ import Laiu.PolarityAnswers
 import Laiu.Preference
 import Laiu.Pronouns
 import Laiu.References
+import Laiu.Repetitions
 import Laiu.Script
 import Laiu.Shortening
 import Laiu.SpatialAnswers

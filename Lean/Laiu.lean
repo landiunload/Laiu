@@ -13,6 +13,8 @@ import Laiu.Particles
 import Laiu.Phonology
 import Laiu.Possessives
 import Laiu.PolarityAnswers
+import Laiu.Preference
+import Laiu.Pronouns
 import Laiu.References
 import Laiu.Script
 import Laiu.Shortening

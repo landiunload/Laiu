@@ -406,6 +406,47 @@ private def checkDistinctWordSound (word : String) : IO Unit := do
 
 private def personalPronouns : List Syntax.Person := Syntax.Person.all
 
+private def checkClearPronouns (markdown : String) : IO Unit := do
+  let lines := (markdown.splitOn "\n").dropWhile fun line =>
+    line.trimAscii.toString != "### Число и обращение без долготы"
+  let rows := lines.tail.takeWhile (!·.startsWith "#") |>.filterMap fun line => do
+    let [standard, explicit, _] := cells line | none
+    return (← codeWord standard, ← codeWord explicit)
+  let expected := personalPronouns.filterMap fun person =>
+    if person.clearWord == person.word then none else some (person.word, person.clearWord)
+  require (rows.length == expected.length && expected.all rows.contains)
+    "Таблица местоимений с согласным расходится со словарём Lean."
+  let ordinary := Morphology.basicReservedForms ++ Morphology.possessiveForms
+  let known := (ordinary.map Phonology.withoutSoundLength).eraseDups
+  for word in ordinary do
+    require (Pronouns.normalizeWord word == word) s!"Обычная форма «{word}» получает новый разбор."
+  for word in Morphology.extraPersonForms do
+    let profile := Phonology.withoutSoundLength word
+    require (!known.contains profile)
+      s!"При потере долготы «{word}» совпадает с прежней формой."
+    checkSpeechGroup "Местоимения с согласным" [word]
+  for (question, role) in [(["эмкуа", "а", "му", "лу", "ил"], "куа"),
+                           (["эмэн", "а", "ку", "ло", "ил"], "эн")] do
+    let some context := TransferAnswers.readQuestion question |
+      throw (IO.userError s!"Не найден контекст вопроса {question}.")
+    let profiles := personalPronouns.map fun person =>
+      Phonology.withoutSoundLength (role ++ person.clearWord)
+    require (profiles.eraseDups.length == personalPronouns.length)
+      s!"После «{role}» два местоимения сливаются в одну форму."
+    for person in personalPronouns do
+      let full := TransferAnswers.full context person
+      for answer in [[person.clearWord], [role, person.clearWord]] do
+        require (TransferAnswers.recover (some context) (Pronouns.normalize answer) == some full)
+          s!"Ответ {answer} меняет участника при восстановлении из вопроса."
+        checkSpeechGroup "Ответы с согласным в местоимении" answer
+  for person in personalPronouns do
+    let compact := Morphology.possessiveForm person
+    let clear := Morphology.clearPossessiveForm person
+    for noun in Morphology.nouns do
+      require (Possessives.parseGroup [noun, clear] == Possessives.parseGroup [noun, compact])
+        s!"В «{noun} {clear}» изменился владелец."
+  IO.println s!"Местоимения: {rows.length} дополнительных форм; проверены ответы после куа и эн и короткая принадлежность."
+
 private def checkPossessives (markdown : String) : IO Unit := do
   let lines := (markdown.splitOn "\n").dropWhile fun line =>
     line.trimAscii.toString != "### Короткие формы с местоимениями"
@@ -486,6 +527,24 @@ private def checkMovementProfiles : IO Unit := do
   for marker in Syntax.Phase.stops.words do
     checkDistinctWordSound marker
   IO.println s!"Слитное движение без долготы гласных и согласных: {phrases.length} фраз, {profiles.size} звуковых профилей."
+
+private def checkClearPronounProfiles : IO Unit := do
+  let clauses := movementPhrases [.implicit, .past, .present, .future]
+  let mut profiles : Std.HashMap String Syntax.Phrase := {}
+  for clause in clauses do
+    let standard := Syntax.render clause
+    let clear := clause.person.clearWord :: standard.tail
+    require (Syntax.parse (Pronouns.normalize clear) == some clause)
+      s!"Форма с согласным изменила разбор «{String.intercalate " " clear}»."
+    let profile := Phonology.withoutSoundLength (String.join clear)
+    let meaning := Syntax.compact clause
+    if let some earlier := profiles[profile]? then
+      require (earlier == meaning)
+        s!"Сливаются «{String.intercalate " " clear}» и «{String.intercalate " " (Syntax.render earlier)}»."
+    else
+      profiles := profiles.insert profile meaning
+    checkSpeechGroup "Фразы с согласным в местоимении" clear
+  IO.println s!"Местоимения с согласным в движении: {clauses.length} фраз, {profiles.size} разных профилей."
 
 private def checkReplyProfiles : IO Unit := do
   let times : List Syntax.Time := [.implicit, .past, .present, .future]
@@ -818,6 +877,53 @@ private def checkDirectives (markdown : String) : IO Unit := do
       s!"«{short}» не сохраняет разбор «{full}» для адресата «{address}»."
   IO.println s!"Проверены примеры побуждений ({rows.length}). Адресат и действие сохраняются."
 
+private def checkAffection (grammar : String) : IO Unit := do
+  let adjective := "мэли"
+  let degrees := [adjective, Morphology.superlative adjective]
+  let family := degrees ++ (["ал", "у", "алам"].map (Morphology.attach adjective))
+  let known := Morphology.reservedForms.eraseDups
+  require (family.all known.contains && Phonology.syllableCount adjective == 2 &&
+    Phonology.closedSyllableCount adjective == 0 &&
+    ["ви там", "мэли там", "мэли ир, и мил а."].all (fun phrase => grammar.contains ("`" ++ phrase ++ "`")))
+    "Не совпадают примеры `мэли` или формы ласкового прилагательного."
+  let oldProfiles := (known.filter (!family.contains ·)).map Phonology.withoutSoundLength
+  for form in family do
+    require (!oldProfiles.contains (Phonology.withoutSoundLength form))
+      s!"«{form}» совпадает с прежней формой без долготы."
+  let shortProfiles := oldProfiles.filter (fun form => form.length ≤ adjective.length)
+  require (!(shortProfiles.any fun left =>
+    shortProfiles.any fun right => Phonology.withoutSoundLength (left ++ right) == adjective))
+    "Слово `мэли` совпадает с сочетанием двух прежних форм без долготы и границы слов."
+  IO.println s!"Мэли: {family.length} форм без совпадений с прежними формами; основное слово отлично и от двух слов подряд."
+
+private def checkPreference (markdown : String) : IO Unit := do
+  let rows := (markdown.splitOn "\n").filterMap fun line => do
+    let [proposal, short, full] := codeSpans (line.splitOn "`") | none
+    if !(short.startsWith "им " && full.startsWith "им ") then none
+    else some (proposal, short, full)
+  require (!rows.isEmpty) "В модальности не найдены примеры «если хочешь»."
+  let mut totalSaved := 0
+  for (proposal, short, full) in rows do
+    let first :: rest := tokens proposal |
+      throw (IO.userError s!"Пустое предложение перед «{short}».")
+    let reference := some (⟨first, rest⟩ : Preference.Action)
+    let shortened := tokens short
+    let expanded := tokens full
+    let some (address, wanted) := Preference.parse none expanded |
+      throw (IO.userError s!"Не удалось разобрать явное условие «{full}».")
+    require (Preference.parse reference shortened == some (address, wanted) &&
+      Preference.compact reference address wanted == shortened &&
+      Preference.parse none shortened == none &&
+      Preference.parse (some ⟨"и", ["но"]⟩) shortened != some (address, wanted))
+      s!"«{short}» меняет адресата или действие в «{full}»."
+    require ((tokens proposal ++ shortened ++ expanded).all Morphology.reservedForms.contains)
+      s!"В условии «{full}» есть неизвестное слово."
+    require ((sharedVowelBoundaries shortened).isEmpty)
+      s!"В условии «{short}» есть стык одинаковых гласных."
+    checkSpeechGroup "Модальность.md" shortened
+    totalSaved := totalSaved + (expanded.length - shortened.length)
+  IO.println s!"Условие «если хочешь»: {rows.length} примера, сэкономлено {totalSaved} слов."
+
 private def dialogueTurns (markdown : String) : IO (List String) := do
   let rows := ((markdown.splitOn "\n").map cells).filter fun row =>
     row.head? == some "А" || row.head? == some "Б"
@@ -957,7 +1063,10 @@ def main (args : List String) : IO Unit := do
     | [path] => pure path
     | _ => throw (IO.userError "Укажи один путь к хранилищу Obsidian.")
   checkDictionary (← IO.FS.readFile (vault / "Лексика.md"))
-  checkDeixis (← IO.FS.readFile (vault / "Грамматика.md"))
+  let grammar ← IO.FS.readFile (vault / "Грамматика.md")
+  checkDeixis grammar
+  checkClearPronouns grammar
+  checkAffection grammar
   checkNumerals (← IO.FS.readFile (vault / "Числа.md"))
   checkFrameExamples (← IO.FS.readFile (vault / "Проверка синтаксиса.md"))
   checkAttribution (← IO.FS.readFile (vault / "Вложенные предложения.md"))
@@ -966,6 +1075,7 @@ def main (args : List String) : IO Unit := do
   checkListeningExamples sounds
   checkSoundRatings sounds
   checkMovementProfiles
+  checkClearPronounProfiles
   let voice ← IO.FS.readFile (vault / "Залоги.md")
   checkVoiceExamples voice
   checkVoiceTense voice
@@ -991,7 +1101,9 @@ def main (args : List String) : IO Unit := do
   checkCoordination connectors
   checkCoordinationProfiles
   checkTimeAnswers connectors
-  checkDirectives (← IO.FS.readFile (vault / "Модальность.md"))
+  let modality ← IO.FS.readFile (vault / "Модальность.md")
+  checkDirectives modality
+  checkPreference modality
   let garden ← dialogueTurns (← IO.FS.readFile (vault / "Разговор в саду.md"))
   checkGardenDialogue garden
   let benchmark ← checkBenchmarks (← IO.FS.readFile (vault / "Формальный анализ.md"))

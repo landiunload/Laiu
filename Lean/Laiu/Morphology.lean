@@ -10,7 +10,7 @@ def nouns : List String :=
   ["ар", "ну", "ари", "боа", "са", "со", "сок", "ти", "ил", "или", "лап", "ир", "ур", "ор", "иру", "кам", "пис", "кув", "ник", "вим", "тив", "там", "вус", "кири", "лури", "мири", "рари", "лиил"]
 
 def adjectives : List String :=
-  ["ви", "ва", "ал", "эл", "ул", "ол", "пар", "нар", "сим", "лик", "ма"]
+  ["ви", "мэли", "ва", "ал", "эл", "ул", "ол", "пар", "нар", "сим", "лик", "ма"]
 
 def digits : List String :=
   ["кати", "кити", "коти", "оти", "ото", "уки", "ики", "оки", "ати"]
@@ -88,7 +88,19 @@ theorem possessive_forms_are_distinct : possessiveForms.Nodup := by decide
 theorem possessive_forms_are_fresh : possessiveForms.filter (basicReservedForms.contains ·) = [] := by
   decide
 
-def reservedForms : List String := basicReservedForms ++ possessiveForms
+def clearPossessiveForm (person : Syntax.Person) : String := possessivePrefix ++ person.clearWord
+
+def extraPersonForms : List String :=
+  (Syntax.Person.all.filter (fun person => person.clearWord != person.word)).flatMap
+    fun person => [person.clearWord, clearPossessiveForm person]
+
+theorem extra_person_forms_are_distinct : extraPersonForms.Nodup := by decide
+
+theorem extra_person_forms_are_fresh :
+    extraPersonForms.filter ((basicReservedForms ++ possessiveForms).contains ·) = [] := by
+  decide
+
+def reservedForms : List String := basicReservedForms ++ possessiveForms ++ extraPersonForms
 
 /-- A proposed compound must be fresh in the checked inventory. -/
 def proposeCompound (left right : String) : Option String :=
@@ -117,7 +129,7 @@ example : proposeCompound "ко" "ти" = none := by decide
 example : proposeCompound "киур" "ри" = none := by decide
 example : proposeCompound "сул" "и" = none := by decide
 
-example : generated.length = 176 := by decide
+example : generated.length = 179 := by decide
 example : higherNumericForms.length = 54 := by decide
 example : attach "но" "ас" = "ноас" := by rfl
 example : attach "ви" "ал" = "виал" := by rfl

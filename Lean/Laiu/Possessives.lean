@@ -9,17 +9,24 @@ def renderFull (person : Person) : List String := ["си", person.word]
 def renderShort (person : Person) : List String := [possessiveForm person]
 
 private def readShort (word : String) : Option Person :=
-  Person.all.find? fun person => possessiveForm person == word
+  Person.all.find? fun person =>
+    possessiveForm person == word || clearPossessiveForm person == word
+
+private def readHolder (word : String) : Option Person :=
+  readPerson word <|> readClearPerson word
 
 def parse : List String → Option Person
-  | ["си", person] => readPerson person
+  | ["си", person] => readHolder person
   | [word] => readShort word
   | _ => none
 
 theorem parse_full (person : Person) : parse (renderFull person) = some person := by
-  simp [parse, renderFull, readPerson_word]
+  simp [parse, renderFull, readHolder, readPerson_word]
 
 theorem parse_short (person : Person) : parse (renderShort person) = some person := by
+  cases person <;> decide
+
+theorem parse_clear_short (person : Person) : parse [clearPossessiveForm person] = some person := by
   cases person <;> decide
 
 theorem short_saves_one_word (person : Person) :
@@ -31,7 +38,7 @@ theorem short_preserves_open_syllables (person : Person) :
   cases person <;> decide
 
 theorem possession_fits_reserved_forms (person : Person) : possessiveForm person ∈ reservedForms :=
-  List.mem_append_right _ (List.mem_map.mpr ⟨person, person.mem_all, rfl⟩)
+  List.mem_append_left _ (List.mem_append_right _ (List.mem_map.mpr ⟨person, person.mem_all, rfl⟩))
 
 theorem short_keeps_personal_contrasts (first second : Person) :
     Phonology.withoutSoundLength (possessiveForm first) =
@@ -64,7 +71,7 @@ private def parseOwners : List String → Option (List Noun × Option Person)
     if let some noun := readNoun word then do
       let (owners, holder) ← parseOwners rest
       return (noun :: owners, holder)
-    else if rest.isEmpty then (readPerson word).map (fun person => ([], some person)) else none
+    else if rest.isEmpty then (readHolder word).map (fun person => ([], some person)) else none
   | [word] => (readShort word).map (fun person => ([], some person))
   | _ => none
 
@@ -90,7 +97,7 @@ private theorem parse_rendered_owners (owners : List Noun) (person : Option Pers
     | none => rfl
     | some person =>
       cases short with
-      | false => simp [renderOwners, renderFull, parseOwners, person_is_not_noun, readPerson_word]
+      | false => simp [renderOwners, renderFull, parseOwners, person_is_not_noun, readHolder, readPerson_word]
       | true => cases person <;> decide
   | cons noun rest ih =>
     change parseOwners ("си" :: noun.val ::

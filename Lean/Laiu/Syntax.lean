@@ -27,6 +27,22 @@ def Person.word : Person → String
   | .women => "оо"
   | .neutralPlural => "ээ"
 
+def Person.clearWord : Person → String
+  | .we => Person.speaker.word ++ "мэ"
+  | .youPlural => Person.listener.word ++ "мэ"
+  | .men => Person.man.word ++ "мэ"
+  | .women => Person.woman.word ++ "мэ"
+  | .neutralPlural => Person.neutral.word ++ "мэ"
+  | .polite => Person.listener.word ++ "вэ"
+  | person => person.word
+
+def readClearPerson (word : String) : Option Person :=
+  Person.all.find? fun person => person.clearWord == word
+
+theorem read_clear_person_word (person : Person) :
+    readClearPerson person.clearWord = some person := by
+  cases person <;> decide
+
 def readPerson : String → Option Person
   | "и" => some .speaker
   | "а" => some .listener

@@ -943,10 +943,76 @@ private def checkAffection (grammar : String) : IO Unit := do
     "Не совпадают примеры ласкового прилагательного."
   checkNewRoot adjective family
 
+private def profileSplits (profile : String) : List (String × String) :=
+  let sounds := profile.toList
+  let splitAt i j := (String.ofList (sounds.take i), String.ofList (sounds.drop j))
+  -- A boundary either falls between sounds or shares one sound that lost its duration.
+  (List.range' 1 (sounds.length - 1)).map (fun i => splitAt i i) ++
+    (List.range sounds.length).map (fun i => splitAt (i + 1) i)
+
+private def matchesWords (known : Std.HashSet String) (profile : String) : Nat → Bool
+  | 0 => false
+  | 1 => known.contains profile
+  | n + 2 => (profileSplits profile).any fun (left, right) =>
+    known.contains left && matchesWords known right (n + 1)
+
+private def checkActivityRoles (markdown : String) : IO Unit := do
+  let roles := Morphology.activityRoles
+  let forms := roles.map Morphology.ActivityRole.word
+  let known := Morphology.reservedForms.eraseDups
+  let sound := Phonology.withoutSoundLength
+  let older := (known.filter (!forms.contains ·)).map sound |>.eraseDups
+  let profiles : Std.HashSet String := .ofList older
+  let ambiguous (word : String) := [1, 2, 3].any (matchesWords profiles (sound word))
+  require (roles.all (fun role => known.contains role.word &&
+      Morphology.readActivityRole role.word == some role) &&
+    (forms.map sound).eraseDups.length == forms.length)
+    "Формы роли должны однозначно сохранять исходный глагол и число."
+  let mut phraseCount := 0
+  for form in forms do
+    require (!ambiguous form) s!"Роль «{form}» совпадает с другими словами без границ и долготы."
+    for earlier in older do
+      for adjacent in [form ++ earlier, earlier ++ form] do
+        require (!matchesWords profiles (sound adjacent) 2)
+          s!"Роль со смежным словом «{adjacent}» совпадает с последовательностью из двух других слов."
+        phraseCount := phraseCount + 1
+  let suffixes := Lexicon.vowels.flatMap fun first =>
+    ['р', 'л', 'м', 'в', 'н'].flatMap fun consonant =>
+      Lexicon.vowels.map fun last => String.ofList [first, consonant, last]
+  let fits (suffix : String) :=
+    let singular := Morphology.verbs.map (Morphology.attach · suffix)
+    let readings := singular.flatMap fun word => [word, word ++ "ам"]
+    (readings.map sound).eraseDups.length == readings.length &&
+      singular.all (fun word => Phonology.closedSyllableCount word == 0) &&
+      readings.all (fun word => Phonology.hasSyllableShape word &&
+        (Phonology.unwantedResemblance [word]).isNone && !ambiguous word)
+  let fitting := suffixes.filter fits
+  require (fitting.contains Morphology.activityRoleSuffix)
+    "Окончание роли не прошло перебор форм из гласной, сонорного или в и гласной."
+  let alphabet := Lexicon.vowels ++ Phonology.consonants
+  let shorter := "" :: (alphabet.map String.singleton ++ alphabet.flatMap fun first =>
+    alphabet.map fun second => String.ofList [first, second])
+  require (!shorter.any fits) "Для ролей в действующем словаре найдено более короткое окончание."
+  let examples := (markdown.splitOn "\n").filterMap fun line => do
+    let [_, _, _] := cells line | none
+    let [verb, agent, role] := codeSpans (line.splitOn "`") | none
+    if role.endsWith Morphology.activityRoleSuffix && (Morphology.verbs.contains verb) then
+      some (verb, agent, role)
+    else none
+  require (!examples.isEmpty && examples.all (fun (verb, agent, role) =>
+    agent == verb ++ "ур" && Morphology.readActivityRole role == some ⟨verb, false⟩))
+    "Таблица ролей в разделе словообразования расходится с Lean."
+  let legacy := Morphology.verbs.map (Morphology.attach · "урри")
+  let singular := roles.filter (!·.plural) |>.map Morphology.ActivityRole.word
+  let baseSigns (words : List String) := (words.map Phonology.glyphBases).sum
+  IO.println s!"Роли: {examples.length} примеров, {forms.length} форм, {phraseCount} сочетаний со смежным словом."
+  IO.println s!"Окончания роли: {shorter.length} более коротких вариантов, подходят 0; {suffixes.length} трёхбуквенных, подходят {fitting}."
+  IO.println s!"Запись ролей в единственном числе: букв {(legacy.map String.length).sum} / {(singular.map String.length).sum}; основных знаков {baseSigns legacy} / {baseSigns singular}."
+
 private def checkAttempt (markdown : String) : IO Unit := do
   let root := Attempt.word
   let family := Morphology.basicReservedForms.filter (·.startsWith root) |>.eraseDups
-  require (family.length == 12) "В словаре не совпадают производные глагола попытки."
+  require (family.length == 13) "В словаре не совпадают производные глагола попытки."
   checkNewRoot root family
   let rows := (markdown.splitOn "\n").filterMap fun line => do
     let [fullCell, shortCell, _] := cells line | none
@@ -1145,6 +1211,7 @@ def main (args : List String) : IO Unit := do
   checkDeixis grammar
   checkClearPronouns grammar
   checkAffection grammar
+  checkActivityRoles (← IO.FS.readFile (vault / "Деривация.md"))
   checkNumerals (← IO.FS.readFile (vault / "Числа.md"))
   checkFrameExamples (← IO.FS.readFile (vault / "Проверка синтаксиса.md"))
   checkAttribution (← IO.FS.readFile (vault / "Вложенные предложения.md"))

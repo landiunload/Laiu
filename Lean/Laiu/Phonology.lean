@@ -102,7 +102,6 @@ def sharedConsonantBoundaries (words : List String) : List (String × String) :=
 example : sharedConsonantBoundaries ["ар", "ри", "лу", "боу"] = [("ар", "ри")] := by decide
 example : withoutConsonantLength "арри" = "ари" := by decide
 example : withoutSoundLength "аррилубоу" ≠ withoutSoundLength "аририлубоу" := by decide
-example : withoutConsonantLength "муурри" ≠ withoutConsonantLength "мури" := by decide
 
 /-- Selected unwanted resemblances, written using the sounds of Laiu. -/
 private def avoidedProfiles : List String :=
@@ -139,9 +138,32 @@ set_option maxHeartbeats 0 in
 theorem checked_forms_fit_available_repeat_marks :
     Morphology.reservedForms.all fitsRepeatMarks = true := by decide
 
+theorem activity_roles_have_distinct_profiles :
+    (Morphology.activityRoles.map (withoutSoundLength ∘ Morphology.ActivityRole.word)).Nodup := by
+  decide
+
+theorem singular_activity_roles_have_only_open_syllables :
+    Morphology.verbs.all (fun verb =>
+      closedSyllableCount (⟨verb, false⟩ : Morphology.ActivityRole).word == 0) = true := by
+  decide
+
+theorem activity_role_uses_one_less_letter (verb : String) :
+    (⟨verb, false⟩ : Morphology.ActivityRole).word.length + 1 = (verb ++ "урри").length := by
+  change (verb ++ Morphology.activityRoleSuffix).length + 1 = (verb ++ "урри").length
+  have suffixLength : Morphology.activityRoleSuffix.length + 1 = "урри".length := by decide
+  simp only [String.length_append]
+  omega
+
+theorem activity_role_keeps_vowel_beats (verb : String) :
+    vowelBeats (⟨verb, false⟩ : Morphology.ActivityRole).word = vowelBeats (verb ++ "урри") := by
+  change vowelBeats (verb ++ Morphology.activityRoleSuffix) = vowelBeats (verb ++ "урри")
+  have suffixBeats : vowelBeats Morphology.activityRoleSuffix = vowelBeats "урри" := by decide
+  simp only [vowelBeats, String.toList_append, List.filter_append, List.length_append] at *
+  rw [suffixBeats]
+
 example : withoutVowelLength "и" = withoutVowelLength "ии" := by decide
 example : syllableCount "нэлу" = 2 ∧ closedSyllableCount "нэлу" = 0 := by decide
 example : syllableCount "ами" = 2 ∧ closedSyllableCount "ами" = 0 := by decide
-example : syllableCount "киурри" = 3 ∧ closedSyllableCount "киурри" = 1 := by decide
+example : syllableCount "киэвэ" = 3 ∧ closedSyllableCount "киэвэ" = 0 := by decide
 
 end Laiu.Phonology

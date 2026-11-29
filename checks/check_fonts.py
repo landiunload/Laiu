@@ -47,7 +47,7 @@ def check_font(path, hand=None):
             joined[text] = glyphs
 
     examples = (
-        *ALPHABET.upper(), "ии", "иИ", "ИиИ", "киив", "киурри", "и ии", "куа а",
+        *ALPHABET.upper(), "ии", "иИ", "ИиИ", "киив", "арри", "и ии", "куа а",
         "кки", "ллии", "эМлИ", "кики", "л и", "э,м", "к.и", "кИ эМ",
     )
     for text in examples:

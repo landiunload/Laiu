@@ -77,7 +77,7 @@ theorem inventory_has_lossless_writing (word : String) (known : word ∈ Morphol
   exact ⟨glyphs, written, decode_encode written⟩
 
 #guard encode "киив" == some [⟨'к', .single⟩, ⟨'и', .double⟩, ⟨'в', .single⟩]
-#guard encode "киурри" == some [⟨'к', .single⟩, ⟨'и', .single⟩, ⟨'у', .single⟩, ⟨'р', .double⟩, ⟨'и', .single⟩]
+#guard encode "арри" == some [⟨'а', .single⟩, ⟨'р', .double⟩, ⟨'и', .single⟩]
 #guard encode "ииии" == none
 #guard decode [⟨'и', .single⟩, ⟨'и', .single⟩] == none
 #guard decode [⟨'и', .triple⟩] == some "иии"

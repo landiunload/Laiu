@@ -18,9 +18,27 @@ def digits : List String :=
 def rankSuffixes : List String :=
   ["", "м", "ми", "к", "ки", "л", "ли"]
 
-private def verbNounSuffixes : List String := ["ри", "ур", "ас", "ив", "ум"]
+def activityRoleSuffix : String := "эвэ"
+
+private def pluralSuffix : String := "ам"
+
+private def verbNounSuffixes : List String := ["ри", "ур", "ас", "ив", "ум", activityRoleSuffix]
 
 def attach (base suffix : String) : String := base ++ suffix
+
+structure ActivityRole where
+  verb : String
+  plural : Bool
+  deriving DecidableEq, Repr
+
+def ActivityRole.word (role : ActivityRole) : String :=
+  attach role.verb (activityRoleSuffix ++ if role.plural then pluralSuffix else "")
+
+def activityRoles : List ActivityRole :=
+  verbs.flatMap fun verb => [⟨verb, false⟩, ⟨verb, true⟩]
+
+def readActivityRole (word : String) : Option ActivityRole :=
+  activityRoles.find? fun role => role.word == word
 
 private def doubleFirstVowel : List Char → List Char
   | [] => []
@@ -34,14 +52,13 @@ def superlative (adjective : String) : String :=
 /-- One productive operation on each listed stem, with its appropriate category. -/
 def generated : List String :=
   (verbs.flatMap fun verb => verbNounSuffixes.map (attach verb)) ++
-  (nouns.map fun noun => attach noun "ам") ++
+  (nouns.map fun noun => attach noun pluralSuffix) ++
   (adjectives.flatMap fun adjective => [attach adjective "ал", attach adjective "у", superlative adjective])
 
-/-- Plural of a derived noun and the documented agent-to-state construction. -/
+/-- Plural of a derived noun. -/
 def twoSuffixForms : List String :=
-  (verbs.flatMap fun verb => (verbNounSuffixes.map fun suffix => attach verb (suffix ++ "ам")) ++
-    [attach verb "урри"]) ++
-  (adjectives.map fun adjective => attach adjective "алам")
+  (verbs.flatMap fun verb => verbNounSuffixes.map fun suffix => attach verb (suffix ++ pluralSuffix)) ++
+  (adjectives.map fun adjective => attach adjective ("ал" ++ pluralSuffix))
 
 def higherNumericForms : List String :=
   digits.flatMap fun digit => (rankSuffixes.drop 1).map (attach digit)
@@ -102,6 +119,12 @@ theorem extra_person_forms_are_fresh :
 
 def reservedForms : List String := basicReservedForms ++ possessiveForms ++ extraPersonForms
 
+theorem activity_roles_roundtrip :
+    activityRoles.all (fun role => readActivityRole role.word == some role) = true := by decide
+
+theorem activity_roles_are_reserved :
+    activityRoles.all (fun role => reservedForms.contains role.word) = true := by decide
+
 /-- A proposed compound must be fresh in the checked inventory. -/
 def proposeCompound (left right : String) : Option String :=
   let spelling := attach left right
@@ -126,10 +149,12 @@ theorem approved_compound_preserves_dictionary_uniqueness {left right spelling :
 
 example : proposeCompound "ки" "ти" = none := by decide
 example : proposeCompound "ко" "ти" = none := by decide
-example : proposeCompound "киур" "ри" = none := by decide
+example : proposeCompound "ки" activityRoleSuffix = none := by decide
 example : proposeCompound "сул" "и" = none := by decide
 
-example : generated.length = 184 := by decide
+example : readActivityRole "мэруэвэам" = some ⟨"мэру", true⟩ := by decide
+example : generated.length = 208 := by decide
+example : twoSuffixForms.length = 156 := by decide
 example : higherNumericForms.length = 54 := by decide
 example : attach "но" "ас" = "ноас" := by rfl
 example : attach "ви" "ал" = "виал" := by rfl

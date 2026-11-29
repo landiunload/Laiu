@@ -124,16 +124,16 @@ def general_listening_rows():
 
 def timing_listening_rows():
     notes = (ROOT / "Наречия.md").read_text(encoding="utf-8")
-    _, _, section = notes.partition("\n### Если долготу трудно расслышать\n")
+    _, _, section = notes.partition("\n### Близкое время в начале и в конце\n")
     triples = re.findall(r"^\| `([^`\n]+)` \| `([^`\n]+)` \| `([^`\n]+)` \|$",
                          section.split("\n#", 1)[0], re.MULTILINE)
     labels = (("soon", "Скоро"), ("recent", "Недавно"))
     if len(triples) != len(labels):
         raise ValueError("Нужны две тройки для пробы времени")
-    rows = [pair for bare, short, clear in triples
-            for pair in ((bare, short, "теряется"), (bare, clear, "сохраняется"))]
-    preference = [{"id": code, "title": title, "phrases": [short, clear]}
-                  for (code, title), (_, short, clear) in zip(labels, triples, strict=True)]
+    rows = [pair for bare, final, initial in triples
+            for pair in ((bare, final, "сохраняется"), (bare, initial, "сохраняется"))]
+    preference = [{"id": code, "title": title, "phrases": [final, initial]}
+                  for (code, title), (_, final, initial) in zip(labels, triples, strict=True)]
     return rows, preference
 
 

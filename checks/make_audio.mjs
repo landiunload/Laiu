@@ -25,14 +25,14 @@ if (new Set(preference.map(({ id }) => id)).size !== preference.length ||
   throw new Error("У каждой пары для оценки должен быть свой код и две разные фразы");
 }
 const adverbs = (await readFile(new URL("../Наречия.md", import.meta.url), "utf8")).replaceAll("\r\n", "\n");
-const timingSection = adverbs.split("\n### Если долготу трудно расслышать\n")[1]?.split("\n#", 1)[0] ?? "";
+const timingSection = adverbs.split("\n### Близкое время в начале и в конце\n")[1]?.split("\n#", 1)[0] ?? "";
 const timingRows = [...timingSection.matchAll(/^\| `([^`\n]+)` \| `([^`\n]+)` \| `([^`\n]+)` \|$/gmu)];
 const timingLabels = [["soon", "Скоро"], ["recent", "Недавно"]];
 if (timingRows.length !== timingLabels.length) throw new Error("Нужны две тройки для пробы времени");
-const timingPairs = numbered(timingRows.flatMap(([, bare, short, clear]) => [[bare, short], [bare, clear]]));
-const timingPreference = timingRows.map(([, , short, clear], index) => {
+const timingPairs = numbered(timingRows.flatMap(([, bare, final, initial]) => [[bare, final], [bare, initial]]));
+const timingPreference = timingRows.map(([, , final, initial], index) => {
   const [id, title] = timingLabels[index];
-  return { id, title, phrases: [short, clear] };
+  return { id, title, phrases: [final, initial] };
 });
 const general = { file: "practices.js", global: "laiuListening", pairs, preference };
 const timing = { file: "timing.js", global: "laiuTiming", study: "time", pairs: timingPairs, preference: timingPreference };

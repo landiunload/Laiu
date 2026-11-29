@@ -9,9 +9,9 @@ inductive Adverb where
   deriving DecidableEq, Repr
 
 def Adverb.word : Adverb → String
-  | .now => "ииу"
-  | .soon => "луу"
-  | .recently => "лоо"
+  | .now => "лэлэ"
+  | .soon => "лулу"
+  | .recently => "лоло"
   | .atNight => "нуу"
   | .byDay => "аруу"
   | .briefly => "луви"
@@ -23,9 +23,9 @@ def Adverb.tense : Adverb → Option Logic.Tense
   | .atNight | .byDay | .briefly => none
 
 private def readAdverb : String → Option Adverb
-  | "ииу" => some .now
-  | "луу" => some .soon
-  | "лоо" => some .recently
+  | "лэлэ" => some .now
+  | "лулу" => some .soon
+  | "лоло" => some .recently
   | "нуу" => some .atNight
   | "аруу" => some .byDay
   | "луви" => some .briefly
@@ -119,57 +119,37 @@ theorem parse_render (utterance : TimedUtterance) (position : Position) :
 def boundaryCount (words : List String) : Nat :=
   (Phonology.sharedVowelBoundaries words).length
 
-def Adverb.prefersFrontWhenTied : Adverb → Bool
-  | .soon | .recently => true
-  | _ => false
+def Adverb.forTense : Logic.Tense → Adverb
+  | .past => .recently
+  | .present => .now
+  | .future => .soon
 
-/-- Minimize vowel junctions. At equal cost, distinguish луу and лоо from the tense particles. -/
+/-- Minimize vowel junctions, leaving the adverb at the end on a tie. -/
 def smootherPosition (utterance : TimedUtterance) : Position :=
-  let first := boundaryCount (render utterance .initial)
-  let last := boundaryCount (render utterance .final)
-  if first < last ∨ (first = last ∧ utterance.adverb.prefersFrontWhenTied = true) then .initial
-  else .final
+  if boundaryCount (render utterance .initial) < boundaryCount (render utterance .final)
+    then .initial else .final
 
 theorem smoother_position_is_minimal (utterance : TimedUtterance) (other : Position) :
     boundaryCount (render utterance (smootherPosition utterance)) ≤ boundaryCount (render utterance other) := by
   cases other <;> dsimp only [smootherPosition] <;> split <;> omega
 
-theorem equal_boundaries_put_short_range_time_first (utterance : TimedUtterance)
-    (shortRange : utterance.adverb.prefersFrontWhenTied = true)
-    (equal : boundaryCount (render utterance .initial) = boundaryCount (render utterance .final)) :
-    smootherPosition utterance = .initial := by
-  simp [smootherPosition, shortRange, equal]
+theorem near_time_repeats_particle (time : Syntax.Time) (tense : Logic.Tense)
+    (written : time.written = some tense) :
+    (Adverb.forTense tense).word = String.join (time.words ++ time.words) := by
+  cases time <;> cases tense <;> simp_all [Syntax.Time.written, Syntax.Time.words, Adverb.forTense, Adverb.word]
 
-private theorem person_onset (person : Syntax.Person) :
-    ∃ sound, person.word.toList.head? = some sound ∧ sound ≠ 'л' := by
-  cases person <;> exact ⟨_, rfl, by decide⟩
+theorem near_time_has_two_open_syllables (tense : Logic.Tense) :
+    Phonology.syllableCount (Adverb.forTense tense).word = 2 ∧
+      Phonology.closedSyllableCount (Adverb.forTense tense).word = 0 ∧
+      Phonology.vowelBeats (Adverb.forTense tense).word = 2 := by
+  cases tense <;> decide
 
-theorem initial_short_range_time_survives_duration_and_boundary_loss
-    (timed : TimedUtterance) (bare : Utterance) (shortRange : timed.adverb.prefersFrontWhenTied = true) :
-    Phonology.withoutVowelLength (String.join (render timed .initial)) ≠
-      Phonology.withoutVowelLength (String.join (renderUtterance bare)) := by
-  intro same
-  have front : timed.adverb.word.toList.head? = some 'л' := by
-    cases adverb : timed.adverb <;> simp_all [Adverb.prefersFrontWhenTied] <;> decide
-  obtain ⟨sound, personal, different⟩ := person_onset bare.clause.person
-  have onset := congrArg (fun text : String => text.toList.head?) same
-  simp only [Phonology.duration_loss_preserves_onset, render, renderUtterance,
-    Syntax.render, List.cons_append, String.join_cons, String.toList_append, List.head?_append] at onset
-  simp [front, personal] at onset
-  exact different onset.symm
-
-theorem final_short_range_time_survives_with_its_particle
-    (timed : TimedUtterance) (shortRange : timed.adverb.prefersFrontWhenTied = true) :
-    Phonology.withoutVowelLength (String.join (render timed .final)) ≠
-      Phonology.withoutVowelLength (String.join (renderUtterance timed.body)) := by
-  have different :
-      (timed.adverb.word.toList.filter (!Phonology.isVowel ·)).length ≠
-        (("".toList).filter (!Phonology.isVowel ·)).length := by
-    cases adverb : timed.adverb <;> simp_all [Adverb.prefersFrontWhenTied] <;> decide
-  simpa [render, renderUtterance, String.join_append, String.join_cons, String.append_assoc] using
-    Phonology.distinct_consonant_counts_survive_in_context timed.adverb.word ""
-      (String.join (Syntax.render timed.body.clause))
-      (String.join (timed.body.question.toList.map Question.word)) different
+theorem near_time_distinct_from_particle (time : Syntax.Time) (tense : Logic.Tense)
+    (written : time.written = some tense) (left right : String) :
+    Phonology.withoutVowelLength (left ++ (Adverb.forTense tense).word ++ right) ≠
+      Phonology.withoutVowelLength (left ++ String.join time.words ++ right) := by
+  apply Phonology.distinct_consonant_counts_survive_in_context
+  cases time <;> cases tense <;> simp_all [Syntax.Time.written] <;> decide
 
 theorem smoother_position_preserves_parse (utterance : TimedUtterance) :
     parse (render utterance (smootherPosition utterance)) = some utterance :=
@@ -207,17 +187,17 @@ theorem removing_written_particle_saves_one (utterance : TimedUtterance) (positi
     rw [Syntax.render_length, words]
   cases position <;> simp [render, renderUtterance, TimedUtterance.withoutTimeParticle, length] <;> omega
 
-example : parse ["ииу", "а", "ки", "ииу", "эм"] = none := by decide
-example : parse ["а", "ки", "эм", "ииу"] = none := by decide
-example : (parse ["луу", "и", "ки"]).bind (·.resolvedTime .present) = some .future := by decide
-example : (parse ["и", "ки", "ло", "луу"]).bind (·.resolvedTime .present) = none := by decide
+example : parse ["лэлэ", "а", "ки", "лэлэ", "эм"] = none := by decide
+example : parse ["а", "ки", "эм", "лэлэ"] = none := by decide
+example : (parse ["лулу", "и", "ки"]).bind (·.resolvedTime .present) = some .future := by decide
+example : (parse ["и", "ки", "ло", "лулу"]).bind (·.resolvedTime .present) = none := by decide
 example : (parse ["и", "ки", "нуу"]).bind (·.resolvedTime .past) = some .past := by decide
-example : (parse ["и", "ки", "луу"]).bind (·.resolvedTime .past) = some .future := by decide
+example : (parse ["и", "ки", "лулу"]).bind (·.resolvedTime .past) = some .future := by decide
 example : parse ["а", "ки", "эм", "луви"] = none := by decide
 example : parse ["луви", "а", "ки", "луви", "эм"] = none := by decide
 example : (parse ["и", "ки", "ло", "ка", "луви"]).map (·.body.clause.result) = some true := by decide
 
-example : Phonology.withoutVowelLength "акилууэм" = Phonology.withoutVowelLength "акилуэм" := by decide
-example : Phonology.withoutVowelLength "акилооэм" = Phonology.withoutVowelLength "акилоэм" := by decide
+example : Phonology.withoutSoundLength "акилулуэм" ≠
+    Phonology.withoutSoundLength "акилуэм" := by decide
 
 end Laiu.TemporalAdverbs

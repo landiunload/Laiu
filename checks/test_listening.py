@@ -32,7 +32,7 @@ class ListeningReportTests(TestCase):
 
     def test_short_trial_reuses_clips_and_keeps_results_separate(self):
         trial, predictions = load_listening_material(study="time")
-        self.assertEqual(list(predictions.values()), ["теряется", "сохраняется"] * 2)
+        self.assertEqual(list(predictions.values()), ["сохраняется"] * 4)
         self.assertEqual(len(trial["audio"]), 6)
         result = self.make_result(trial)
         answers, ratings = check_result(result, trial)

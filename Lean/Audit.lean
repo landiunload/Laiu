@@ -46,8 +46,8 @@ private def checkSpeechGroup (source : String) (words : List String) : IO Unit :
 private def formatBoundaries (boundaries : List (String × String)) : String :=
   String.intercalate ", " (boundaries.map fun (a, b) => s!"{a} | {b}")
 
-#guard sharedVowelBoundaries ["а", "ки", "ииу", "эм"] == [("ки", "ииу")]
-#guard (sharedVowelBoundaries ["ииу", "а", "ки", "эм"]).isEmpty
+#guard sharedVowelBoundaries ["а", "ки", "лэлэ", "эм"] == [("лэлэ", "эм")]
+#guard (sharedVowelBoundaries ["лэлэ", "а", "ки", "эм"]).isEmpty
 
 private def checkNumerals (markdown : String) : IO Unit := do
   let rows := (markdown.splitOn "\n").filterMap fun line => do
@@ -372,36 +372,32 @@ private def checkTimeCompaction (markdown : String) : IO Unit := do
       s!"Для «{original}» ожидается другая форма."
   IO.println s!"Время с наречиями проверено на примерах ({rows.length})."
 
-private def checkTimeClarification (markdown : String) : IO Unit := do
+private def checkNearTimeExamples (markdown : String) : IO Unit := do
   let sectionLines := (markdown.splitOn "\n").dropWhile (fun line =>
-    line.trimAscii.toString != "### Если долготу трудно расслышать")
+    line.trimAscii.toString != "### Близкое время в начале и в конце")
   let rows := (sectionLines.tail.takeWhile (!·.startsWith "#")).filterMap fun line => do
-    let [bare, compact, clear] := cells line | none
-    return (← codeWord bare, ← codeWord compact, ← codeWord clear)
+    let [bare, final, initial] := cells line | none
+    return (← codeWord bare, ← codeWord final, ← codeWord initial)
   let topics : List TemporalAdverbs.Adverb := [.soon, .recently]
   require (rows.length == topics.length) "Нужны тройки со «скоро» и «недавно»."
-  let sound := fun words => Phonology.withoutVowelLength (String.join words)
-  for ((bare, compact, clear), topic) in rows.zip topics do
+  let sound := fun words => Phonology.withoutSoundLength (String.join words)
+  for ((bare, final, initial), topic) in rows.zip topics do
     let bareWords := spokenTokens bare
-    let shortWords := spokenTokens compact
-    let clearWords := spokenTokens clear
+    let finalWords := spokenTokens final
+    let initialWords := spokenTokens initial
     let some explicit := Particles.parseUtterance bareWords |
-      throw (IO.userError s!"Не удалось разобрать короткую реплику «{bare}».")
-    let some marked := TemporalAdverbs.parse clearWords |
-      throw (IO.userError s!"Не удалось разобрать уточнение «{clear}».")
-    let some short := TemporalAdverbs.compact marked .present |
-      throw (IO.userError s!"Частица и наречие расходятся в «{clear}».")
-    let initial := TemporalAdverbs.render short .initial
-    require (marked.adverb == topic && marked.body == explicit &&
-      TemporalAdverbs.render marked .final == clearWords &&
-      TemporalAdverbs.render short .final == shortWords && shortWords.length + 1 == clearWords.length)
-      s!"«{clear}» должно добавлять только совпадающую частицу к «{compact}»."
-    let junctions := TemporalAdverbs.boundaryCount
-    require (junctions shortWords < junctions initial && junctions clearWords == junctions shortWords)
-      s!"«{clear}» должно сохранять число стыков из «{compact}»."
-    require (sound bareWords == sound shortWords && sound bareWords != sound clearWords)
-      s!"Уточнение «{clear}» должно восстанавливать различие с «{bare}»."
-  IO.println s!"Уточнение близкого времени: {rows.length} примера различимы без долготы."
+      throw (IO.userError s!"Не удалось разобрать обычное время «{bare}».")
+    let some timed := TemporalAdverbs.parse finalWords |
+      throw (IO.userError s!"Не удалось разобрать близкое время «{final}».")
+    require (timed.adverb == topic && TemporalAdverbs.parse initialWords == some timed &&
+      TemporalAdverbs.render timed .final == finalWords && TemporalAdverbs.render timed .initial == initialWords &&
+      timed.body == { explicit with clause := { explicit.clause with time := .implicit } } &&
+      timed.adverb.tense == explicit.clause.time.written)
+      s!"В вариантах «{final}» и «{initial}» должно сохраняться одно событие с тем же временем."
+    require (sound bareWords != sound finalWords && sound bareWords != sound initialWords &&
+      TemporalAdverbs.boundaryCount finalWords < TemporalAdverbs.boundaryCount initialWords)
+      s!"Близкое время в «{final}» и «{initial}» должно отличаться от обычного."
+  IO.println s!"Близкое время: {rows.length} примера сверены в обоих порядках."
 
 private def checkDistinctWordSound (word : String) : IO Unit := do
   let key := Phonology.withoutVowelLength word
@@ -561,27 +557,33 @@ private def checkCoordinationProfiles : IO Unit := do
           checkSpeechGroup "Ряды действий о движении" short
   IO.println s!"Ряды из трёх действий: {checked} случаев; короче — {shortened}; меньше повторных стыков при той же длине — {clearer}."
 
-private def checkTimeClarificationProfiles : IO Unit := do
-  let clauses := movementPhrases [.past, .future]
+private def checkNearTimeProfiles : IO Unit := do
+  let times : List Syntax.Time := [.past, .present, .future]
+  let clauses := movementPhrases times
   let questions : List (Option Particles.Question) :=
     [none, some .neutral, some (.biased .confirm), some (.biased .deny)]
-  let sound := fun words => Phonology.withoutVowelLength (String.join words)
-  let junctions := TemporalAdverbs.boundaryCount
-  let mut repairs := 0
+  let sound := fun words => Phonology.withoutSoundLength (String.join words)
+  for tense in [Logic.Tense.past, .present, .future] do
+    let word := (TemporalAdverbs.Adverb.forTense tense).word
+    let aliases := Morphology.reservedForms.filter fun form =>
+      Phonology.withoutSoundLength form == Phonology.withoutSoundLength word
+    require (aliases == [word]) s!"Совпадение наречия «{word}» с другими словарными формами."
   for clause in clauses do
-    let adverb : TemporalAdverbs.Adverb := if clause.time == .past then .recently else .soon
+    let tense := clause.time.written.getD .present
+    let adverb := TemporalAdverbs.Adverb.forTense tense
     for question in questions do
       let marked : TemporalAdverbs.TimedUtterance := ⟨⟨clause, question⟩, adverb⟩
-      let compact := marked.withoutTimeParticle
-      let bare := Particles.renderUtterance marked.body
-      let clear := TemporalAdverbs.render marked .final
-      let short := TemporalAdverbs.render compact .final
-      require (TemporalAdverbs.compact marked .present == some compact && junctions clear ≤ junctions short &&
-        sound clear != sound bare)
-        s!"Не удалось уточнить время в «{String.intercalate " " short}»."
-      if sound short == sound bare && junctions short < junctions (TemporalAdverbs.render compact .initial) then
-        repairs := repairs + 1
-  IO.println s!"Уточнение времени проверено в {clauses.length * questions.length} случаях; в {repairs} короткая форма сливается, а перенос добавляет стык."
+      let short := marked.withoutTimeParticle
+      require (TemporalAdverbs.compact marked .present == some short &&
+        short.resolvedTime .present == some tense)
+        s!"Сокращение меняет время в «{String.intercalate " " (Syntax.render clause)}»."
+      let ordinary := (.implicit :: times).map fun time =>
+        sound (Particles.renderUtterance ⟨{ clause with time }, question⟩)
+      for position in [TemporalAdverbs.Position.initial, .final] do
+        let words := TemporalAdverbs.render short position
+        require (TemporalAdverbs.parse words == some short && !ordinary.contains (sound words))
+          s!"Близкое время теряется в «{String.intercalate " " words}»."
+  IO.println s!"Близкое время: {clauses.length * questions.length} утверждений и вопросов различимы с обычным временем в обоих порядках."
 
 private def checkVoiceExamples (markdown : String) : IO Unit := do
   let rows := (markdown.splitOn "\n").filterMap fun line => do
@@ -905,10 +907,13 @@ private def checkLigatures (phrases : List String) : IO Unit := do
         counts := counts.insert pair (counts.getD pair 0 + 1)
     ordinary := ordinary + glyphs.length
     compact := compact + joined.length
-  let best := (counts.toList.mergeSort fun first second => first.2 ≥ second.2).take 3
+  let byFrequency := counts.toList.mergeSort fun first second => first.2 ≥ second.2
+  let best := byFrequency.take 3
   require (ordinary - compact == (best.map Prod.snd).sum)
     "Три действующие связки не достигают верхней границы для этого корпуса."
-  let ranked := best.map fun ((first, second), count) => s!"{String.ofList [first, second]} ({count})"
+  let cutoff := (best.getLast?.map Prod.snd).getD 0
+  let ranked := (byFrequency.takeWhile (fun pair => pair.2 ≥ cutoff)).map
+    fun ((first, second), count) => s!"{String.ofList [first, second]} ({count})"
   IO.println s!"Связки: {phrases.length} фраз, {ordinary} / {compact} знаков. {String.intercalate ", " ranked}."
 
 private def lengthCollisions (forms : List String) (normalize : String → String) : List (List String) :=
@@ -978,8 +983,8 @@ def main (args : List String) : IO Unit := do
   checkTemporalAdverbs adverbs
   checkBriefDuration adverbs
   checkTimeCompaction adverbs
-  checkTimeClarification adverbs
-  checkTimeClarificationProfiles
+  checkNearTimeExamples adverbs
+  checkNearTimeProfiles
   let connectors ← IO.FS.readFile (vault / "Подчинительные союзы.md")
   checkConditionals connectors
   checkChoices connectors

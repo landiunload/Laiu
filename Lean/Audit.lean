@@ -127,8 +127,42 @@ private def checkAttribution (markdown : String) : IO Unit := do
       checkSpeechGroup "Вложенные предложения.md" group
   IO.println s!"Источник сведений: {rows.length} примеров, проверены источник, уверенность и содержание."
 
+private def pronunciationVariants : List Char → List (List Char)
+  | [] => [[]]
+  | letter :: letters =>
+    let endings := pronunciationVariants letters
+    (Pronunciation.phones letter).flatMap fun sound => endings.map (sound :: ·)
+
+private def readIpa (cell : String) : Option (List Char) := do
+  let '[' :: sounds := cell.toList | none
+  if sounds.getLast? == some ']' then return sounds.dropLast.filter (· != '.')
+  else none
+
+private def checkPronunciation (markdown : String) : IO Unit := do
+  let sectionLines := (markdown.splitOn "\n").dropWhile (fun line =>
+    line.trimAscii.toString != "### Варианты произношения")
+  let rows := sectionLines.tail.takeWhile (!·.startsWith "#") |>.filterMap fun line => do
+    let [written, first, second] := cells line | none
+    return (← codeWord written, ← readIpa first, ← readIpa second)
+  require (!rows.isEmpty) "В фонологии не найдены примеры вариантов произношения."
+  let known := Morphology.reservedForms.eraseDups
+  for (written, first, second) in rows do
+    require (known.contains written && first != second &&
+      [first, second].all (fun sounds => Pronunciation.decode sounds == some written.toList))
+      s!"Варианты произношения «{written}» не восстанавливают одно и то же слово."
+  let mut count := 0
+  for word in known do
+    let variants := pronunciationVariants word.toList
+    for variant in variants do
+      require (Pronunciation.decode variant == some word.toList)
+        s!"Вариант «{String.ofList variant}» меняет запись «{word}»."
+    count := count + variants.length
+  IO.println s!"Произношение: {count} последовательностей для {known.length} форм, примеров в справочнике — {rows.length}."
+
 private def checkListeningExamples (markdown : String) : IO Unit := do
-  let rows := (markdown.splitOn "\n").filterMap fun line => do
+  let sectionLines := (markdown.splitOn "\n").dropWhile (fun line =>
+    line.trimAscii.toString != "## Проверка звучания")
+  let rows := (sectionLines.tail.takeWhile (!·.startsWith "## ")).filterMap fun line => do
     let [left, right, expected] := cells line | none
     return (← codeWord left, ← codeWord right, expected)
   require (!rows.isEmpty) "В фонологии не найдены пары для проверки звучания."
@@ -1411,6 +1445,7 @@ def main (args : List String) : IO Unit := do
   checkAttribution (← IO.FS.readFile (vault / "Вложенные предложения.md"))
   checkAttributionMarker
   let sounds ← IO.FS.readFile (vault / "Фонология.md")
+  checkPronunciation sounds
   checkListeningExamples sounds
   checkSoundRatings sounds
   checkMovementProfiles

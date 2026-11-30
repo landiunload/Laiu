@@ -15,6 +15,7 @@ import Laiu.Phonology
 import Laiu.Possessives
 import Laiu.PolarityAnswers
 import Laiu.Preference
+import Laiu.Pronunciation
 import Laiu.Pronouns
 import Laiu.References
 import Laiu.Repetitions

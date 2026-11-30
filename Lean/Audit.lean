@@ -971,14 +971,6 @@ private def checkNewRoot (root : String) (family : List String) : IO Unit := do
     s!"«{root}» совпадает с сочетанием двух прежних форм без долготы и границы слов."
   IO.println s!"{root}: {family.length} форм без совпадений с остальным словарём. Основное слово различимо с двумя словами подряд."
 
-private def checkAffection (grammar : String) : IO Unit := do
-  let adjective := "мэли"
-  let degrees := [adjective, Morphology.superlative adjective]
-  let family := degrees ++ (["ал", "у", "алам"].map (Morphology.attach adjective))
-  require (["ви там", "мэли там", "мэли ир, и мил а."].all (fun phrase => grammar.contains ("`" ++ phrase ++ "`")))
-    "Не совпадают примеры ласкового прилагательного."
-  checkNewRoot adjective family
-
 private def profileSplits (profile : String) : List (String × String) :=
   let sounds := profile.toList
   let splitAt i j := (String.ofList (sounds.take i), String.ofList (sounds.drop j))
@@ -991,6 +983,86 @@ private def matchesWords (known : Std.HashSet String) (profile : String) : Nat �
   | 1 => known.contains profile
   | n + 2 => (profileSplits profile).any fun (left, right) =>
     known.contains left && matchesWords known right (n + 1)
+
+private def checkRestrictions (grammar : String) : IO Unit := do
+  let marker := Restriction.marker
+  checkNewRoot marker [marker]
+  let known := Morphology.reservedForms.filter (· != marker)
+  let profiles : Std.HashSet String := .ofList (known.map Phonology.withoutSoundLength)
+  require (!matchesWords profiles (Phonology.withoutSoundLength marker) 3)
+    "Бэло совпадает с цепочкой из трёх слов при потере границ и долготы."
+  require (known.all (fun word => word.toList.getLast? != marker.toList.head?))
+    "Бэло образует стык одинаковых согласных с проверенной словарной формой."
+  let sectionLines := (grammar.splitOn "\n").dropWhile (fun line =>
+    line.trimAscii.toString != "### Только одна группа")
+  let lines := sectionLines.tail.takeWhile (!·.startsWith "#")
+  let rows := lines.filterMap fun line => do
+    let [exampleText, expected, _] := cells line | none
+    return (← codeWord exampleText, expected)
+  require (rows.map Prod.snd == ["исполнитель", "предмет", "получатель", "источник", "действие", "исполнитель"])
+    "В таблице бэло должны быть все области действия и пример с отрицанием."
+  for (exampleText, expected) in rows do
+    let words := tokens exampleText
+    let some reading := Restriction.parse words |
+      throw (IO.userError s!"«{exampleText}» не читается с бэло.")
+    require (reading.scope.map Restriction.Scope.name == some expected &&
+      reading.event.negative == words.contains "ли" &&
+      Restriction.render reading == some words)
+      s!"«{exampleText}» меняет область действия, отрицание или порядок слов."
+    checkSpeechGroup "Фразы с бэло" words
+  let questions := lines.flatMap (fun line => codeSpans (line.splitOn "`")) |>.filterMap fun text =>
+    let words := spokenTokens text
+    if words.getLast? == some "эм" && words.contains marker then some words else none
+  let [question] := questions | throw (IO.userError "Нужен один вопрос с бэло в примерах.")
+  let read := Restriction.parse question.dropLast
+  require (read.bind Restriction.Reading.scope == some .item)
+    "В вопросе-предложении бэло должно ограничивать предмет."
+  checkSpeechGroup "Вопрос с бэло" question
+  IO.println s!"Бэло: проверены {rows.length} утверждений и один вопрос из грамматики."
+
+private def checkRestrictionProfiles : IO Unit := do
+  let arrangements : List (Option Syntax.Person × Option Syntax.Person) :=
+    (none, none) :: personalPronouns.flatMap fun person =>
+      [(some person, none), (none, some person), (some person, some .speaker)]
+  let joinsMarker (boundary : String × String) :=
+    boundary.1 == Restriction.marker || boundary.2 == Restriction.marker
+  let mut seen : Std.HashSet String := {}
+  let mut marked := 0
+  for actor in personalPronouns do
+    for item in [TransferAnswers.Item.water, .food] do
+      for action in [TransferAnswers.Action.take, .give] do
+        for time in [Syntax.Time.past, .present, .future] do
+          for negative in [false, true] do
+            for (source, recipient) in arrangements do
+              let event : Restriction.Event := ⟨actor, negative, .neutral, action, time, false,
+                item, source, recipient⟩
+              let base := (Restriction.render ⟨event, none⟩).getD []
+              let scopes : List (Option Restriction.Scope) := [none, some .actor, some .action, some .item] ++
+                (source.toList.map fun _ => some .source) ++ (recipient.toList.map fun _ => some .recipient)
+              for scope in scopes do
+                let reading : Restriction.Reading := ⟨event, scope⟩
+                let some words := Restriction.render reading |
+                  throw (IO.userError "Бэло пропало после явно названной группы.")
+                require (Restriction.parse words == some reading && words.length == base.length +
+                  (if scope.isSome then 1 else 0))
+                  s!"Неверное восстановление или длина фразы «{String.intercalate " " words}»."
+                let profile := Phonology.withoutSoundLength (String.join words)
+                require (!seen.contains profile &&
+                  !(sharedVowelBoundaries words).any joinsMarker &&
+                  !(Phonology.sharedConsonantBoundaries words).any joinsMarker)
+                  s!"Совпадение или новый стык во фразе «{String.intercalate " " words}»."
+                checkSpeechGroup "Фразы с бэло" words
+                seen := seen.insert profile
+                if scope.isSome then marked := marked + 1
+  IO.println s!"Бэло в передаче: {marked} фраз с ограничением, {seen.size - marked} без него, все профили различны."
+
+private def checkAffection (grammar : String) : IO Unit := do
+  let adjective := "мэли"
+  let degrees := [adjective, Morphology.superlative adjective]
+  let family := degrees ++ (["ал", "у", "алам"].map (Morphology.attach adjective))
+  require (["ви там", "мэли там", "мэли ир, и мил а."].all (fun phrase => grammar.contains ("`" ++ phrase ++ "`")))
+    "Не совпадают примеры ласкового прилагательного."
+  checkNewRoot adjective family
 
 private def checkRepetitions (numbers modality questions : String) : IO Unit := do
   let family := Morphology.repetitionForms
@@ -1438,6 +1510,8 @@ def main (args : List String) : IO Unit := do
   checkDeixis grammar
   checkClearPronouns grammar
   checkAffection grammar
+  checkRestrictions grammar
+  checkRestrictionProfiles
   checkActivityRoles (← IO.FS.readFile (vault / "Деривация.md"))
   let numbers ← IO.FS.readFile (vault / "Числа.md")
   checkNumerals numbers

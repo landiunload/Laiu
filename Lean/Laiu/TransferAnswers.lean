@@ -25,7 +25,7 @@ def Action.word : Action → String
   | .take => "ку"
   | .give => "му"
 
-private def readAction : String → Option Action
+def readAction : String → Option Action
   | "ку" => some .take
   | "му" => some .give
   | _ => none
@@ -38,7 +38,7 @@ def Item.word : Item → String
   | .water => "ил"
   | .food => "вус"
 
-private def readItem : String → Option Item
+def readItem : String → Option Item
   | "ил" => some .water
   | "вус" => some .food
   | _ => none

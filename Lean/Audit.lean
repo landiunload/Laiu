@@ -307,7 +307,7 @@ private def checkTransferAnswers (markdown : String) : IO Unit := do
   let rows := (sectionLines.tail.takeWhile (!·.startsWith "#")).filterMap fun line => do
     let [question, full, short, _] := cells line | none
     return (← codeWord question, ← codeWord full, ← codeWord short)
-  require (!rows.isEmpty) "Не найдены короткие ответы о передаче."
+  require (rows.length == 8) "В передаче нужны примеры обычного и повторного действия."
   let mut removed := 0
   for (question, full, short) in rows do
     let some context := TransferAnswers.readQuestion (spokenTokens question) |
@@ -321,6 +321,77 @@ private def checkTransferAnswers (markdown : String) : IO Unit := do
       s!"Ответ «{short}» на «{question}» не восстанавливает «{full}»."
     removed := removed + (Phonology.sharedVowelBoundaries fullWords).length
   IO.println s!"Передача: восстановлено коротких ответов — {rows.length}, убрано стыков — {removed}."
+
+private def transferAnswerCases : List TransferAnswers.Context :=
+  let roles : List TransferAnswers.Role := [.source, .recipient]
+  let times : List Syntax.Time := [.implicit, .past, .present, .future]
+  let others := none :: Syntax.Person.all.map some
+  let predicates := [TransferAnswers.Action.take, .give].flatMap fun action =>
+    [Syntax.Phase.neutral, .starts, .stops].flatMap fun phase =>
+    times.flatMap fun time =>
+    [false, true].map fun result => (action, phase, time, result)
+  let modifiers := [false, true].flatMap fun negative =>
+    [false, true].map fun again => (negative, again)
+  roles.flatMap fun role =>
+  [TransferAnswers.Item.water, .food].flatMap fun item =>
+  others.flatMap fun other =>
+  predicates.flatMap fun (action, phase, time, result) =>
+    modifiers.map fun (negative, again) => ⟨role, action, phase, time, result, item, negative, again, other⟩
+
+private def checkRecurringTransferAnswers : IO Unit := do
+  let mut answers := 0
+  for context in transferAnswerCases do
+    let ⟨role, action, phase, time, result, item, negative, again, other⟩ := context
+    let interrogative := if role == .source then "эмэн" else "эмкуа"
+    let polarity := if negative then ["ли"] else []
+    let recurrence := if again then [Repetitions.againWord] else []
+    let knownWords := other.toList.flatMap fun person => [role.other.marker, person.clearWord]
+    let body := polarity ++ recurrence ++ phase.words ++ [action.word] ++ time.words ++
+      (if result then ["ка"] else []) ++ [item.word] ++ knownWords
+    let explicit := interrogative :: "а" :: body
+    let short := interrogative :: body
+    require (TransferAnswers.readQuestion explicit == some context &&
+      TransferAnswers.readQuestion short (some .one) == some context &&
+      (TransferAnswers.readQuestion short).isNone &&
+      (TransferAnswers.readQuestion short (some .group)).isNone &&
+      TransferAnswers.compactQuestion (some .one) explicit == short &&
+      TransferAnswers.compactQuestion (some .group) explicit == explicit)
+      s!"При сокращении «{String.intercalate " " explicit}» меняется вопрос."
+    let removedJunctions := if role == .recipient then 1 else 0
+    require ((sharedVowelBoundaries explicit).length ==
+      (sharedVowelBoundaries short).length + removedJunctions)
+      s!"Сокращение «{String.intercalate " " short}» меняет лишний звуковой стык."
+    checkSpeechGroup "Короткий вопрос о передаче" short
+    let respondent := if other == some .speaker then Syntax.Person.listener else .speaker
+    let utterance := TransferAnswers.full context respondent
+    let revised := [
+      { context with negative := !negative },
+      { context with again := !again },
+      { context with time := if time == .future then .past else .future },
+      { context with knownOther := some (if other == some .man then .woman else .man) },
+      { context with role := role.other }
+    ]
+    for correction in revised do
+      let corrected := TransferAnswers.full correction respondent
+      require (utterance != corrected &&
+        TransferAnswers.compact (some context) corrected == corrected)
+        "Короткий ответ скрывает поправку к вопросу о передаче."
+    for person in Syntax.Person.all do
+      let full := TransferAnswers.full context person
+      let source := if role == .source then some person else other
+      let recipient := if role == .recipient then some person else other
+      let expected : Restriction.Reading :=
+        ⟨⟨.speaker, negative, phase, action, time, result, item, source, recipient⟩, none⟩
+      let verbStart := ["и"] ++ polarity ++ recurrence ++ phase.words ++ [action.word]
+      require (full.take verbStart.length == verbStart &&
+        Restriction.parse (full.filter (· != Repetitions.againWord)) == some expected &&
+        TransferAnswers.compact (some context) full == [person.word] &&
+        TransferAnswers.recover (some context) [person.clearWord] == some full &&
+        TransferAnswers.recover (some context) [role.marker, person.clearWord] == some full &&
+        (TransferAnswers.recover (some context) [role.other.marker, person.clearWord]).isNone)
+        s!"Ответ «{String.intercalate " " full}» теряет повтор, отрицание или участника."
+      answers := answers + 1
+  IO.println s!"Передача и повтор: {transferAnswerCases.length} контекстов вопроса и {answers} коротких ответов."
 
 private def checkTimeAnswers (markdown : String) : IO Unit := do
   let sectionLines := (markdown.splitOn "\n").dropWhile (fun line =>
@@ -1766,6 +1837,7 @@ def main (args : List String) : IO Unit := do
   checkShortQuestions questions
   let transfer ← IO.FS.readFile (vault / "Обладание и передача.md")
   checkTransferAnswers transfer
+  checkRecurringTransferAnswers
   checkPossessives transfer
   let adverbs ← IO.FS.readFile (vault / "Наречия.md")
   checkTemporalAdverbs adverbs

@@ -302,12 +302,12 @@ private def checkSpatialAnswers (markdown : String) : IO Unit := do
   IO.println s!"Короткие ответы: {rows.length} примера восстановлены пословно."
 
 private def checkTransferAnswers (markdown : String) : IO Unit := do
-  let sectionLines := (markdown.splitOn "\n").dropWhile (fun line =>
-    line.trimAscii.toString != "### Короткие ответы о передаче")
-  let rows := (sectionLines.tail.takeWhile (!·.startsWith "#")).filterMap fun line => do
-    let [question, full, short, _] := cells line | none
-    return (← codeWord question, ← codeWord full, ← codeWord short)
-  require (rows.length == 8) "В передаче нужны примеры обычного и повторного действия."
+  let rows := ["### Короткие ответы о передаче", "#### Когда в вопросе есть бэло"].flatMap fun heading =>
+    let sectionLines := (markdown.splitOn "\n").dropWhile (·.trimAscii.toString != heading)
+    (sectionLines.tail.takeWhile (!·.startsWith "#")).filterMap fun line => do
+      let question :: full :: short :: _ := cells line | none
+      return (← codeWord question, ← codeWord full, ← codeWord short)
+  require (rows.length == 13) "В передаче нужны примеры с повтором и ограничением."
   let mut removed := 0
   for (question, full, short) in rows do
     let some context := TransferAnswers.readQuestion (spokenTokens question) |
@@ -336,28 +336,43 @@ private def transferAnswerCases : List TransferAnswers.Context :=
   [TransferAnswers.Item.water, .food].flatMap fun item =>
   others.flatMap fun other =>
   predicates.flatMap fun (action, phase, time, result) =>
-    modifiers.map fun (negative, again) => ⟨role, action, phase, time, result, item, negative, again, other⟩
+    modifiers.map fun (negative, again) => ⟨role, action, phase, time, result, item, negative, again, other, none⟩
+
+private def scopedTransferAnswerCases : List TransferAnswers.Context :=
+  transferAnswerCases.flatMap fun context =>
+    let scopes := [.actor, .action, .item, context.role.scope] ++
+      context.knownOther.toList.map (fun _ => context.role.other.scope)
+    scopes.map fun scope => { context with scope := some scope }
 
 private def checkRecurringTransferAnswers : IO Unit := do
   let mut answers := 0
-  for context in transferAnswerCases do
-    let ⟨role, action, phase, time, result, item, negative, again, other⟩ := context
+  let mut scopedAnswers := 0
+  for context in transferAnswerCases ++ scopedTransferAnswerCases do
+    let ⟨role, action, phase, time, result, item, negative, again, other, scope⟩ := context
     let interrogative := if role == .source then "эмэн" else "эмкуа"
     let polarity := if negative then ["ли"] else []
     let recurrence := if again then [Repetitions.againWord] else []
-    let knownWords := other.toList.flatMap fun person => [role.other.marker, person.clearWord]
-    let body := polarity ++ recurrence ++ phase.words ++ [action.word] ++ time.words ++
-      (if result then ["ка"] else []) ++ [item.word] ++ knownWords
-    let explicit := interrogative :: "а" :: body
-    let short := interrogative :: body
+    let actorMark := Restriction.mark scope .actor
+    let knownWords := other.toList.flatMap fun person =>
+      [role.other.marker, person.clearWord] ++ Restriction.mark scope role.other.scope
+    let body := actorMark ++ polarity ++ recurrence ++ phase.words ++ [action.word] ++ time.words ++
+      (if result then ["ка"] else []) ++ Restriction.mark scope .action ++
+      [item.word] ++ Restriction.mark scope .item ++ knownWords
+    let questionStart := interrogative :: Restriction.mark scope role.scope
+    let explicit := questionStart ++ "а" :: body
+    let bare := questionStart ++ body
+    let actorFocus := scope == some .actor
+    let short := if actorFocus then explicit else bare
+    let bareContext := if actorFocus then { context with scope := some role.scope } else context
     require (TransferAnswers.readQuestion explicit == some context &&
-      TransferAnswers.readQuestion short (some .one) == some context &&
-      (TransferAnswers.readQuestion short).isNone &&
-      (TransferAnswers.readQuestion short (some .group)).isNone &&
+      TransferAnswers.readQuestion bare (some .one) == some bareContext &&
+      (TransferAnswers.readQuestion bare).isNone &&
+      (TransferAnswers.readQuestion bare (some .group)).isNone &&
       TransferAnswers.compactQuestion (some .one) explicit == short &&
-      TransferAnswers.compactQuestion (some .group) explicit == explicit)
+      TransferAnswers.compactQuestion (some .group) explicit == explicit &&
+      (!scope.isSome || (TransferAnswers.readQuestion (explicit ++ [Restriction.marker])).isNone))
       s!"При сокращении «{String.intercalate " " explicit}» меняется вопрос."
-    let removedJunctions := if role == .recipient then 1 else 0
+    let removedJunctions := if role == .recipient && !actorFocus && scope != some role.scope then 1 else 0
     require ((sharedVowelBoundaries explicit).length ==
       (sharedVowelBoundaries short).length + removedJunctions)
       s!"Сокращение «{String.intercalate " " short}» меняет лишний звуковой стык."
@@ -368,9 +383,9 @@ private def checkRecurringTransferAnswers : IO Unit := do
       { context with negative := !negative },
       { context with again := !again },
       { context with time := if time == .future then .past else .future },
-      { context with knownOther := some (if other == some .man then .woman else .man) },
-      { context with role := role.other }
-    ]
+      { context with knownOther := some (if other == some .man then .woman else .man) }
+    ] ++ if scope.isSome then [{ context with scope := none }]
+      else [{ context with role := role.other }]
     for correction in revised do
       let corrected := TransferAnswers.full correction respondent
       require (utterance != corrected &&
@@ -381,17 +396,18 @@ private def checkRecurringTransferAnswers : IO Unit := do
       let source := if role == .source then some person else other
       let recipient := if role == .recipient then some person else other
       let expected : Restriction.Reading :=
-        ⟨⟨.speaker, negative, phase, action, time, result, item, source, recipient⟩, none⟩
-      let verbStart := ["и"] ++ polarity ++ recurrence ++ phase.words ++ [action.word]
+        ⟨⟨.speaker, negative, phase, action, time, result, item, source, recipient⟩, scope⟩
+      let verbStart := ["и"] ++ actorMark ++ polarity ++ recurrence ++ phase.words ++ [action.word]
       require (full.take verbStart.length == verbStart &&
         Restriction.parse (full.filter (· != Repetitions.againWord)) == some expected &&
         TransferAnswers.compact (some context) full == [person.word] &&
         TransferAnswers.recover (some context) [person.clearWord] == some full &&
         TransferAnswers.recover (some context) [role.marker, person.clearWord] == some full &&
         (TransferAnswers.recover (some context) [role.other.marker, person.clearWord]).isNone)
-        s!"Ответ «{String.intercalate " " full}» теряет повтор, отрицание или участника."
-      answers := answers + 1
+        s!"Ответ «{String.intercalate " " full}» теряет повтор, отрицание, участника или ограничение."
+      if scope.isSome then scopedAnswers := scopedAnswers + 1 else answers := answers + 1
   IO.println s!"Передача и повтор: {transferAnswerCases.length} контекстов вопроса и {answers} коротких ответов."
+  IO.println s!"Передача с бэло: {scopedTransferAnswerCases.length} контекста вопроса и {scopedAnswers} коротких ответа."
 
 private def checkTimeAnswers (markdown : String) : IO Unit := do
   let sectionLines := (markdown.splitOn "\n").dropWhile (fun line =>

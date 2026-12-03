@@ -1,5 +1,5 @@
 import Laiu.Pronouns
-import Laiu.TransferAnswers
+import Laiu.TransferWords
 
 namespace Laiu.Restriction
 
@@ -41,7 +41,7 @@ def Scope.hasTarget (slot : Scope) (event : Event) : Bool :=
   | .recipient => event.recipient.isSome
   | _ => true
 
-private def mark (scope : Option Scope) (slot : Scope) : List String :=
+def mark (scope : Option Scope) (slot : Scope) : List String :=
   if scope == some slot then [marker] else []
 
 private def roleWords (role : Role) (person : Option Person) (marked : List String) : List String :=
@@ -80,7 +80,7 @@ private def takeRole (role : Role) (words : List String) :
     else some ((none, false), words)
   | _ => some ((none, false), words)
 
-private def readScope (marks : List (Scope × Bool)) : Option (Option Scope) :=
+def readScope (marks : List (Scope × Bool)) : Option (Option Scope) :=
   match (marks.filter Prod.snd).map Prod.fst with
   | [] => some none
   | [slot] => some (some slot)

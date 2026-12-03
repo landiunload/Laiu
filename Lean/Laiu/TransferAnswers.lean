@@ -1,52 +1,19 @@
 import Laiu.OpenQuestions
 import Laiu.Pronouns
 import Laiu.Repetitions
+import Laiu.Restriction
 
 namespace Laiu.TransferAnswers
 
 open Syntax
 
-inductive Role where
-  | source | recipient
-  deriving DecidableEq, Repr
-
-def Role.marker : Role → String
-  | .source => "эн"
-  | .recipient => "куа"
-
-def Role.other : Role → Role
-  | .source => .recipient
-  | .recipient => .source
+def Role.scope : Role → Restriction.Scope
+  | .source => .source
+  | .recipient => .recipient
 
 private def readRole : String → Option Role
   | "эмэн" => some .source
   | "эмкуа" => some .recipient
-  | _ => none
-
-inductive Action where
-  | take | give
-  deriving DecidableEq, Repr
-
-def Action.word : Action → String
-  | .take => "ку"
-  | .give => "му"
-
-def readAction : String → Option Action
-  | "ку" => some .take
-  | "му" => some .give
-  | _ => none
-
-inductive Item where
-  | water | food
-  deriving DecidableEq, Repr
-
-def Item.word : Item → String
-  | .water => "ил"
-  | .food => "вус"
-
-def readItem : String → Option Item
-  | "ил" => some .water
-  | "вус" => some .food
   | _ => none
 
 /-- A question to one addressee, asking for one participant of a transfer. -/
@@ -60,45 +27,90 @@ structure Context where
   negative : Bool := false
   again : Bool := false
   knownOther : Option Person := none
+  scope : Option Restriction.Scope := none
   deriving DecidableEq, Repr
 
-private def readOther (role : Role) : List String → Option (Option Person)
-  | [] => some none
-  | [marker, word] =>
-    if marker == role.other.marker then (readPerson (Pronouns.normalizeWord word)).map some else none
+private def readOther (role : Role) : List String → Option (Option Person × Bool)
+  | [] => some (none, false)
+  | marker :: word :: tail => do
+    if marker != role.other.marker then none else
+      let person ← readPerson (Pronouns.normalizeWord word)
+      let (focused, tail) := takeFlag Restriction.marker tail
+      if tail.isEmpty then some (some person, focused) else none
   | _ => none
 
 private def readExplicitQuestion : List String → Option Context
-  | interrogative :: "а" :: rest => do
+  | interrogative :: words => do
     let role ← readRole interrogative
+    let (askedFocus, words) := takeFlag Restriction.marker words
+    let "а" :: rest := words | none
+    let (actorFocus, rest) := takeFlag Restriction.marker rest
     let (negative, rest) := takeFlag "ли" rest
     let (again, rest) := takeFlag Repetitions.againWord rest
     let (phase, rest) := takePhase rest
     let action ← rest.head?.bind readAction
     let (time, rest) := takeTime rest.tail
     let (result, rest) := takeFlag "ка" rest
+    let (actionFocus, rest) := takeFlag Restriction.marker rest
     let item ← rest.head?.bind readItem
-    let knownOther ← readOther role rest.tail
-    return ⟨role, action, phase, time, result, item, negative, again, knownOther⟩
+    let (itemFocus, rest) := takeFlag Restriction.marker rest.tail
+    let (knownOther, otherFocus) ← readOther role rest
+    let scope ← Restriction.readScope [(role.scope, askedFocus), (.actor, actorFocus),
+      (.action, actionFocus), (.item, itemFocus), (role.other.scope, otherFocus)]
+    return ⟨role, action, phase, time, result, item, negative, again, knownOther, scope⟩
   | _ => none
 
+private def splitAskedFocus : List String → Bool × List String
+  | interrogative :: rest =>
+    let (focused, rest) := takeFlag Restriction.marker rest
+    (focused, interrogative :: rest)
+  | [] => (false, [])
+
+private def putAskedFocus (focused : Bool) : List String → List String
+  | interrogative :: rest => interrogative :: (if focused then Restriction.marker :: rest else rest)
+  | [] => []
+
+private def restoreSubject (active : Option Directives.Addressee) (words : List String) : List String :=
+  let (focused, bare) := splitAskedFocus words
+  putAskedFocus focused (OpenQuestions.restore active bare)
+
 def readQuestion (words : List String) (active : Option Directives.Addressee := none) : Option Context :=
-  readExplicitQuestion (OpenQuestions.restore active words)
+  readExplicitQuestion (restoreSubject active words)
 
 def compactQuestion (active : Option Directives.Addressee) (words : List String) : List String :=
-  OpenQuestions.compact active (fun explicit => (readExplicitQuestion explicit).isSome) words
+  let (focused, bare) := splitAskedFocus words
+  let valid := fun explicit => (readExplicitQuestion (putAskedFocus focused explicit)).isSome
+  let short := putAskedFocus focused (OpenQuestions.compact active valid bare)
+  if restoreSubject active short == words &&
+      (Phonology.sharedVowelBoundaries short).length ≤ (Phonology.sharedVowelBoundaries words).length
+  then short else words
+
+theorem compactQuestion_preserves_scope (active : Option Directives.Addressee) (words : List String)
+    (changed : compactQuestion active words ≠ words) :
+    readQuestion (compactQuestion active words) active = readExplicitQuestion words := by
+  dsimp only [compactQuestion] at changed ⊢
+  split
+  · rename_i admissible
+    simp at admissible
+    exact congrArg readExplicitQuestion admissible.1
+  · rename_i inadmissible
+    rw [ite_eq_right inadmissible] at changed
+    exact False.elim (changed rfl)
 
 private def otherWords (context : Context) : List String :=
-  context.knownOther.toList.flatMap fun person => [context.role.other.marker, person.word]
+  context.knownOther.toList.flatMap fun person =>
+    [context.role.other.marker, person.word] ++ Restriction.mark context.scope context.role.other.scope
 
 private def afterAnswer (context : Context) : List String :=
-  if context.role == .source then otherWords context else []
+  Restriction.mark context.scope context.role.scope ++
+    (if context.role == .source then otherWords context else [])
 
 private def beforeAnswer (context : Context) : List String :=
-  ["и"] ++ (if context.negative then ["ли"] else []) ++
+  ["и"] ++ Restriction.mark context.scope .actor ++ (if context.negative then ["ли"] else []) ++
   (if context.again then [Repetitions.againWord] else []) ++
   context.phase.words ++ [context.action.word] ++ context.time.words ++
-  (if context.result then ["ка"] else []) ++ [context.item.word] ++
+  (if context.result then ["ка"] else []) ++ Restriction.mark context.scope .action ++
+  [context.item.word] ++ Restriction.mark context.scope .item ++
   (if context.role == .recipient then otherWords context else []) ++ [context.role.marker]
 
 def full (context : Context) (person : Person) : List String :=
@@ -188,5 +200,14 @@ example : compact (readQuestion ["эмэн", "а", "ли", "ролу", "ку", "
     ["и", "ли", "ролу", "ку", "ло", "вус", "эн", "у", "куа", "о"] = ["у"] := by decide
 example : recover (readQuestion ["эмкуа", "а", "ролу", "му", "лу", "ил"]) ["амэ"] =
     some ["и", "ролу", "му", "лу", "ил", "куа", "аа"] := by decide
+example : recover (readQuestion ["эмкуа", "ролу", "му", "лу", "ил", "бэло"] (some .one)) ["а"] =
+    some ["и", "ролу", "му", "лу", "ил", "бэло", "куа", "а"] := by decide
+example : recover (readQuestion ["эмкуа", "бэло", "ролу", "му", "лу", "ил"] (some .one)) ["а"] =
+    some ["и", "ролу", "му", "лу", "ил", "куа", "а", "бэло"] := by decide
+example : compactQuestion (some .one) ["эмкуа", "а", "бэло", "му", "ил"] =
+    ["эмкуа", "а", "бэло", "му", "ил"] := by decide
+example : compactQuestion (some .one) ["эмкуа", "бэло", "а", "му", "ил"] =
+    ["эмкуа", "бэло", "му", "ил"] := by decide
+example : readQuestion ["эмкуа", "бэло", "а", "му", "ил", "бэло"] = none := by decide
 
 end Laiu.TransferAnswers

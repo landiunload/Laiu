@@ -187,14 +187,14 @@ private def dialogueReading (text : String) : Option String := do
     reading.scope.map Restriction.Scope.name
   | [reference, reply] =>
     if reply.getLast? == some "эм" then
-      let context ← Syntax.parse reference
+      let context ← Dialogue.Clause.parse reference
       let question ← RepeatQuestions.parse [context] reply
       match question.time with
       | .past => some "прошлое"
       | .future => some "будущее"
       | _ => none
     else
-      let context ← AdditionReplies.Clause.parse reference
+      let context ← Dialogue.Clause.parse reference
       let answer ← AdditionReplies.recover [context] reply
       match context, answer with
       | .movement _, .movement move => some (if move.negative then "отрицание" else "утверждение")
@@ -236,15 +236,15 @@ private def checkDialogueListening (markdown : String) : IO Unit := do
       throw (IO.userError s!"В «{full}» нужны контекст и ответ.")
     let sameMeaning := if code == "repeat" then
       ((do
-        let preceding ← Syntax.parse context
+        let preceding ← Dialogue.Clause.parse context
         let shortQuestion ← RepeatQuestions.parse [preceding] reply
         let fullQuestion ← RepeatQuestions.parse [] explicit
         return shortQuestion == fullQuestion) : Option Bool).getD false
       else ((do
-        let preceding ← AdditionReplies.Clause.parse context
+        let preceding ← Dialogue.Clause.parse context
         let added ← AdditionReplies.recover [preceding] reply
         let "на" :: clause := explicit | none
-        let fullClause ← AdditionReplies.Clause.parse clause
+        let fullClause ← Dialogue.Clause.parse clause
         return added == fullClause) : Option Bool).getD false
     require (context == sameContext && sameMeaning && reply.length < explicit.length)
       s!"В паре «{short} / {full}» изменились контекст или смысл."
@@ -1269,14 +1269,14 @@ private def checkRepeatQuestions (markdown : String) : IO Unit := do
   let rows := (sectionLines.tail.takeWhile (!·.startsWith "#")).filterMap fun line => do
     let [action, short, full] := cells line | none
     return (← codeWord action, ← codeWord short, ← codeWord full)
-  require (!rows.isEmpty) "Не найдены короткие вопросы о повторе."
+  require (rows.length == 8) "В разделе «Ещё раз» нужны вопросы о движении и передаче."
   let mut saved := 0
   for (action, short, full) in rows do
-    let some reference := Syntax.parse (tokens action) |
+    let some reference := Dialogue.Clause.parse (tokens action) |
       throw (IO.userError s!"Не читается контекст «{action}».")
     let some expected := RepeatQuestions.parse [] (tokens full) |
       throw (IO.userError s!"Не читается полный вопрос «{full}».")
-    let ambiguous := [reference, { reference with phase := .starts }]
+    let ambiguous := [reference, .movement ⟨.speaker, false, .neutral, .go, .present, false, none⟩]
     require (RepeatQuestions.compact [reference] expected == tokens short &&
       RepeatQuestions.parse [reference] (tokens short) == some expected &&
       (RepeatQuestions.parse [] (tokens short)).isNone &&
@@ -1285,32 +1285,37 @@ private def checkRepeatQuestions (markdown : String) : IO Unit := do
     saved := saved + ((tokens full).length - (tokens short).length)
   IO.println s!"Короткие вопросы о повторе: {rows.length} примеров, сэкономлено {saved} слов."
 
-private def checkRepeatQuestionProfiles : IO Unit := do
+private def checkRepeatProfiles (label : String) (contexts : List Dialogue.Clause) : IO Unit := do
   let times : List Syntax.Time := [.past, .present, .future]
-  let contexts := (movementPhrases times).filter fun clause =>
-    clause.spatial == none || clause.spatial == some (.location, .garden)
   let mut count := 0
   let mut saved := 0
   for reference in contexts do
     let mut profiles : Std.HashSet String := {}
     for time in times do
       for negative in [false, true] do
-        let expected := {reference with time, negative}
+        let expected := reference.withTimeAndPolarity time negative
         let full := RepeatQuestions.full expected
         let short := RepeatQuestions.compact [reference] expected
         let profile := Phonology.withoutSoundLength (String.join short)
-        require (RepeatQuestions.parse [reference] short == some expected &&
+        require (RepeatQuestions.parse [] full == some expected &&
+          RepeatQuestions.parse [reference] short == some expected &&
           short.length == 2 + (if negative then 1 else 0) + (if time == reference.time then 0 else 1) &&
           !profiles.contains profile && (sharedVowelBoundaries short).isEmpty)
-          s!"В контексте «{String.intercalate " " (Syntax.render reference)}» короткий вопрос «{String.intercalate " " short}» меняет разбор, длину или звук."
+          s!"В контексте «{String.intercalate " " reference.render}» короткий вопрос «{String.intercalate " " short}» меняет разбор, длину или звук."
         checkSpeechGroup "Короткий вопрос о повторе" short
         profiles := profiles.insert profile
         count := count + 1
         saved := saved + (full.length - short.length)
-    let other := {reference with person := if reference.person == .listener then .speaker else .listener}
-    require (RepeatQuestions.compact [reference] other == RepeatQuestions.full other)
-      "В вопросе с другим исполнителем пропущено подлежащее."
-  IO.println s!"Вопросы о повторе в модели движения: {count} фраз, сэкономлено {saved} слов."
+  IO.println s!"Вопросы о повторе в модели {label}: {count} фраз, сэкономлено {saved} слов."
+
+private def checkRepeatQuestionProfiles : IO Unit := do
+  let contexts := (movementPhrases [.past, .present, .future]).filter fun clause =>
+    clause.spatial == none || clause.spatial == some (.location, .garden)
+  checkRepeatProfiles "движения" (contexts.map .movement)
+  for context in contexts do
+    let other := {context with person := if context.person == .listener then .speaker else .listener}
+    require (RepeatQuestions.compact [.movement context] (.movement other) ==
+      RepeatQuestions.full (.movement other)) "В вопросе с другим исполнителем пропущено подлежащее."
 
 private def checkAdditionReplies (markdown : String) : IO Unit := do
   let sectionLines := (markdown.splitOn "\n").dropWhile (fun line =>
@@ -1321,11 +1326,11 @@ private def checkAdditionReplies (markdown : String) : IO Unit := do
   require (rows.length == 7) "В разделе «Я тоже» нужны семь примеров."
   let mut saved := 0
   for (reference, reply, full) in rows do
-    let some before := AdditionReplies.Clause.parse (tokens reference) |
+    let some before := Dialogue.Clause.parse (tokens reference) |
       throw (IO.userError s!"Не читается утверждение «{reference}».")
     let "на" :: explicit := tokens full |
       throw (IO.userError s!"Полная реплика «{full}» должна начинаться с на.")
-    let some after := AdditionReplies.Clause.parse explicit |
+    let some after := Dialogue.Clause.parse explicit |
       throw (IO.userError s!"Не читается полное добавление «{full}».")
     let words := tokens reply
     require (AdditionReplies.compact [before] after == some words &&
@@ -1336,7 +1341,7 @@ private def checkAdditionReplies (markdown : String) : IO Unit := do
     saved := saved + (explicit.length + 1 - words.length)
   IO.println s!"«Тоже»: {rows.length} примера, сэкономлено {saved} слов."
 
-private def additionContexts : List AdditionReplies.Clause :=
+private def additionContexts : List Dialogue.Clause :=
   let moves := (movementPhrases [.past, .present, .future]).filter fun phrase =>
     phrase.spatial == none || phrase.spatial == some (.location, .garden)
   let settings : List (Option Syntax.Person × Option Syntax.Person) :=
@@ -1347,10 +1352,10 @@ private def additionContexts : List AdditionReplies.Clause :=
     [TransferAnswers.Action.take, .give].flatMap fun action =>
     [TransferAnswers.Item.water, .food].flatMap fun item =>
     settings.map fun (source, recipient) =>
-      AdditionReplies.Clause.transfer ⟨⟨actor, negative, .neutral, action, time, false, item, source, recipient⟩, none⟩
+      Dialogue.Clause.transfer ⟨⟨actor, negative, .neutral, action, time, false, item, source, recipient⟩, none⟩
   moves.map .movement ++ transfers
 
-private def scopedAdditionContexts : List AdditionReplies.Clause :=
+private def scopedAdditionContexts : List Dialogue.Clause :=
   additionContexts.flatMap fun
     | .movement _ => []
     | .transfer reading =>
@@ -1358,7 +1363,32 @@ private def scopedAdditionContexts : List AdditionReplies.Clause :=
       (scopes.filter (·.hasTarget reading.event)).map fun scope =>
         .transfer { reading with scope := some scope }
 
-private def checkAdditionContextCases (label : String) (contexts : List AdditionReplies.Clause) :
+private def checkTransferRepeatProfiles : IO Unit := do
+  let transfers := (additionContexts ++ scopedAdditionContexts).filterMap fun
+    | .transfer reading => some reading
+    | .movement _ => none
+  checkRepeatProfiles "передачи" (transfers.map .transfer)
+  let mut count := 0
+  for reading in transfers do
+    let event := reading.event
+    let changed := [
+      { reading with event := { event with actor := if event.actor == .speaker then .listener else .speaker } },
+      { reading with event := { event with source := some (if event.source == some .speaker then .listener else .speaker) } },
+      { reading with event := { event with recipient := some (if event.recipient == some .speaker then .listener else .speaker) } },
+      { reading with event := { event with item := if event.item == .water then .food else .water } },
+      { reading with event := { event with result := !event.result } },
+      { reading with scope := if reading.scope == some .item then none else some .item }
+    ]
+    for revised in changed do
+      let target := Dialogue.Clause.transfer revised
+      let full := RepeatQuestions.full target
+      require (RepeatQuestions.compact [.transfer reading] target == full &&
+        RepeatQuestions.parse [] full == some (RepeatQuestions.resolved target))
+        s!"Вопрос «{String.intercalate " " full}» теряет изменившуюся подробность."
+      count := count + 1
+  IO.println s!"Вопросы о повторе: {count} изменений в передаче потребовали полной формы."
+
+private def checkAdditionContextCases (label : String) (contexts : List Dialogue.Clause) :
     IO Unit := do
   let roles : List AdditionReplies.Role := [.actor, .source, .recipient]
   let mut casesChecked := 0
@@ -1759,6 +1789,7 @@ def main (args : List String) : IO Unit := do
   checkRecurrenceProfiles
   checkRepeatQuestions questions
   checkRepeatQuestionProfiles
+  checkTransferRepeatProfiles
   let garden ← dialogueTurns (← IO.FS.readFile (vault / "Разговор в саду.md"))
   checkGardenDialogue garden
   let benchmark ← checkBenchmarks (← IO.FS.readFile (vault / "Формальный анализ.md"))

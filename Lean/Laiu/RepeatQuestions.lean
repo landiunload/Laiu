@@ -1,15 +1,25 @@
+import Laiu.Dialogue
 import Laiu.Repetitions
 
 namespace Laiu.RepeatQuestions
 
-open Syntax
+open Syntax Dialogue
 
 def short (negative : Bool) (time : Time) : List String :=
   time.words ++ (if negative then ["ли"] else []) ++ [Repetitions.againWord, "эм"]
 
-def full (clause : Phrase) : List String :=
-  [clause.person.word] ++ (if clause.negative then ["ли"] else []) ++ [Repetitions.againWord] ++
-    (Syntax.render { clause with negative := false }).tail ++ ["эм"]
+private def splitPrefix : List String → Option (List String × List String)
+  | subject :: words =>
+    let (focused, words) := takeFlag Restriction.marker words
+    let (negative, words) := takeFlag "ли" words
+    some ([subject] ++ (if focused then [Restriction.marker] else []) ++
+      (if negative then ["ли"] else []), words)
+  | [] => none
+
+def full (clause : Clause) : List String :=
+  match splitPrefix clause.render with
+  | some (header, rest) => header ++ [Repetitions.againWord] ++ rest ++ ["эм"]
+  | none => []
 
 private def readShort (words : List String) : Option (Bool × Time) :=
   let (time, rest) := takeTime words
@@ -17,36 +27,87 @@ private def readShort (words : List String) : Option (Bool × Time) :=
   let (again, rest) := takeFlag Repetitions.againWord rest
   if again && rest == ["эм"] then some (negative, time) else none
 
-private def resolved (clause : Phrase) : Phrase := { clause with time := Attempt.explicitTime clause.time }
+def resolved (clause : Clause) : Clause :=
+  clause.withTimeAndPolarity (Attempt.explicitTime clause.time) clause.negative
 
 /-- Context supplies one action, already expressed from the current speaker's perspective. -/
-def recover (context : List Phrase) (words : List String) : Option Phrase := do
+def recover (context : List Clause) (words : List String) : Option Clause := do
   let [action] := context | none
   let (negative, time) ← readShort words
-  return { action with negative, time := Attempt.inheritedTime action.time time }
+  return action.withTimeAndPolarity (Attempt.inheritedTime action.time time) negative
 
-private def readFull (words : List String) : Option Phrase := do
-  let subject :: rest := words | none
-  let (negative, rest) := takeFlag "ли" rest
+private def readFull (words : List String) : Option Clause := do
+  let (header, rest) ← splitPrefix words
   let (again, rest) := takeFlag Repetitions.againWord rest
   if !again || rest.getLast? != some "эм" then none
   else
-    let words := Pronouns.normalizeWord subject :: (if negative then ["ли"] else []) ++ rest.dropLast
-    return resolved (← Syntax.parse words)
+    return resolved (← Clause.parse (header ++ rest.dropLast))
 
-def parse (context : List Phrase) (words : List String) : Option Phrase :=
-  (recover context words).orElse fun _ => readFull words
+def parse (context : List Clause) (words : List String) : Option Clause :=
+  (readFull words).orElse fun _ => recover context words
+
+private theorem full_is_not_read_from_short (negative : Bool) (time : Time) :
+    readFull (short negative time) = none := by
+  cases negative <;> cases time <;> rfl
+
+private theorem flag_rejoins (flag : String) (words : List String) :
+    (if (takeFlag flag words).1 then [flag] else []) ++ (takeFlag flag words).2 = words := by
+  cases words with
+  | nil => rfl
+  | cons first tail =>
+    by_cases same : first = flag <;> simp [takeFlag, same]
+
+private theorem header_rejoins (words header rest : List String)
+    (parts : splitPrefix words = some (header, rest)) : header ++ rest = words := by
+  cases words with
+  | nil => contradiction
+  | cons subject body =>
+    simp only [splitPrefix, Option.some.injEq, Prod.mk.injEq] at parts
+    rw [← parts.1, ← parts.2]
+    simp only [List.append_assoc, flag_rejoins]
+    rfl
+
+private theorem header_with_question (words header rest : List String)
+    (parts : splitPrefix words = some (header, rest)) :
+    splitPrefix (header ++ [Repetitions.againWord] ++ rest ++ ["эм"]) =
+      some (header, Repetitions.againWord :: rest ++ ["эм"]) := by
+  cases words with
+  | nil => contradiction
+  | cons subject body =>
+    cases focused : (takeFlag Restriction.marker body).1 <;>
+      cases negative : (takeFlag "ли" (takeFlag Restriction.marker body).2).1 <;>
+      simp [splitPrefix, focused, negative] at parts <;>
+      rw [← parts.1] <;> rfl
+
+theorem parse_full (context : List Clause) (clause : Clause)
+    (canonical : Clause.parse clause.render = some clause) :
+    parse context (full clause) = some (resolved clause) := by
+  obtain ⟨header, rest, parts⟩ : ∃ header rest, splitPrefix clause.render = some (header, rest) := by
+    cases written : clause.render with
+    | nil =>
+      have empty : Clause.parse [] = none := rfl
+      rw [written, empty] at canonical
+      contradiction
+    | cons subject body => simp [splitPrefix]
+  have decoded : readFull (header ++ [Repetitions.againWord] ++ rest ++ ["эм"]) =
+      some (resolved clause) := by
+    unfold readFull
+    rw [header_with_question _ _ _ parts]
+    have last : (rest ++ ["эм"]).getLast? = some "эм" := by simp
+    have body : (rest ++ ["эм"]).dropLast = rest := by simp
+    simp [takeFlag, last, body, header_rejoins _ _ _ parts, canonical]
+  simp only [parse, full, parts, decoded] <;> rfl
 
 theorem read_short (negative : Bool) (time : Time) :
     readShort (short negative time) = some (negative, time) := by
   cases negative <;> cases time <;> decide
 
-theorem recover_short (action : Phrase) (negative : Bool) (time : Time) :
+theorem recover_short (action : Clause) (negative : Bool) (time : Time) :
     recover [action] (short negative time) =
-      some { action with negative, time := Attempt.inheritedTime action.time time } := by
+      some (action.withTimeAndPolarity (Attempt.inheritedTime action.time time) negative) := by
   simp [recover, read_short]
 
-theorem recover_needs_one_action (context : List Phrase) (words : List String)
+theorem recover_needs_one_action (context : List Clause) (words : List String)
     (notUnique : context.length ≠ 1) : recover context words = none := by
   cases context with
   | nil => rfl
@@ -55,53 +116,33 @@ theorem recover_needs_one_action (context : List Phrase) (words : List String)
     | nil => contradiction
     | cons second rest => rfl
 
-private theorem full_is_not_short (clause : Phrase) : readShort (full clause) = none := by
-  obtain ⟨person, negative, phase, travel, time, result, spatial⟩ := clause
-  cases person <;> rfl
-
-private theorem read_full (clause : Phrase) : readFull (full clause) = some (resolved clause) := by
-  obtain ⟨person, negative, phase, travel, time, result, spatial⟩ := clause
-  have ordinary := Syntax.parse_render (⟨person, negative, phase, travel, time, result, spatial⟩ : Phrase)
-  cases negative <;>
-    simp [readFull, full, takeFlag, Repetitions.againWord, Pronouns.normalize_standard,
-      List.getLast?_append] <;>
-    simpa [Syntax.render] using
-      congrArg (fun parsed => parsed.bind (fun action => some (resolved action))) ordinary
-
-theorem parse_full (context : List Phrase) (clause : Phrase) :
-    parse context (full clause) = some (resolved clause) := by
-  have unrecoverable : recover context (full clause) = none := by
-    cases context with
-    | nil => rfl
-    | cons action rest =>
-      cases rest with
-      | nil => simp [recover, full_is_not_short]
-      | cons other more => rfl
-  simp [parse, unrecoverable, read_full]
-
-private def candidate (context : List Phrase) (clause : Phrase) : List String :=
+private def candidate (context : List Clause) (clause : Clause) : List String :=
   let time := match context with
     | [action] => if action.time.resolved == clause.time.resolved then .implicit else Attempt.explicitTime clause.time
     | _ => .implicit
   short clause.negative time
 
-def compact (context : List Phrase) (clause : Phrase) : List String :=
+def compact (context : List Clause) (clause : Clause) : List String :=
   let written := candidate context clause
   if recover context written == some (resolved clause) &&
       written.length < (full clause).length &&
       (Phonology.unwantedResemblance written).isNone then written
   else full clause
 
-theorem compact_preserves_question (context : List Phrase) (clause : Phrase) :
+theorem compact_preserves_question (context : List Clause) (clause : Clause)
+    (canonical : Clause.parse clause.render = some clause) :
     parse context (compact context clause) = some (resolved clause) := by
   dsimp only [compact]
   split
   · rename_i accepted
     simp at accepted
-    simp [parse, accepted.1.1]
-  · exact parse_full context clause
+    have notFull : readFull (candidate context clause) = none := by
+      unfold candidate
+      exact full_is_not_read_from_short _ _
+    simp [parse, notFull, accepted.1.1]
+  · exact parse_full context clause canonical
 
-theorem compact_saves_words (context : List Phrase) (clause : Phrase)
+theorem compact_saves_words (context : List Clause) (clause : Clause)
     (shortened : compact context clause ≠ full clause) :
     (compact context clause).length < (full clause).length := by
   dsimp only [compact] at shortened ⊢
@@ -112,8 +153,8 @@ theorem compact_saves_words (context : List Phrase) (clause : Phrase)
   · rename_i rejected
     simp [rejected] at shortened
 
-#guard compact [⟨.inclusive, false, .neutral, .go, .past, false, some (.location, .garden)⟩]
-    ⟨.inclusive, false, .neutral, .go, .future, false, some (.location, .garden)⟩ ==
+#guard compact [.movement ⟨.inclusive, false, .neutral, .go, .past, false, some (.location, .garden)⟩]
+    (.movement ⟨.inclusive, false, .neutral, .go, .future, false, some (.location, .garden)⟩) ==
   ["лу", "ролу", "эм"]
 #guard (parse [] ["ролу", "эм"]).isNone
 

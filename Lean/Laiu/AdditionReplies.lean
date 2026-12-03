@@ -1,13 +1,8 @@
-import Laiu.Restriction
+import Laiu.Dialogue
 
 namespace Laiu.AdditionReplies
 
-open Syntax Restriction
-
-inductive Clause where
-  | movement (phrase : Syntax.Phrase)
-  | transfer (reading : Restriction.Reading)
-  deriving DecidableEq, Repr
+open Syntax Restriction Dialogue
 
 inductive Role where
   | actor | source | recipient
@@ -29,14 +24,6 @@ private def Role.replace (role : Role) (person : Person) (event : Restriction.Ev
   | .actor => { event with actor := person }
   | .source => { event with source := some person }
   | .recipient => { event with recipient := some person }
-
-def Clause.render : Clause → List String
-  | .movement phrase => Syntax.render phrase
-  | .transfer reading => (Restriction.render reading).getD []
-
-def Clause.parse (words : List String) : Option Clause :=
-  ((Syntax.parse (Pronouns.normalize words)).map .movement).orElse fun _ =>
-    (Restriction.parse words).map .transfer
 
 def short (role : Role) (person : Person) : List String :=
   match role with

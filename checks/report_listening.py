@@ -52,7 +52,7 @@ def check_result(result, trial):
     if type(version) is not int or version not in (3, 4):
         raise ValueError("неподдерживаемый формат ответов")
     if result.get("study") != trial.get("study"):
-        raise ValueError("ответы относятся к другой пробе. Проверьте выбор --time или --love")
+        raise ValueError("ответы относятся к другой пробе. Проверьте выбранный режим")
     if source not in ("human", "synthetic") or not re.fullmatch("[0-9a-f]{64}", digest):
         raise ValueError("неизвестный источник записи или неверный идентификатор набора")
     if (source == "synthetic") != (digest == trial["audioSet"]):
@@ -109,7 +109,11 @@ def recognition_rows(trial, predictions, runs):
         entries = left + right
         first_pass = sum(answer["plays"] == 1 and answer["answer"] == answer["played"] for answer in entries)
         repeated = sum(answer["plays"] > 1 for answer in entries)
-        yield (f"| `{first}` | `{second}` | {predictions[code]} | {first_errors}/{len(runs)} | "
+        left_label, right_label = [f"`{phrase}`" for phrase in (first, second)]
+        if meanings := pair.get("meanings"):
+            left_label += f" ({meanings[0]})"
+            right_label += f" ({meanings[1]})"
+        yield (f"| {left_label} | {right_label} | {predictions[code]} | {first_errors}/{len(runs)} | "
                f"{second_errors}/{len(runs)} | {first_pass}/{len(entries)} | {repeated}/{len(entries)} |")
 
 
@@ -136,7 +140,8 @@ def middle_score(scores):
 
 def render_report(trial, predictions, groups, voices, copies):
     study = trial.get("study")
-    title = {"time": "Скоро и недавно", "love": "Люблю и любил"}.get(study, "Звучание Laiu")
+    title = {"time": "Скоро и недавно", "love": "Люблю и любил",
+             "dialogue": "Реплики в разговоре"}.get(study, "Звучание Laiu")
     yield f"# {title} · результаты"
     yield ""
     yield "В отчёте посчитаны прохождения. Один слушатель может пройти пробу несколько раз."
@@ -177,6 +182,8 @@ def main():
     study = parser.add_mutually_exclusive_group()
     study.add_argument("--time", dest="study", action="store_const", const="time", help="проба «Скоро и недавно»")
     study.add_argument("--love", dest="study", action="store_const", const="love", help="проба «Люблю и любил»")
+    study.add_argument("--dialogue", dest="study", action="store_const", const="dialogue",
+                       help="проба «Реплики в разговоре»")
     parser.add_argument("--voice", type=Path, action="append", default=[], help="готовый набор голоса JSON или JS, собранный из WAV")
     parser.add_argument("-o", "--output", type=Path, help="куда сохранить заметку Markdown")
     options = parser.parse_args()

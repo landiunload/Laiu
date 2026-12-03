@@ -177,6 +177,76 @@ private def checkListeningExamples (markdown : String) : IO Unit := do
     require (expected == actual) s!"Проба «{left} / {right}»: различие {actual}."
   IO.println s!"Звучание: {rows.length} пар проверены при потере долготы и границ слов."
 
+private def dialogueParts (text : String) : List (List String) :=
+  ((text.splitOn ".").map spokenTokens).filter (!·.isEmpty)
+
+private def dialogueReading (text : String) : Option String := do
+  match dialogueParts text with
+  | [words] =>
+    let reading ← Restriction.parse words
+    reading.scope.map Restriction.Scope.name
+  | [reference, reply] =>
+    if reply.getLast? == some "эм" then
+      let context ← Syntax.parse reference
+      let question ← RepeatQuestions.parse [context] reply
+      match question.time with
+      | .past => some "прошлое"
+      | .future => some "будущее"
+      | _ => none
+    else
+      let context ← AdditionReplies.Clause.parse reference
+      let answer ← AdditionReplies.recover [context] reply
+      match context, answer with
+      | .movement _, .movement move => some (if move.negative then "отрицание" else "утверждение")
+      | .transfer former, .transfer added =>
+        if former.actor != added.actor then some "новый исполнитель"
+        else if former.recipient != added.recipient then some "новый получатель"
+        else none
+      | _, _ => none
+  | _ => none
+
+private def checkDialogueListening (markdown : String) : IO Unit := do
+  let lines := markdown.splitOn "\n"
+  let recognition := lines.dropWhile (·.trimAscii.toString != "### Разборчивость реплик")
+  let readings := recognition.tail.takeWhile (!·.startsWith "#") |>.filterMap fun line => do
+    let [first, _, second, _, expected] := cells line | none
+    return (← codeWord first, ← codeWord second, expected)
+  let expected := [("исполнитель", "предмет"), ("предмет", "получатель"),
+    ("исполнитель", "получатель"), ("прошлое", "будущее"),
+    ("новый исполнитель", "новый получатель"), ("утверждение", "отрицание")]
+  require (readings.length == expected.length) "Недостаёт заданий разговорной пробы."
+  for ((first, second, difference), (left, right)) in readings.zip expected do
+    let profile := Phonology.withoutSoundLength ∘ String.join ∘ spokenTokens
+    require (dialogueReading first == some left && dialogueReading second == some right &&
+      difference == "сохраняется" && profile first != profile second)
+      s!"Разговорная проба «{first} / {second}» меняет смысл или сливается."
+  let rating := lines.dropWhile (·.trimAscii.toString != "### Мягкость разговорных реплик")
+  let pairs := rating.tail.takeWhile (!·.startsWith "#") |>.filterMap fun line => do
+    let [code, _, short, full] := cells line | none
+    return (code, ← codeWord short, ← codeWord full)
+  require (pairs.map (fun (code, _, _) => code) == ["actor", "recipient", "repeat"])
+    "Для оценки нужны два добавления участника и один вопрос о повторе."
+  for (code, short, full) in pairs do
+    let [context, reply] := dialogueParts short |
+      throw (IO.userError s!"В «{short}» нужны контекст и ответ.")
+    let [sameContext, explicit] := dialogueParts full |
+      throw (IO.userError s!"В «{full}» нужны контекст и ответ.")
+    let sameMeaning := if code == "repeat" then
+      ((do
+        let preceding ← Syntax.parse context
+        let shortQuestion ← RepeatQuestions.parse [preceding] reply
+        let fullQuestion ← RepeatQuestions.parse [] explicit
+        return shortQuestion == fullQuestion) : Option Bool).getD false
+      else ((do
+        let preceding ← AdditionReplies.Clause.parse context
+        let added ← AdditionReplies.recover [preceding] reply
+        let "на" :: clause := explicit | none
+        let fullClause ← AdditionReplies.Clause.parse clause
+        return added == fullClause) : Option Bool).getD false
+    require (context == sameContext && sameMeaning && reply.length < explicit.length)
+      s!"В паре «{short} / {full}» изменились контекст или смысл."
+  IO.println s!"Разговорная проба: {readings.length} пар на разборчивость и {pairs.length} равнозначных пар для оценки."
+
 private def checkSoundRatings (markdown : String) : IO Unit := do
   let sectionLines := (markdown.splitOn "\n").dropWhile (fun line => line.trimAscii.toString != "### Оценка звучания")
   let rows := (sectionLines.tail.takeWhile (!·.startsWith ">")).filterMap fun line => do
@@ -1589,6 +1659,7 @@ def main (args : List String) : IO Unit := do
   let sounds ← IO.FS.readFile (vault / "Фонология.md")
   checkPronunciation sounds
   checkListeningExamples sounds
+  checkDialogueListening sounds
   checkSoundRatings sounds
   checkMovementProfiles
   checkClearPronounProfiles

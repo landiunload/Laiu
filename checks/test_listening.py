@@ -89,6 +89,21 @@ class ListeningReportTests(TestCase):
         with self.assertRaisesRegex(ValueError, "другой пробе"):
             check_result(result, load_listening_material(study="time")[0])
 
+    def test_dialogue_trial_records_meaning_choices_as_phrase_ids(self):
+        trial, predictions = load_listening_material(study="dialogue")
+        self.assertEqual(list(predictions.values()), ["сохраняется"] * 6)
+        self.assertEqual(len(trial["audio"]), 13)
+        meanings = trial["pairs"][0]["meanings"]
+        self.assertEqual(meanings, ["Только ты дашь мне воду.", "Ты дашь мне только воду."])
+        result = self.make_result(trial)
+        checked = check_result(result, trial)
+        self.assertEqual(tuple(map(len, checked)), (12, 6))
+        groups = {("synthetic", trial["audioSet"]): [checked]}
+        report = "\n".join(render_report(trial, predictions, groups, set(), 0))
+        self.assertIn(f"({meanings[0]})", report)
+        with self.assertRaisesRegex(ValueError, "другой пробе"):
+            check_result(result, self.trial)
+
     def test_groups_legacy_and_current_exports_without_counting_copies(self):
         demo = self.make_result()
         legacy = self.make_result()

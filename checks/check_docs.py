@@ -151,18 +151,43 @@ def love_listening_rows():
     ]
 
 
+def dialogue_listening_rows():
+    notes = (ROOT / "Фонология.md").read_text(encoding="utf-8")
+    _, _, recognition = notes.partition("\n### Разборчивость реплик\n")
+    matches = re.findall(
+        r"^\| `([^`\n]+)` \| ([^|\n]+) \| `([^`\n]+)` \| ([^|\n]+) \| (сохраняется|теряется) \|$",
+        recognition.split("\n#", 1)[0], re.MULTILINE,
+    )
+    rows = [(first, second, prediction, first_meaning, second_meaning)
+            for first, first_meaning, second, second_meaning, prediction in matches]
+    if any(first == second or first_meaning == second_meaning
+           for first, second, _, first_meaning, second_meaning in rows):
+        raise ValueError("Разговорное задание требует двух разных смыслов")
+    _, _, ratings = notes.partition("\n### Мягкость разговорных реплик\n")
+    matches = re.findall(r"^\| ([a-z]+) \| ([^|\n]+) \| `([^`\n]+)` \| `([^`\n]+)` \|$",
+                         ratings.split("\n#", 1)[0], re.MULTILINE)
+    preference = [{"id": code, "title": title, "phrases": [first, second]}
+                  for code, title, first, second in matches]
+    return rows, preference
+
+
 LISTENING_STUDIES = {
     None: ("practices.js", "laiuListening", general_listening_rows),
     "time": ("timing.js", "laiuTiming", timing_listening_rows),
     "love": ("love.js", "laiuLove", love_listening_rows),
+    "dialogue": ("dialogue.js", "laiuDialogue", dialogue_listening_rows),
 }
 
 
 def load_listening_material(*, study=None):
     filename, target, read_rows = LISTENING_STUDIES[study]
     rows, preference = read_rows()
-    pairs = [{"id": f"{index:02}", "phrases": [first, second]}
-             for index, (first, second, _) in enumerate(rows, 1)]
+    pairs = []
+    for index, (first, second, _, *meanings) in enumerate(rows, 1):
+        pair = {"id": f"{index:02}", "phrases": [first, second]}
+        if meanings:
+            pair["meanings"] = meanings
+        pairs.append(pair)
     if not preference or len({item["id"] for item in preference}) != len(preference):
         raise ValueError("У пар оценки должны быть разные коды")
     trial = read_trial_script(ROOT / "Звучание" / filename, target)

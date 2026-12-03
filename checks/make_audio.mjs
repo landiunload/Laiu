@@ -51,7 +51,24 @@ const love = {
     { id: "past", title: "Любил", phrases: [past, markedPast] },
   ],
 };
-const shortStudies = new Map([["--time", timing], ["--love", love]]);
+const dialogueRecognition = notes.split("\n### Разборчивость реплик\n")[1]?.split("\n#", 1)[0] ?? "";
+const dialoguePairs = [...dialogueRecognition.matchAll(
+  /^\| `([^`\n]+)` \| ([^|\n]+) \| `([^`\n]+)` \| ([^|\n]+) \| (?:сохраняется|теряется) \|$/gmu,
+)].map(([, first, firstMeaning, second, secondMeaning], index) => ({
+  id: String(index + 1).padStart(2, "0"), phrases: [first, second], meanings: [firstMeaning, secondMeaning],
+}));
+const dialogueRatings = notes.split("\n### Мягкость разговорных реплик\n")[1]?.split("\n#", 1)[0] ?? "";
+const dialoguePreference = [...dialogueRatings.matchAll(
+  /^\| ([a-z]+) \| ([^|\n]+) \| `([^`\n]+)` \| `([^`\n]+)` \|$/gmu,
+)].map(([, id, title, first, second]) => ({ id, title, phrases: [first, second] }));
+if (!dialoguePairs.length || !dialoguePreference.length) throw new Error("В разговорной пробе нужны пары фраз");
+const dialogue = {
+  file: "dialogue.js", global: "laiuDialogue", study: "dialogue",
+  // The Spanish voice weakens intervocalic б to [β].
+  language: "pt",
+  pairs: dialoguePairs, preference: dialoguePreference,
+};
+const shortStudies = new Map([["--time", timing], ["--love", love], ["--dialogue", dialogue]]);
 
 function recordingFiles(trial) {
   const recordings = new Map();
@@ -94,7 +111,7 @@ if (isHuman) {
     worker.set_pitch(53);
     return worker;
   };
-  voice = await makeVoice();
+  voice = await makeVoice(selected.language);
 }
 
 const phonemes = {
@@ -235,7 +252,7 @@ if (!isHuman && !shortStudy) {
   voice = await makeVoice();
   await writeExamples(clips);
   for (const trial of shortStudies.values()) {
-    voice = await makeVoice();
+    voice = await makeVoice(trial.language);
     await writeTrial(trial);
   }
 }

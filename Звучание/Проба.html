@@ -39,6 +39,7 @@
   <script src="practices.js" defer></script>
   <script src="timing.js" defer></script>
   <script src="love.js" defer></script>
+  <script src="dialogue.js" defer></script>
   <script src="recording.js" defer></script>
 </head>
 <body>
@@ -59,6 +60,7 @@
       <nav aria-label="Пробы на слух">
         <a id="studyLink" href="?study=time" hidden>Короткая проба «Скоро и недавно»</a>
         <a id="loveStudyLink" href="?study=love" hidden>Короткая проба «Люблю и любил»</a>
+        <a id="dialogueStudyLink" href="?study=dialogue" hidden>Реплики в разговоре</a>
       </nav>
     </section>
     <section id="recording" hidden aria-labelledby="recordingTitle">
@@ -139,6 +141,7 @@
     const studies = new Map([
       ['time', { key: 'laiuTiming', title: 'Скоро и недавно', count: 'восьми' }],
       ['love', { key: 'laiuLove', title: 'Люблю и любил', count: 'четырёх' }],
+      ['dialogue', { key: 'laiuDialogue', title: 'Реплики в разговоре' }],
     ]);
     const study = studies.get(studyId);
     const suffix = study ? `-${studyId}` : '';
@@ -183,7 +186,7 @@
       $('count').textContent = `${answers.length + 1} из ${trials.length}`;
       $('progress').value = answers.length;
       buttons.forEach((button, index) => {
-        button.textContent = trial.options[index];
+        button.textContent = trial.options[index].label;
         button.disabled = true;
       });
       $('play').textContent = 'Послушать';
@@ -195,8 +198,10 @@
     function start() {
       attempt = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte =>
         byte.toString(16).padStart(2, '0')).join('');
-      trials = shuffle(data.pairs.flatMap(({ id, phrases }) => phrases.map((phrase) =>
-        ({ id, phrase, options: shuffle(phrases) }))));
+      trials = shuffle(data.pairs.flatMap(({ id, phrases, meanings }) => {
+        const options = phrases.map((phrase, index) => ({ phrase, label: meanings?.[index] ?? phrase }));
+        return phrases.map(phrase => ({ id, phrase, options: shuffle(options) }));
+      }));
       answers = [];
       ratingPairs = shuffle(data.preference);
       ratingIndex = 0;
@@ -231,7 +236,7 @@
     buttons.forEach((button, index) => {
       button.onclick = () => {
         const { id, phrase, options } = trials[answers.length];
-        answers.push({ pair: id, played: phrase, answer: options[index], plays: received });
+        answers.push({ pair: id, played: phrase, answer: options[index].phrase, plays: received });
         next();
       };
     });
@@ -347,12 +352,15 @@
       $('start').disabled = false;
       if (study) {
         $('studyTitle').textContent = `${study.title} · Laiu`;
-        $('instructions').textContent = `Выберите услышанную фразу в ${study.count} заданиях. Затем оцените мягкость и приятность двух пар.`;
+        $('instructions').textContent = studyId === 'dialogue'
+          ? `Выберите смысл услышанного. Заданий — ${data.pairs.length * 2}. Затем оцените мягкость и приятность коротких и полных реплик.`
+          : `Выберите услышанную фразу в ${study.count} заданиях. Затем оцените мягкость и приятность двух пар.`;
         $('studyLink').textContent = 'Открыть общую пробу';
         $('studyLink').href = 'Проба.html';
       }
       $('studyLink').hidden = !(study ? window.laiuListening : window.laiuTiming);
       $('loveStudyLink').hidden = !window.laiuLove || studyId === 'love';
+      $('dialogueStudyLink').hidden = !window.laiuDialogue || studyId === 'dialogue';
       if (window.enableLaiuRecording) {
         const bundleName = `laiu-voice${suffix}`;
         window.enableLaiuRecording(Object.keys(data.audio), { show, showMessage, downloadJson, setListeningAudio, bundleName });

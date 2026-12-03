@@ -1,5 +1,6 @@
 import Laiu.Particles
 import Laiu.PredicateContext
+import Laiu.RepeatQuestions
 
 namespace Laiu.PolarityAnswers
 
@@ -40,6 +41,69 @@ def readAnswer : List String → Option Answer
   | ["ла"] => some .confirm
   | ["ли"] => some .deny
   | _ => none
+
+/-- The whole proposition, from the questioner's perspective. Keeping its
+    scope makes rejection distinct from negating the action inside `бэло`. -/
+structure QuestionedAction where
+  clause : Dialogue.Clause
+  repeated : Bool
+  deriving DecidableEq, Repr
+
+def readQuestionedAction (preceding : List Dialogue.Clause) (words : List String) :
+    Option QuestionedAction := do
+  let _ ← words.getLast?.bind readQuestion
+  let body := words.dropLast
+  ((Dialogue.Clause.parse body).map (fun clause => ⟨clause, false⟩)).orElse fun _ =>
+    (RepeatQuestions.parse preceding (body ++ [Question.neutral.word])).map (fun clause => ⟨clause, true⟩)
+
+structure Agreement where
+  action : QuestionedAction
+  answer : Answer
+  thanks : Bool
+  deriving DecidableEq, Repr
+
+def Agreement.words (agreement : Agreement) : List String :=
+  short agreement.answer ++ (if agreement.thanks then [Courtesy.thank.word] else [])
+
+def readAgreement (active : Option QuestionedAction) (words : List String) : Option Agreement := do
+  let action ← active
+  let answerWord :: ending := words | none
+  let answer ← readAnswer [answerWord]
+  if ending == [] || ending == [Courtesy.thank.word] then
+    some ⟨action, answer, !ending.isEmpty⟩
+  else none
+
+theorem read_agreement_words (active : QuestionedAction) (answer : Answer) (thanks : Bool) :
+    readAgreement (some active) (Agreement.words ⟨active, answer, thanks⟩) =
+      some ⟨active, answer, thanks⟩ := by
+  cases answer <;> cases thanks <;> rfl
+
+theorem thanks_alone_does_not_answer (active : Option QuestionedAction) :
+    readAgreement active [Courtesy.thank.word] = none := by
+  cases active <;> rfl
+
+def compactAgreement (active : Option QuestionedAction) (target : Agreement) : Option (List String) :=
+  if active == some target.action then some target.words else none
+
+theorem compact_agreement_preserves_action (active : Option QuestionedAction) (target : Agreement)
+    {words : List String} (accepted : compactAgreement active target = some words) :
+    readAgreement active words = some target := by
+  cases target with
+  | mk action answer thanks =>
+    by_cases same : active = some action
+    · subst active
+      simp [compactAgreement] at accepted
+      rw [← accepted]
+      exact read_agreement_words action answer thanks
+    · simp [compactAgreement, same] at accepted
+
+theorem denying_only_differs_from_only_not {α : Type} {relevant receives : α → Prop}
+    {chosen other : α} (distinct : other ≠ chosen) (relevantOther : relevant other)
+    (chosenReceives : receives chosen) (otherReceives : receives other) :
+    ¬ Restriction.Only relevant receives chosen ∧
+      ¬ Restriction.Only relevant (fun person => ¬ receives person) chosen :=
+  ⟨fun only => Restriction.alternative_excluded only relevantOther distinct otherReceives,
+    fun onlyNot => Restriction.chosen_holds onlyNot chosenReceives⟩
 
 def expand (context : Phrase) (answer : Answer) : Phrase :=
   match answer with

@@ -178,7 +178,8 @@ private def checkListeningExamples (markdown : String) : IO Unit := do
   IO.println s!"Звучание: {rows.length} пар проверены при потере долготы и границ слов."
 
 private def dialogueParts (text : String) : List (List String) :=
-  ((text.splitOn ".").map spokenTokens).filter (!·.isEmpty)
+  ((text.toList.splitOnP (fun sound => ['.', '?', '!'].contains sound)).map
+    (spokenTokens ∘ String.ofList)).filter (!·.isEmpty)
 
 private def dialogueReading (text : String) : Option String := do
   match dialogueParts text with
@@ -186,7 +187,12 @@ private def dialogueReading (text : String) : Option String := do
     let reading ← Restriction.parse words
     reading.scope.map Restriction.Scope.name
   | [reference, reply] =>
-    if reply.getLast? == some "эм" then
+    if let some action := PolarityAnswers.readQuestionedAction [] reference then
+      let answer ← PolarityAnswers.readAgreement (some action) reply
+      if answer.thanks then
+        some (if answer.answer == .confirm then "согласие с благодарностью" else "отказ с благодарностью")
+      else none
+    else if reply.getLast? == some "эм" then
       let context ← Dialogue.Clause.parse reference
       let question ← RepeatQuestions.parse [context] reply
       match question.time with
@@ -216,7 +222,8 @@ private def checkDialogueListening (markdown : String) : IO Unit := do
   let readings := dialogueRecognitionRows markdown
   let expected := [("исполнитель", "предмет"), ("предмет", "получатель"),
     ("исполнитель", "получатель"), ("прошлое", "будущее"),
-    ("новый исполнитель", "новый получатель"), ("утверждение", "отрицание")]
+    ("новый исполнитель", "новый получатель"), ("утверждение", "отрицание"),
+    ("согласие с благодарностью", "отказ с благодарностью")]
   require (readings.length == expected.length) "Недостаёт заданий разговорной пробы."
   for ((first, second, difference), (left, right)) in readings.zip expected do
     let profile := Phonology.withoutSoundLength ∘ String.join ∘ spokenTokens
@@ -227,12 +234,13 @@ private def checkDialogueListening (markdown : String) : IO Unit := do
   let pairs := rating.tail.takeWhile (!·.startsWith "#") |>.filterMap fun line => do
     let [code, _, short, full] := cells line | none
     return (code, ← codeWord short, ← codeWord full)
-  require (pairs.map (fun (code, _, _) => code) == ["actor", "recipient", "repeat"])
-    "Для оценки нужны два добавления участника и один вопрос о повторе."
+  require (pairs.map (fun (code, _, _) => code) == ["actor", "recipient", "repeat", "offer"])
+    "Для оценки нужны добавления участников, вопрос о повторе и приглашение."
   for (code, short, full) in pairs do
-    let [context, reply] := dialogueParts short |
+    let turns := if code == "offer" then fun text => (text.splitOn ",").map spokenTokens else dialogueParts
+    let [context, reply] := turns short |
       throw (IO.userError s!"В «{short}» нужны контекст и ответ.")
-    let [sameContext, explicit] := dialogueParts full |
+    let [sameContext, explicit] := turns full |
       throw (IO.userError s!"В «{full}» нужны контекст и ответ.")
     let sameMeaning := if code == "repeat" then
       ((do
@@ -240,6 +248,11 @@ private def checkDialogueListening (markdown : String) : IO Unit := do
         let shortQuestion ← RepeatQuestions.parse [preceding] reply
         let fullQuestion ← RepeatQuestions.parse [] explicit
         return shortQuestion == fullQuestion) : Option Bool).getD false
+      else if code == "offer" then ((do
+        let subject :: predicate := context | none
+        let shortCondition ← Preference.parse (some ⟨subject, predicate⟩) reply
+        let fullCondition ← Preference.parse none explicit
+        return shortCondition == fullCondition) : Option Bool).getD false
       else ((do
         let preceding ← Dialogue.Clause.parse context
         let added ← AdditionReplies.recover [preceding] reply
@@ -1633,6 +1646,60 @@ private def checkPreference (markdown : String) : IO Unit := do
     totalSaved := totalSaved + (expanded.length - shortened.length)
   IO.println s!"Условие «если хочешь»: {rows.length} примера, сэкономлено {totalSaved} слов."
 
+private def checkAgreements (markdown : String) : IO Unit := do
+  let sectionLines := (markdown.splitOn "\n").dropWhile (·.trimAscii.toString != "### Согласие и отказ")
+  let rows := sectionLines.tail.takeWhile (!·.startsWith "#") |>.filterMap fun line => do
+    let [question, response, _] := cells line | none
+    return (← codeWord question, ← codeWord response)
+  let readings : List (Particles.Answer × Bool × Bool) := [
+    (.confirm, true, false), (.deny, true, false), (.confirm, false, false),
+    (.deny, false, false), (.confirm, false, true)]
+  require (rows.length == readings.length) "В модальности нужны примеры согласия и отказа."
+  for ((question, response), (answer, thanks, repeated)) in rows.zip readings do
+    let words := spokenTokens response
+    let questioned := PolarityAnswers.readQuestionedAction [] (spokenTokens question)
+    let some action := questioned |
+      throw (IO.userError s!"Не читается вопрос «{question}».")
+    require (action.repeated == repeated &&
+      PolarityAnswers.readAgreement questioned words == some ⟨action, answer, thanks⟩)
+      s!"Ответ «{response}» на «{question}» меняет вопрос, согласие или благодарность."
+    checkSpeechGroup "Модальность.md" words
+
+  let mut questions := 0
+  let mut answers := 0
+  for clause in additionContexts ++ scopedAdditionContexts do
+    for repeated in [false, true] do
+      let action : PolarityAnswers.QuestionedAction :=
+        ⟨if repeated then RepeatQuestions.resolved clause else clause, repeated⟩
+      let body := if repeated then (RepeatQuestions.full clause).dropLast else clause.render
+      let changed := { action with repeated := !repeated }
+      require ((PolarityAnswers.readQuestionedAction [] body).isNone)
+        "Утверждение прочитано как вопрос без вопросительной частицы."
+      if repeated then
+        let short := RepeatQuestions.short clause.negative clause.time
+        require (PolarityAnswers.readQuestionedAction [clause] short == some action &&
+          (PolarityAnswers.readQuestionedAction [] short).isNone &&
+          (PolarityAnswers.readQuestionedAction [clause, clause] short).isNone)
+          "Короткий вопрос о повторе читается без однозначного контекста или меняет смысл."
+      for marker in [Particles.Question.neutral, .biased .confirm, .biased .deny] do
+        let context := PolarityAnswers.readQuestionedAction [] (body ++ [marker.word])
+        require (context == some action && (PolarityAnswers.readAgreement context ["малу"]).isNone)
+          "Общий вопрос теряет содержание или принимает одну благодарность за ответ."
+        questions := questions + 1
+        for answer in [Particles.Answer.confirm, .deny] do
+          for thanks in [false, true] do
+            let agreement : PolarityAnswers.Agreement := ⟨action, answer, thanks⟩
+            let words := agreement.words
+            require (PolarityAnswers.readAgreement context words == some agreement &&
+              PolarityAnswers.compactAgreement context agreement == some words &&
+              (PolarityAnswers.compactAgreement (some changed) agreement).isNone &&
+              (PolarityAnswers.readAgreement none words).isNone &&
+              (Phonology.sharedVowelBoundaries words).isEmpty &&
+              (Phonology.sharedConsonantBoundaries words).isEmpty)
+              "Краткий ответ меняет вопрос, благодарность или добавляет повторный стык."
+            answers := answers + 1
+  IO.println s!"Согласие и отказ: проверено вопросов — {questions}, ответов — {answers}, примеров — {rows.length}."
+
 private def dialogueTurns (markdown : String) : IO (List String) := do
   let rows := ((markdown.splitOn "\n").map cells).filter fun row =>
     row.head? == some "А" || row.head? == some "Б"
@@ -1871,6 +1938,7 @@ def main (args : List String) : IO Unit := do
   checkDirectives modality
   checkAttempt modality
   checkPreference modality
+  checkAgreements modality
   checkRepetitions numbers modality questions
   checkRepetitionProfiles
   checkRecurrence adverbs modality

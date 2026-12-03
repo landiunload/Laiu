@@ -6,21 +6,37 @@ open Syntax Restriction
 
 inductive Clause where
   | movement (phrase : Syntax.Phrase)
-  | transfer (event : Restriction.Event)
+  | transfer (reading : Restriction.Reading)
   deriving DecidableEq, Repr
 
 inductive Role where
   | actor | source | recipient
   deriving DecidableEq, Repr
 
+def Role.scope : Role → Scope
+  | .actor => .actor
+  | .source => .source
+  | .recipient => .recipient
+
+def Role.person (role : Role) (event : Restriction.Event) : Option Person :=
+  match role with
+  | .actor => some event.actor
+  | .source => event.source
+  | .recipient => event.recipient
+
+private def Role.replace (role : Role) (person : Person) (event : Restriction.Event) : Restriction.Event :=
+  match role with
+  | .actor => { event with actor := person }
+  | .source => { event with source := some person }
+  | .recipient => { event with recipient := some person }
+
 def Clause.render : Clause → List String
   | .movement phrase => Syntax.render phrase
-  | .transfer event => (Restriction.render ⟨event, none⟩).getD []
+  | .transfer reading => (Restriction.render reading).getD []
 
 def Clause.parse (words : List String) : Option Clause :=
-  ((Syntax.parse (Pronouns.normalize words)).map .movement).orElse fun _ => do
-    let reading ← Restriction.parse words
-    if reading.scope.isNone then some (.transfer reading.event) else none
+  ((Syntax.parse (Pronouns.normalize words)).map .movement).orElse fun _ =>
+    (Restriction.parse words).map .transfer
 
 def short (role : Role) (person : Person) : List String :=
   match role with
@@ -53,15 +69,41 @@ def addParticipant (clause : Clause) (role : Role) (person : Person) : Option Cl
   match clause, role with
   | .movement phrase, .actor =>
     if distinctParticipants person phrase.person then some (.movement { phrase with person }) else none
-  | .transfer event, .actor =>
-    if distinctParticipants person event.actor then some (.transfer { event with actor := person }) else none
-  | .transfer event, .source => do
-    let previous ← event.source
-    if distinctParticipants person previous then some (.transfer { event with source := some person }) else none
-  | .transfer event, .recipient => do
-    let previous ← event.recipient
-    if distinctParticipants person previous then some (.transfer { event with recipient := some person }) else none
+  | .transfer reading, role => do
+    if reading.scope == some role.scope then none
+    else
+      let previous ← role.person reading.event
+      if distinctParticipants person previous then
+        some (.transfer { reading with event := role.replace person reading.event })
+      else none
   | _, _ => none
+
+theorem cannot_add_excluded_participant (reading : Restriction.Reading) (role : Role) (person : Person)
+    (exclusive : reading.scope = some role.scope) :
+    addParticipant (.transfer reading) role person = none := by
+  simp [addParticipant, exclusive]
+
+theorem add_transfer_keeps_scope (reading added : Restriction.Reading) (role : Role) (person : Person)
+    (accepted : addParticipant (.transfer reading) role person = some (.transfer added)) :
+    added.scope = reading.scope := by
+  cases previous : role.person reading.event with
+  | none => by_cases same : reading.scope = some role.scope <;> simp [addParticipant, same, previous] at accepted
+  | some last =>
+    have different : reading.scope ≠ some role.scope := by
+      intro same
+      simp [addParticipant, same] at accepted
+    simp [addParticipant, different, previous] at accepted
+    rw [← accepted.2]
+
+theorem changed_role_is_outside_previous_exclusion (slot : Scope) (role : Role)
+    (before after : Restriction.Event) (otherRole : slot ≠ role.scope)
+    (changed : role.person after ≠ role.person before) :
+    ¬ Restriction.keepsOtherRoles slot before after := by
+  intro same
+  apply changed
+  cases slot <;> cases role <;> simp [Role.scope] at otherRole <;>
+    simp only [Restriction.keepsOtherRoles] at same
+  all_goals (first | rw [same] | rw [same.2]) <;> rfl
 
 /-- The context contains confirmed clauses from the responding speaker's perspective. -/
 def recover (context : List Clause) (words : List String) : Option Clause := do
@@ -71,9 +113,9 @@ def recover (context : List Clause) (words : List String) : Option Clause := do
 
 private def choices : Clause → List (Role × Person)
   | .movement phrase => [(.actor, phrase.person)]
-  | .transfer event => [(.actor, event.actor)] ++
-    event.source.toList.map (fun person => (.source, person)) ++
-    event.recipient.toList.map (fun person => (.recipient, person))
+  | .transfer reading =>
+    ([.actor, .source, .recipient] : List Role).flatMap fun role =>
+      (role.person reading.event).toList.map (fun person => (role, person))
 
 def full (clause : Clause) : List String := "на" :: clause.render
 
@@ -112,6 +154,10 @@ private def yesterday : Clause := .movement ⟨.man, true, .neutral, .go, .past,
 #guard (recover [yesterday] ["на", "куа", "и"]).isNone
 #guard (compact [yesterday] (.movement ⟨.speaker, true, .neutral, .go, .future, false, none⟩)).isNone
 #guard (recover [.movement ⟨.inclusive, false, .neutral, .go, .future, false, none⟩] ["на", "и"]).isNone
-#guard (Clause.parse ["а", "бэло", "му", "ил"]).isNone
+#guard ((Clause.parse ["у", "му", "ло", "ил", "бэло", "куа", "о"]).bind fun before =>
+  (recover [before] ["на", "куа", "и"]).map full) ==
+  some ["на", "у", "му", "ло", "ил", "бэло", "куа", "и"]
+#guard ((Clause.parse ["у", "му", "ло", "ил", "куа", "о", "бэло"]).bind fun before =>
+  recover [before] ["на", "куа", "и"]).isNone
 
 end Laiu.AdditionReplies

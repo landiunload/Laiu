@@ -199,8 +199,8 @@ private def dialogueReading (text : String) : Option String := do
       match context, answer with
       | .movement _, .movement move => some (if move.negative then "отрицание" else "утверждение")
       | .transfer former, .transfer added =>
-        if former.actor != added.actor then some "новый исполнитель"
-        else if former.recipient != added.recipient then some "новый получатель"
+        if former.event.actor != added.event.actor then some "новый исполнитель"
+        else if former.event.recipient != added.event.recipient then some "новый получатель"
         else none
       | _, _ => none
   | _ => none
@@ -1315,7 +1315,7 @@ private def checkAdditionReplies (markdown : String) : IO Unit := do
   let rows := sectionLines.tail.takeWhile (!·.startsWith "#") |>.filterMap fun line => do
     let [reference, reply, full] := cells line | none
     return (← codeWord reference, ← codeWord reply, ← codeWord full)
-  require (rows.length == 4) "В разделе «Я тоже» нужны четыре примера."
+  require (rows.length == 7) "В разделе «Я тоже» нужны семь примеров."
   let mut saved := 0
   for (reference, reply, full) in rows do
     let some before := AdditionReplies.Clause.parse (tokens reference) |
@@ -1344,8 +1344,48 @@ private def additionContexts : List AdditionReplies.Clause :=
     [TransferAnswers.Action.take, .give].flatMap fun action =>
     [TransferAnswers.Item.water, .food].flatMap fun item =>
     settings.map fun (source, recipient) =>
-      AdditionReplies.Clause.transfer ⟨actor, negative, .neutral, action, time, false, item, source, recipient⟩
+      AdditionReplies.Clause.transfer ⟨⟨actor, negative, .neutral, action, time, false, item, source, recipient⟩, none⟩
   moves.map .movement ++ transfers
+
+private def scopedAdditionContexts : List AdditionReplies.Clause :=
+  additionContexts.flatMap fun
+    | .movement _ => []
+    | .transfer reading =>
+      let scopes : List Restriction.Scope := [.actor, .action, .item, .source, .recipient]
+      (scopes.filter (·.hasTarget reading.event)).map fun scope =>
+        .transfer { reading with scope := some scope }
+
+private def checkAdditionContextCases (label : String) (contexts : List AdditionReplies.Clause) :
+    IO Unit := do
+  let roles : List AdditionReplies.Role := [.actor, .source, .recipient]
+  let mut casesChecked := 0
+  let mut shortened := 0
+  let mut conflicts := 0
+  let mut saved := 0
+  for context in contexts do
+    for role in roles do
+      for person in personalPronouns do
+        let words := AdditionReplies.short role person
+        let target := AdditionReplies.addParticipant context role person
+        let allowed := AdditionReplies.clearInSpeech words
+        if let .transfer original := context then
+          if original.scope == some role.scope then
+            require target.isNone "Краткое добавление затрагивает группу с бэло."
+            conflicts := conflicts + 1
+          if let some (.transfer result) := target then
+            require (result.scope == original.scope) "При добавлении участника переместилось или пропало бэло."
+        require (AdditionReplies.recover [context] words == (if allowed then target else none))
+          s!"Короткое добавление «{String.intercalate " " words}» меняет участника или грамматику."
+        if let some clause := target then
+          require (AdditionReplies.compact [context] clause == (if allowed then some words else none))
+            s!"Сокращение не соответствует звуковой проверке для «{String.intercalate " " words}»."
+          if allowed then
+            shortened := shortened + 1
+            saved := saved + ((AdditionReplies.full clause).length - words.length)
+        casesChecked := casesChecked + 1
+  IO.println s!"«Тоже» {label}: {casesChecked} сочетаний, {shortened} сокращений, убрано {saved} слов."
+  if conflicts > 0 then
+    IO.println s!"«Тоже»: {conflicts} сочетаний с ограничением той же группы отклонены."
 
 private def checkAdditionReplyProfiles : IO Unit := do
   let roles : List AdditionReplies.Role := [.actor, .source, .recipient]
@@ -1357,25 +1397,9 @@ private def checkAdditionReplyProfiles : IO Unit := do
         let profile := Phonology.withoutSoundLength (String.join words)
         require (!profiles.contains profile) s!"Сливаются короткие добавления «{String.intercalate " " words}»."
         profiles := profiles.insert profile
-  let mut casesChecked := 0
-  let mut shortened := 0
-  let mut saved := 0
-  for context in additionContexts do
-    for role in roles do
-      for person in personalPronouns do
-        let words := AdditionReplies.short role person
-        let target := AdditionReplies.addParticipant context role person
-        let allowed := AdditionReplies.clearInSpeech words
-        require (AdditionReplies.recover [context] words == (if allowed then target else none))
-          s!"Короткое добавление «{String.intercalate " " words}» меняет участника или грамматику."
-        if let some clause := target then
-          require (AdditionReplies.compact [context] clause == (if allowed then some words else none))
-            s!"Сокращение не соответствует звуковой проверке для «{String.intercalate " " words}»."
-          if allowed then
-            shortened := shortened + 1
-            saved := saved + ((AdditionReplies.full clause).length - words.length)
-        casesChecked := casesChecked + 1
-  IO.println s!"«Тоже» в моделях: {casesChecked} сочетаний, {shortened} сокращений, {profiles.size} звуковых профилей, убрано {saved} слов."
+  IO.println s!"«Тоже»: {profiles.size} разных звуковых профилей."
+  checkAdditionContextCases "без бэло" additionContexts
+  checkAdditionContextCases "с бэло" scopedAdditionContexts
 
 private def checkActivityRoles (markdown : String) : IO Unit := do
   let roles := Morphology.activityRoles

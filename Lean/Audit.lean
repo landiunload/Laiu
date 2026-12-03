@@ -1239,6 +1239,74 @@ private def checkRepeatQuestionProfiles : IO Unit := do
       "В вопросе с другим исполнителем пропущено подлежащее."
   IO.println s!"Вопросы о повторе в модели движения: {count} фраз, сэкономлено {saved} слов."
 
+private def checkAdditionReplies (markdown : String) : IO Unit := do
+  let sectionLines := (markdown.splitOn "\n").dropWhile (fun line =>
+    line.trimAscii.toString != "### Я тоже")
+  let rows := sectionLines.tail.takeWhile (!·.startsWith "#") |>.filterMap fun line => do
+    let [reference, reply, full] := cells line | none
+    return (← codeWord reference, ← codeWord reply, ← codeWord full)
+  require (rows.length == 4) "В разделе «Я тоже» нужны четыре примера."
+  let mut saved := 0
+  for (reference, reply, full) in rows do
+    let some before := AdditionReplies.Clause.parse (tokens reference) |
+      throw (IO.userError s!"Не читается утверждение «{reference}».")
+    let "на" :: explicit := tokens full |
+      throw (IO.userError s!"Полная реплика «{full}» должна начинаться с на.")
+    let some after := AdditionReplies.Clause.parse explicit |
+      throw (IO.userError s!"Не читается полное добавление «{full}».")
+    let words := tokens reply
+    require (AdditionReplies.compact [before] after == some words &&
+      AdditionReplies.recover [before] words == some after &&
+      (AdditionReplies.recover [] words).isNone &&
+      (AdditionReplies.recover [before, before] words).isNone)
+      s!"«{reply}» меняет смысл «{full}» или читается без однозначного контекста."
+    saved := saved + (explicit.length + 1 - words.length)
+  IO.println s!"«Тоже»: {rows.length} примера, сэкономлено {saved} слов."
+
+private def additionContexts : List AdditionReplies.Clause :=
+  let moves := (movementPhrases [.past, .present, .future]).filter fun phrase =>
+    phrase.spatial == none || phrase.spatial == some (.location, .garden)
+  let settings : List (Option Syntax.Person × Option Syntax.Person) :=
+    [(none, none), (some .man, none), (none, some .woman), (some .man, some .woman)]
+  let transfers := personalPronouns.flatMap fun actor =>
+    [false, true].flatMap fun negative =>
+    [Syntax.Time.past, .present, .future].flatMap fun time =>
+    [TransferAnswers.Action.take, .give].flatMap fun action =>
+    [TransferAnswers.Item.water, .food].flatMap fun item =>
+    settings.map fun (source, recipient) =>
+      AdditionReplies.Clause.transfer ⟨actor, negative, .neutral, action, time, false, item, source, recipient⟩
+  moves.map .movement ++ transfers
+
+private def checkAdditionReplyProfiles : IO Unit := do
+  let roles : List AdditionReplies.Role := [.actor, .source, .recipient]
+  let mut profiles : Std.HashSet String := {}
+  for role in roles do
+    for person in personalPronouns do
+      let words := AdditionReplies.short role person
+      if AdditionReplies.clearInSpeech words then
+        let profile := Phonology.withoutSoundLength (String.join words)
+        require (!profiles.contains profile) s!"Сливаются короткие добавления «{String.intercalate " " words}»."
+        profiles := profiles.insert profile
+  let mut casesChecked := 0
+  let mut shortened := 0
+  let mut saved := 0
+  for context in additionContexts do
+    for role in roles do
+      for person in personalPronouns do
+        let words := AdditionReplies.short role person
+        let target := AdditionReplies.addParticipant context role person
+        let allowed := AdditionReplies.clearInSpeech words
+        require (AdditionReplies.recover [context] words == (if allowed then target else none))
+          s!"Короткое добавление «{String.intercalate " " words}» меняет участника или грамматику."
+        if let some clause := target then
+          require (AdditionReplies.compact [context] clause == (if allowed then some words else none))
+            s!"Сокращение не соответствует звуковой проверке для «{String.intercalate " " words}»."
+          if allowed then
+            shortened := shortened + 1
+            saved := saved + ((AdditionReplies.full clause).length - words.length)
+        casesChecked := casesChecked + 1
+  IO.println s!"«Тоже» в моделях: {casesChecked} сочетаний, {shortened} сокращений, {profiles.size} звуковых профилей, убрано {saved} слов."
+
 private def checkActivityRoles (markdown : String) : IO Unit := do
   let roles := Morphology.activityRoles
   let forms := roles.map Morphology.ActivityRole.word
@@ -1534,6 +1602,8 @@ def main (args : List String) : IO Unit := do
   checkPolarityAnswers questions
   checkReplyCorrections questions
   checkReplyProfiles
+  checkAdditionReplies questions
+  checkAdditionReplyProfiles
   checkShortQuestions questions
   let transfer ← IO.FS.readFile (vault / "Обладание и передача.md")
   checkTransferAnswers transfer

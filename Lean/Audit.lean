@@ -205,12 +205,15 @@ private def dialogueReading (text : String) : Option String := do
       | _, _ => none
   | _ => none
 
-private def checkDialogueListening (markdown : String) : IO Unit := do
-  let lines := markdown.splitOn "\n"
-  let recognition := lines.dropWhile (·.trimAscii.toString != "### Разборчивость реплик")
-  let readings := recognition.tail.takeWhile (!·.startsWith "#") |>.filterMap fun line => do
+private def dialogueRecognitionRows (markdown : String) : List (String × String × String) :=
+  let recognition := (markdown.splitOn "\n").dropWhile (·.trimAscii.toString != "### Разборчивость реплик")
+  recognition.tail.takeWhile (!·.startsWith "#") |>.filterMap fun line => do
     let [first, _, second, _, expected] := cells line | none
     return (← codeWord first, ← codeWord second, expected)
+
+private def checkDialogueListening (markdown : String) : IO Unit := do
+  let lines := markdown.splitOn "\n"
+  let readings := dialogueRecognitionRows markdown
   let expected := [("исполнитель", "предмет"), ("предмет", "получатель"),
     ("исполнитель", "получатель"), ("прошлое", "будущее"),
     ("новый исполнитель", "новый получатель"), ("утверждение", "отрицание")]
@@ -1586,9 +1589,19 @@ private def checkBenchmarks (markdown : String) : IO (List String) := do
   IO.println s!"Стыки одинаковых гласных ({boundaries.length}): {formatBoundaries boundaries}."
   return left
 
+private def writtenWithPairs (pairs : List (Char × Char)) : List Script.Glyph → Nat
+  | first :: second :: rest =>
+    if first.count == .single && second.count == .single && pairs.contains (first.sound, second.sound)
+    then 1 + writtenWithPairs pairs rest
+    else 1 + writtenWithPairs pairs (second :: rest)
+  | rest => rest.length
+
+private def firstThreeLigatures : List (Char × Char) := [('к', 'и'), ('л', 'и'), ('э', 'м')]
+
 private def checkLigatures (phrases : List String) : IO Unit := do
   let mut counts : Std.HashMap (Char × Char) Nat := {}
   let mut ordinary := 0
+  let mut initial := 0
   let mut compact := 0
   for word in phrases.flatMap spokenTokens do
     let some glyphs := Script.encode word |
@@ -1601,15 +1614,34 @@ private def checkLigatures (phrases : List String) : IO Unit := do
         let pair := (first.sound, second.sound)
         counts := counts.insert pair (counts.getD pair 0 + 1)
     ordinary := ordinary + glyphs.length
+    initial := initial + writtenWithPairs firstThreeLigatures glyphs
     compact := compact + joined.length
   let byFrequency := counts.toList.mergeSort fun first second => first.2 ≥ second.2
   let best := byFrequency.take 3
-  require (ordinary - compact == (best.map Prod.snd).sum)
-    "Три действующие связки не достигают верхней границы для этого корпуса."
+  require (ordinary - initial == (best.map Prod.snd).sum)
+    "Первоначальный набор из трёх связок не достигает верхней границы для этого корпуса."
   let cutoff := (best.getLast?.map Prod.snd).getD 0
   let ranked := (byFrequency.takeWhile (fun pair => pair.2 ≥ cutoff)).map
     fun ((first, second), count) => s!"{String.ofList [first, second]} ({count})"
-  IO.println s!"Связки: {phrases.length} фраз, {ordinary} / {compact} знаков. {String.intercalate ", " ranked}."
+  IO.println s!"Связки: {phrases.length} фраз, {ordinary} / {initial} / {compact} знаков. {String.intercalate ", " ranked}."
+
+private def checkLuLigature (phrases : List String) : IO Unit := do
+  let four := firstThreeLigatures ++ [('в', 'э')]
+  let chosen := ('л', 'у')
+  let letters := Lexicon.vowels ++ Phonology.consonants
+  let candidates := letters.flatMap fun first =>
+    (letters.filter fun second => first != second && !four.contains (first, second)).map
+      fun second => (first, second)
+  let glyphs := (phrases.flatMap spokenTokens).filterMap Script.encode
+  require (glyphs.length == (phrases.flatMap spokenTokens).length) "В пробе связок есть неизвестные знаки."
+  let cost (pairs : List (Char × Char)) := (glyphs.map (writtenWithPairs pairs)).sum
+  let baseline := cost four
+  let withLu := cost (chosen :: four)
+  let actual := (glyphs.map (fun word => (Script.compactGlyphs word).length)).sum
+  require (withLu == actual && withLu < baseline &&
+    candidates.all (fun candidate => withLu ≤ cost (candidate :: four)))
+    "Лу не даёт наибольшего сокращения среди проверенных пар разных звуков."
+  IO.println s!"Связка лу: {candidates.length} вариантов, {phrases.length} фраз, {baseline} / {withLu} знаков с четырьмя и пятью связками."
 
 private def checkVeLigature : IO Unit := do
   let roles := Morphology.activityRoles
@@ -1624,8 +1656,10 @@ private def checkVeLigature : IO Unit := do
       s!"Связка вэ не сохраняет «{word}» с экономией одного знака."
   let singular := roles.filter (!·.plural) |>.map Morphology.ActivityRole.word
   let ordinary := (singular.map Phonology.glyphBases).sum
-  let compact := (singular.map fun word => ((Script.encodeCompact word).getD []).length).sum
-  IO.println s!"Связка вэ: {forms.length} форм; роли в единственном числе — {ordinary} / {compact + singular.length} / {compact} знаков (обычное письмо, три и четыре связки)."
+  let glyphs := singular.filterMap Script.encode
+  let three := (glyphs.map (writtenWithPairs firstThreeLigatures)).sum
+  let four := (glyphs.map (writtenWithPairs (firstThreeLigatures ++ [('в', 'э')]))).sum
+  IO.println s!"Связка вэ: {forms.length} форм; роли в единственном числе — {ordinary} / {three} / {four} знаков (обычное письмо, три и четыре связки)."
 
 private def lengthCollisions (forms : List String) (normalize : String → String) : List (List String) :=
   let profiles := forms.map normalize
@@ -1729,6 +1763,8 @@ def main (args : List String) : IO Unit := do
   checkGardenDialogue garden
   let benchmark ← checkBenchmarks (← IO.FS.readFile (vault / "Формальный анализ.md"))
   checkLigatures (benchmark ++ garden ++ (← dialogueTurns transfer))
+  let recorded := (dialogueRecognitionRows sounds).flatMap (fun (first, second, _) => [first, second])
+  checkLuLigature (benchmark ++ garden ++ recorded.eraseDups)
   checkVeLigature
   checkSoundResemblances vault
   showLengthContrasts

@@ -8,7 +8,7 @@ import uharfbuzz as hb
 
 ROOT = Path(__file__).resolve().parents[1]
 ALPHABET = "аэиоупбтквсмнрл"
-JOINED_PAIRS = ("ки", "ли", "эм", "вэ")
+JOINED_PAIRS = ("ки", "ли", "эм", "вэ", "лу")
 
 
 def shape(font, text):
@@ -50,6 +50,7 @@ def check_font(path, hand=None):
         *ALPHABET.upper(), "ии", "иИ", "ИиИ", "киив", "арри", "и ии", "куа а",
         "кки", "ллии", "эМлИ", "кики", "л и", "э,м", "к.и", "кИ эМ",
         "киэвэ", "мэруэвэам", "авэ", "сулавэ", "вэм", "вЭм", "ввэ", "вээ", "в э", "в,э", "вэ эм",
+        "лу", "лУ", "лулу", "ролу", "луви", "ллу", "луу", "л у", "л.у", "лу лу",
     )
     triples = ("".join(letters) for letters in product(ALPHABET, repeat=3))
     for text in chain(examples, triples):

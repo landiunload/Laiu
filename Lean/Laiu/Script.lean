@@ -83,7 +83,7 @@ theorem inventory_has_lossless_writing (word : String) (known : word ∈ Morphol
 #guard decode [⟨'и', .triple⟩] == some "иии"
 
 inductive Ligature where
-  | ki | li | em | ve
+  | ki | li | em | ve | lu
   deriving BEq, DecidableEq, Repr
 
 def Ligature.glyphs : Ligature → List Glyph
@@ -91,6 +91,7 @@ def Ligature.glyphs : Ligature → List Glyph
   | .li => [⟨'л', .single⟩, ⟨'и', .single⟩]
   | .em => [⟨'э', .single⟩, ⟨'м', .single⟩]
   | .ve => [⟨'в', .single⟩, ⟨'э', .single⟩]
+  | .lu => [⟨'л', .single⟩, ⟨'у', .single⟩]
 
 inductive CompactGlyph where
   | basic (glyph : Glyph)
@@ -106,6 +107,7 @@ private def joinPair : Glyph → Glyph → Option Ligature
   | ⟨'л', .single⟩, ⟨'и', .single⟩ => some .li
   | ⟨'э', .single⟩, ⟨'м', .single⟩ => some .em
   | ⟨'в', .single⟩, ⟨'э', .single⟩ => some .ve
+  | ⟨'л', .single⟩, ⟨'у', .single⟩ => some .lu
   | _, _ => none
 
 private theorem joined_pair_glyphs {first second : Glyph} {pair : Ligature}
@@ -185,5 +187,8 @@ theorem inventory_has_lossless_compact_writing (word : String) (known : word ∈
 #guard encodeCompact "вэм" == some [.joined .ve, .basic ⟨'м', .single⟩]
 #guard encodeCompact "вээ" == some [.basic ⟨'в', .single⟩, .basic ⟨'э', .double⟩]
 #guard encodeCompact "киэвэ" == some [.joined .ki, .basic ⟨'э', .single⟩, .joined .ve]
+#guard encodeCompact "лулу" == some [.joined .lu, .joined .lu]
+#guard encodeCompact "луу" == some [.basic ⟨'л', .single⟩, .basic ⟨'у', .double⟩]
+#guard decodeCompact [.joined .lu] == some "лу"
 
 end Laiu.Script

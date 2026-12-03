@@ -18,6 +18,7 @@ PAIRS = {
     "ли": ("li.join", (576, 530), (698, 604), 1060),
     "эм": ("em.join", (566, 379), (704, 476), 1270),
     "вэ": ("ve.join", (494, 120), (706, 275), 1320),
+    "лу": ("lu.join", (576, 530), (805, 500), 1160),
 }
 
 
@@ -94,7 +95,7 @@ def make_preview(font):
         f'<svg xmlns="http://www.w3.org/2000/svg" width="648" height="{height}" viewBox="0 0 648 {height}"'
         ' role="img" aria-labelledby="title description">\n'
         '<title id="title">Рукописные связки Laiu</title>\n'
-        '<desc id="description">Ки, ли, эм и вэ. Отдельные знаки слева, соединённые справа.</desc>\n'
+        '<desc id="description">Ки, ли, эм, вэ и лу. Отдельные знаки слева, соединённые справа.</desc>\n'
         f'<rect width="648" height="{height}" fill="#f5eee3"/>\n'
         '<rect width="648" height="8" fill="#543a4b"/>\n'
         '<g font-family="Segoe UI, Arial, sans-serif" fill="#302822">\n'

@@ -1223,7 +1223,8 @@ private def checkCoordination (markdown : String) : IO Unit := do
   IO.println s!"Общим подлежащим объединено рядов — {rows.length}; слова {(rows.map (fun (full, _) => (tokens full).length)).sum} / {(rows.map (fun (_, short) => (tokens short).length)).sum}."
 
 private def checkDirectives (markdown : String) : IO Unit := do
-  let rows := (markdown.splitOn "\n").filterMap fun line => do
+  let sectionLines := (markdown.splitOn "\n").dropWhile (·.trimAscii.toString != "## Побуждение")
+  let rows := sectionLines.tail.takeWhile (!·.startsWith "#") |>.filterMap fun line => do
     let [address, full, short] := cells line | none
     return (← codeWord address, ← codeWord full, ← codeWord short)
   require (!rows.isEmpty) "В модальности не найдены примеры кратких побуждений."

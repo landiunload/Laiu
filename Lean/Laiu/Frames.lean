@@ -17,6 +17,15 @@ def render : Segment → List String
   | .word word rest => word.token :: render rest
   | .frame inside rest => "тэ" :: (render inside ++ "эт" :: render rest)
 
+/-- Leave a nested frame intact when examining words at the current level. -/
+def topLevel : Segment → List (List String)
+  | .empty => []
+  | .word word rest => [word.token] :: topLevel rest
+  | .frame inside rest => ("тэ" :: (render inside ++ ["эт"])) :: topLevel rest
+
+theorem top_level_preserves_tokens (segment : Segment) : (topLevel segment).flatten = render segment := by
+  induction segment <;> simp [topLevel, render, *, List.append_assoc]
+
 private def append (right : Segment) : Segment → Segment
   | .empty => right
   | .word word rest => .word word (append right rest)

@@ -35,9 +35,6 @@ private def predicateBody (words : List String) : List String :=
 private def startsPredicate (words : List String) : Bool :=
   (predicateBody words).head?.any Morphology.verbs.contains
 
-def Action.isExplicit (action : Action) : Bool :=
-  !startsPredicate action.words && Frames.balances action.words
-
 private def isSinglePredicate (words : List String) : Bool :=
   match predicateBody words with
   | verb :: rest =>
@@ -59,6 +56,43 @@ private def hasShiftableVerbBoundary (words : List String) : Bool :=
       | some (first :: suffix) => isSinglePredicate [shorter, String.ofList (first :: suffix) ++ next]
       | _ => false
 
+private def actionOperands (body : Frames.Segment) :
+    Option (Logic.Connector × List (List (List String))) := do
+  let words := Frames.topLevel body
+  let connectors : List Logic.Connector := words.filterMap fun item =>
+    match item with
+    | [word] => Logic.readConnector word
+    | _ => none
+  let [connector] := connectors.eraseDups | none
+  let operands := words.splitOn [connector.word]
+  if operands.any List.isEmpty then none else some (connector, operands)
+
+private def isPlainOperand (words : List String) : Bool :=
+  isSinglePredicate words && words.all (fun word => (Logic.readConnector word).isNone)
+
+private def isBareAction (words : List String) : Bool :=
+  isPlainOperand words && (predicateBody words).length == 1
+
+private def unwrapOperand (operand : List (List String)) : List String :=
+  match operand with
+  | ["тэ" :: words] => if isPlainOperand words.dropLast then words.dropLast else operand.flatten
+  | ["тэ" :: words, [time]] =>
+    if (Syntax.takeTime [time]).1 != .implicit && isBareAction words.dropLast then
+      words.dropLast ++ [time]
+    else operand.flatten
+  | _ => operand.flatten
+
+/-- A frame around a single predicate is transparent only as a complete operand.
+    A frame grouping several predicates keeps its original scope. -/
+private def normalizeFrame (words : List String) : Option (List String) := do
+  let body ← Frames.parse words
+  match actionOperands body with
+  | none => some words
+  | some (connector, operands) => some ([connector.word].intercalate (operands.map unwrapOperand))
+
+def Action.isExplicit (action : Action) : Bool :=
+  !startsPredicate action.words && normalizeFrame action.words == some action.words
+
 def parse (reference : Option Action) : List String → Option (Addressee × Action)
   | ["им", listener, "ми"] => do
     let address ← readAddressee (Pronouns.normalizeWord listener)
@@ -67,11 +101,9 @@ def parse (reference : Option Action) : List String → Option (Addressee × Act
   | "им" :: listener :: "ми" :: "тэ" :: written => do
     let address ← readAddressee (Pronouns.normalizeWord listener)
     if written.getLast? != some "эт" then none else
-      let body := written.dropLast
+      let body ← normalizeFrame written.dropLast
       let first :: rest := body | none
-      if Frames.balances body then
-        some (address, if startsPredicate body then ⟨address.person.word, body⟩ else ⟨first, rest⟩)
-      else none
+      some (address, if startsPredicate body then ⟨address.person.word, body⟩ else ⟨first, rest⟩)
   | "им" :: listener :: "ми" :: predicate@(_ :: _) => do
     let address ← readAddressee (Pronouns.normalizeWord listener)
     if (predicateBody predicate).head? != some "ми" && isSinglePredicate predicate then
@@ -79,19 +111,58 @@ def parse (reference : Option Action) : List String → Option (Addressee × Act
     else none
   | _ => none
 
+/-- Before an э-initial boundary, a lexical stem ending in л can sound
+    like a shorter verb with the present marker лэ. -/
+private def soundsLikePresent (verb following : String) : Bool :=
+  let sounds := verb.toList
+  following.toList.head? == some 'э' && sounds.getLast? == some 'л' && Morphology.verbs.contains verb &&
+    Morphology.verbs.contains (String.ofList sounds.dropLast)
+
+private def hasPresentBoundaryInChain (words : List String) : Bool :=
+  words.any (fun word => (Logic.readConnector word).isSome) &&
+    (words.zip (words.tail ++ ["эт"])).any fun (word, following) =>
+      (following == "эт" || (Logic.readConnector following).isSome) && soundsLikePresent word following
+
 private def clearWithSharedSubject (reference : Option Action) (address : Addressee)
     (wanted : Action) (candidate : List String) : Bool :=
   let explicit := full address wanted
   wanted.first == address.person.word && !wanted.rest.isEmpty &&
     (Phonology.sharedVowelBoundaries candidate).length ≤ (Phonology.sharedVowelBoundaries explicit).length &&
     (Phonology.sharedConsonantBoundaries candidate).isEmpty && !hasShiftableVerbBoundary wanted.rest &&
+    !hasPresentBoundaryInChain wanted.rest &&
     (Phonology.unwantedResemblance candidate).isNone && parse reference candidate == some (address, wanted)
+
+private def localFrames (address : Addressee) (wanted : Action) : Option (List String) := do
+  if wanted.first != address.person.word then none else
+    let body ← Frames.parse wanted.rest
+    let (connector, operands) ← actionOperands body
+    let actions := operands.map List.flatten
+    if !actions.all isPlainOperand then none else
+      let boundaries := List.replicate (actions.length - 1) connector.word ++ ["эт"]
+      let marked := (actions.zip boundaries).map fun (words, following) =>
+        if !(Phonology.sharedConsonantBoundaries words).isEmpty || hasShiftableVerbBoundary words ||
+            words.getLast?.any (soundsLikePresent · following) then
+          if words.getLast? == some "лэ" && isBareAction words.dropLast then
+            "тэ" :: (words.dropLast ++ ["эт", "лэ"])
+          else "тэ" :: (words ++ ["эт"])
+        else words
+      if marked == actions then none else
+        some (short address ++ ["тэ"] ++ [connector.word].intercalate marked ++ ["эт"])
+
+private def clearWithLocalFrames (reference : Option Action) (address : Addressee) (wanted : Action) :
+    Option (List String) := do
+  let candidate ← localFrames address wanted
+  let explicit := full address wanted
+  if (Phonology.sharedVowelBoundaries candidate).length ≤ (Phonology.sharedVowelBoundaries explicit).length &&
+      (Phonology.sharedConsonantBoundaries candidate).length ≤ (Phonology.sharedConsonantBoundaries explicit).length &&
+      (Phonology.unwantedResemblance candidate).isNone && parse reference candidate == some (address, wanted)
+  then some candidate else none
 
 def compact (reference : Option Action) (address : Addressee) (wanted : Action) : List String :=
   if reference = some wanted then short address
   else if clearWithSharedSubject reference address wanted (named address wanted) then named address wanted
   else if clearWithSharedSubject reference address wanted (sharedFrame address wanted) then sharedFrame address wanted
-  else full address wanted
+  else (clearWithLocalFrames reference address wanted).getD (full address wanted)
 
 private theorem read_clear_addressee (address : Addressee) :
     readAddressee (Pronouns.normalizeWord address.person.clearWord) = some address := by
@@ -108,8 +179,27 @@ theorem parse_full (reference : Option Action) (address : Addressee) (action : A
   rcases action with ⟨first, rest⟩
   have last : (first :: (rest ++ ["эт"])).getLast? = some "эт" := List.getLast?_concat (l := first :: rest)
   have body : (first :: (rest ++ ["эт"])).dropLast = first :: rest := List.dropLast_concat (l₁ := first :: rest)
-  change startsPredicate (first :: rest) = false ∧ Frames.balances (first :: rest) = true at explicit
+  change startsPredicate (first :: rest) = false ∧
+    normalizeFrame (first :: rest) = some (first :: rest) at explicit
   simp [full, short, Action.words, parse, read_clear_addressee, last, body, explicit.1, explicit.2]
+
+private theorem clear_local_frames_recovers (reference : Option Action) (address : Addressee)
+    (wanted : Action) {words : List String} (accepted : clearWithLocalFrames reference address wanted = some words) :
+    parse reference words = some (address, wanted) := by
+  obtain ⟨candidate, _, chosen⟩ := Option.bind_eq_some_iff.mp accepted
+  dsimp only at chosen
+  split at chosen
+  · rename_i clear
+    obtain rfl := Option.some.inj chosen
+    simp at clear
+    exact clear.2
+  · contradiction
+
+private theorem parse_starts_with_im (reference : Option Action) {words : List String}
+    {decoded : Addressee × Action} (accepted : parse reference words = some decoded) :
+    words.head? = some "им" := by
+  unfold parse at accepted
+  split at accepted <;> first | rfl | contradiction
 
 theorem compact_preserves_preference (reference : Option Action) (address : Addressee)
     (wanted : Action) (explicit : wanted.isExplicit) :
@@ -125,7 +215,9 @@ theorem compact_preserves_preference (reference : Option Action) (address : Addr
       · rename_i clear
         simp [clearWithSharedSubject] at clear
         exact clear.2
-      · exact parse_full reference address wanted explicit
+      · cases isolated : clearWithLocalFrames reference address wanted with
+        | none => exact parse_full reference address wanted explicit
+        | some words => exact clear_local_frames_recovers reference address wanted isolated
 
 theorem compact_first_word (reference : Option Action) (address : Addressee) (wanted : Action) :
     (compact reference address wanted).head? = some "им" := by
@@ -134,13 +226,18 @@ theorem compact_first_word (reference : Option Action) (address : Addressee) (wa
   · by_cases plain : clearWithSharedSubject reference address wanted (named address wanted)
     · simp only [compact, same, plain, ↓reduceIte]
       rfl
-    · by_cases framed : clearWithSharedSubject reference address wanted (sharedFrame address wanted) <;>
-        simp only [compact, same, plain, framed, ↓reduceIte] <;> rfl
+    · by_cases framed : clearWithSharedSubject reference address wanted (sharedFrame address wanted)
+      · simp only [compact, same, plain, framed, ↓reduceIte]
+        rfl
+      · simp only [compact, same, plain, framed, ↓reduceIte]
+        cases isolated : clearWithLocalFrames reference address wanted with
+        | none => rfl
+        | some words => exact parse_starts_with_im _ (clear_local_frames_recovers _ _ _ isolated)
 
 theorem other_subject_keeps_frame (reference : Option Action) (address : Addressee) (wanted : Action)
     (different : reference ≠ some wanted) (other : wanted.first ≠ address.person.word) :
     compact reference address wanted = full address wanted := by
-  simp [compact, different, clearWithSharedSubject, other]
+  simp [compact, different, clearWithSharedSubject, clearWithLocalFrames, localFrames, other]
 
 theorem naming_predicate_saves_three (address : Addressee) (action : Action) :
     (named address action).length + 3 = (full address action).length := by
@@ -185,6 +282,14 @@ example : compact none .one ⟨"а", ["ми", "ло"]⟩ = ["им", "а", "ми"
 example : parse none ["им", "а", "ми", "тэ", "ву", "на", "тэ", "нум", "эт"] = none := by decide
 example : compact none .one ⟨"а", ["мил", "ло"]⟩ = full .one ⟨"а", ["мил", "ло"]⟩ := by decide
 example : compact none .one ⟨"а", ["мил", "о"]⟩ = full .one ⟨"а", ["мил", "о"]⟩ := by decide
+set_option maxRecDepth 2500 in
+example : compact none .one ⟨"а", ["ми", "ло", "на", "мил", "ло"]⟩ =
+    ["им", "а", "ми", "тэ", "ми", "ло", "на", "тэ", "мил", "ло", "эт", "эт"] := by decide
+set_option maxRecDepth 2500 in
+example : parse none ["им", "а", "ми", "тэ", "тэ", "мил", "ло", "эт", "на", "ми", "ло", "эт"] =
+    some (.one, ⟨"а", ["мил", "ло", "на", "ми", "ло"]⟩) := by decide
+example : parse none ["им", "а", "ми", "тэ", "ву", "на", "тэ", "нум", "эу", "но", "эт", "эт"] =
+    some (.one, ⟨"а", ["ву", "на", "тэ", "нум", "эу", "но", "эт"]⟩) := by decide
 set_option maxRecDepth 2000 in
 example : compact none .one ⟨"а", ["мил", "ас", "о"]⟩ = ["им", "а", "ми", "мил", "ас", "о"] := by decide
 

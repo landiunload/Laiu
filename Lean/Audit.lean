@@ -1842,11 +1842,26 @@ private def checkSharedPreferenceFrames (markdown : String) : IO Unit := do
       s!"«{short}» меняет состав действий или их общего исполнителя."
     checkSpeechGroup "Модальность.md" shortWords
 
-  let times : List Syntax.Time := [.implicit, .past, .future]
+  let markedLines := sectionLines.dropWhile (·.trimAscii.toString != "##### Как выделить одно действие")
+  let markedRows := markedLines.tail.takeWhile (!·.startsWith "#") |>.filterMap fun line => do
+    let [selected, full, _] := cells line | none
+    return (← codeWord selected, ← codeWord full)
+  require (markedRows.length == 3) "Нужны три примера выделения одного действия."
+  for (selected, full) in markedRows do
+    let selectedWords := spokenTokens selected
+    let some (address, action) := Preference.parse none (spokenTokens full) |
+      throw (IO.userError s!"Не разобрано условие «{full}».")
+    require (Preference.parse none selectedWords == some (address, action) &&
+      Preference.compact none address action == selectedWords)
+      s!"«{selected}» меняет действие, его время или исполнителя."
+    checkSpeechGroup "Модальность.md" selectedWords
+
+  let times : List Syntax.Time := [.implicit, .past, .present, .future]
   let mut checked := 0
   let mut shared := 0
+  let mut marked := 0
   let mut fullProfiles : Std.HashSet String := {}
-  let mut compactProfiles : Std.HashMap String (String × Bool) := {}
+  let mut compactProfiles : Std.HashSet String := {}
   let mut consonantProfiles : Std.HashSet String := {}
   for address in [Directives.Addressee.one, .group, .polite] do
     let subject := address.person.word
@@ -1861,27 +1876,32 @@ private def checkSharedPreferenceFrames (markdown : String) : IO Unit := do
               let compact := Preference.compact none address action
               let sharedFrame := Preference.sharedFrame address action
               let explicit := Preference.full address action
-              require (Preference.parse none sharedFrame == some (address, action) &&
+              require (Preference.parse none explicit == some (address, action) &&
+                Preference.parse none sharedFrame == some (address, action) &&
                 Preference.parse none compact == some (address, action) &&
                 (Preference.parse none (Preference.named address action)).isNone &&
                 Preference.compact none address ownSubject == Preference.full address ownSubject)
                 "Рамка теряет союз, время или собственное подлежащее."
               if compact == sharedFrame then shared := shared + 1
-              else require (compact == explicit) "Условие с двумя действиями потеряло рамку."
+              else if compact != explicit then
+                require ((compact.length == explicit.length + 1 || compact.length == explicit.length + 3) &&
+                  (sharedVowelBoundaries compact).length ≤ (sharedVowelBoundaries explicit).length &&
+                  (Phonology.sharedConsonantBoundaries compact).length ≤
+                    (Phonology.sharedConsonantBoundaries explicit).length)
+                  s!"Вложенная рамка добавляет лишние слова или стыки в «{String.intercalate " " compact}»."
+                marked := marked + 1
               let fullProfile := Phonology.withoutSoundLength (String.join explicit)
               let profile := Phonology.withoutSoundLength (String.join compact)
-              let shortened := compact == sharedFrame
-              require ((compactProfiles[profile]?).all (fun (previous, previousShortened) =>
-                previous == fullProfile && !previousShortened && !shortened))
-                s!"Сокращение создаёт новое созвучие в «{String.intercalate " " compact}»."
+              require (!compactProfiles.contains profile)
+                s!"«{String.intercalate " " compact}» совпадает с другим условием при потере обеих долгот."
               fullProfiles := fullProfiles.insert fullProfile
-              compactProfiles := compactProfiles.insert profile (fullProfile, shortened)
+              compactProfiles := compactProfiles.insert profile
               let withConsonantLength := Phonology.withoutVowelLength (String.join compact)
               require (!consonantProfiles.contains withConsonantLength)
                 s!"Даже с сохранённой долготой согласных «{String.intercalate " " compact}» смешивается с другой формой."
               consonantProfiles := consonantProfiles.insert withConsonantLength
               checked := checked + 1
-  IO.println s!"Два действия в условии: проверено — {checked}, убран повтор подлежащего — {shared}, звуковые профили полной и выбранной форм — {fullProfiles.size} / {compactProfiles.size}, с долготой согласных — {consonantProfiles.size}."
+  IO.println s!"Два действия в условии: проверено — {checked}, сокращено — {shared}, вложенная рамка — {marked}, звуковые профили полной и выбранной форм — {fullProfiles.size} / {compactProfiles.size}, с долготой согласных — {consonantProfiles.size}."
 
 private def checkAgreements (markdown : String) : IO Unit := do
   let sectionLines := (markdown.splitOn "\n").dropWhile (·.trimAscii.toString != "### Согласие и отказ")

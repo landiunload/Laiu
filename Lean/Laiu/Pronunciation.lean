@@ -62,6 +62,58 @@ theorem different_spellings_have_disjoint_readings
     (left : Matches first sounds) (right : Matches second sounds) : first = second :=
   Option.some.inj ((recover first sounds left).symm.trans (recover second sounds right))
 
+/-- The optional source spelling comes before the final bracketed transcription. -/
+def foreignName (original sounds : List Char) : List Char :=
+  let name := if original.isEmpty then [] else original ++ [' ']
+  '‹' :: (name ++ '[' :: (sounds ++ [']', '›']))
+
+def readForeignName : List Char → Option (List Char × List Char)
+  | '‹' :: content =>
+    match content.reverse with
+    | '›' :: ']' :: rest =>
+      let sounds := rest.takeWhile (· != '[')
+      match rest.dropWhile (· != '[') with
+      | ['['] => some ([], sounds.reverse)
+      | '[' :: ' ' :: name => some (name.reverse, sounds.reverse)
+      | _ => none
+    | _ => none
+  | _ => none
+
+private theorem split_foreign_sound (sounds tail : List Char) (separate : '[' ∉ sounds) :
+    ((sounds ++ '[' :: tail).takeWhile (· != '['),
+      (sounds ++ '[' :: tail).dropWhile (· != '[')) = (sounds, '[' :: tail) := by
+  induction sounds with
+  | nil => simp
+  | cons head rest ih =>
+    have different : head ≠ '[' := fun same => separate (same ▸ List.mem_cons_self ..)
+    have tailSeparate : '[' ∉ rest := fun inside => separate (List.mem_cons_of_mem _ inside)
+    have split := Prod.mk.inj (ih tailSeparate)
+    simp [different, split.1, split.2]
+
+theorem read_foreign_name (original sounds : List Char) (separate : '[' ∉ sounds) :
+    readForeignName (foreignName original sounds) = some (original, sounds) := by
+  have reversible : '[' ∉ sounds.reverse := by simpa using separate
+  cases original with
+  | nil =>
+    have split := Prod.mk.inj (split_foreign_sound sounds.reverse [] reversible)
+    simp [foreignName, readForeignName, List.reverse_append, List.reverse_cons, split.1, split.2]
+  | cons head rest =>
+    have split := Prod.mk.inj (split_foreign_sound sounds.reverse (' ' :: (head :: rest).reverse) reversible)
+    simp only [List.reverse_cons] at split
+    simp [foreignName, readForeignName, List.reverse_append, List.reverse_cons, List.append_assoc,
+      split.1, split.2]
+
+theorem foreign_name_preserves_distinctions (first second left right : List Char)
+    (leftSeparate : '[' ∉ left) (rightSeparate : '[' ∉ right)
+    (same : foreignName first left = foreignName second right) : first = second ∧ left = right := by
+  have decoded := congrArg readForeignName same
+  simpa [read_foreign_name first left leftSeparate, read_foreign_name second right rightSeparate] using decoded
+
+#guard readForeignName "‹Майя [ˈmaja]›".toList == some ("Майя".toList, "ˈmaja".toList)
+#guard readForeignName "‹林 [lin˧˥]›".toList == some ("林".toList, "lin˧˥".toList)
+#guard readForeignName "‹[t͡ʃɑ̃ː]›".toList == some ([], "t͡ʃɑ̃ː".toList)
+#guard readForeignName "‹Name [alt] [naːm]›".toList == some ("Name [alt]".toList, "naːm".toList)
+
 #guard decode "mɛli".toList == some "мэли".toList
 #guard decode "meli".toList == some "мэли".toList
 #guard decode "aɾi".toList == decode "ari".toList

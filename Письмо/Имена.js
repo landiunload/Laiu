@@ -1,0 +1,132 @@
+"use strict";
+
+const notes = {
+  j: ["й y", "Короткий «й», как в начале слова «йога»."],
+  w: ["у w", "Округли губы как для «у» и сразу перейди к следующей гласной."],
+  d: ["д", "Поставь язык как для «т» и добавь голос."],
+  ɡ: ["г g", "Поставь язык как для «к» и добавь голос."],
+  z: ["з", "Произнеси «с» с голосом."],
+  f: ["ф", "Пропусти воздух между нижней губой и верхними зубами."],
+  h: ["h придыхание английское х", "Мягко выдохни перед гласной. Язык уже готов к гласной."],
+  x: ["х", "Приподними заднюю часть языка к мягкому нёбу и пропусти воздух через щель."],
+  ʃ: ["ш sh", "Уведи кончик языка чуть дальше, чем для «с», и округли губы. Это частый ориентир для английского sh."],
+  ʒ: ["ж zh", "Сохрани положение языка как для [ʃ] и добавь голос."],
+  θ: ["th межзубное", "Слегка высунь кончик языка между зубами и пропусти воздух через щель."],
+  ð: ["th межзубное звонкое", "Слегка высунь кончик языка между зубами, пропусти воздух через щель и добавь голос."],
+  "t͡ʃ": ["ч ch", "Сразу выпусти «т» в [ʃ]. Дуга связывает их в одну согласную."],
+  "d͡ʒ": ["дж j", "Выпусти звонкое «д» в [ʒ] одним движением."],
+  "t͡s": ["ц ts", "Выпусти «т» в «с» одним движением."],
+  ŋ: ["нг ng", "Приподними заднюю часть языка как для «к», а воздух пропусти через нос."],
+  ɲ: ["нь ñ gn", "Прижми середину языка к твёрдому нёбу и пропусти воздух через нос."],
+  ɹ: ["r английское р", "Подними кончик языка к верхней части рта и оставь между ними щель."],
+  ɾ: ["р короткое", "Один раз легко коснись кончиком языка бугорка за верхними зубами."],
+  ʁ: ["r французское р", "Приподними заднюю часть языка к язычку и добавь голос."],
+  y: ["ü ю французское u", "Поставь язык как для «и» и округли губы как для «у»."],
+  ø: ["ö ё eu", "Поставь язык как для закрытого [e] и округли губы как для «о»."],
+  ə: ["шва", "Расслабь губы и язык. Гласная образуется в центре рта."],
+  æ: ["ae английское a", "Поставь язык ближе к передней части рта и открой рот шире, чем для [ɛ]."],
+  ʔ: ["гортанная смычка", "На мгновение перекрой голос в горле и сразу выпусти его."],
+  "ˈ": ["ударение основное", "Поставь перед ударным слогом."],
+  "ˌ": ["ударение второстепенное", "Поставь перед слогом со второстепенным ударением."],
+  "ː": ["долгота длинный", "Поставь после звука и произнеси его дольше."],
+  ".": ["слог граница", "Показывает место, где начинается следующий слог."],
+  "˩˥": ["тон восходящий", "Начни звук низко и подними голос, пока его произносишь."],
+  "˥˩": ["тон нисходящий", "Начни звук высоко и опусти голос, пока его произносишь."],
+  "˨˩˦": ["тон нисходяще-восходящий", "Сначала понизь голос, затем подними его."],
+  "̃": ["носовой гласный диакритика", "Поставь сразу после гласной, которую произносишь с выходом воздуха через нос."],
+  "ʰ": ["придыхание диакритика", "Поставь после согласной с коротким выдохом."],
+  "ʲ": ["мягкость диакритика", "Поставь после согласной. При её произнесении приподними середину языка к нёбу."],
+  "͡": ["дуга аффриката", "Поставь между двумя знаками, которые произносятся одним движением."],
+};
+
+const sections = [
+  ["Часто нужны в именах", "j w d ɡ z f h x ʃ ʒ θ ð t͡ʃ d͡ʒ t͡s ŋ ɲ ɹ ɾ ʁ y ø ə æ ʔ"],
+  ["Согласные", "p b t d ʈ ɖ c ɟ k ɡ q ɢ ʔ m ɱ n ɳ ɲ ŋ ɴ ʙ r ʀ ⱱ ɾ ɽ ɸ β f v θ ð s z ʃ ʒ ʂ ʐ ç ʝ x ɣ χ ʁ ħ ʕ h ɦ ɬ ɮ ʋ ɹ ɻ j ɰ l ɭ ʎ ʟ w ʍ ɥ ɺ ɕ ʑ ɧ ʜ ʢ ʡ"],
+  ["Гласные", "a ɑ ɐ ɒ æ ɶ e ɛ ə ɘ ɚ ɜ ɝ ɞ i ɪ ɨ y ʏ ø œ ɵ o ɔ ɤ ʌ u ʊ ʉ ɯ"],
+  ["Ударение, долгота и тон", "ˈ ˌ ː ˑ ̆ . | ‖ ‿ ˥ ˦ ˧ ˨ ˩ ˩˥ ˥˩ ˨˩˦ ˧˦˨ ꜜ ꜛ ↗ ↘ ̋ ́ ̄ ̀ ̏ ̌ ̂ ᷄ ᷅ ᷈"],
+  ["Диакритика", "̃ ʰ ʲ ʷ ˠ ˤ ˞ ⁿ ˡ ̥ ̬ ̤ ̰ ̪ ̼ ̺ ̻ ̹ ̜ ̟ ̠ ̈ ̽ ̩ ̯ ̘ ̙ ̝ ̞ ̚ ͡ ͜"],
+  ["Щелчки, имплозивные и эжективные", "ʘ ǀ ǃ ǂ ǁ ɓ ɗ ʄ ɠ ʛ ʼ pʼ tʼ kʼ sʼ"],
+];
+const symbols = new Set(sections.flatMap(([, sounds]) => sounds.split(" ")));
+
+const $ = (id) => document.getElementById(id);
+const original = $("name");
+const ipa = $("ipa");
+const result = $("result");
+const copy = $("copy");
+const status = $("status");
+
+function refreshResult() {
+  const name = original.value.trim();
+  const raw = ipa.value.trim();
+  const phones = raw.startsWith("[") && raw.endsWith("]") ? raw.slice(1, -1).trim() : raw;
+  const badName = /[‹›]/u.test(name);
+  const badPhones = /[\[\]‹›]/u.test(phones);
+  result.value = phones && !badName && !badPhones ? `‹${name ? `${name} ` : ""}[${phones}]›` : "";
+  const preview = $("panel-preview");
+  preview.hidden = !phones || badPhones;
+  preview.textContent = `[${phones}]`;
+  copy.disabled = !result.value;
+  status.textContent = badName ? "Уголки ‹…› ставятся вокруг готовой вставки."
+    : badPhones ? "Одна пара квадратных скобок окружает всю транскрипцию." : "";
+}
+
+function insertSound(sound, label, tip) {
+  ipa.setRangeText(sound, ipa.selectionStart, ipa.selectionEnd, "end");
+  $("sound-example").textContent = `[${label}]`;
+  $("sound-tip").textContent = tip ?? "Произношение этого знака есть в таблице МФА.";
+  refreshResult();
+}
+
+function renderSounds() {
+  const query = $("search").value.trim().toLowerCase();
+  const words = query.split(/\s+/u);
+  const exact = symbols.has(query);
+  const fragment = document.createDocumentFragment();
+  const seen = new Set();
+  for (const [heading, sounds] of sections) {
+    const buttons = [];
+    for (const sound of sounds.split(" ")) {
+      const [aliases, tip] = notes[sound] ?? [];
+      const shortcuts = aliases?.split(" ") ?? [];
+      const matches = exact ? sound === query : words.every(word => shortcuts.includes(word));
+      if (query && (seen.has(sound) || !matches)) continue;
+      seen.add(sound);
+      const label = /^\p{Mark}/u.test(sound) ? `◌${sound}` : sound;
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = label;
+      button.setAttribute("aria-label", `Вставить ${label}`);
+      if (tip) button.title = tip;
+      button.addEventListener("click", () => insertSound(sound, label, tip));
+      buttons.push(button);
+    }
+    if (!buttons.length) continue;
+    const group = document.createElement("details");
+    const title = document.createElement("summary");
+    const keys = document.createElement("div");
+    group.open = Boolean(query) || heading === sections[0][0];
+    title.textContent = heading;
+    keys.className = "keys";
+    keys.append(...buttons);
+    group.append(title, keys);
+    fragment.append(group);
+  }
+  $("noSounds").hidden = fragment.childElementCount > 0;
+  $("groups").replaceChildren(fragment);
+}
+
+for (const field of [original, ipa]) field.addEventListener("input", refreshResult);
+$("search").addEventListener("input", renderSounds);
+copy.addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(result.value);
+    status.textContent = "Вставка скопирована.";
+  } catch {
+    result.focus();
+    result.select();
+    status.textContent = "Вставка выделена для копирования.";
+  }
+});
+refreshResult();
+renderSounds();

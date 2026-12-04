@@ -1897,6 +1897,9 @@ private def checkSharedPreferenceFrames (markdown : String) : IO Unit := do
   let mut fullProfiles : Std.HashSet String := {}
   let mut compactProfiles : Std.HashSet String := {}
   let mut consonantProfiles : Std.HashSet String := {}
+  let mut timedProfiles : Std.HashMap String (Directives.Addressee × Preference.Action) := {}
+  let mut timedShorter := 0
+  let mut savedTimes := 0
   for address in [Directives.Addressee.one, .group, .polite] do
     let subject := address.person.word
     for connector in [Logic.Connector.all, .any, .one] do
@@ -1934,8 +1937,51 @@ private def checkSharedPreferenceFrames (markdown : String) : IO Unit := do
               require (!consonantProfiles.contains withConsonantLength)
                 s!"Даже с сохранённой долготой согласных «{String.intercalate " " compact}» смешивается с другой формой."
               consonantProfiles := consonantProfiles.insert withConsonantLength
+              let hidePresent := fun time : Syntax.Time => if time == .present then [] else time.words
+              let wantedTime : Preference.Action :=
+                ⟨subject, first :: hidePresent firstTime ++ (connector.word :: second :: hidePresent secondTime)⟩
+              let repeatsPresent := firstTime == .present || secondTime == .present
+              let atPresent := if repeatsPresent then
+                Preference.compactAt .present none address action else compact
+              let timed := some (address, wantedTime)
+              if repeatsPresent then
+                require (Preference.parseAt .present none atPresent == timed && atPresent.length ≤ compact.length)
+                  s!"«{String.intercalate " " atPresent}» меняет время зависимого действия."
+              let timedSound := Phonology.withoutSoundLength (String.join atPresent)
+              require ((timedProfiles[timedSound]?).all (· == (address, wantedTime)))
+                s!"«{String.intercalate " " atPresent}» звучит как условие с другим временем или действием."
+              timedProfiles := timedProfiles.insert timedSound (address, wantedTime)
+              if atPresent.length < compact.length then timedShorter := timedShorter + 1
+              savedTimes := savedTimes + (compact.length - atPresent.length)
               checked := checked + 1
   IO.println s!"Два действия в условии: проверено — {checked}, сокращено — {shared}, вложенная рамка — {marked}, звуковые профили полной и выбранной форм — {fullProfiles.size} / {compactProfiles.size}, с долготой согласных — {consonantProfiles.size}."
+  IO.println s!"Условия с известным настоящим: короче — {timedShorter}, убрано слов — {savedTimes}, звуковых профилей — {timedProfiles.size}."
+
+private def checkModalTime (markdown : String) : IO Unit := do
+  let sectionLines := (markdown.splitOn "\n").dropWhile (·.trimAscii.toString != "##### Когда можно не повторять время")
+  let rows := sectionLines.tail.takeWhile (!·.startsWith "#") |>.filterMap fun line => do
+    let [full, shorter, _] := cells line | none
+    return (← codeWord full, ← codeWord shorter)
+  require (rows.length == 3) "Нужны три примера опущенного времени внутри условия."
+  for (full, shorter) in rows do
+    let some (address, action) := Preference.parse none (spokenTokens full) |
+      throw (IO.userError s!"Не разобрано условие «{full}».")
+    let selected := spokenTokens shorter
+    require (Preference.compactAt .present none address action == selected &&
+      Preference.parseAt .present none selected == Preference.parseAt .present none (spokenTokens full) &&
+      selected.length < (spokenTokens full).length)
+      s!"«{shorter}» меняет условие или сохраняет лишнее слово."
+    checkSpeechGroup "Модальность.md" selected
+
+  let independent : Preference.Action := ⟨"а", ["ву", "лэ", "на", "тэ", "о", "нум", "лэ", "эу", "но", "лэ", "эт"]⟩
+  let conflict : Preference.Action := ⟨"а", ["нум", "лэ", "лулу"]⟩
+  let shifted : Preference.Action := ⟨"а", ["ву", "ло", "на", "нум", "лу"]⟩
+  require (Preference.compactAt .present none .one independent ==
+      ["им", "а", "ми", "тэ", "ву", "на", "тэ", "о", "нум", "лэ", "эу", "но", "лэ", "эт", "эт"] &&
+    Preference.normalizeTime .present .one conflict == conflict &&
+    (Preference.normalizeTime .past .one shifted).rest == ["ву", "на", "нум", "лу"] &&
+    (Preference.normalizeTime .future .one shifted).rest == ["ву", "ло", "на", "нум"])
+    "Условие теряет границу самостоятельной части либо меняет время при другом временном ориентире."
 
 private def checkNestedPreferenceFrames (markdown : String) : IO Unit := do
   let sectionLines := (markdown.splitOn "\n").dropWhile (·.trimAscii.toString != "##### Действие внутри группы")
@@ -2384,6 +2430,7 @@ def main (args : List String) : IO Unit := do
   checkPreference modality
   checkNamedPreferences modality
   checkSharedPreferenceFrames modality
+  checkModalTime modality
   checkNestedPreferenceFrames modality
   checkAgreements modality
   checkConditionalReplyExamples modality

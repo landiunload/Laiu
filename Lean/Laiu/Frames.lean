@@ -17,18 +17,37 @@ def render : Segment → List String
   | .word word rest => word.token :: render rest
   | .frame inside rest => "тэ" :: (render inside ++ "эт" :: render rest)
 
-private def levelChunks (rewrite : List (List String) → List String) : Segment → List (List String)
-  | .empty => []
-  | .word word rest => [word.token] :: levelChunks rewrite rest
-  | .frame inside rest => ("тэ" :: (rewrite (levelChunks rewrite inside) ++ ["эт"])) :: levelChunks rewrite rest
+private def levelChunks [Monad m] (rewrite : List (List String) → m (List String)) (visit : Segment → Bool) :
+    Segment → m (List (List String))
+  | .empty => pure []
+  | .word word rest => do return [word.token] :: (← levelChunks rewrite visit rest)
+  | .frame inside rest => do
+    let inner ← if visit inside then do rewrite (← levelChunks rewrite visit inside) else pure (render inside)
+    return ("тэ" :: (inner ++ ["эт"])) :: (← levelChunks rewrite visit rest)
 
 /-- Rewrite each level from the inside out, presenting each nested frame as one chunk. -/
 def rewriteLevels (rewrite : List (List String) → List String) (segment : Segment) : List String :=
-  rewrite (levelChunks rewrite segment)
+  rewrite (levelChunks (m := Id) rewrite (fun _ => true) segment)
+
+/-- Leave skipped subframes intact and reject the rewrite if a visited level cannot be interpreted. -/
+def rewriteLevels? (rewrite : List (List String) → Option (List String))
+    (visit : Segment → Bool) (segment : Segment) : Option (List String) := do
+  rewrite (← levelChunks rewrite visit segment)
 
 theorem flatten_levels_preserves_tokens (segment : Segment) : rewriteLevels List.flatten segment = render segment := by
   unfold rewriteLevels
-  induction segment <;> simp [levelChunks, render, *, List.append_assoc]
+  induction segment with
+  | empty => rfl
+  | word word rest ih =>
+    change word.token :: (levelChunks (m := Id) List.flatten (fun _ => true) rest).flatten =
+      word.token :: render rest
+    rw [ih]
+  | frame inside rest innerIH restIH =>
+    change "тэ" :: (((levelChunks (m := Id) List.flatten (fun _ => true) inside).flatten ++ ["эт"]) ++
+      (levelChunks (m := Id) List.flatten (fun _ => true) rest).flatten) =
+      "тэ" :: (render inside ++ "эт" :: render rest)
+    rw [innerIH, restIH]
+    simp [List.append_assoc]
 
 private def append (right : Segment) : Segment → Segment
   | .empty => right

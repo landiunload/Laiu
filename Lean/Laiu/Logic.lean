@@ -186,6 +186,11 @@ theorem matching_particle_is_redundant (fallback fixed : Tense) :
     resolveTense fallback (some fixed) (some fixed) = resolveTense fallback none (some fixed) := by
   simp [resolveTense]
 
+theorem omitting_inherited_particle_keeps_time (fallback : Tense) (adverb : Option Tense)
+    (agrees : adverb = none ∨ adverb = some fallback) :
+    resolveTense fallback (some fallback) adverb = resolveTense fallback none adverb := by
+  rcases agrees with rfl | rfl <;> simp [resolveTense]
+
 theorem conflicting_time_fails (fallback particle adverb : Tense) (different : particle ≠ adverb) :
     resolveTense fallback (some particle) (some adverb) = none := by
   simp [resolveTense, different]

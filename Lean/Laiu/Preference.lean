@@ -3,6 +3,7 @@ import Laiu.Frames
 import Laiu.Particles
 import Laiu.Pronouns
 import Laiu.Repetitions
+import Laiu.TemporalAdverbs
 
 namespace Laiu.Preference
 
@@ -185,6 +186,57 @@ def compact (reference : Option Action) (address : Addressee) (wanted : Action) 
   else if clearWithSharedSubject reference address wanted (sharedFrame address wanted) then sharedFrame address wanted
   else (clearWithLocalFrames reference address wanted).getD (full address wanted)
 
+private def withoutInheritedParticle (fallback : Logic.Tense)
+    (operand : List (List String)) : Option (List String) := do
+  match operand with
+  | ["тэ" :: _] => return operand.flatten
+  | _ =>
+    let words := operand.flatten
+    if !isPlainOperand words then none else
+      let verb :: rest := predicateBody words | none
+      let (time, after) := Syntax.takeTime rest
+      let adverbTimes := words.filterMap fun word =>
+        (TemporalAdverbs.splitAdverb [word]).bind (fun (adverb, _) => adverb.tense)
+      if time.written == some fallback && adverbTimes.all (· == fallback) then
+        let modifiers := words.take (words.length - (verb :: rest).length)
+        return modifiers ++ verb :: after
+      else return words
+
+private def shortenTimeLevel (fallback : Logic.Tense) (words : List (List String)) : Option (List String) :=
+  match actionOperands words with
+  | none => withoutInheritedParticle fallback words
+  | some (connector, operands) =>
+    ([connector.word].intercalate ·) <$> operands.mapM (withoutInheritedParticle fallback)
+
+/-- Only a chain of the addressee's dependent actions shares the modal anchor.
+    A group with a separate subject keeps its own temporal interpretation. -/
+def normalizeTime (fallback : Logic.Tense) (address : Addressee) (action : Action) : Action :=
+  let repeated := action.rest.any fun word => (Syntax.takeTime [word]).1.written == some fallback
+  if action.first != address.person.word || !repeated then action else
+    let dependent := startsSharedAction ∘ Frames.render
+    let normalized := (Frames.parse action.rest).bind (Frames.rewriteLevels? (shortenTimeLevel fallback) dependent)
+    { action with rest := normalized.getD action.rest }
+
+def parseAt (fallback : Logic.Tense) (reference : Option Action) (words : List String) :
+    Option (Addressee × Action) :=
+  (parse reference words).map fun (address, action) => (address, normalizeTime fallback address action)
+
+/-- Use only when the modal time is known and emphasis on a repeated time marker is unnecessary. -/
+def compactAt (fallback : Logic.Tense) (reference : Option Action) (address : Addressee)
+    (wanted : Action) : List String :=
+  let baseline := compact reference address wanted
+  let resolved := normalizeTime fallback address wanted
+  let context := reference.map (normalizeTime fallback address)
+  if resolved == wanted && context == reference then baseline else
+    let shortened := compact context address resolved
+    if shortened.length < baseline.length &&
+        (Phonology.sharedVowelBoundaries shortened).length ≤ (Phonology.sharedVowelBoundaries baseline).length &&
+        (Phonology.sharedConsonantBoundaries shortened).length ≤
+          (Phonology.sharedConsonantBoundaries baseline).length &&
+        (Phonology.unwantedResemblance shortened).isNone &&
+        parseAt fallback reference shortened == some (address, resolved)
+    then shortened else baseline
+
 private theorem read_clear_addressee (address : Addressee) :
     readAddressee (Pronouns.normalizeWord address.person.clearWord) = some address := by
   cases address <;> decide
@@ -239,6 +291,31 @@ theorem compact_preserves_preference (reference : Option Action) (address : Addr
       · cases isolated : clearWithLocalFrames reference address wanted with
         | none => exact parse_full reference address wanted explicit
         | some words => exact clear_local_frames_recovers reference address wanted isolated
+
+theorem compact_at_preserves_preference (fallback : Logic.Tense) (reference : Option Action)
+    (address : Addressee) (wanted : Action) (explicit : wanted.isExplicit) :
+    parseAt fallback reference (compactAt fallback reference address wanted) =
+      some (address, normalizeTime fallback address wanted) := by
+  dsimp only [compactAt]
+  split
+  · simp [parseAt, compact_preserves_preference reference address wanted explicit]
+  · split
+    · rename_i accepted
+      simp at accepted
+      exact accepted.2
+    · simp [parseAt, compact_preserves_preference reference address wanted explicit]
+
+theorem compact_at_no_longer (fallback : Logic.Tense) (reference : Option Action)
+    (address : Addressee) (wanted : Action) :
+    (compactAt fallback reference address wanted).length ≤ (compact reference address wanted).length := by
+  dsimp only [compactAt]
+  split
+  · exact Nat.le_refl _
+  · split
+    · rename_i accepted
+      simp at accepted
+      omega
+    · exact Nat.le_refl _
 
 theorem compact_first_word (reference : Option Action) (address : Addressee) (wanted : Action) :
     (compact reference address wanted).head? = some "им" := by

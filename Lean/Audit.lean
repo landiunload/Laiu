@@ -1729,7 +1729,8 @@ private def checkAttempt (markdown : String) : IO Unit := do
   IO.println s!"Попытка в справочнике: {rows.length} примеров, сэкономлено {saved} слов."
 
 private def checkPreference (markdown : String) : IO Unit := do
-  let rows := (markdown.splitOn "\n").filterMap fun line => do
+  let sectionLines := (markdown.splitOn "\n").dropWhile (·.trimAscii.toString != "### Если хочешь")
+  let rows := sectionLines.tail.takeWhile (!·.startsWith "#") |>.filterMap fun line => do
     let [proposal, short, full] := codeSpans (line.splitOn "`") | none
     if !(short.startsWith "им " && full.startsWith "им ") then none
     else some (proposal, short, full)
@@ -1755,6 +1756,66 @@ private def checkPreference (markdown : String) : IO Unit := do
     checkSpeechGroup "Модальность.md" shortened
     totalSaved := totalSaved + (expanded.length - shortened.length)
   IO.println s!"Условие «если хочешь»: {rows.length} примера, сэкономлено {totalSaved} слов."
+
+private def checkNamedPreferences (markdown : String) : IO Unit := do
+  let sectionLines := (markdown.splitOn "\n").dropWhile (·.trimAscii.toString != "#### Одно названное действие")
+  let rows := sectionLines.tail.takeWhile (!·.startsWith "#") |>.filterMap fun line => do
+    let [short, full, _] := cells line | none
+    return (← codeWord short, ← codeWord full)
+  require (rows.length == 4) "Нужны четыре примера с одним названным действием."
+  let offered : Preference.Action := ⟨"и", ["му", "лу", "ил", "куа", "а"]⟩
+  let reference := some offered
+  for (short, full) in rows do
+    let some (address, wanted) := Preference.parse none (spokenTokens full) |
+      throw (IO.userError s!"Не разобрано условие «{full}».")
+    let predicate := spokenTokens short
+    require (Preference.parse none predicate == some (address, wanted) &&
+      Preference.parse reference predicate == some (address, wanted) &&
+      Preference.compact reference address wanted == predicate &&
+      predicate.length + 3 == (spokenTokens full).length)
+      s!"В «{short}» поменялось названное действие или его участник."
+    checkSpeechGroup "Модальность.md" predicate
+
+  let mut checked := 0
+  let mut shortened := 0
+  let mut profiles : Std.HashMap String (Directives.Addressee × Preference.Action) := {}
+  let sound := Phonology.withoutSoundLength ∘ String.join
+  for address in [Directives.Addressee.one, .group, .polite] do
+    let subject := address.person.word
+    let inherited := Preference.short address
+    for verb in Morphology.verbs do
+      for negative in [false, true] do
+        for repeated in [false, true] do
+          for phase in [Syntax.Phase.neutral, .starts, .stops] do
+            for time in [Syntax.Time.implicit, .past, .present, .future] do
+              for result in [false, true] do
+                let predicate := (if negative then ["ли"] else []) ++
+                  (if repeated then [Repetitions.againWord] else []) ++ phase.words ++ [verb] ++
+                  time.words ++ (if result then ["ка"] else [])
+                let action : Preference.Action := ⟨subject, predicate⟩
+                let other := { action with first := "о" }
+                let pair := some (address, action)
+                let named := Preference.named address action
+                let full := Preference.full address action
+                let selected := Preference.compact reference address action
+                let profile := sound selected
+                require (Preference.parse none named == pair && Preference.parse reference named == pair &&
+                  Preference.parse reference selected == pair && Preference.parse reference full == pair &&
+                  profile != sound inherited &&
+                  Preference.compact (some action) address action == inherited &&
+                  Preference.compact reference address other == Preference.full address other)
+                  "Названное действие смешалось с контекстом или сменило исполнителя."
+                require ((profiles[profile]?).all (· == (address, action)))
+                  s!"В слитной речи «{String.intercalate " " selected}» совпадает с другим названным действием."
+                profiles := profiles.insert profile (address, action)
+                if selected != full then
+                  require (selected == named && selected.length + 3 == full.length &&
+                    (sharedVowelBoundaries named).length ≤ (sharedVowelBoundaries full).length &&
+                    (Phonology.sharedConsonantBoundaries named).length ≤ (Phonology.sharedConsonantBoundaries full).length)
+                    "Названное действие сократилось с потерей слов или ясной звуковой границы."
+                  shortened := shortened + 1
+                checked := checked + 1
+  IO.println s!"Одно названное действие: проверено — {checked}, убрана рамка — {shortened}, звуковых профилей — {profiles.size}."
 
 private def checkAgreements (markdown : String) : IO Unit := do
   let sectionLines := (markdown.splitOn "\n").dropWhile (·.trimAscii.toString != "### Согласие и отказ")
@@ -2142,6 +2203,7 @@ def main (args : List String) : IO Unit := do
   checkDirectives modality
   checkAttempt modality
   checkPreference modality
+  checkNamedPreferences modality
   checkAgreements modality
   checkConditionalReplyExamples modality
   checkConditionalReplyProfiles

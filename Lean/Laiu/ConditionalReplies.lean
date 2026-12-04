@@ -76,10 +76,6 @@ private theorem read_with_condition (agreement : Agreement) (condition : List St
       subst word
       cases answer <;> cases thanks <;> rfl
 
-private theorem condition_has_prefix (ref : Option Preference.Action) (address : Directives.Addressee)
-    (wanted : Preference.Action) : (Preference.compact ref address wanted).head? = some "им" := by
-  by_cases same : ref = some wanted <;> simp [Preference.compact, same, Preference.short, Preference.full]
-
 theorem read_full (reply : Reply) : read (some reply.agreement.action) (full reply) = some reply := by
   rcases reply with ⟨agreement, address, wanted⟩
   unfold full
@@ -92,7 +88,8 @@ theorem compact_recovers_reply (active : Option QuestionedAction) (reply : Reply
   by_cases same : active = some reply.agreement.action
   · subst active
     simp [compact] at accepted
-    rw [← accepted, read_with_condition _ _ (condition_has_prefix _ _ _), Preference.compact_preserves_preference]
+    rw [← accepted, read_with_condition _ _ (Preference.compact_first_word _ _ _),
+      Preference.compact_preserves_preference]
     cases reply
     rfl
   · simp [compact, same] at accepted
@@ -101,9 +98,10 @@ theorem change_of_question_prevents_shortening (active : Option QuestionedAction
     (changed : active ≠ some reply.agreement.action) : compact active reply = none := by
   simp [compact, changed]
 
-theorem different_condition_stays_explicit (reply : Reply) (changed : anchor reply.agreement ≠ some reply.wanted) :
+theorem other_subject_keeps_frame (reply : Reply) (changed : anchor reply.agreement ≠ some reply.wanted)
+    (other : reply.wanted.first ≠ reply.address.person.word) :
     compact (some reply.agreement.action) reply = some (full reply) := by
-  simp [compact, full, Preference.compact, changed]
+  simp [compact, full, Preference.other_subject_keeps_frame _ _ _ changed other]
 
 theorem shortening_condition_saves_words (reply : Reply) (wanted : anchor reply.agreement = some reply.wanted) :
     (compact (some reply.agreement.action) reply).map List.length =
@@ -118,9 +116,15 @@ theorem short_condition_has_distinct_boundaries (address : Directives.Addressee)
   cases address <;> decide
 
 private def onlyWater := readQuestionedAction [] ["а", "му", "лу", "ил", "бэло", "куа", "и", "эм"]
+private def requestWater := readQuestionedAction [] ["а", "му", "лу", "ил", "куа", "и", "эм"]
 
 example : read onlyWater ["ли", "им", "а", "ми"] = none := by decide
 example : (read onlyWater ["ли", "им", "а", "ми", "тэ", "и", "му", "лу", "вус", "куа", "а", "эт"]).isSome := by decide
+
+example : (read requestWater ["ла", "им", "а", "ми", "нум"]).map (·.wanted.words) =
+    some ["а", "нум"] := by decide
+example : (read requestWater ["ла", "им", "а", "ми"]).map (·.wanted.words) =
+    some ["и", "му", "лу", "ил", "куа", "а"] := by decide
 
 example :
     let walked : Clause := .movement ⟨.inclusive, false, .neutral, .go, .past, false, some (.location, .garden)⟩

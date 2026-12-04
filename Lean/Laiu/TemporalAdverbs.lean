@@ -113,7 +113,7 @@ theorem compact_drops_matching_particle (utterance : TimedUtterance) (fallback f
       Syntax.Time.written, Logic.resolveTense]
   simp [compact, full, short]
 
-private def place (adverb : Adverb) (position : Position) (core : List String) : List String :=
+def Adverb.place (adverb : Adverb) (position : Position) (core : List String) : List String :=
   match adverb, position with
   | .at moment, .initial => moment.word :: core
   | .at moment, .final => core ++ [moment.word]
@@ -123,7 +123,7 @@ private def place (adverb : Adverb) (position : Position) (core : List String) :
   | .brieflyAt moment, .final => core ++ [durationWord, moment.word]
 
 def render (utterance : TimedUtterance) (position : Position) : List String :=
-  place utterance.adverb position (Syntax.render utterance.body.clause) ++
+  utterance.adverb.place position (Syntax.render utterance.body.clause) ++
     utterance.body.question.toList.map Question.word
 
 private def takeDuration (words : List String) : Bool × List String :=
@@ -165,7 +165,7 @@ private theorem clause_does_not_contain_duration (clause : Syntax.Phrase) :
     simp_all [Syntax.render, durationWord]
 
 private theorem split_place (clause : Syntax.Phrase) (adverb : Adverb) (position : Position) :
-    splitAdverb (place adverb position (Syntax.render clause)) = some (adverb, Syntax.render clause) := by
+    splitAdverb (adverb.place position (Syntax.render clause)) = some (adverb, Syntax.render clause) := by
   have person : clause.person.word ≠ durationWord := by cases clause.person <;> decide
   have momentWord (moment : Moment) : moment.word ≠ durationWord := by cases moment <;> decide
   have noMoment : readMoment durationWord = none := rfl
@@ -191,15 +191,15 @@ private theorem split_place (clause : Syntax.Phrase) (adverb : Adverb) (position
       rw [List.dropLast_append_of_ne_nil (by simp)]
       rfl
     cases adverb <;> cases position <;>
-      simp [place, splitAdverb, takeDuration, momentWord, read_moment_word, noMoment, lastDifferent,
+      simp [Adverb.place, splitAdverb, takeDuration, momentWord, read_moment_word, noMoment, lastDifferent,
         read_moment_on_person, beq_iff_eq, person, List.getLast?_cons, dropOne, dropTwo]
 
 private theorem placed_has_no_question (clause : Syntax.Phrase) (adverb : Adverb) (position : Position) :
-    (place adverb position (Syntax.render clause)).getLast?.bind readQuestion = none := by
+    (adverb.place position (Syntax.render clause)).getLast?.bind readQuestion = none := by
   have written : Syntax.render clause ≠ [] := by simp [Syntax.render]
   have duration : readQuestion durationWord = none := rfl
   cases adverb <;> cases position <;>
-    simp [place, clause_last_is_not_question, read_question_on_moment, duration,
+    simp [Adverb.place, clause_last_is_not_question, read_question_on_moment, duration,
       List.getLast?_cons_of_ne_nil written, List.getLast?_cons]
 
 theorem parse_render (utterance : TimedUtterance) (position : Position) :
@@ -286,7 +286,7 @@ theorem smoother_position_preserves_parse (utterance : TimedUtterance) :
 
 theorem positions_use_same_word_count (utterance : TimedUtterance) :
     (render utterance .initial).length = (render utterance .final).length := by
-  cases h : utterance.adverb <;> simp [render, place, h] <;> omega
+  cases h : utterance.adverb <;> simp [render, Adverb.place, h] <;> omega
 
 theorem brief_duration_preserves_tense (body : Utterance) (fallback : Logic.Tense) :
     (TimedUtterance.mk body .briefly).resolvedTime fallback =
@@ -295,7 +295,7 @@ theorem brief_duration_preserves_tense (body : Utterance) (fallback : Logic.Tens
 
 theorem brief_duration_costs_one_word (body : Utterance) (position : Position) :
     (render ⟨body, .briefly⟩ position).length = (renderUtterance body).length + 1 := by
-  cases position <;> simp [render, place, renderUtterance] <;> omega
+  cases position <;> simp [render, Adverb.place, renderUtterance] <;> omega
 
 theorem brief_duration_differs_from_frequency_in_context (left right : String) :
     Phonology.withoutVowelLength (left ++ durationWord ++ right) ≠
@@ -315,7 +315,7 @@ theorem removing_written_particle_saves_one (utterance : TimedUtterance) (positi
       (Syntax.render { utterance.body.clause with time := .implicit }).length + 1 := by
     rw [Syntax.render_length, words]
   cases h : utterance.adverb <;> cases position <;>
-    simp [render, place, TimedUtterance.withoutTimeParticle, h, length] <;> omega
+    simp [render, Adverb.place, TimedUtterance.withoutTimeParticle, h, length] <;> omega
 
 example : parse ["лэлэ", "а", "ки", "лэлэ", "эм"] = none := by decide
 example : parse ["а", "ки", "эм", "лэлэ"] = none := by decide

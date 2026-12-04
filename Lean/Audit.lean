@@ -1809,6 +1809,98 @@ private def checkAgreements (markdown : String) : IO Unit := do
             answers := answers + 1
   IO.println s!"Согласие и отказ: проверено вопросов — {questions}, ответов — {answers}, примеров — {rows.length}."
 
+private def checkConditionalReplyExamples (markdown : String) : IO Unit := do
+  let sectionLines := (markdown.splitOn "\n").dropWhile (·.trimAscii.toString != "#### Да, если хочешь")
+  let rows := sectionLines.tail.takeWhile (!·.startsWith "#") |>.filterMap fun line => do
+    let [question, short, full] := cells line | none
+    return (← codeWord question, ← codeWord short, ← codeWord full)
+  require (rows.length == 4) "Нужны четыре примера условных ответов."
+  let mut saved := 0
+  for (question, short, full) in rows do
+    let context := PolarityAnswers.readQuestionedAction [] (spokenTokens question)
+    let shortWords := spokenTokens short
+    let fullWords := spokenTokens full
+    let some reply := ConditionalReplies.read context fullWords |
+      throw (IO.userError s!"Не разбирается полное условие «{full}».")
+    require (ConditionalReplies.read context shortWords == some reply &&
+      ConditionalReplies.compact context reply == some shortWords &&
+      fullWords.length == shortWords.length + reply.wanted.words.length + 2)
+      s!"В «{short}» меняется условие из «{full}»."
+    checkSpeechGroup "Модальность.md" shortWords
+    saved := saved + (fullWords.length - shortWords.length)
+  IO.println s!"Условные ответы в справочнике: примеров — {rows.length}, убрано слов — {saved}."
+
+private def conditionalReplyClauses : List Dialogue.Clause :=
+  let movement := (movementPhrases [.past, .present, .future]).filter fun phrase =>
+    phrase.travel == .go && (phrase.spatial == none || phrase.spatial == some (.location, .garden))
+  let rolePeople : List (Option Syntax.Person) := [none, some .speaker, some .listener, some .man, some .we]
+  let transfers := Syntax.Person.all.flatMap fun actor =>
+    rolePeople.flatMap fun source => rolePeople.flatMap fun recipient =>
+    [TransferAnswers.Action.take, .give].flatMap fun action =>
+    [false, true].flatMap fun negative =>
+      let event : Restriction.Event := ⟨actor, negative, .neutral, action, .future, false, .water, source, recipient⟩
+      let scopes : List Restriction.Scope := [.actor, .action, .item, .source, .recipient]
+      let restrictions := none :: (scopes.filter (·.hasTarget event)).map some
+      restrictions.map fun restriction => Dialogue.Clause.transfer ⟨event, restriction⟩
+  movement.map .movement ++ transfers
+
+private def checkConditionalReplyProfiles : IO Unit := do
+  let switch : Syntax.Person → Syntax.Person := fun person =>
+    if person == .speaker then .listener else if person == .listener then .speaker else person
+  let known : Syntax.Person → Bool := fun person =>
+    !([.we, .exclusive, .youPlural, .polite] : List Syntax.Person).contains person
+  let namedDifferent : Preference.Action := ⟨"и", ["нум"]⟩
+  let mut checked := 0
+  let mut shortened := 0
+  for clause in conditionalReplyClauses do
+    let (peopleKnown, switched, hasRestriction) := match clause with
+      | .movement phrase => (known phrase.person, Dialogue.Clause.movement { phrase with person := switch phrase.person }, false)
+      | .transfer reading =>
+        let event := reading.event
+        let source := event.source.map switch
+        let recipient := event.recipient.map switch
+        (known event.actor && event.source.all known && event.recipient.all known,
+          Dialogue.Clause.transfer { reading with event := { event with actor := switch event.actor, source, recipient } },
+          reading.scope.isSome)
+    for repeated in [false, true] do
+      let timing : Option TemporalAdverbs.Adverb :=
+        if repeated && clause.time == .future then some (.brieflyAt .soon) else none
+      let action : PolarityAnswers.QuestionedAction := ⟨clause, repeated, timing⟩
+      let active := some action
+      for answer in [Particles.Answer.confirm, .deny] do
+        for thanks in [false, true] do
+          let agreement : PolarityAnswers.Agreement := ⟨action, answer, thanks⟩
+          let anchor := ConditionalReplies.anchor agreement
+          let address := if thanks then Directives.Addressee.polite else .one
+          let bare := agreement.words ++ Preference.short address
+          let available := peopleKnown && !(answer == .deny && hasRestriction)
+          require (anchor.isSome == available)
+            "Короткое условие разрешено без понятных участников или потеряно при ясном вопросе."
+          let explicit : ConditionalReplies.Reply := ⟨agreement, address, namedDifferent⟩
+          require (ConditionalReplies.compact active explicit == some (ConditionalReplies.full explicit) &&
+            ConditionalReplies.read active (ConditionalReplies.full explicit) == some explicit)
+            "Краткий ответ скрывает другое названное желание."
+          if let some wanted := anchor then
+            let reply : ConditionalReplies.Reply := ⟨agreement, address, wanted⟩
+            let polarity := if answer == .confirm then clause.negative else !clause.negative
+            let corrected := switched.withTimeAndPolarity clause.time polarity
+            let expected : PolarityAnswers.QuestionedAction := ⟨corrected, repeated, timing⟩
+            let changed := { action with repeated := !repeated }
+            require (PolarityAnswers.readQuestionedAction [] (wanted.words ++ ["эм"]) == some expected &&
+              ConditionalReplies.read active bare == some reply &&
+              ConditionalReplies.read active (ConditionalReplies.full reply) == some reply &&
+              ConditionalReplies.compact active reply == some bare &&
+              (ConditionalReplies.compact (some changed) reply).isNone && (ConditionalReplies.read none bare).isNone &&
+              [agreement.words, Preference.short address].all (fun group =>
+                (sharedVowelBoundaries group).isEmpty && (Phonology.sharedConsonantBoundaries group).isEmpty))
+              "При сокращении меняются участники, условия или область отрицания."
+            shortened := shortened + 1
+          else
+            require ((ConditionalReplies.read active bare).isNone)
+              "Восстановлено условие без однозначного действия."
+          checked := checked + 1
+  IO.println s!"Условные ответы: проверено — {checked}, краткая форма подошла в {shortened} случаях."
+
 private def dialogueTurns (markdown : String) : IO (List String) := do
   let rows := ((markdown.splitOn "\n").map cells).filter fun row =>
     row.head? == some "А" || row.head? == some "Б"
@@ -2050,6 +2142,8 @@ def main (args : List String) : IO Unit := do
   checkAttempt modality
   checkPreference modality
   checkAgreements modality
+  checkConditionalReplyExamples modality
+  checkConditionalReplyProfiles
   checkRepetitions numbers modality questions
   checkRepetitionProfiles
   checkRecurrence adverbs modality

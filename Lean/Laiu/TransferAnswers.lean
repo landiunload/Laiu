@@ -186,8 +186,8 @@ example : recover (readQuestion ["эмкуа", "му", "лу", "ил"] (some .on
 example : compactQuestion (some .group) ["эмкуа", "а", "му", "лу", "ил"] =
     ["эмкуа", "а", "му", "лу", "ил"] := by decide
 
-example : recover (readQuestion ["эмэн", "а", "ку", "ло", "ка", "вус"]) ["эн", "у"] =
-    some ["и", "ку", "ло", "ка", "вус", "эн", "у"] := by decide
+example : recover (readQuestion ["эмэн", "а", "кэ", "ло", "ка", "вус"]) ["эн", "у"] =
+    some ["и", "кэ", "ло", "ка", "вус", "эн", "у"] := by decide
 
 example : compact (readQuestion ["эмкуа", "а", "му", "лу", "ил"]) ["и", "му", "ло", "ил", "куа", "а"] =
     ["и", "му", "ло", "ил", "куа", "а"] := by decide
@@ -196,8 +196,8 @@ example : readQuestion ["эмкуа", "аа", "му", "ил"] = none := by decid
 example : readQuestion ["эмкуа", "а", "му", "ил", "куа", "о"] = none := by decide
 example : recover (readQuestion ["эмкуа", "ролу", "му", "лу", "ил", "эн", "о"] (some .one)) ["а"] =
     some ["и", "ролу", "му", "лу", "ил", "эн", "о", "куа", "а"] := by decide
-example : compact (readQuestion ["эмэн", "а", "ли", "ролу", "ку", "ло", "вус", "куа", "о"])
-    ["и", "ли", "ролу", "ку", "ло", "вус", "эн", "у", "куа", "о"] = ["у"] := by decide
+example : compact (readQuestion ["эмэн", "а", "ли", "ролу", "кэ", "ло", "вус", "куа", "о"])
+    ["и", "ли", "ролу", "кэ", "ло", "вус", "эн", "у", "куа", "о"] = ["у"] := by decide
 example : recover (readQuestion ["эмкуа", "а", "ролу", "му", "лу", "ил"]) ["амэ"] =
     some ["и", "ролу", "му", "лу", "ил", "куа", "аа"] := by decide
 example : recover (readQuestion ["эмкуа", "ролу", "му", "лу", "ил", "бэло"] (some .one)) ["а"] =

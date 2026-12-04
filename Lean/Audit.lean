@@ -74,6 +74,14 @@ private def checkSoundResemblances (vault : System.FilePath) : IO Unit := do
   let known := Morphology.reservedForms.eraseDups
   for word in known do
     checkSpeechGroup "Словарь и производные" [word]
+  for time in ([.implicit, .past, .present, .future] : List Syntax.Time) do
+    for action in ([.take, .give] : List TransferAnswers.Action) do
+      let verbal := action.word :: time.words
+      checkSpeechGroup "Глагол передачи со временем" verbal
+      checkSpeechGroup "Результат передачи" (verbal ++ ["ка"])
+    if time != .implicit then
+      for verb in Morphology.verbs do
+        checkSpeechGroup "Продолжительный аспект" ([verb] ++ time.words ++ [verb])
   let mut count := 0
   for file in ← vault.readDir do
     if file.path.extension == some "md" then
@@ -749,7 +757,7 @@ private def checkClearPronouns (markdown : String) : IO Unit := do
       s!"При потере долготы «{word}» совпадает с прежней формой."
     checkSpeechGroup "Местоимения с согласным" [word]
   for (question, role) in [(["эмкуа", "а", "му", "лу", "ил"], "куа"),
-                           (["эмэн", "а", "ку", "ло", "ил"], "эн")] do
+                           (["эмэн", "а", "кэ", "ло", "ил"], "эн")] do
     let some context := TransferAnswers.readQuestion question |
       throw (IO.userError s!"Не найден контекст вопроса {question}.")
     let profiles := personalPronouns.map fun person =>

@@ -17,11 +17,11 @@ inductive Action where
   deriving DecidableEq, Repr
 
 def Action.word : Action → String
-  | .take => "ку"
+  | .take => "кэ"
   | .give => "му"
 
 def readAction : String → Option Action
-  | "ку" => some .take
+  | "кэ" => some .take
   | "му" => some .give
   | _ => none
 

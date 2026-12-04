@@ -182,7 +182,7 @@ theorem marking_actor_and_item_changes_truth :
 #guard (parse ["а", marker, "му", "лу", "ил", marker]).isNone
 #guard (parse ["а", "му", "лу", "ил", "куа", marker, "и"]).isNone
 #guard (render ⟨gift, some .source⟩).isNone
-#guard (parse ["эмэ", "тиа", "ку", "ло", "ка", marker, "ил", "эн", "у"]).map Reading.scope ==
+#guard (parse ["эмэ", "тиа", "кэ", "ло", "ка", marker, "ил", "эн", "у"]).map Reading.scope ==
   some (some .action)
 
 end Laiu.Restriction

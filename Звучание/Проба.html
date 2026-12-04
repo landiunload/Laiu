@@ -41,6 +41,7 @@
   <script src="love.js" defer></script>
   <script src="dialogue.js" defer></script>
   <script src="invitation.js" defer></script>
+  <script src="conditions.js" defer></script>
   <script src="recording.js" defer></script>
 </head>
 <body>
@@ -63,6 +64,7 @@
         <a id="loveStudyLink" href="?study=love" hidden>Короткая проба «Люблю и любил»</a>
         <a id="dialogueStudyLink" href="?study=dialogue" hidden>Реплики в разговоре</a>
         <a id="invitationStudyLink" href="?study=invitation" hidden>Короткая проба «Скоро погуляем?»</a>
+        <a id="conditionsStudyLink" href="?study=conditions" hidden>Два действия в условии</a>
       </nav>
     </section>
     <section id="recording" hidden aria-labelledby="recordingTitle">
@@ -145,6 +147,7 @@
       ['love', { key: 'laiuLove', title: 'Люблю и любил', count: 'четырёх' }],
       ['dialogue', { key: 'laiuDialogue', title: 'Реплики в разговоре' }],
       ['invitation', { key: 'laiuInvitation', title: 'Скоро погуляем?' }],
+      ['conditions', { key: 'laiuConditions', title: 'Два действия в условии' }],
     ]);
     const study = studies.get(studyId);
     const suffix = study ? `-${studyId}` : '';
@@ -371,7 +374,7 @@
       if (study) {
         $('studyTitle').textContent = `${study.title} · Laiu`;
         $('instructions').textContent = data.pairs.some(pair => pair.meanings)
-          ? `Выберите смысл услышанного. Заданий — ${data.pairs.length * 2}. Затем оцените мягкость и приятность коротких и полных реплик.`
+          ? `Выберите смысл услышанного. Заданий — ${data.pairs.length * 2}. Затем оцените мягкость и приятность вариантов с одинаковым смыслом.`
           : `Выберите услышанную фразу в ${study.count} заданиях. Затем оцените мягкость и приятность двух пар.`;
         $('studyLink').textContent = 'Открыть общую пробу';
         $('studyLink').href = 'Проба.html';
@@ -380,6 +383,7 @@
       $('loveStudyLink').hidden = !window.laiuLove || studyId === 'love';
       $('dialogueStudyLink').hidden = !window.laiuDialogue || studyId === 'dialogue';
       $('invitationStudyLink').hidden = !window.laiuInvitation || studyId === 'invitation';
+      $('conditionsStudyLink').hidden = !window.laiuConditions || studyId === 'conditions';
       if (window.enableLaiuRecording) {
         const bundleName = `laiu-voice${suffix}`;
         window.enableLaiuRecording(Object.keys(data.audio), { show, showMessage, downloadJson, setListeningAudio, bundleName });

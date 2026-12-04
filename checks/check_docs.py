@@ -179,6 +179,8 @@ LISTENING_STUDIES = {
         "Разборчивость реплик", "Мягкость разговорных реплик")),
     "invitation": ("invitation.js", "laiuInvitation", lambda: meaning_listening_rows(
         "Разборчивость приглашений", "Мягкость приглашений")),
+    "conditions": ("conditions.js", "laiuConditions", lambda: meaning_listening_rows(
+        "Разборчивость условий", "Мягкость условий")),
 }
 
 

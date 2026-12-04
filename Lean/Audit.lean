@@ -304,6 +304,40 @@ private def checkInvitationListening (markdown : String) : IO Unit := do
     checkSpeechGroup "Проба приглашений" secondWords
   IO.println s!"Приглашения на слух: пар на разборчивость — {readings.length}, равнозначных пар для оценки — {ratings.length}."
 
+private def checkConditionListening (markdown : String) : IO Unit := do
+  let readings := recognitionRows markdown "### Разборчивость условий"
+  let ratings := listeningRatingRows markdown "### Мягкость условий"
+  let action (ending : List String) : Preference.Action := ⟨"а", ["ки", "на"] ++ ending⟩
+  let love := action ["мил"]
+  let wantNow := action ["ми", "лэ"]
+  let loveNow := action ["мил", "лэ"]
+  let contrasts := [(wantNow, false), (wantNow, true), (loveNow, false), (loveNow, true)]
+  let sound := Phonology.withoutSoundLength ∘ String.join
+  let full := Preference.full .one
+  let clear := Preference.compact none .one
+  require (readings.length == contrasts.length && ratings.map (·.1) == ["love", "present"])
+    "Для пробы условий нужны четыре пары на разборчивость и две для оценки."
+  for ((first, second, difference), (right, marked)) in readings.zip contrasts do
+    let firstWords := spokenTokens first
+    let secondWords := spokenTokens second
+    let render := if marked then clear else full
+    require (Preference.parse none firstWords == some (.one, love) &&
+      Preference.parse none secondWords == some (.one, right) &&
+      firstWords == render love && secondWords == render right &&
+      marked == (sound firstWords != sound secondWords) &&
+      difference == (if marked then "сохраняется" else "теряется"))
+      s!"В пробе условий «{first} / {second}» изменились заданные действия или звуковое различие."
+    checkSpeechGroup "Проба условий" firstWords
+    checkSpeechGroup "Проба условий" secondWords
+  for ((_, first, second), wanted) in ratings.zip [love, loveNow] do
+    let firstWords := spokenTokens first
+    let secondWords := spokenTokens second
+    require (firstWords == full wanted && secondWords == clear wanted &&
+      Preference.parse none firstWords == some (.one, wanted) &&
+      Preference.parse none secondWords == some (.one, wanted))
+      s!"В пробе условий «{first} / {second}» нужны две формы с одним смыслом."
+  IO.println s!"Проба условий: пар на разборчивость — {readings.length}, равнозначных пар для оценки — {ratings.length}."
+
 private def checkSoundRatings (markdown : String) : IO Unit := do
   let sectionLines := (markdown.splitOn "\n").dropWhile (fun line => line.trimAscii.toString != "### Оценка звучания")
   let rows := (sectionLines.tail.takeWhile (!·.startsWith ">")).filterMap fun line => do
@@ -2252,6 +2286,7 @@ def main (args : List String) : IO Unit := do
   checkListeningExamples sounds
   checkDialogueListening sounds
   checkInvitationListening sounds
+  checkConditionListening sounds
   checkSoundRatings sounds
   checkMovementProfiles
   checkClearPronounProfiles

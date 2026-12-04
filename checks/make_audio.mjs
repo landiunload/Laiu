@@ -74,8 +74,13 @@ const invitation = meaningStudy(
   { file: "invitation.js", global: "laiuInvitation", study: "invitation", language: "pt" },
   "Разборчивость приглашений", "Мягкость приглашений",
 );
+const conditions = meaningStudy(
+  { file: "conditions.js", global: "laiuConditions", study: "conditions", language: "pt" },
+  "Разборчивость условий", "Мягкость условий",
+);
 const shortStudies = new Map([
   ["--time", timing], ["--love", love], ["--dialogue", dialogue], ["--invitation", invitation],
+  ["--conditions", conditions],
 ]);
 
 function recordingFiles(trial) {

@@ -126,6 +126,23 @@ class ListeningReportTests(TestCase):
         with self.assertRaisesRegex(ValueError, "другой пробе"):
             check_result(result, load_listening_material(study="dialogue")[0])
 
+    def test_condition_trial_reports_the_same_contrasts_with_and_without_marking(self):
+        trial, predictions = load_listening_material(study="conditions")
+        self.assertEqual(list(predictions.values()), ["теряется", "сохраняется"] * 2)
+        self.assertEqual(len(trial["audio"]), 6)
+        for baseline, marked in zip(trial["pairs"][::2], trial["pairs"][1::2], strict=True):
+            self.assertEqual(baseline["meanings"], marked["meanings"])
+            self.assertTrue(set(baseline["phrases"]).isdisjoint(marked["phrases"]))
+        result = self.make_result(trial)
+        result["answers"][0]["answer"] = result["answers"][1]["played"]
+        checked = check_result(result, trial)
+        self.assertEqual(tuple(map(len, checked)), (8, 4))
+        groups = {("synthetic", trial["audioSet"]): [checked]}
+        report = "\n".join(render_report(trial, predictions, groups, set(), 0))
+        self.assertIn("Два действия в условии", report)
+        self.assertIn("| теряется | 1/1 | 0/1 |", report)
+        self.assertIn("| сохраняется | 0/1 | 0/1 |", report)
+
     def test_groups_legacy_and_current_exports_without_counting_copies(self):
         demo = self.make_result()
         legacy = self.make_result()

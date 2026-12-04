@@ -125,22 +125,23 @@ private theorem question_is_not_clause_word (clause : Syntax.Phrase) (question :
   cases clause.negative <;> cases clause.result <;>
     simp [Syntax.render, *, List.mem_append]
 
+theorem clause_last_is_not_question (clause : Syntax.Phrase) :
+    (Syntax.render clause).getLast?.bind readQuestion = none := by
+  cases h : (Syntax.render clause).getLast? with
+  | none => rfl
+  | some word =>
+    cases read : readQuestion word with
+    | none => simp [read]
+    | some question =>
+      have inside := List.mem_of_getLast? h
+      rw [← question_word_read read] at inside
+      exact False.elim (question_is_not_clause_word clause question inside)
+
 private theorem read_utterance_render (utterance : Utterance) :
     readUtterance (renderUtterance utterance) = some utterance := by
   rcases utterance with ⟨clause, question⟩
   cases question with
-  | none =>
-    have notQuestion : (Syntax.render clause).getLast?.bind readQuestion = none := by
-      cases h : (Syntax.render clause).getLast? with
-      | none => rfl
-      | some word =>
-        cases read : readQuestion word with
-        | none => simp [read]
-        | some question =>
-          have inside := List.mem_of_getLast? h
-          rw [← question_word_read read] at inside
-          exact False.elim (question_is_not_clause_word clause question inside)
-    simp [readUtterance, renderUtterance, notQuestion, Syntax.parse_render]
+  | none => simp [readUtterance, renderUtterance, clause_last_is_not_question, Syntax.parse_render]
   | some question =>
     change readUtterance (Syntax.render clause ++ [question.word]) = _
     simp [readUtterance, read_question_word, Syntax.parse_render]

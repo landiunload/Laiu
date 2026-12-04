@@ -36,12 +36,15 @@ def recover (context : List Clause) (words : List String) : Option Clause := do
   let (negative, time) ← readShort words
   return action.withTimeAndPolarity (Attempt.inheritedTime action.time time) negative
 
-private def readFull (words : List String) : Option Clause := do
+def readFullClause (words : List String) : Option Clause := do
   let (header, rest) ← splitPrefix words
   let (again, rest) := takeFlag Repetitions.againWord rest
   if !again || rest.getLast? != some "эм" then none
   else
-    return resolved (← Clause.parse (header ++ rest.dropLast))
+    Clause.parse (header ++ rest.dropLast)
+
+private def readFull (words : List String) : Option Clause :=
+  (readFullClause words).map resolved
 
 def parse (context : List Clause) (words : List String) : Option Clause :=
   (readFull words).orElse fun _ => recover context words
@@ -91,7 +94,7 @@ theorem parse_full (context : List Clause) (clause : Clause)
     | cons subject body => simp [splitPrefix]
   have decoded : readFull (header ++ [Repetitions.againWord] ++ rest ++ ["эм"]) =
       some (resolved clause) := by
-    unfold readFull
+    unfold readFull readFullClause
     rw [header_with_question _ _ _ parts]
     have last : (rest ++ ["эм"]).getLast? = some "эм" := by simp
     have body : (rest ++ ["эм"]).dropLast = rest := by simp

@@ -1,6 +1,7 @@
 import Laiu.Particles
 import Laiu.PredicateContext
 import Laiu.RepeatQuestions
+import Laiu.TemporalAdverbs
 
 namespace Laiu.PolarityAnswers
 
@@ -47,14 +48,22 @@ def readAnswer : List String → Option Answer
 structure QuestionedAction where
   clause : Dialogue.Clause
   repeated : Bool
+  timing : Option TemporalAdverbs.Adverb := none
   deriving DecidableEq, Repr
 
 def readQuestionedAction (preceding : List Dialogue.Clause) (words : List String) :
     Option QuestionedAction := do
   let _ ← words.getLast?.bind readQuestion
   let body := words.dropLast
-  ((Dialogue.Clause.parse body).map (fun clause => ⟨clause, false⟩)).orElse fun _ =>
-    (RepeatQuestions.parse preceding (body ++ [Question.neutral.word])).map (fun clause => ⟨clause, true⟩)
+  match TemporalAdverbs.splitAdverb body with
+  | none =>
+    ((Dialogue.Clause.parse body).map (fun clause => ⟨clause, false, none⟩)).orElse fun _ =>
+      (RepeatQuestions.parse preceding (body ++ [Question.neutral.word])).map (fun clause => ⟨clause, true, none⟩)
+  | some (adverb, core) => do
+    let (clause, repeated) ← ((Dialogue.Clause.parse core).map (·, false)).orElse fun _ =>
+      (RepeatQuestions.readFullClause (core ++ [Question.neutral.word])).map (·, true)
+    let time ← adverb.normalizeTime clause.time
+    return ⟨clause.withTimeAndPolarity (Attempt.explicitTime time) clause.negative, repeated, some adverb⟩
 
 structure Agreement where
   action : QuestionedAction
@@ -104,6 +113,18 @@ theorem denying_only_differs_from_only_not {α : Type} {relevant receives : α �
       ¬ Restriction.Only relevant (fun person => ¬ receives person) chosen :=
   ⟨fun only => Restriction.alternative_excluded only relevantOther distinct otherReceives,
     fun onlyNot => Restriction.chosen_holds onlyNot chosenReceives⟩
+
+private def shortWalk : QuestionedAction :=
+  ⟨.movement ⟨.inclusive, false, .neutral, .go, .future, false, none⟩, false,
+    some (.brieflyAt .soon)⟩
+
+example : readQuestionedAction [] ["ила", "ки", "лу", "луви", "лулу", "эм"] = some shortWalk := by decide
+example : readQuestionedAction [] ["лулу", "ила", "ки", "луви", "эм"] = some shortWalk := by decide
+example : readAgreement (readQuestionedAction [] ["ила", "ки", "луви", "лулу", "эм"]) ["ла"] =
+    some ⟨shortWalk, .confirm, false⟩ := by decide
+example : readQuestionedAction [] ["ила", "ролу", "ки", "луви", "лулу", "эм"] =
+    some { shortWalk with repeated := true } := by decide
+example : readQuestionedAction [] ["ила", "ки", "ло", "луви", "лулу", "эм"] = none := by decide
 
 def expand (context : Phrase) (answer : Answer) : Phrase :=
   match answer with

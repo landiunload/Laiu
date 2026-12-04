@@ -587,7 +587,7 @@ private def checkNearTimeExamples (markdown : String) : IO Unit := do
   let rows := (sectionLines.tail.takeWhile (!·.startsWith "#")).filterMap fun line => do
     let [bare, final, initial] := cells line | none
     return (← codeWord bare, ← codeWord final, ← codeWord initial)
-  let topics : List TemporalAdverbs.Adverb := [.soon, .recently]
+  let topics : List TemporalAdverbs.Adverb := [.at .soon, .at .recently]
   require (rows.length == topics.length) "Нужны тройки со «скоро» и «недавно»."
   let sound := fun words => Phonology.withoutSoundLength (String.join words)
   for ((bare, final, initial), topic) in rows.zip topics do
@@ -875,13 +875,13 @@ private def checkNearTimeProfiles : IO Unit := do
     [none, some .neutral, some (.biased .confirm), some (.biased .deny)]
   let sound := fun words => Phonology.withoutSoundLength (String.join words)
   for tense in [Logic.Tense.past, .present, .future] do
-    let word := (TemporalAdverbs.Adverb.forTense tense).word
+    let word := (TemporalAdverbs.Moment.forTense tense).word
     let aliases := Morphology.reservedForms.filter fun form =>
       Phonology.withoutSoundLength form == Phonology.withoutSoundLength word
     require (aliases == [word]) s!"Совпадение наречия «{word}» с другими словарными формами."
   for clause in clauses do
     let tense := clause.time.written.getD .present
-    let adverb := TemporalAdverbs.Adverb.forTense tense
+    let adverb := TemporalAdverbs.Adverb.at (TemporalAdverbs.Moment.forTense tense)
     for question in questions do
       let marked : TemporalAdverbs.TimedUtterance := ⟨⟨clause, question⟩, adverb⟩
       let short := marked.withoutTimeParticle
@@ -895,6 +895,74 @@ private def checkNearTimeProfiles : IO Unit := do
         require (TemporalAdverbs.parse words == some short && !ordinary.contains (sound words))
           s!"Близкое время теряется в «{String.intercalate " " words}»."
   IO.println s!"Близкое время: {clauses.length * questions.length} утверждений и вопросов различимы с обычным временем в обоих порядках."
+
+private def checkTimedDuration (markdown : String) : IO Unit := do
+  let sectionLines := (markdown.splitOn "\n").dropWhile (·.trimAscii.toString != "### Когда и ненадолго")
+  let rows := sectionLines.tail.takeWhile (!·.startsWith "#") |>.filterMap fun line => do
+    let [full, short, _] := cells line | none
+    return (← codeWord full, ← codeWord short)
+  require (rows.length == 5) "Нужны пять примеров длительности с указанием времени."
+  for (full, short) in rows do
+    let fullWords := spokenTokens full
+    let shortWords := spokenTokens short
+    let some timed := TemporalAdverbs.parse fullWords |
+      throw (IO.userError s!"Не удаётся разобрать время и длительность в «{full}».")
+    let .brieflyAt _ := timed.adverb |
+      throw (IO.userError s!"В «{full}» не хватает времени или длительности.")
+    let position := if TemporalAdverbs.render timed .initial == fullWords then
+      TemporalAdverbs.Position.initial else .final
+    let selected := TemporalAdverbs.compactForSpeech timed .present position
+    let context := PolarityAnswers.readQuestionedAction [] fullWords
+    require (selected.map (fun shorter => TemporalAdverbs.render shorter position) == some shortWords &&
+      context.isSome && PolarityAnswers.readQuestionedAction [] shortWords == context &&
+      (PolarityAnswers.readAgreement context ["ла"]).isSome)
+      s!"В «{short}» меняется смысл или неверно опущена частица времени."
+    checkSpeechGroup "Наречия.md" shortWords
+
+  let moments : List TemporalAdverbs.Moment := [.now, .soon, .recently, .atNight, .byDay]
+  let mut checked := 0
+  let mut conflicts := 0
+  let mut shortened := 0
+  let mut keptForSpeech := 0
+  let profile := Phonology.withoutSoundLength ∘ String.join
+  for clause in movementPhrases [.past, .present, .future] do
+    for moment in moments do
+      for question in [none, some Particles.Question.neutral] do
+        let timed : TemporalAdverbs.TimedUtterance := ⟨⟨clause, question⟩, .brieflyAt moment⟩
+        let tense := clause.time.resolved
+        let conflict := moment.tense.any (· != tense)
+        for position in [TemporalAdverbs.Position.initial, .final] do
+          let full := TemporalAdverbs.render timed position
+          let selected := TemporalAdverbs.compactForSpeech timed .present position
+          let unmarked := timed.withoutTimeParticle
+          require (TemporalAdverbs.parse full == some timed)
+            "Длительность или время теряется при чтении двух наречий."
+          if conflict then
+            require (selected.isNone && (PolarityAnswers.readQuestionedAction [] full).isNone)
+              "Один вопрос принят с двумя противоречащими друг другу временами."
+            conflicts := conflicts + 1
+          else
+            let some result := selected | throw (IO.userError "Потеряно допустимое время.")
+            let short := TemporalAdverbs.render result position
+            require (result.withoutTimeParticle == unmarked && result.resolvedTime .present == some tense &&
+              TemporalAdverbs.parse short == some result &&
+              (sharedVowelBoundaries short).length ≤ (sharedVowelBoundaries full).length &&
+              (Phonology.sharedConsonantBoundaries short).length ≤
+                (Phonology.sharedConsonantBoundaries full).length)
+              "Сокращение меняет смысл, разбор или добавляет стык."
+            let momentOnly := TemporalAdverbs.render { result with adverb := .at moment } position
+            let durationOnly := TemporalAdverbs.render { result with adverb := .briefly } position
+            require (profile short != profile momentOnly && profile short != profile durationOnly)
+              "Без долготы и пробелов теряется различие между временем и длительностью."
+            if question.isSome then
+              let context := PolarityAnswers.readQuestionedAction [] full
+              require (context.isSome && (context.bind (·.timing)) == some timed.adverb &&
+                PolarityAnswers.readQuestionedAction [] short == context)
+                "Ответ на краткий вопрос теряет момент или длительность."
+            if short.length < full.length then shortened := shortened + 1
+            else if unmarked.resolvedTime .present == some tense then keptForSpeech := keptForSpeech + 1
+            checked := checked + 1
+  IO.println s!"Время и длительность: {checked} форм, сокращено — {shortened}, сохранена частица для стыка — {keptForSpeech}, отклонено противоречий — {conflicts}."
 
 private def checkVoiceExamples (markdown : String) : IO Unit := do
   let rows := (markdown.splitOn "\n").filterMap fun line => do
@@ -1670,7 +1738,7 @@ private def checkAgreements (markdown : String) : IO Unit := do
   for clause in additionContexts ++ scopedAdditionContexts do
     for repeated in [false, true] do
       let action : PolarityAnswers.QuestionedAction :=
-        ⟨if repeated then RepeatQuestions.resolved clause else clause, repeated⟩
+        ⟨if repeated then RepeatQuestions.resolved clause else clause, repeated, none⟩
       let body := if repeated then (RepeatQuestions.full clause).dropLast else clause.render
       let changed := { action with repeated := !repeated }
       require ((PolarityAnswers.readQuestionedAction [] body).isNone)
@@ -1928,6 +1996,7 @@ def main (args : List String) : IO Unit := do
   checkTimeCompaction adverbs
   checkNearTimeExamples adverbs
   checkNearTimeProfiles
+  checkTimedDuration adverbs
   let connectors ← IO.FS.readFile (vault / "Подчинительные союзы.md")
   checkConditionals connectors
   checkChoices connectors

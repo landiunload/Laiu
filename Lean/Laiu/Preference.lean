@@ -221,6 +221,10 @@ def parseAt (fallback : Logic.Tense) (reference : Option Action) (words : List S
     Option (Addressee × Action) :=
   (parse reference words).map fun (address, action) => (address, normalizeTime fallback address action)
 
+def repeatedFrameTriples (words : List String) : Nat :=
+  ((words.zip words.tail).zip (words.drop 2)).countP fun ((first, middle), last) =>
+    first == middle && middle == last && (first == "тэ" || first == "эт")
+
 /-- Use only when the modal time is known and emphasis on a repeated time marker is unnecessary. -/
 def compactAt (fallback : Logic.Tense) (reference : Option Action) (address : Addressee)
     (wanted : Action) : List String :=
@@ -233,6 +237,7 @@ def compactAt (fallback : Logic.Tense) (reference : Option Action) (address : Ad
         (Phonology.sharedVowelBoundaries shortened).length ≤ (Phonology.sharedVowelBoundaries baseline).length &&
         (Phonology.sharedConsonantBoundaries shortened).length ≤
           (Phonology.sharedConsonantBoundaries baseline).length &&
+        repeatedFrameTriples shortened ≤ repeatedFrameTriples baseline &&
         (Phonology.unwantedResemblance shortened).isNone &&
         parseAt fallback reference shortened == some (address, resolved)
     then shortened else baseline
@@ -308,6 +313,19 @@ theorem compact_at_preserves_preference (fallback : Logic.Tense) (reference : Op
 theorem compact_at_no_longer (fallback : Logic.Tense) (reference : Option Action)
     (address : Addressee) (wanted : Action) :
     (compactAt fallback reference address wanted).length ≤ (compact reference address wanted).length := by
+  dsimp only [compactAt]
+  split
+  · exact Nat.le_refl _
+  · split
+    · rename_i accepted
+      simp at accepted
+      omega
+    · exact Nat.le_refl _
+
+theorem compact_at_no_more_frame_triples (fallback : Logic.Tense) (reference : Option Action)
+    (address : Addressee) (wanted : Action) :
+    repeatedFrameTriples (compactAt fallback reference address wanted) ≤
+      repeatedFrameTriples (compact reference address wanted) := by
   dsimp only [compactAt]
   split
   · exact Nat.le_refl _

@@ -1976,11 +1976,14 @@ private def checkModalTime (markdown : String) : IO Unit := do
   let independent : Preference.Action := ⟨"а", ["ву", "лэ", "на", "тэ", "о", "нум", "лэ", "эу", "но", "лэ", "эт"]⟩
   let conflict : Preference.Action := ⟨"а", ["нум", "лэ", "лулу"]⟩
   let shifted : Preference.Action := ⟨"а", ["ву", "ло", "на", "нум", "лу"]⟩
+  let threeClosings : Preference.Action := ⟨"а", ["ки", "на", "тэ", "но", "эу", "мил", "лэ", "эт"]⟩
   require (Preference.compactAt .present none .one independent ==
       ["им", "а", "ми", "тэ", "ву", "на", "тэ", "о", "нум", "лэ", "эу", "но", "лэ", "эт", "эт"] &&
     Preference.normalizeTime .present .one conflict == conflict &&
     (Preference.normalizeTime .past .one shifted).rest == ["ву", "на", "нум", "лу"] &&
-    (Preference.normalizeTime .future .one shifted).rest == ["ву", "ло", "на", "нум"])
+    (Preference.normalizeTime .future .one shifted).rest == ["ву", "ло", "на", "нум"] &&
+    Preference.compactAt .present none .one threeClosings ==
+      ["им", "а", "ми", "тэ", "ки", "на", "тэ", "но", "эу", "тэ", "мил", "эт", "лэ", "эт", "эт"])
     "Условие теряет границу самостоятельной части либо меняет время при другом временном ориентире."
 
 private def checkNestedPreferenceFrames (markdown : String) : IO Unit := do

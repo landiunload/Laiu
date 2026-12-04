@@ -4,6 +4,8 @@ from itertools import chain, groupby, product
 from pathlib import Path
 
 import uharfbuzz as hb
+from fontTools.pens.recordingPen import RecordingPen
+from fontTools.ttLib import TTFont
 from make_extended_font import AFFRICATES, BASE, EXTENDED, TIES
 
 
@@ -82,6 +84,16 @@ def check_extended(path, hand):
     glyphs = [*base.values(), *extra.values()]
     if any(len(glyph) != 1 or glyph[0] == 0 for glyph in glyphs) or len(set(glyphs)) != len(glyphs):
         raise ValueError(f"{path.name}: каждому звуку нужен свой знак")
+    outlines = set()
+    with TTFont(path) as source:
+        glyph_set = source.getGlyphSet()
+        for (glyph_id,) in glyphs:
+            pen = RecordingPen()
+            glyph_set[source.getGlyphName(glyph_id)].draw(pen)
+            outline = tuple(pen.value)
+            if not outline or outline in outlines:
+                raise ValueError(f"{path.name}: разные знаки должны различаться по форме")
+            outlines.add(outline)
     pairs = product({**base, **extra}.items(), repeat=2)
     if any(shape(font, left + right) != left_glyph + right_glyph
            for (left, left_glyph), (right, right_glyph) in pairs):
@@ -97,6 +109,8 @@ def check_extended(path, hand):
             spaced = tie.join(pair) + " " + tie.join(pair)
             if shape(font, spaced) != upper + shape(font, " ") + upper:
                 raise ValueError(f"{path.name}: связка «{pair}» должна сохранять границы слов")
+            if shape(font, tie.join(pair) + "ʰ") != upper + shape(font, "ʰ"):
+                raise ValueError(f"{path.name}: связка «{pair}» должна сохраняться перед знаком придыхания")
         if font.get_glyph_h_advance(upper[0]) >= sum(font.get_glyph_h_advance(g) for g in shape(font, pair)):
             raise ValueError(f"{path.name}: связка «{pair}» должна быть уже двух знаков")
         joined.add(upper)

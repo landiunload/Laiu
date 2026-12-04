@@ -65,6 +65,9 @@ theorem different_spellings_have_disjoint_readings
 /-- Visual forms for auxiliary phones in international transcriptions. -/
 inductive ExtendedSound where
   | d | g | z | f | sh | zh | velarNasal | j | w | englishR | palatalNasal | softSh | softZh | y | oe
+  | uvularR | theta | eth | retroflexSh | retroflexZh | retroflexT | retroflexD | retroflexR
+  | glottalStop | h | x | velarFricative | ash | openO | openOe | laxI | laxU | schwa | centralI
+  | phi | beta | backUnroundedU | backA
   deriving DecidableEq, BEq, Repr
 
 def ExtendedSound.ipa : ExtendedSound → Char
@@ -83,10 +86,36 @@ def ExtendedSound.ipa : ExtendedSound → Char
   | .softZh => 'ʑ'
   | .y => 'y'
   | .oe => 'ø'
+  | .uvularR => 'ʁ'
+  | .theta => 'θ'
+  | .eth => 'ð'
+  | .retroflexSh => 'ʂ'
+  | .retroflexZh => 'ʐ'
+  | .retroflexT => 'ʈ'
+  | .retroflexD => 'ɖ'
+  | .retroflexR => 'ɻ'
+  | .glottalStop => 'ʔ'
+  | .h => 'h'
+  | .x => 'x'
+  | .velarFricative => 'ɣ'
+  | .ash => 'æ'
+  | .openO => 'ɔ'
+  | .openOe => 'œ'
+  | .laxI => 'ɪ'
+  | .laxU => 'ʊ'
+  | .schwa => 'ə'
+  | .centralI => 'ɨ'
+  | .phi => 'ɸ'
+  | .beta => 'β'
+  | .backUnroundedU => 'ɯ'
+  | .backA => 'ɑ'
 
 def readExtended (sound : Char) : Option ExtendedSound :=
-  ([.d, .g, .z, .f, .sh, .zh, .velarNasal, .j, .w, .englishR, .palatalNasal, .softSh, .softZh, .y, .oe] :
-    List ExtendedSound).find? fun letter => letter.ipa == sound
+  ([.d, .g, .z, .f, .sh, .zh, .velarNasal, .j, .w, .englishR, .palatalNasal, .softSh, .softZh, .y, .oe,
+    .uvularR, .theta, .eth, .retroflexSh, .retroflexZh, .retroflexT, .retroflexD, .retroflexR,
+    .glottalStop, .h, .x, .velarFricative, .ash, .openO, .openOe, .laxI, .laxU, .schwa, .centralI,
+    .phi, .beta, .backUnroundedU, .backA] :
+   List ExtendedSound).find? fun letter => letter.ipa == sound
 
 theorem read_extended_ipa (letter : ExtendedSound) : readExtended letter.ipa = some letter := by
   cases letter <;> decide
@@ -99,9 +128,19 @@ theorem extended_ipa_distinguishes (left right : ExtendedSound) (same : left.ipa
 theorem extended_ipa_outside_core (letter : ExtendedSound) : decodePhone letter.ipa = none := by
   cases letter <;> decide
 
+/-- In name transcriptions each IPA code point keeps its own reading.
+    The core aliases remain admissible in Laiu words. -/
+def nameVariants : List (Char × Char) := [('e', 'ɛ'), ('ɾ', 'r')]
+
+theorem name_variants_are_core (sound base : Char) (variant : (sound, base) ∈ nameVariants) :
+    sound ≠ base ∧ decodePhone sound = decodePhone base :=
+  have fits : nameVariants.all (fun (sound, base) =>
+    sound != base && decodePhone sound == decodePhone base) = true := by decide
+  by simpa using List.all_eq_true.mp fits (sound, base) variant
+
 /-- These combinations have compact glyphs when the IPA text contains a tie bar. -/
 inductive ExtendedAffricate where
-  | ts | dz | tsh | dzh | tSoftSh | dSoftZh
+  | ts | dz | tsh | dzh | tSoftSh | dSoftZh | tRetroSh | dRetroZh
   deriving DecidableEq, BEq, Repr
 
 def ExtendedAffricate.parts : ExtendedAffricate → Char × Char
@@ -111,6 +150,8 @@ def ExtendedAffricate.parts : ExtendedAffricate → Char × Char
   | .dzh => ('d', ExtendedSound.zh.ipa)
   | .tSoftSh => ('t', ExtendedSound.softSh.ipa)
   | .dSoftZh => ('d', ExtendedSound.softZh.ipa)
+  | .tRetroSh => (ExtendedSound.retroflexT.ipa, ExtendedSound.retroflexSh.ipa)
+  | .dRetroZh => (ExtendedSound.retroflexD.ipa, ExtendedSound.retroflexZh.ipa)
 
 def ExtendedAffricate.ipa (letter : ExtendedAffricate) (tieBelow : Bool) : List Char :=
   let (first, last) := letter.parts
@@ -119,7 +160,7 @@ def ExtendedAffricate.ipa (letter : ExtendedAffricate) (tieBelow : Bool) : List 
 def readExtendedAffricate : List Char → Option ExtendedAffricate
   | [first, tie, last] =>
     if tie == '͡' || tie == '͜' then
-      ([.ts, .dz, .tsh, .dzh, .tSoftSh, .dSoftZh] : List ExtendedAffricate).find?
+      ([.ts, .dz, .tsh, .dzh, .tSoftSh, .dSoftZh, .tRetroSh, .dRetroZh] : List ExtendedAffricate).find?
         fun letter => letter.parts == (first, last)
     else none
   | _ => none
@@ -188,6 +229,9 @@ theorem foreign_name_preserves_distinctions (first second left right : List Char
 #guard readForeignName "‹林 [lin˧˥]›".toList == some ("林".toList, "lin˧˥".toList)
 #guard readForeignName "‹[t͡ʃɑ̃ː]›".toList == some ([], "t͡ʃɑ̃ː".toList)
 #guard readForeignName "‹Name [alt] [naːm]›".toList == some ("Name [alt]".toList, "naːm".toList)
+#guard readForeignName "‹Matthew [ˈmæθ.juː]›".toList == some ("Matthew".toList, "ˈmæθ.juː".toList)
+#guard readForeignName "‹ふ [ɸɯ]›".toList == some ("ふ".toList, "ɸɯ".toList)
+#guard readForeignName "‹[ʈ͡ʂʰɑŋ˥]›".toList == some ([], "ʈ͡ʂʰɑŋ˥".toList)
 
 #guard decode "mɛli".toList == some "мэли".toList
 #guard decode "meli".toList == some "мэли".toList

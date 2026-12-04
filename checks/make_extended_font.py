@@ -31,10 +31,36 @@ EXTENDED = {
     "ʑ": ("с", "glide_voice"),
     "y": ("и", "round"),
     "ø": ("э", "round"),
+    "ʁ": ("р", "back"),
+    "ɑ": ("а", "back"),
+    "θ": ("с", "dental"),
+    "ð": ("с", "dental_voice"),
+    "ʂ": ("с", "curl"),
+    "ʐ": ("с", "curl_voice"),
+    "ʈ": ("т", "curl"),
+    "ɖ": ("т", "curl_voice"),
+    "ɻ": ("р", "curl"),
+    "ʔ": ("т", "throat"),
+    "h": ("т", "throat_air"),
+    "x": ("к", "air"),
+    "ɣ": ("к", "air_voice"),
+    "ɸ": ("п", "air"),
+    "β": ("б", "air"),
+    "ɾ": ("р", "tap"),
+    "e": ("э", "close"),
+    "æ": ("э", "open"),
+    "ɔ": ("о", "open"),
+    "œ": ("э", "round_open"),
+    "ɪ": ("и", "open"),
+    "ʊ": ("у", "open"),
+    "ə": ("э", "central"),
+    "ɨ": ("и", "central"),
+    "ɯ": ("у", "unround"),
 }
 AFFRICATES = {
     "ts": "ts.join", "dz": "dz.join", "tʃ": "tsh.join",
     "dʒ": "dzh.join", "tɕ": "tsoft.join", "dʑ": "dsoft.join",
+    "ʈʂ": "tretro.join", "ɖʐ": "dretro.join",
 }
 TIES = {"͡": "tie.above", "͜": "tie.below"}
 LABELS = {
@@ -44,12 +70,32 @@ LABELS = {
     "glide": "Кольцо · плавный или мягкий звук",
     "glide_voice": "Кольцо и точка · мягкая звонкая согласная",
     "round": "Чаша · округление губ",
+    "unround": "Перевёрнутая чаша · губы без округления",
+    "dental": "Засечка · кончик языка у зубов",
+    "dental_voice": "Засечка и точка · межзубная с голосом",
+    "curl": "Крючок · кончик языка загнут назад",
+    "curl_voice": "Крючок и точка · загнутый кончик языка и голос",
+    "throat": "Воротца · смычка в горле",
+    "throat_air": "Воротца и волна · выдох через горло",
+    "air": "Волна · струя воздуха сквозь щель",
+    "air_voice": "Волна и точка · струя воздуха с голосом",
+    "tap": "Косой штрих · одно касание языком",
+    "close": "Верхняя вершина · выше спинка языка",
+    "open": "Нижняя вершина · ниже спинка языка",
+    "round_open": "Чаша и нижняя вершина · ниже спинка языка, губы округлены",
+    "central": "Ромб · язык ближе к центру",
 }
 GROUPS = (
     ("Точка · меняется звонкость", ("voice",)),
     ("Штрих · язык дальше назад", ("back", "back_voice")),
     ("Кольцо · плавный или мягкий звук", ("glide", "glide_voice")),
-    ("Чаша · округляются губы", ("round",)),
+    ("Чаша · округление губ", ("round", "unround")),
+    ("Засечка · язык у зубов", ("dental", "dental_voice")),
+    ("Крючок · кончик языка загнут назад", ("curl", "curl_voice")),
+    ("Воротца и волна · смычка и выдох", ("throat", "throat_air", "air", "air_voice")),
+    ("Косой штрих · одно касание языком", ("tap",)),
+    ("Вершина · положение языка выше или ниже", ("close", "open", "round_open")),
+    ("Ромб · язык ближе к центру", ("central",)),
 )
 
 
@@ -75,7 +121,8 @@ def stroke(pen, x, y):
     pen.closePath()
 
 
-def cup(pen, x, y):
+def cup(pen, x, y, direction=1):
+    pen = TransformPen(pen, (1, 0, 0, direction, 0, y * (1 - direction)))
     pen.moveTo((x - 69, y + 19))
     pen.lineTo((x - 43, y + 19))
     pen.qCurveTo((x - 43, y - 8), (x, y - 8))
@@ -86,19 +133,70 @@ def cup(pen, x, y):
     pen.closePath()
 
 
+def outline(pen, x, y, *points):
+    first, *rest = points
+    pen.moveTo((x + first[0], y + first[1]))
+    for dx, dy in rest:
+        pen.lineTo((x + dx, y + dy))
+    pen.closePath()
+
+
+def vertex(pen, x, y, direction):
+    outline(pen, x, y, (-70, 0), (0, 60 * direction), (70, 0),
+            (48, -22 * direction), (0, 20 * direction), (-48, -22 * direction))
+
+
+def wave(pen, x, y):
+    pen.moveTo((x - 86, y - 13))
+    pen.qCurveTo((x - 49, y + 71), (x, y + 24))
+    pen.qCurveTo((x + 40, y - 13), (x + 64, y + 29))
+    pen.lineTo((x + 89, y + 15))
+    pen.qCurveTo((x + 49, y - 59), (x, y - 14))
+    pen.qCurveTo((x - 40, y + 27), (x - 60, y - 25))
+    pen.closePath()
+
+
 def add_mark(pen, family, x, y):
-    if family in {"voice", "back_voice"}:
-        circle(pen, x + (111 if family == "back_voice" else 38), y, 35)
-    if family in {"back", "back_voice"}:
-        stroke(pen, x - (67 if family == "back_voice" else 26), y)
-    if family == "glide_voice":
-        circle(pen, x + 102, y, 35)
-        x -= 92
-    if family in {"glide", "glide_voice"}:
+    if family == "voice":
+        circle(pen, x + 38, y, 35)
+        return
+    if family.endswith("_voice"):
+        circle(pen, x + (102 if family == "glide_voice" else 111), y, 35)
+        x -= {"glide_voice": 92, "back_voice": 41}.get(family, 67)
+        family = family.removesuffix("_voice")
+
+    if family == "back":
+        stroke(pen, x - 26, y)
+    if family == "glide":
         circle(pen, x, y, 58)
         circle(pen, x, y, 30, clockwise=False)
-    if family == "round":
-        cup(pen, x, y)
+    if family in {"round", "round_open"}:
+        cup(pen, x - 82 if family == "round_open" else x, y)
+    if family == "unround":
+        cup(pen, x, y, direction=-1)
+    if family == "dental":
+        outline(pen, x, y, (-59, 38), (59, 38), (59, 10), (15, 10),
+                (15, -52), (-15, -52), (-15, 10), (-59, 10))
+    if family == "curl":
+        pen.moveTo((x - 47, y + 49))
+        pen.lineTo((x - 15, y + 49))
+        pen.qCurveTo((x - 27, y - 52), (x + 54, y - 5))
+        pen.lineTo((x + 63, y - 38))
+        pen.qCurveTo((x - 53, y - 95), (x - 47, y + 49))
+        pen.closePath()
+    if family in {"throat", "throat_air"}:
+        gate = x - 90 if family == "throat_air" else x
+        outline(pen, gate, y, (-56, -44), (-56, 49), (56, 49), (56, -44),
+                (27, -44), (27, 21), (-27, 21), (-27, -44))
+    if family in {"throat_air", "air"}:
+        wave(pen, x + 70 if family == "throat_air" else x, y)
+    if family == "tap":
+        outline(pen, x, y, (-42, -19), (25, 45), (46, 23), (-21, -41))
+    if family in {"close", "open", "round_open"}:
+        vertex(pen, x + 82 if family == "round_open" else x, y, 1 if family == "close" else -1)
+    if family == "central":
+        outline(pen, x, y, (-62, 0), (0, 45), (62, 0), (0, -45))
+        outline(pen, x, y, (-20, 0), (0, -15), (20, 0), (0, 15))
 
 
 def draw_tie(pen, start, end, y, bend):
@@ -131,7 +229,9 @@ def add_affricates(font, cmap):
         pen = TTGlyphPen(font.getGlyphSet())
         glyphs[left].draw(TransformPen(pen, (.76, 0, 0, .88, 0, 0)), glyphs)
         glyphs[right].draw(TransformPen(pen, (.76, 0, 0, .88, left_width, 0)), glyphs)
-        draw_tie(pen, left_width * .45, left_width + (advance - left_width) * .55, -154, -104)
+        floor = min(glyphs[left].yMin, glyphs[right].yMin) * .88
+        draw_tie(pen, left_width * .45, left_width + (advance - left_width) * .55,
+                 min(-154, round(floor) - 48), -104)
         glyph = pen.glyph()
         glyph.recalcBounds(glyphs)
         glyphs[name] = glyph
@@ -166,9 +266,10 @@ def build_font():
     # Replace the donor's repeat rules with ligatures triggered by an explicit IPA tie.
     del font["GSUB"]
     addOpenTypeFeaturesFromString(font, f"feature rlig {{ {rules} }} rlig;")
-    font["hhea"].descent = min(font["hhea"].descent, -255)
-    font["OS/2"].sTypoDescender = min(font["OS/2"].sTypoDescender, -255)
-    font["OS/2"].usWinDescent = max(font["OS/2"].usWinDescent, 255)
+    descent = min(glyphs[name].yMin for name in AFFRICATES.values())
+    font["hhea"].descent = min(font["hhea"].descent, descent)
+    font["OS/2"].sTypoDescender = min(font["OS/2"].sTypoDescender, descent)
+    font["OS/2"].usWinDescent = max(font["OS/2"].usWinDescent, -descent)
     font["OS/2"].recalcUnicodeRanges(font)
     names = {1: "Laiu Extended", 3: "LaiuExtended-Regular-1", 4: "Laiu Extended Regular", 6: "LaiuExtended-Regular"}
     for record in font["name"].names:
@@ -217,7 +318,7 @@ def build_preview(font):
         f'<svg xmlns="http://www.w3.org/2000/svg" width="680" height="{height}" viewBox="0 0 680 {height}"'
         ' role="img" aria-labelledby="title description">\n'
         '<title id="title">Расширенные знаки Laiu</title>\n'
-        '<desc id="description">Расширенные знаки и шесть знаков для слитных согласных с обозначениями МФА.</desc>\n'
+        '<desc id="description">Расширенные знаки и связки для слитных согласных с обозначениями МФА.</desc>\n'
         f'<rect width="680" height="{height}" fill="#f5eee3"/>\n'
         '<g font-family="Segoe UI, Arial, sans-serif" fill="#302822">\n'
         '<text x="26" y="58" font-family="Georgia, serif" font-size="37" font-weight="650">Расширенные знаки Laiu</text>\n'

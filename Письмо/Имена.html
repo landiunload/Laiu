@@ -36,6 +36,9 @@
     textarea { min-height: 4.5rem; resize: vertical; }
     #ipa, #result { font: 1.3rem/1.45 var(--ipa); }
     #result { background: #f8eff5; }
+    #extended-preview { margin-top: .9rem; }
+    #extended-result { font: 2.2rem/1.5 var(--ipa); overflow-wrap: anywhere; }
+    .extended-letter { font-family: "Laiu Extended", var(--ipa); }
     .hint, #status, #noSounds { font-size: .9rem; color: var(--quiet); }
     #status { min-height: 1.4em; }
     button {
@@ -61,6 +64,7 @@
     }
     [hidden] { display: none !important; }
   </style>
+  <script src="Расширение.js" defer></script>
   <script src="Имена.js" defer></script>
 </head>
 <body>
@@ -81,6 +85,10 @@
         <textarea id="result" readonly placeholder="‹Майя [ˈmaja]›" spellcheck="false"></textarea>
         <button id="copy" type="button" disabled>Скопировать</button>
         <p id="status" role="status"></p>
+        <div id="extended-preview" hidden>
+          <strong>Расширенные знаки Laiu</strong>
+          <p id="extended-result"></p>
+        </div>
       </section>
       <section aria-labelledby="sounds-title">
         <h2 id="sounds-title">Набор звуков</h2>

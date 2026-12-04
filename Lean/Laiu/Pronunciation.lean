@@ -62,6 +62,41 @@ theorem different_spellings_have_disjoint_readings
     (left : Matches first sounds) (right : Matches second sounds) : first = second :=
   Option.some.inj ((recover first sounds left).symm.trans (recover second sounds right))
 
+/-- Visual forms for auxiliary phones in international transcriptions. -/
+inductive ExtendedSound where
+  | d | g | z | f | sh | zh | velarNasal | j | w | englishR | palatalNasal | y | oe
+  deriving DecidableEq, BEq, Repr
+
+def ExtendedSound.ipa : ExtendedSound → Char
+  | .d => 'd'
+  | .g => 'ɡ'
+  | .z => 'z'
+  | .f => 'f'
+  | .sh => 'ʃ'
+  | .zh => 'ʒ'
+  | .velarNasal => 'ŋ'
+  | .j => 'j'
+  | .w => 'w'
+  | .englishR => 'ɹ'
+  | .palatalNasal => 'ɲ'
+  | .y => 'y'
+  | .oe => 'ø'
+
+def readExtended (sound : Char) : Option ExtendedSound :=
+  ([.d, .g, .z, .f, .sh, .zh, .velarNasal, .j, .w, .englishR, .palatalNasal, .y, .oe] :
+    List ExtendedSound).find? fun letter => letter.ipa == sound
+
+theorem read_extended_ipa (letter : ExtendedSound) : readExtended letter.ipa = some letter := by
+  cases letter <;> decide
+
+theorem extended_ipa_distinguishes (left right : ExtendedSound) (same : left.ipa = right.ipa) : left = right := by
+  have decoded := congrArg readExtended same
+  rw [read_extended_ipa, read_extended_ipa] at decoded
+  exact Option.some.inj decoded
+
+theorem extended_ipa_outside_core (letter : ExtendedSound) : decodePhone letter.ipa = none := by
+  cases letter <;> decide
+
 /-- The optional source spelling comes before the final bracketed transcription. -/
 def foreignName (original sounds : List Char) : List Char :=
   let name := if original.isEmpty then [] else original ++ [' ']

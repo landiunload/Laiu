@@ -55,6 +55,23 @@ const ipa = $("ipa");
 const result = $("result");
 const copy = $("copy");
 const status = $("status");
+const extended = window.laiuExtended;
+const extendedGlyphs = new Set(extended?.glyphs ?? "");
+let extendedReady = false;
+
+function showExtended(phones) {
+  const preview = $("extended-preview");
+  const clusters = phones.match(/\P{M}\p{M}*[͜͡]\P{M}\p{M}*|\P{M}\p{M}*|\p{M}+/gu) ?? [];
+  preview.hidden = !extendedReady || !result.value || !clusters.some(cluster => extendedGlyphs.has(cluster));
+  if (preview.hidden) return;
+  $("extended-result").replaceChildren(...clusters.map(cluster => {
+    if (!extendedGlyphs.has(cluster)) return document.createTextNode(cluster);
+    const letter = document.createElement("span");
+    letter.className = "extended-letter";
+    letter.textContent = cluster;
+    return letter;
+  }));
+}
 
 function refreshResult() {
   const name = original.value.trim();
@@ -69,6 +86,7 @@ function refreshResult() {
   copy.disabled = !result.value;
   status.textContent = badName ? "Уголки ‹…› ставятся вокруг готовой вставки."
     : badPhones ? "Одна пара квадратных скобок окружает всю транскрипцию." : "";
+  showExtended(phones);
 }
 
 function insertSound(sound, label, tip) {
@@ -130,3 +148,11 @@ copy.addEventListener("click", async () => {
 });
 refreshResult();
 renderSounds();
+if (extended && "FontFace" in window) {
+  const font = new FontFace("Laiu Extended", `url(data:font/ttf;base64,${extended.font})`);
+  font.load().then(ready => {
+    document.fonts.add(ready);
+    extendedReady = true;
+    refreshResult();
+  }).catch(() => {});
+}

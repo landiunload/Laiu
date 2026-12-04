@@ -4,6 +4,7 @@ from itertools import chain, groupby, product
 from pathlib import Path
 
 import uharfbuzz as hb
+from make_extended_font import BASE, EXTENDED
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -72,8 +73,27 @@ def check_font(path, hand=None):
     return font
 
 
+def check_extended(path, hand):
+    font = hb.Font(hb.Face(path.read_bytes()))
+    base = {sound: shape(hand, letter) for sound, letter in BASE.items()}
+    if any(shape(font, sound) != glyph for sound, glyph in base.items()):
+        raise ValueError(f"{path.name}: базовые звуки должны сохранять начертания Laiu Hand")
+    extra = {sound: shape(font, sound) for sound in EXTENDED}
+    glyphs = [*base.values(), *extra.values()]
+    if any(len(glyph) != 1 or glyph[0] == 0 for glyph in glyphs) or len(set(glyphs)) != len(glyphs):
+        raise ValueError(f"{path.name}: каждому звуку нужен свой знак")
+    pairs = product({**base, **extra}.items(), repeat=2)
+    if any(shape(font, left + right) != left_glyph + right_glyph
+           for (left, left_glyph), (right, right_glyph) in pairs):
+        raise ValueError(f"{path.name}: знаки в записи МФА должны сохраняться по отдельности")
+    if any(shape(font, letter) != (0,) for letter in ALPHABET):
+        raise ValueError(f"{path.name}: расширение не должно подменять основной шрифт")
+    print(f"{path.name}: {len(base)} основных и {len(extra)} расширенных начертаний МФА.")
+
+
 if __name__ == "__main__":
     directory = ROOT / "Письмо"
     check_font(directory / "Laiu.ttf")
     hand_font = check_font(directory / "LaiuHand.ttf")
     check_font(directory / "LaiuCompact.ttf", hand_font)
+    check_extended(directory / "LaiuExtended.ttf", hand_font)

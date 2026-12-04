@@ -60,7 +60,8 @@ def full (reply : Reply) : List String :=
 
 def compact (active : Option QuestionedAction) (reply : Reply) : Option (List String) :=
   if active == some reply.agreement.action then
-    some (reply.agreement.words ++ Preference.compact (anchor reply.agreement) reply.address reply.wanted)
+    let words := reply.agreement.words ++ Preference.compact (anchor reply.agreement) reply.address reply.wanted
+    if read active words == some reply then some words else none
   else none
 
 private theorem read_with_condition (agreement : Agreement) (condition : List String)
@@ -76,38 +77,48 @@ private theorem read_with_condition (agreement : Agreement) (condition : List St
       subst word
       cases answer <;> cases thanks <;> rfl
 
-theorem read_full (reply : Reply) : read (some reply.agreement.action) (full reply) = some reply := by
+theorem read_full (reply : Reply) (explicit : reply.wanted.isExplicit) :
+    read (some reply.agreement.action) (full reply) = some reply := by
   rcases reply with ⟨agreement, address, wanted⟩
   unfold full
-  rw [read_with_condition _ _ (by rfl), Preference.parse_full]
+  rw [read_with_condition _ _ (by rfl), Preference.parse_full _ _ _ explicit]
   rfl
 
 theorem compact_recovers_reply (active : Option QuestionedAction) (reply : Reply)
     {words : List String} (accepted : compact active reply = some words) :
     read active words = some reply := by
-  by_cases same : active = some reply.agreement.action
-  · subst active
-    simp [compact] at accepted
-    rw [← accepted, read_with_condition _ _ (Preference.compact_first_word _ _ _),
-      Preference.compact_preserves_preference]
-    cases reply
-    rfl
-  · simp [compact, same] at accepted
+  unfold compact at accepted
+  split at accepted
+  · dsimp only at accepted
+    split at accepted
+    · rename_i recovered
+      simp at recovered
+      obtain rfl := Option.some.inj accepted
+      exact recovered
+    · contradiction
+  · contradiction
 
 theorem change_of_question_prevents_shortening (active : Option QuestionedAction) (reply : Reply)
     (changed : active ≠ some reply.agreement.action) : compact active reply = none := by
   simp [compact, changed]
 
 theorem other_subject_keeps_frame (reply : Reply) (changed : anchor reply.agreement ≠ some reply.wanted)
-    (other : reply.wanted.first ≠ reply.address.person.word) :
+    (other : reply.wanted.first ≠ reply.address.person.word) (explicit : reply.wanted.isExplicit) :
     compact (some reply.agreement.action) reply = some (full reply) := by
-  simp [compact, full, Preference.other_subject_keeps_frame _ _ _ changed other]
+  have recovered := read_full reply explicit
+  simp only [full] at recovered ⊢
+  simp [compact, recovered, Preference.other_subject_keeps_frame _ _ _ changed other]
 
 theorem shortening_condition_saves_words (reply : Reply) (wanted : anchor reply.agreement = some reply.wanted) :
     (compact (some reply.agreement.action) reply).map List.length =
       some ((full reply).length - reply.wanted.words.length - 2) := by
   have saved := Preference.words_saved reply.address reply.wanted
-  simp [compact, full, Preference.compact, wanted]
+  have recovered : read (some reply.agreement.action) (reply.agreement.words ++ Preference.short reply.address) =
+      some reply := by
+    rw [read_with_condition _ _ (by rfl), Preference.parse_short, wanted]
+    cases reply
+    rfl
+  simp [compact, full, Preference.compact, wanted, recovered]
   omega
 
 theorem short_condition_has_distinct_boundaries (address : Directives.Addressee) :

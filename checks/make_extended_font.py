@@ -55,13 +55,13 @@ def circle(pen, x, y, radius, clockwise=True):
 
 
 def stroke(pen, x, y):
-    pen.moveTo((x - 37, y + 15))
-    pen.lineTo((x + 37, y + 15))
-    pen.qCurveTo((x + 61, y + 15), (x + 61, y))
-    pen.qCurveTo((x + 61, y - 15), (x + 37, y - 15))
-    pen.lineTo((x - 37, y - 15))
-    pen.qCurveTo((x - 61, y - 15), (x - 61, y))
-    pen.qCurveTo((x - 61, y + 15), (x - 37, y + 15))
+    pen.moveTo((x - 67, y + 18))
+    pen.lineTo((x + 67, y + 18))
+    pen.qCurveTo((x + 91, y + 18), (x + 91, y))
+    pen.qCurveTo((x + 91, y - 18), (x + 67, y - 18))
+    pen.lineTo((x - 67, y - 18))
+    pen.qCurveTo((x - 91, y - 18), (x - 91, y))
+    pen.qCurveTo((x - 91, y + 18), (x - 67, y + 18))
     pen.closePath()
 
 
@@ -78,9 +78,9 @@ def cup(pen, x, y):
 
 def add_mark(pen, family, x, y):
     if family in {"voice", "back_voice"}:
-        circle(pen, x + (73 if family == "back_voice" else 0), y, 29)
+        circle(pen, x + (111 if family == "back_voice" else 38), y, 35)
     if family in {"back", "back_voice"}:
-        stroke(pen, x - (45 if family == "back_voice" else 0), y)
+        stroke(pen, x - (67 if family == "back_voice" else 26), y)
     if family == "glide":
         circle(pen, x, y, 46)
         circle(pen, x, y, 22, clockwise=False)

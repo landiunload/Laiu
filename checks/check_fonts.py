@@ -4,7 +4,7 @@ from itertools import chain, groupby, product
 from pathlib import Path
 
 import uharfbuzz as hb
-from make_extended_font import BASE, EXTENDED
+from make_extended_font import AFFRICATES, BASE, EXTENDED, TIES
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -88,7 +88,19 @@ def check_extended(path, hand):
         raise ValueError(f"{path.name}: знаки в записи МФА должны сохраняться по отдельности")
     if any(shape(font, letter) != (0,) for letter in ALPHABET):
         raise ValueError(f"{path.name}: расширение не должно подменять основной шрифт")
-    print(f"{path.name}: {len(base)} основных и {len(extra)} расширенных начертаний МФА.")
+    joined = set()
+    for pair in AFFRICATES:
+        upper, lower = (shape(font, tie.join(pair)) for tie in TIES)
+        if len(upper) != 1 or upper in (*glyphs, (0,)) or upper != lower or upper in joined:
+            raise ValueError(f"{path.name}: паре «{pair}» нужна своя связка для обеих дуг")
+        for tie in TIES:
+            spaced = tie.join(pair) + " " + tie.join(pair)
+            if shape(font, spaced) != upper + shape(font, " ") + upper:
+                raise ValueError(f"{path.name}: связка «{pair}» должна сохранять границы слов")
+        if font.get_glyph_h_advance(upper[0]) >= sum(font.get_glyph_h_advance(g) for g in shape(font, pair)):
+            raise ValueError(f"{path.name}: связка «{pair}» должна быть уже двух знаков")
+        joined.add(upper)
+    print(f"{path.name}: {len(base)} основных знаков, {len(extra)} расширенных и {len(joined)} связок МФА.")
 
 
 if __name__ == "__main__":

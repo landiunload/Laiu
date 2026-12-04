@@ -64,7 +64,7 @@ theorem different_spellings_have_disjoint_readings
 
 /-- Visual forms for auxiliary phones in international transcriptions. -/
 inductive ExtendedSound where
-  | d | g | z | f | sh | zh | velarNasal | j | w | englishR | palatalNasal | y | oe
+  | d | g | z | f | sh | zh | velarNasal | j | w | englishR | palatalNasal | softSh | softZh | y | oe
   deriving DecidableEq, BEq, Repr
 
 def ExtendedSound.ipa : ExtendedSound → Char
@@ -79,11 +79,13 @@ def ExtendedSound.ipa : ExtendedSound → Char
   | .w => 'w'
   | .englishR => 'ɹ'
   | .palatalNasal => 'ɲ'
+  | .softSh => 'ɕ'
+  | .softZh => 'ʑ'
   | .y => 'y'
   | .oe => 'ø'
 
 def readExtended (sound : Char) : Option ExtendedSound :=
-  ([.d, .g, .z, .f, .sh, .zh, .velarNasal, .j, .w, .englishR, .palatalNasal, .y, .oe] :
+  ([.d, .g, .z, .f, .sh, .zh, .velarNasal, .j, .w, .englishR, .palatalNasal, .softSh, .softZh, .y, .oe] :
     List ExtendedSound).find? fun letter => letter.ipa == sound
 
 theorem read_extended_ipa (letter : ExtendedSound) : readExtended letter.ipa = some letter := by
@@ -96,6 +98,44 @@ theorem extended_ipa_distinguishes (left right : ExtendedSound) (same : left.ipa
 
 theorem extended_ipa_outside_core (letter : ExtendedSound) : decodePhone letter.ipa = none := by
   cases letter <;> decide
+
+/-- These combinations have compact glyphs when the IPA text contains a tie bar. -/
+inductive ExtendedAffricate where
+  | ts | dz | tsh | dzh | tSoftSh | dSoftZh
+  deriving DecidableEq, BEq, Repr
+
+def ExtendedAffricate.parts : ExtendedAffricate → Char × Char
+  | .ts => ('t', 's')
+  | .dz => ('d', ExtendedSound.z.ipa)
+  | .tsh => ('t', ExtendedSound.sh.ipa)
+  | .dzh => ('d', ExtendedSound.zh.ipa)
+  | .tSoftSh => ('t', ExtendedSound.softSh.ipa)
+  | .dSoftZh => ('d', ExtendedSound.softZh.ipa)
+
+def ExtendedAffricate.ipa (letter : ExtendedAffricate) (tieBelow : Bool) : List Char :=
+  let (first, last) := letter.parts
+  [first, if tieBelow then '͜' else '͡', last]
+
+def readExtendedAffricate : List Char → Option ExtendedAffricate
+  | [first, tie, last] =>
+    if tie == '͡' || tie == '͜' then
+      ([.ts, .dz, .tsh, .dzh, .tSoftSh, .dSoftZh] : List ExtendedAffricate).find?
+        fun letter => letter.parts == (first, last)
+    else none
+  | _ => none
+
+theorem read_extended_affricate (letter : ExtendedAffricate) (tieBelow : Bool) :
+    readExtendedAffricate (letter.ipa tieBelow) = some letter := by
+  cases letter <;> cases tieBelow <;> decide
+
+theorem extended_affricates_distinguish (first second : ExtendedAffricate) (firstBelow secondBelow : Bool)
+    (same : first.ipa firstBelow = second.ipa secondBelow) : first = second := by
+  have decoded := congrArg readExtendedAffricate same
+  rw [read_extended_affricate, read_extended_affricate] at decoded
+  exact Option.some.inj decoded
+
+theorem extended_affricate_requires_tie (first last : Char) :
+    readExtendedAffricate [first, last] = none := rfl
 
 /-- The optional source spelling comes before the final bracketed transcription. -/
 def foreignName (original sounds : List Char) : List Char :=

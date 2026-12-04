@@ -6,7 +6,9 @@ from io import BytesIO
 import json
 from pathlib import Path
 
+from fontTools.feaLib.builder import addOpenTypeFeaturesFromString
 from fontTools.pens.svgPathPen import SVGPathPen
+from fontTools.pens.transformPen import TransformPen
 from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.ttLib import TTFont
 
@@ -25,20 +27,28 @@ EXTENDED = {
     "w": ("у", "glide"),
     "ɹ": ("р", "glide"),
     "ɲ": ("н", "glide"),
+    "ɕ": ("с", "glide"),
+    "ʑ": ("с", "glide_voice"),
     "y": ("и", "round"),
     "ø": ("э", "round"),
 }
+AFFRICATES = {
+    "ts": "ts.join", "dz": "dz.join", "tʃ": "tsh.join",
+    "dʒ": "dzh.join", "tɕ": "tsoft.join", "dʑ": "dsoft.join",
+}
+TIES = {"͡": "tie.above", "͜": "tie.below"}
 LABELS = {
     "voice": "Точка · звонкость",
     "back": "Штрих · язык дальше назад",
     "back_voice": "Штрих и точка",
     "glide": "Кольцо · плавный или мягкий звук",
+    "glide_voice": "Кольцо и точка · мягкая звонкая согласная",
     "round": "Чаша · округление губ",
 }
 GROUPS = (
     ("Точка · меняется звонкость", ("voice",)),
     ("Штрих · язык дальше назад", ("back", "back_voice")),
-    ("Кольцо · плавный или мягкий звук", ("glide",)),
+    ("Кольцо · плавный или мягкий звук", ("glide", "glide_voice")),
     ("Чаша · округляются губы", ("round",)),
 )
 
@@ -81,11 +91,53 @@ def add_mark(pen, family, x, y):
         circle(pen, x + (111 if family == "back_voice" else 38), y, 35)
     if family in {"back", "back_voice"}:
         stroke(pen, x - (67 if family == "back_voice" else 26), y)
-    if family == "glide":
-        circle(pen, x, y, 46)
-        circle(pen, x, y, 22, clockwise=False)
+    if family == "glide_voice":
+        circle(pen, x + 102, y, 35)
+        x -= 92
+    if family in {"glide", "glide_voice"}:
+        circle(pen, x, y, 58)
+        circle(pen, x, y, 30, clockwise=False)
     if family == "round":
         cup(pen, x, y)
+
+
+def draw_tie(pen, start, end, y, bend):
+    middle = (start + end) / 2
+    pen.moveTo((start, y + 20))
+    pen.qCurveTo((middle, y + bend + 20), (end, y + 20))
+    pen.lineTo((end, y - 20))
+    pen.qCurveTo((middle, y + bend - 20), (start, y - 20))
+    pen.closePath()
+
+
+def add_affricates(font, cmap):
+    glyphs = font["glyf"]
+    metrics = font["hmtx"].metrics
+    for symbol, name in TIES.items():
+        pen = TTGlyphPen(font.getGlyphSet())
+        y, bend = (670, 125) if symbol == "͡" else (-130, -110)
+        draw_tie(pen, -180, 160, y, bend)
+        glyph = pen.glyph()
+        glyph.recalcBounds(glyphs)
+        glyphs[name] = glyph
+        metrics[name] = (0, glyph.xMin)
+        cmap[ord(symbol)] = name
+
+    rules = []
+    for (first, second), name in AFFRICATES.items():
+        left, right = cmap[ord(first)], cmap[ord(second)]
+        left_width = metrics[left][0] * .76
+        advance = round(left_width + metrics[right][0] * .76)
+        pen = TTGlyphPen(font.getGlyphSet())
+        glyphs[left].draw(TransformPen(pen, (.76, 0, 0, .88, 0, 0)), glyphs)
+        glyphs[right].draw(TransformPen(pen, (.76, 0, 0, .88, left_width, 0)), glyphs)
+        draw_tie(pen, left_width * .45, left_width + (advance - left_width) * .55, -154, -104)
+        glyph = pen.glyph()
+        glyph.recalcBounds(glyphs)
+        glyphs[name] = glyph
+        metrics[name] = (advance, glyph.xMin)
+        rules.extend(f"sub {left} {tie} {right} by {name};" for tie in TIES.values())
+    return "\n".join(rules)
 
 
 def build_font():
@@ -106,15 +158,17 @@ def build_font():
         glyphs[name] = glyph
         font["hmtx"].metrics[name] = (font["hmtx"].metrics[base_name][0], glyph.xMin)
         cmap[ord(sound)] = name
+    rules = add_affricates(font, cmap)
     font.setGlyphOrder(font.getGlyphOrder())
     for table in font["cmap"].tables:
         table.cmap = cmap.copy()
 
-    # Plain IPA retains one character per glyph and its existing length signs.
+    # Replace the donor's repeat rules with ligatures triggered by an explicit IPA tie.
     del font["GSUB"]
-    font["hhea"].descent = min(font["hhea"].descent, -220)
-    font["OS/2"].sTypoDescender = min(font["OS/2"].sTypoDescender, -220)
-    font["OS/2"].usWinDescent = max(font["OS/2"].usWinDescent, 220)
+    addOpenTypeFeaturesFromString(font, f"feature rlig {{ {rules} }} rlig;")
+    font["hhea"].descent = min(font["hhea"].descent, -255)
+    font["OS/2"].sTypoDescender = min(font["OS/2"].sTypoDescender, -255)
+    font["OS/2"].usWinDescent = max(font["OS/2"].usWinDescent, 255)
     font["OS/2"].recalcUnicodeRanges(font)
     names = {1: "Laiu Extended", 3: "LaiuExtended-Regular-1", 4: "Laiu Extended Regular", 6: "LaiuExtended-Regular"}
     for record in font["name"].names:
@@ -126,29 +180,45 @@ def build_font():
 def build_preview(font):
     glyphs = font.getGlyphSet()
     cmap = font.getBestCmap()
-    rows = []
-    for row, (title, families) in enumerate(GROUPS):
-        y = 130 + row * 145
-        rows.append(f'<text x="27" y="{y - 10}" font-size="17" font-weight="650">{title}</text>')
-        forms = ((sound, letter, family) for sound, (letter, family) in EXTENDED.items() if family in families)
-        for column, (sound, letter, family) in enumerate(forms):
-            x = 26 + column * 157
+
+    def group(title, forms, columns, top):
+        pieces = [f'<text x="27" y="{top - 10}" font-size="17" font-weight="650">{title}</text>']
+        wide = columns == 3
+        step, width, scale = (210, 198, .082) if wide else (157, 145, .092)
+        for index, (sound, name, label, detail) in enumerate(forms):
+            x = 26 + index % columns * step
+            y = top + index // columns * 116
+            baseline = y + (50 if wide else 61)
             pen = SVGPathPen(glyphs)
-            glyphs[cmap[ord(sound)]].draw(pen)
-            rows.append(
-                f'<g><title>{LABELS[family]}</title>'
-                f'<rect x="{x}" y="{y}" width="145" height="107" rx="12" fill="#fffcf6"/>'
-                f'<path transform="translate({x + 29} {y + 61}) scale(.092 -.092)"'
+            glyphs[name].draw(pen)
+            pieces.append(
+                f'<g><title>{detail}</title>'
+                f'<rect x="{x}" y="{y}" width="{width}" height="107" rx="12" fill="#fffcf6"/>'
+                f'<path transform="translate({x + 29} {baseline}) scale({scale} {-scale})"'
                 f' d="{pen.getCommands()}" fill="#52364e"/>'
-                f'<text x="{x + 16}" y="{y + 85}" font-size="21">[{sound}]</text>'
-                f'<text x="{x + 74}" y="{y + 86}" font-size="16" fill="#625346">от {letter}</text></g>'
+                f'<text x="{x + 16}" y="{y + 89}" font-size="21">[{sound}]</text>'
+                f'<text x="{x + 90 if wide else x + 74}" y="{y + 90}" font-size="16" fill="#625346">{label}</text></g>'
             )
+        return pieces, top + (len(forms) - 1) // columns * 116 + 145
+
+    rows = []
+    top = 130
+    for title, families in GROUPS:
+        forms = [(sound, cmap[ord(sound)], f"от {letter}", LABELS[family])
+                 for sound, (letter, family) in EXTENDED.items() if family in families]
+        pieces, top = group(title, forms, 4, top)
+        rows.extend(pieces)
+    tied = [(f"{first}͡{second}", name, f"[{first}] и [{second}]", "Один звук с двумя частями")
+            for (first, second), name in AFFRICATES.items()]
+    pieces, top = group("Слитные согласные · общая дуга снизу", tied, 3, top)
+    rows.extend(pieces)
+    height = top - 12
     return (
-        '<svg xmlns="http://www.w3.org/2000/svg" width="680" height="700" viewBox="0 0 680 700"'
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="680" height="{height}" viewBox="0 0 680 {height}"'
         ' role="img" aria-labelledby="title description">\n'
         '<title id="title">Расширенные знаки Laiu</title>\n'
-        '<desc id="description">Тринадцать форм для звуков из других языков с обозначениями МФА.</desc>\n'
-        '<rect width="680" height="700" fill="#f5eee3"/>\n'
+        '<desc id="description">Расширенные знаки и шесть знаков для слитных согласных с обозначениями МФА.</desc>\n'
+        f'<rect width="680" height="{height}" fill="#f5eee3"/>\n'
         '<g font-family="Segoe UI, Arial, sans-serif" fill="#302822">\n'
         '<text x="26" y="58" font-family="Georgia, serif" font-size="37" font-weight="650">Расширенные знаки Laiu</text>\n'
         '<text x="27" y="85" font-size="16" fill="#625346">Вставки с иностранным произношением</text>\n'
@@ -165,7 +235,11 @@ def main():
     compiled = BytesIO()
     font.save(compiled)
     data = compiled.getvalue()
-    browser = {"glyphs": "".join(BASE) + "".join(EXTENDED), "font": b64encode(data).decode("ascii")}
+    browser = {
+        "glyphs": "".join(BASE) + "".join(EXTENDED),
+        "joined": [tie.join(pair) for pair in AFFRICATES for tie in TIES],
+        "font": b64encode(data).decode("ascii"),
+    }
     files = {
         "LaiuExtended.ttf": data,
         "Расширение.svg": build_preview(font),

@@ -151,9 +151,9 @@ def love_listening_rows():
     ]
 
 
-def dialogue_listening_rows():
+def meaning_listening_rows(recognition_heading, rating_heading):
     notes = (ROOT / "Фонология.md").read_text(encoding="utf-8")
-    _, _, recognition = notes.partition("\n### Разборчивость реплик\n")
+    _, _, recognition = notes.partition(f"\n### {recognition_heading}\n")
     matches = re.findall(
         r"^\| `([^`\n]+)` \| ([^|\n]+) \| `([^`\n]+)` \| ([^|\n]+) \| (сохраняется|теряется) \|$",
         recognition.split("\n#", 1)[0], re.MULTILINE,
@@ -163,7 +163,7 @@ def dialogue_listening_rows():
     if any(first == second or first_meaning == second_meaning
            for first, second, _, first_meaning, second_meaning in rows):
         raise ValueError("Разговорное задание требует двух разных смыслов")
-    _, _, ratings = notes.partition("\n### Мягкость разговорных реплик\n")
+    _, _, ratings = notes.partition(f"\n### {rating_heading}\n")
     matches = re.findall(r"^\| ([a-z]+) \| ([^|\n]+) \| `([^`\n]+)` \| `([^`\n]+)` \|$",
                          ratings.split("\n#", 1)[0], re.MULTILINE)
     preference = [{"id": code, "title": title, "phrases": [first, second]}
@@ -175,7 +175,10 @@ LISTENING_STUDIES = {
     None: ("practices.js", "laiuListening", general_listening_rows),
     "time": ("timing.js", "laiuTiming", timing_listening_rows),
     "love": ("love.js", "laiuLove", love_listening_rows),
-    "dialogue": ("dialogue.js", "laiuDialogue", dialogue_listening_rows),
+    "dialogue": ("dialogue.js", "laiuDialogue", lambda: meaning_listening_rows(
+        "Разборчивость реплик", "Мягкость разговорных реплик")),
+    "invitation": ("invitation.js", "laiuInvitation", lambda: meaning_listening_rows(
+        "Разборчивость приглашений", "Мягкость приглашений")),
 }
 
 

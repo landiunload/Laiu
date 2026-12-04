@@ -51,24 +51,32 @@ const love = {
     { id: "past", title: "Любил", phrases: [past, markedPast] },
   ],
 };
-const dialogueRecognition = notes.split("\n### Разборчивость реплик\n")[1]?.split("\n#", 1)[0] ?? "";
-const dialoguePairs = [...dialogueRecognition.matchAll(
-  /^\| `([^`\n]+)` \| ([^|\n]+) \| `([^`\n]+)` \| ([^|\n]+) \| (?:сохраняется|теряется) \|$/gmu,
-)].map(([, first, firstMeaning, second, secondMeaning], index) => ({
-  id: String(index + 1).padStart(2, "0"), phrases: [first, second], meanings: [firstMeaning, secondMeaning],
-}));
-const dialogueRatings = notes.split("\n### Мягкость разговорных реплик\n")[1]?.split("\n#", 1)[0] ?? "";
-const dialoguePreference = [...dialogueRatings.matchAll(
-  /^\| ([a-z]+) \| ([^|\n]+) \| `([^`\n]+)` \| `([^`\n]+)` \|$/gmu,
-)].map(([, id, title, first, second]) => ({ id, title, phrases: [first, second] }));
-if (!dialoguePairs.length || !dialoguePreference.length) throw new Error("В разговорной пробе нужны пары фраз");
-const dialogue = {
-  file: "dialogue.js", global: "laiuDialogue", study: "dialogue",
+function meaningStudy(config, recognitionHeading, ratingHeading) {
+  const recognition = notes.split(`\n### ${recognitionHeading}\n`)[1]?.split("\n#", 1)[0] ?? "";
+  const pairs = [...recognition.matchAll(
+    /^\| `([^`\n]+)` \| ([^|\n]+) \| `([^`\n]+)` \| ([^|\n]+) \| (?:сохраняется|теряется) \|$/gmu,
+  )].map(([, first, firstMeaning, second, secondMeaning], index) => ({
+    id: String(index + 1).padStart(2, "0"), phrases: [first, second], meanings: [firstMeaning, secondMeaning],
+  }));
+  const ratings = notes.split(`\n### ${ratingHeading}\n`)[1]?.split("\n#", 1)[0] ?? "";
+  const preference = [...ratings.matchAll(
+    /^\| ([a-z]+) \| ([^|\n]+) \| `([^`\n]+)` \| `([^`\n]+)` \|$/gmu,
+  )].map(([, id, title, first, second]) => ({ id, title, phrases: [first, second] }));
+  if (!pairs.length || !preference.length) throw new Error(`В пробе ${config.study} нужны пары фраз`);
+  return { ...config, pairs, preference };
+}
+const dialogue = meaningStudy(
   // The Spanish voice weakens intervocalic б to [β].
-  language: "pt",
-  pairs: dialoguePairs, preference: dialoguePreference,
-};
-const shortStudies = new Map([["--time", timing], ["--love", love], ["--dialogue", dialogue]]);
+  { file: "dialogue.js", global: "laiuDialogue", study: "dialogue", language: "pt" },
+  "Разборчивость реплик", "Мягкость разговорных реплик",
+);
+const invitation = meaningStudy(
+  { file: "invitation.js", global: "laiuInvitation", study: "invitation", language: "pt" },
+  "Разборчивость приглашений", "Мягкость приглашений",
+);
+const shortStudies = new Map([
+  ["--time", timing], ["--love", love], ["--dialogue", dialogue], ["--invitation", invitation],
+]);
 
 function recordingFiles(trial) {
   const recordings = new Map();

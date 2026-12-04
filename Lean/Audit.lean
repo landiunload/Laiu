@@ -211,15 +211,20 @@ private def dialogueReading (text : String) : Option String := do
       | _, _ => none
   | _ => none
 
-private def dialogueRecognitionRows (markdown : String) : List (String × String × String) :=
-  let recognition := (markdown.splitOn "\n").dropWhile (·.trimAscii.toString != "### Разборчивость реплик")
+private def recognitionRows (markdown heading : String) : List (String × String × String) :=
+  let recognition := (markdown.splitOn "\n").dropWhile (·.trimAscii.toString != heading)
   recognition.tail.takeWhile (!·.startsWith "#") |>.filterMap fun line => do
     let [first, _, second, _, expected] := cells line | none
     return (← codeWord first, ← codeWord second, expected)
 
+private def listeningRatingRows (markdown heading : String) : List (String × String × String) :=
+  let rating := (markdown.splitOn "\n").dropWhile (·.trimAscii.toString != heading)
+  rating.tail.takeWhile (!·.startsWith "#") |>.filterMap fun line => do
+    let [code, _, first, second] := cells line | none
+    return (code, ← codeWord first, ← codeWord second)
+
 private def checkDialogueListening (markdown : String) : IO Unit := do
-  let lines := markdown.splitOn "\n"
-  let readings := dialogueRecognitionRows markdown
+  let readings := recognitionRows markdown "### Разборчивость реплик"
   let expected := [("исполнитель", "предмет"), ("предмет", "получатель"),
     ("исполнитель", "получатель"), ("прошлое", "будущее"),
     ("новый исполнитель", "новый получатель"), ("утверждение", "отрицание"),
@@ -230,10 +235,7 @@ private def checkDialogueListening (markdown : String) : IO Unit := do
     require (dialogueReading first == some left && dialogueReading second == some right &&
       difference == "сохраняется" && profile first != profile second)
       s!"Разговорная проба «{first} / {second}» меняет смысл или сливается."
-  let rating := lines.dropWhile (·.trimAscii.toString != "### Мягкость разговорных реплик")
-  let pairs := rating.tail.takeWhile (!·.startsWith "#") |>.filterMap fun line => do
-    let [code, _, short, full] := cells line | none
-    return (code, ← codeWord short, ← codeWord full)
+  let pairs := listeningRatingRows markdown "### Мягкость разговорных реплик"
   require (pairs.map (fun (code, _, _) => code) == ["actor", "recipient", "repeat", "offer"])
     "Для оценки нужны добавления участников, вопрос о повторе и приглашение."
   for (code, short, full) in pairs do
@@ -262,6 +264,45 @@ private def checkDialogueListening (markdown : String) : IO Unit := do
     require (context == sameContext && sameMeaning && reply.length < explicit.length)
       s!"В паре «{short} / {full}» изменились контекст или смысл."
   IO.println s!"Разговорная проба: {readings.length} пар на разборчивость и {pairs.length} равнозначных пар для оценки."
+
+private def checkInvitationListening (markdown : String) : IO Unit := do
+  let readings := recognitionRows markdown "### Разборчивость приглашений"
+  let ratings := listeningRatingRows markdown "### Мягкость приглашений"
+  let expected : List (TemporalAdverbs.Adverb × TemporalAdverbs.Adverb) :=
+    [(.brieflyAt .soon, .briefly), (.brieflyAt .soon, .at .soon)]
+  let walk : Dialogue.Clause := .movement ⟨.inclusive, false, .neutral, .go, .future, false, none⟩
+  let question (adverb : TemporalAdverbs.Adverb) : PolarityAnswers.QuestionedAction :=
+    ⟨walk, false, some adverb⟩
+  let sound := Phonology.withoutSoundLength ∘ String.join
+  require (readings.length == expected.length && ratings.map (·.1) == ["length", "order"])
+    "В пробе приглашений нужны два различия смысла и две пары звучания."
+  for ((first, second, difference), (left, right)) in readings.zip expected do
+    let firstWords := spokenTokens first
+    let secondWords := spokenTokens second
+    require (PolarityAnswers.readQuestionedAction [] firstWords == some (question left) &&
+      PolarityAnswers.readQuestionedAction [] secondWords == some (question right) &&
+      difference == "сохраняется" && sound firstWords != sound secondWords)
+      s!"В приглашениях «{first} / {second}» меняется действие или теряется различие."
+  for (code, first, second) in ratings do
+    let firstWords := spokenTokens first
+    let secondWords := spokenTokens second
+    let some left := TemporalAdverbs.parse firstWords |
+      throw (IO.userError s!"Не разбирается приглашение «{first}».")
+    let some right := TemporalAdverbs.parse secondWords |
+      throw (IO.userError s!"Не разбирается приглашение «{second}».")
+    let reading := some (question (.brieflyAt .soon))
+    let comparable := if code == "length" then
+      TemporalAdverbs.render right .final == secondWords && firstWords.length + 1 == secondWords.length &&
+      TemporalAdverbs.compactForSpeech right .present .final == some left
+      else left == right && TemporalAdverbs.render left .final == firstWords &&
+        TemporalAdverbs.render right .initial == secondWords
+    require (PolarityAnswers.readQuestionedAction [] firstWords == reading &&
+      PolarityAnswers.readQuestionedAction [] secondWords == reading && comparable &&
+      sound firstWords != sound secondWords)
+      s!"В паре «{first} / {second}» меняется смысл или условие сравнения."
+    checkSpeechGroup "Проба приглашений" firstWords
+    checkSpeechGroup "Проба приглашений" secondWords
+  IO.println s!"Приглашения на слух: пар на разборчивость — {readings.length}, равнозначных пар для оценки — {ratings.length}."
 
 private def checkSoundRatings (markdown : String) : IO Unit := do
   let sectionLines := (markdown.splitOn "\n").dropWhile (fun line => line.trimAscii.toString != "### Оценка звучания")
@@ -1970,6 +2011,7 @@ def main (args : List String) : IO Unit := do
   checkPronunciation sounds
   checkListeningExamples sounds
   checkDialogueListening sounds
+  checkInvitationListening sounds
   checkSoundRatings sounds
   checkMovementProfiles
   checkClearPronounProfiles
@@ -2019,7 +2061,8 @@ def main (args : List String) : IO Unit := do
   checkGardenDialogue garden
   let benchmark ← checkBenchmarks (← IO.FS.readFile (vault / "Формальный анализ.md"))
   checkLigatures (benchmark ++ garden ++ (← dialogueTurns transfer))
-  let recorded := (dialogueRecognitionRows sounds).flatMap (fun (first, second, _) => [first, second])
+  let recorded := (recognitionRows sounds "### Разборчивость реплик").flatMap
+    (fun (first, second, _) => [first, second])
   checkLuLigature (benchmark ++ garden ++ recorded.eraseDups)
   checkVeLigature
   checkSoundResemblances vault

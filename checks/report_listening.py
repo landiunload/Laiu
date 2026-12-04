@@ -70,6 +70,12 @@ def check_result(result, trial):
     for rating in ratings.values():
         if not all(in_range(rating[metric], 1, 5) for metric in ("softness", "rating")):
             raise ValueError(f"оценка вне шкалы от 1 до 5 в паре {rating['pair']}")
+    for pair in trial["preference"]:
+        variants = [ratings[pair["id"], phrase] for phrase in pair["phrases"]]
+        if any("heardFirst" in variant for variant in variants):
+            heard_first = [variant.get("heardFirst") for variant in variants]
+            if not all(type(first) is bool for first in heard_first) or heard_first[0] == heard_first[1]:
+                raise ValueError(f"неверный порядок прослушивания в паре {pair['id']}")
     return answers, ratings
 
 
@@ -130,7 +136,10 @@ def rating_rows(trial, runs):
             lower = sum(delta < 0 for delta in deltas)
             tied = len(deltas) - higher - lower
             summaries.append(f"{middle_score(left)} / {middle_score(right)} · {higher} / {tied} / {lower}")
-        yield f"| {pair['title']} | `{first}` | `{second}` | {' | '.join(summaries)} |"
+        heard_first = [sum(ratings[code, phrase].get("heardFirst") is True for _, ratings in runs)
+                       for phrase in (first, second)]
+        order = f"{heard_first[0]} / {heard_first[1]}" if sum(heard_first) else "—"
+        yield f"| {pair['title']} | `{first}` | `{second}` | {' | '.join(summaries)} | {order} |"
 
 
 def middle_score(scores):
@@ -141,7 +150,7 @@ def middle_score(scores):
 def render_report(trial, predictions, groups, voices, copies):
     study = trial.get("study")
     title = {"time": "Скоро и недавно", "love": "Люблю и любил",
-             "dialogue": "Реплики в разговоре"}.get(study, "Звучание Laiu")
+             "dialogue": "Реплики в разговоре", "invitation": "Скоро погуляем?"}.get(study, "Звучание Laiu")
     yield f"# {title} · результаты"
     yield ""
     yield "В отчёте посчитаны прохождения. Один слушатель может пройти пробу несколько раз."
@@ -170,9 +179,10 @@ def render_report(trial, predictions, groups, voices, copies):
         yield "### Мягкость и приятность"
         yield ""
         yield "Слева от `·` стоят срединные оценки А и Б по шкале от 1 до 5. Справа посчитаны случаи, когда А оценили выше, оценки совпали или Б оценили выше."
+        yield "Последний столбец показывает, сколько раз первым дослушали вариант А или Б."
         yield ""
-        yield "| Пара | А | Б | Мягкость | Приятность |"
-        yield "| --- | --- | --- | --- | --- |"
+        yield "| Пара | А | Б | Мягкость | Приятность | Услышали первым (А / Б) |"
+        yield "| --- | --- | --- | --- | --- | --- |"
         yield from rating_rows(trial, runs)
 
 
@@ -184,6 +194,8 @@ def main():
     study.add_argument("--love", dest="study", action="store_const", const="love", help="проба «Люблю и любил»")
     study.add_argument("--dialogue", dest="study", action="store_const", const="dialogue",
                        help="проба «Реплики в разговоре»")
+    study.add_argument("--invitation", dest="study", action="store_const", const="invitation",
+                       help="проба «Скоро погуляем?»")
     parser.add_argument("--voice", type=Path, action="append", default=[], help="готовый набор голоса JSON или JS, собранный из WAV")
     parser.add_argument("-o", "--output", type=Path, help="куда сохранить заметку Markdown")
     options = parser.parse_args()

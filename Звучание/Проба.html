@@ -40,6 +40,7 @@
   <script src="timing.js" defer></script>
   <script src="love.js" defer></script>
   <script src="dialogue.js" defer></script>
+  <script src="invitation.js" defer></script>
   <script src="recording.js" defer></script>
 </head>
 <body>
@@ -61,6 +62,7 @@
         <a id="studyLink" href="?study=time" hidden>Короткая проба «Скоро и недавно»</a>
         <a id="loveStudyLink" href="?study=love" hidden>Короткая проба «Люблю и любил»</a>
         <a id="dialogueStudyLink" href="?study=dialogue" hidden>Реплики в разговоре</a>
+        <a id="invitationStudyLink" href="?study=invitation" hidden>Короткая проба «Скоро погуляем?»</a>
       </nav>
     </section>
     <section id="recording" hidden aria-labelledby="recordingTitle">
@@ -142,10 +144,11 @@
       ['time', { key: 'laiuTiming', title: 'Скоро и недавно', count: 'восьми' }],
       ['love', { key: 'laiuLove', title: 'Люблю и любил', count: 'четырёх' }],
       ['dialogue', { key: 'laiuDialogue', title: 'Реплики в разговоре' }],
+      ['invitation', { key: 'laiuInvitation', title: 'Скоро погуляем?' }],
     ]);
     const study = studies.get(studyId);
     const suffix = study ? `-${studyId}` : '';
-    let trials, answers, ratingPairs, ratingIndex, preference, order, result, heard, received, attempt;
+    let trials, answers, ratingPairs, ratingIndex, preference, order, result, heard, firstHeard, received, attempt;
 
     function shuffle(items) {
       const copy = [...items];
@@ -214,6 +217,7 @@
     function nextRatingPair() {
       order = shuffle(ratingPairs[ratingIndex].phrases);
       heard = [false, false];
+      firstHeard = undefined;
       ratings.forEach((select) => { select.disabled = true; select.value = ''; });
       $('preferenceCount').textContent = `Пара ${ratingIndex + 1} из ${ratingPairs.length}`;
       $('finish').disabled = true;
@@ -245,21 +249,34 @@
       ['1 — совсем не мягко', '2', '3', '4', '5 — очень мягко'],
       ['1 — совсем не приятно', '2', '3', '4', '5 — очень приятно'],
     ];
+    function ratingReady() {
+      return !playRatings.some(button => button.disabled) && heard.every(Boolean) && ratings.every(rating => rating.value);
+    }
+
+    function updateRatingButton() {
+      $('finish').disabled = !ratingReady();
+    }
+
     ratingGroups.forEach((group) => {
       group.forEach((select, metric) => {
         select.add(new Option('Выберите оценку', ''));
         scaleLabels[metric].forEach((label, index) => select.add(new Option(label, String(index + 1))));
-        select.onchange = () => { $('finish').disabled = !ratings.every((rating) => rating.value); };
+        select.onchange = updateRatingButton;
       });
     });
 
     playRatings.forEach((button, index) => {
       button.onclick = () => {
-        const enable = () => { playRatings.forEach((button) => { button.disabled = false; }); };
+        const enable = () => {
+          playRatings.forEach((button) => { button.disabled = false; });
+          updateRatingButton();
+        };
         playRatings.forEach((button) => { button.disabled = true; });
+        updateRatingButton();
         play(order[index], () => {
-          enable();
           heard[index] = true;
+          firstHeard ??= order[index];
+          enable();
           ratingGroups[index].forEach((select) => { select.disabled = false; });
           ratingGroups[index][0].focus();
         }, enable);
@@ -268,13 +285,14 @@
 
     $('ratingsForm').onsubmit = (event) => {
       event.preventDefault();
-      if (ratingIndex >= ratingPairs.length || !heard.every(Boolean) || !ratings.every((rating) => rating.value)) return;
+      if (ratingIndex >= ratingPairs.length || !ratingReady()) return;
       $('finish').disabled = true;
       order.forEach((phrase, index) => {
         const [softness, pleasantness] = ratingGroups[index];
         preference.push({
           pair: ratingPairs[ratingIndex].id,
           phrase,
+          heardFirst: phrase === firstHeard,
           softness: Number(softness.value),
           rating: Number(pleasantness.value),
         });
@@ -352,7 +370,7 @@
       $('start').disabled = false;
       if (study) {
         $('studyTitle').textContent = `${study.title} · Laiu`;
-        $('instructions').textContent = studyId === 'dialogue'
+        $('instructions').textContent = data.pairs.some(pair => pair.meanings)
           ? `Выберите смысл услышанного. Заданий — ${data.pairs.length * 2}. Затем оцените мягкость и приятность коротких и полных реплик.`
           : `Выберите услышанную фразу в ${study.count} заданиях. Затем оцените мягкость и приятность двух пар.`;
         $('studyLink').textContent = 'Открыть общую пробу';
@@ -361,6 +379,7 @@
       $('studyLink').hidden = !(study ? window.laiuListening : window.laiuTiming);
       $('loveStudyLink').hidden = !window.laiuLove || studyId === 'love';
       $('dialogueStudyLink').hidden = !window.laiuDialogue || studyId === 'dialogue';
+      $('invitationStudyLink').hidden = !window.laiuInvitation || studyId === 'invitation';
       if (window.enableLaiuRecording) {
         const bundleName = `laiu-voice${suffix}`;
         window.enableLaiuRecording(Object.keys(data.audio), { show, showMessage, downloadJson, setListeningAudio, bundleName });

@@ -104,6 +104,28 @@ class ListeningReportTests(TestCase):
         with self.assertRaisesRegex(ValueError, "другой пробе"):
             check_result(result, self.trial)
 
+    def test_invitation_trial_tracks_which_variant_was_heard_first(self):
+        trial, predictions = load_listening_material(study="invitation")
+        self.assertEqual(list(predictions.values()), ["сохраняется"] * 2)
+        self.assertEqual(len(trial["audio"]), 5)
+        self.assertEqual([pair["id"] for pair in trial["preference"]], ["length", "order"])
+        result = self.make_result(trial)
+        legacy = check_result(deepcopy(result), trial)
+        for index, rating in enumerate(result["preference"]):
+            rating["heardFirst"] = index % 2 == 1
+        result["preference"].reverse()
+        checked = check_result(result, trial)
+        self.assertEqual(tuple(map(len, checked)), (4, 4))
+        groups = {("synthetic", trial["audioSet"]): [checked, legacy]}
+        report = "\n".join(render_report(trial, predictions, groups, set(), 0))
+        length_row = next(line for line in report.splitlines() if line.startswith("| Частица времени |"))
+        self.assertTrue(length_row.endswith(" | 0 / 1 |"))
+        result["preference"][0]["heardFirst"] = result["preference"][1]["heardFirst"]
+        with self.assertRaisesRegex(ValueError, "порядок прослушивания"):
+            check_result(result, trial)
+        with self.assertRaisesRegex(ValueError, "другой пробе"):
+            check_result(result, load_listening_material(study="dialogue")[0])
+
     def test_groups_legacy_and_current_exports_without_counting_copies(self):
         demo = self.make_result()
         legacy = self.make_result()

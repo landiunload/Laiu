@@ -181,6 +181,8 @@ LISTENING_STUDIES = {
         "Разборчивость приглашений", "Мягкость приглашений")),
     "conditions": ("conditions.js", "laiuConditions", lambda: meaning_listening_rows(
         "Разборчивость условий", "Мягкость условий")),
+    "modal-time": ("modal-time.js", "laiuModalTime", lambda: meaning_listening_rows(
+        "Разборчивость времени в условиях", "Мягкость условий со временем")),
 }
 
 

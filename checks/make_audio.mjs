@@ -78,9 +78,13 @@ const conditions = meaningStudy(
   { file: "conditions.js", global: "laiuConditions", study: "conditions", language: "pt" },
   "Разборчивость условий", "Мягкость условий",
 );
+const modalTime = meaningStudy(
+  { file: "modal-time.js", global: "laiuModalTime", study: "modal-time", language: "pt" },
+  "Разборчивость времени в условиях", "Мягкость условий со временем",
+);
 const shortStudies = new Map([
   ["--time", timing], ["--love", love], ["--dialogue", dialogue], ["--invitation", invitation],
-  ["--conditions", conditions],
+  ["--conditions", conditions], ["--modal-time", modalTime],
 ]);
 
 function recordingFiles(trial) {

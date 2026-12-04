@@ -338,6 +338,45 @@ private def checkConditionListening (markdown : String) : IO Unit := do
       s!"В пробе условий «{first} / {second}» нужны две формы с одним смыслом."
   IO.println s!"Проба условий: пар на разборчивость — {readings.length}, равнозначных пар для оценки — {ratings.length}."
 
+private def checkModalTimeListening (markdown : String) : IO Unit := do
+  let readings := recognitionRows markdown "### Разборчивость времени в условиях"
+  let ratings := listeningRatingRows markdown "### Мягкость условий со временем"
+  let firstNow : Preference.Action := ⟨"а", ["ву", "лэ", "на", "нум", "лу"]⟩
+  let secondNow : Preference.Action := ⟨"а", ["ву", "лу", "на", "нум", "лэ"]⟩
+  let nested : Preference.Action := ⟨"а", ["ки", "на", "тэ", "но", "эу", "мил", "лэ", "эт"]⟩
+  let explicit := Preference.compact none .one
+  let canonical := Preference.compactAt .present none .one
+  let parse := Preference.parseAt .present none
+  let meaning (wanted : Preference.Action) :=
+    some (Directives.Addressee.one, Preference.normalizeTime .present .one wanted)
+  let asReply (words : List String) : List String := "ла" :: words
+  let profile := Phonology.withoutSoundLength ∘ String.join
+  require (readings.length == 2 && ratings.map (·.1) == ["first", "second", "nested"])
+    "Для пробы времени нужны две пары на разборчивость и три пары для оценки."
+  for ((first, second, difference), render) in readings.zip [explicit, canonical] do
+    let firstWords := render firstNow
+    let secondWords := render secondNow
+    let firstMeaning := meaning firstNow
+    let secondMeaning := meaning secondNow
+    require (spokenTokens first == asReply firstWords && spokenTokens second == asReply secondWords &&
+      parse firstWords == firstMeaning && parse secondWords == secondMeaning && firstMeaning != secondMeaning &&
+      difference == "сохраняется" && profile firstWords != profile secondWords)
+      s!"В «{first} / {second}» должен различаться порядок действий во времени."
+  for ((code, first, second), wanted) in ratings.zip [firstNow, secondNow, nested] do
+    let full := explicit wanted
+    let shorter := full.erase "лэ"
+    let sameMeaning := meaning wanted
+    let chosen := if code == "nested" then full else shorter
+    let triples := Preference.repeatedFrameTriples
+    require (spokenTokens first == asReply full && spokenTokens second == asReply shorter &&
+      full.length == shorter.length + 1 && parse full == sameMeaning && parse shorter == sameMeaning &&
+      canonical wanted == chosen && profile full != profile shorter &&
+      triples shorter == triples full + (if code == "nested" then 1 else 0))
+      s!"В «{first} / {second}» должны сохраняться действия, время и условие сравнения."
+    for words in [full, shorter] do
+      checkSpeechGroup "Проба времени в условиях" words
+  IO.println "Время в условиях на слух: 2 пары на разборчивость, 3 пары с одним смыслом."
+
 private def checkSoundRatings (markdown : String) : IO Unit := do
   let sectionLines := (markdown.splitOn "\n").dropWhile (fun line => line.trimAscii.toString != "### Оценка звучания")
   let rows := (sectionLines.tail.takeWhile (!·.startsWith ">")).filterMap fun line => do
@@ -2394,6 +2433,7 @@ def main (args : List String) : IO Unit := do
   checkDialogueListening sounds
   checkInvitationListening sounds
   checkConditionListening sounds
+  checkModalTimeListening sounds
   checkSoundRatings sounds
   checkMovementProfiles
   checkClearPronounProfiles

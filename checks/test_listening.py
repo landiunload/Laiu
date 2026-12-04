@@ -143,6 +143,25 @@ class ListeningReportTests(TestCase):
         self.assertIn("| теряется | 1/1 | 0/1 |", report)
         self.assertIn("| сохраняется | 0/1 | 0/1 |", report)
 
+    def test_modal_time_compares_the_same_choices_with_and_without_repeated_time(self):
+        trial, predictions = load_listening_material(study="modal-time")
+        self.assertEqual(list(predictions.values()), ["сохраняется"] * 2)
+        self.assertEqual(len(trial["audio"]), 6)
+        explicit, shorter = trial["pairs"]
+        self.assertEqual(explicit["meanings"], shorter["meanings"])
+        self.assertTrue(set(explicit["phrases"]).isdisjoint(shorter["phrases"]))
+        self.assertEqual([pair["id"] for pair in trial["preference"]], ["first", "second", "nested"])
+        result = self.make_result(trial)
+        checked = check_result(result, trial)
+        self.assertEqual(tuple(map(len, checked)), (4, 6))
+        groups = {("synthetic", trial["audioSet"]): [checked]}
+        report = "\n".join(render_report(trial, predictions, groups, set(), 0))
+        self.assertIn("Что сделать сейчас?", report)
+        self.assertIn("(Есть позже и пить сейчас.)", report)
+        self.assertIn("| Конец вложенного условия |", report)
+        with self.assertRaisesRegex(ValueError, "другой пробе"):
+            check_result(result, load_listening_material(study="conditions")[0])
+
     def test_groups_legacy_and_current_exports_without_counting_copies(self):
         demo = self.make_result()
         legacy = self.make_result()

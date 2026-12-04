@@ -35,6 +35,9 @@ private def predicateBody (words : List String) : List String :=
 private def startsPredicate (words : List String) : Bool :=
   (predicateBody words).head?.any Morphology.verbs.contains
 
+private def startsSharedAction (words : List String) : Bool :=
+  words.head? == some "тэ" || startsPredicate words
+
 private def isSinglePredicate (words : List String) : Bool :=
   match predicateBody words with
   | verb :: rest =>
@@ -56,9 +59,8 @@ private def hasShiftableVerbBoundary (words : List String) : Bool :=
       | some (first :: suffix) => isSinglePredicate [shorter, String.ofList (first :: suffix) ++ next]
       | _ => false
 
-private def actionOperands (body : Frames.Segment) :
+private def actionOperands (words : List (List String)) :
     Option (Logic.Connector × List (List (List String))) := do
-  let words := Frames.topLevel body
   let connectors : List Logic.Connector := words.filterMap fun item =>
     match item with
     | [word] => Logic.readConnector word
@@ -84,14 +86,17 @@ private def unwrapOperand (operand : List (List String)) : List String :=
 
 /-- A frame around a single predicate is transparent only as a complete operand.
     A frame grouping several predicates keeps its original scope. -/
+private def normalizeLevel (words : List (List String)) : List String :=
+  match actionOperands words with
+  | none => words.flatten
+  | some (connector, operands) => [connector.word].intercalate (operands.map unwrapOperand)
+
 private def normalizeFrame (words : List String) : Option (List String) := do
   let body ← Frames.parse words
-  match actionOperands body with
-  | none => some words
-  | some (connector, operands) => some ([connector.word].intercalate (operands.map unwrapOperand))
+  return Frames.rewriteLevels normalizeLevel body
 
 def Action.isExplicit (action : Action) : Bool :=
-  !startsPredicate action.words && normalizeFrame action.words == some action.words
+  !startsSharedAction action.words && normalizeFrame action.words == some action.words
 
 def parse (reference : Option Action) : List String → Option (Addressee × Action)
   | ["им", listener, "ми"] => do
@@ -103,7 +108,7 @@ def parse (reference : Option Action) : List String → Option (Addressee × Act
     if written.getLast? != some "эт" then none else
       let body ← normalizeFrame written.dropLast
       let first :: rest := body | none
-      some (address, if startsPredicate body then ⟨address.person.word, body⟩ else ⟨first, rest⟩)
+      some (address, if startsSharedAction body then ⟨address.person.word, body⟩ else ⟨first, rest⟩)
   | "им" :: listener :: "ми" :: predicate@(_ :: _) => do
     let address ← readAddressee (Pronouns.normalizeWord listener)
     if (predicateBody predicate).head? != some "ми" && isSinglePredicate predicate then
@@ -132,22 +137,38 @@ private def clearWithSharedSubject (reference : Option Action) (address : Addres
     !hasPresentBoundaryInChain wanted.rest &&
     (Phonology.unwantedResemblance candidate).isNone && parse reference candidate == some (address, wanted)
 
+private def markOperand (words : List String) (following : String) : List String :=
+  if isPlainOperand words && (!(Phonology.sharedConsonantBoundaries words).isEmpty ||
+      hasShiftableVerbBoundary words || words.getLast?.any (soundsLikePresent · following)) then
+    if words.getLast? == some "лэ" && isBareAction words.dropLast then
+      "тэ" :: (words.dropLast ++ ["эт", "лэ"])
+    else "тэ" :: (words ++ ["эт"])
+  else words
+
+private def isActionOperand (operand : List (List String)) : Bool :=
+  match operand with
+  | ["тэ" :: framed] => startsSharedAction framed.dropLast
+  | _ => isPlainOperand operand.flatten
+
+private def markLevel (words : List (List String)) : List String :=
+  match actionOperands words with
+  | none => words.flatten
+  | some (connector, operands) =>
+    if operands.all isActionOperand then
+      let boundaries := List.replicate (operands.length - 1) connector.word ++ ["эт"]
+      let marked := (operands.zip boundaries).map fun (operand, following) => markOperand operand.flatten following
+      [connector.word].intercalate marked
+    else words.flatten
+
 private def localFrames (address : Addressee) (wanted : Action) : Option (List String) := do
   if wanted.first != address.person.word then none else
     let body ← Frames.parse wanted.rest
-    let (connector, operands) ← actionOperands body
-    let actions := operands.map List.flatten
-    if !actions.all isPlainOperand then none else
-      let boundaries := List.replicate (actions.length - 1) connector.word ++ ["эт"]
-      let marked := (actions.zip boundaries).map fun (words, following) =>
-        if !(Phonology.sharedConsonantBoundaries words).isEmpty || hasShiftableVerbBoundary words ||
-            words.getLast?.any (soundsLikePresent · following) then
-          if words.getLast? == some "лэ" && isBareAction words.dropLast then
-            "тэ" :: (words.dropLast ++ ["эт", "лэ"])
-          else "тэ" :: (words ++ ["эт"])
-        else words
-      if marked == actions then none else
-        some (short address ++ ["тэ"] ++ [connector.word].intercalate marked ++ ["эт"])
+    let marked := Frames.rewriteLevels markLevel body
+    if marked == wanted.rest then none else
+      let spoken := match marked with
+        | "тэ" :: "тэ" :: _ => wanted.first :: marked
+        | _ => marked
+      some (short address ++ ["тэ"] ++ spoken ++ ["эт"])
 
 private def clearWithLocalFrames (reference : Option Action) (address : Addressee) (wanted : Action) :
     Option (List String) := do
@@ -179,7 +200,7 @@ theorem parse_full (reference : Option Action) (address : Addressee) (action : A
   rcases action with ⟨first, rest⟩
   have last : (first :: (rest ++ ["эт"])).getLast? = some "эт" := List.getLast?_concat (l := first :: rest)
   have body : (first :: (rest ++ ["эт"])).dropLast = first :: rest := List.dropLast_concat (l₁ := first :: rest)
-  change startsPredicate (first :: rest) = false ∧
+  change startsSharedAction (first :: rest) = false ∧
     normalizeFrame (first :: rest) = some (first :: rest) at explicit
   simp [full, short, Action.words, parse, read_clear_addressee, last, body, explicit.1, explicit.2]
 

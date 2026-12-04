@@ -17,14 +17,18 @@ def render : Segment → List String
   | .word word rest => word.token :: render rest
   | .frame inside rest => "тэ" :: (render inside ++ "эт" :: render rest)
 
-/-- Leave a nested frame intact when examining words at the current level. -/
-def topLevel : Segment → List (List String)
+private def levelChunks (rewrite : List (List String) → List String) : Segment → List (List String)
   | .empty => []
-  | .word word rest => [word.token] :: topLevel rest
-  | .frame inside rest => ("тэ" :: (render inside ++ ["эт"])) :: topLevel rest
+  | .word word rest => [word.token] :: levelChunks rewrite rest
+  | .frame inside rest => ("тэ" :: (rewrite (levelChunks rewrite inside) ++ ["эт"])) :: levelChunks rewrite rest
 
-theorem top_level_preserves_tokens (segment : Segment) : (topLevel segment).flatten = render segment := by
-  induction segment <;> simp [topLevel, render, *, List.append_assoc]
+/-- Rewrite each level from the inside out, presenting each nested frame as one chunk. -/
+def rewriteLevels (rewrite : List (List String) → List String) (segment : Segment) : List String :=
+  rewrite (levelChunks rewrite segment)
+
+theorem flatten_levels_preserves_tokens (segment : Segment) : rewriteLevels List.flatten segment = render segment := by
+  unfold rewriteLevels
+  induction segment <;> simp [levelChunks, render, *, List.append_assoc]
 
 private def append (right : Segment) : Segment → Segment
   | .empty => right

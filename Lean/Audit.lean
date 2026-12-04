@@ -1937,6 +1937,64 @@ private def checkSharedPreferenceFrames (markdown : String) : IO Unit := do
               checked := checked + 1
   IO.println s!"Два действия в условии: проверено — {checked}, сокращено — {shared}, вложенная рамка — {marked}, звуковые профили полной и выбранной форм — {fullProfiles.size} / {compactProfiles.size}, с долготой согласных — {consonantProfiles.size}."
 
+private def checkNestedPreferenceFrames (markdown : String) : IO Unit := do
+  let sectionLines := (markdown.splitOn "\n").dropWhile (·.trimAscii.toString != "##### Действие внутри группы")
+  let rows := sectionLines.tail.takeWhile (!·.startsWith "#") |>.filterMap fun line => do
+    let [selected, full, _] := cells line | none
+    return (← codeWord selected, ← codeWord full)
+  require (rows.length == 4) "Нужны четыре примера выделения внутри группы."
+  for (selected, full) in rows do
+    let some (address, wanted) := Preference.parse none (spokenTokens full) |
+      throw (IO.userError s!"Не разобрано условие «{full}».")
+    let words := spokenTokens selected
+    require (Preference.parse none words == some (address, wanted) &&
+      Preference.compact none address wanted == words)
+      s!"В «{selected}» изменились действия или область союза."
+    checkSpeechGroup "Модальность.md" words
+
+  let connectors := [Logic.Connector.all, .any, .one]
+  let parts := [["ми"], ["ми", "лэ"], ["мил"], ["мил", "лэ"],
+    ["та"], ["та", "лэ"], ["тал"], ["тал", "лэ"], ["ву", "ло"], ["но", "лу"]]
+  let joinGroup (connector : Logic.Connector) (groupFirst : Bool) (group other : List String) : List String :=
+    let framed := "тэ" :: (group ++ ["эт"])
+    if groupFirst then framed ++ (connector.word :: other) else other ++ (connector.word :: framed)
+  let mut three : Array (Directives.Addressee × List String) := #[]
+  let mut four : Array (Directives.Addressee × List String) := #[]
+  for address in [Directives.Addressee.one, .group, .polite] do
+    for outer in connectors do
+      for inner in connectors do
+        for groupFirst in [false, true] do
+          for first in parts do
+            for second in parts do
+              for outside in [["ки"], ["ки", "ло"], ["нум", "лэ"], ["но", "лу"]] do
+                three := three.push (address, joinGroup outer groupFirst (first ++ (inner.word :: second)) outside)
+            for deepest in connectors do
+              for innerFirst in [false, true] do
+                let pair := first ++ [deepest.word, "но"]
+                let trio := joinGroup inner innerFirst pair ["ву", "ло"]
+                four := four.push (address, joinGroup outer groupFirst trio ["ки"])
+
+  for cases in [three, four] do
+    let mut fullProfiles : Std.HashSet String := {}
+    let mut compactProfiles : Std.HashSet String := {}
+    for (address, rest) in cases do
+      let action : Preference.Action := ⟨address.person.word, rest⟩
+      let full := Preference.full address action
+      let selected := Preference.compact none address action
+      let reading := some (address, action)
+      require (Preference.parse none full == reading && Preference.parse none selected == reading &&
+        selected != full)
+        s!"Вложенное условие «{String.intercalate " " selected}» теряет разбор или выделение."
+      require ((sharedVowelBoundaries selected).length ≤ (sharedVowelBoundaries full).length &&
+        (Phonology.sharedConsonantBoundaries selected).length ≤ (Phonology.sharedConsonantBoundaries full).length)
+        s!"Вложенное условие «{String.intercalate " " selected}» добавляет стык одинаковых звуков."
+      let sound := Phonology.withoutSoundLength (String.join selected)
+      require (!compactProfiles.contains sound)
+        s!"Вложенное условие «{String.intercalate " " selected}» совпадает по звуковому профилю."
+      fullProfiles := fullProfiles.insert (Phonology.withoutSoundLength (String.join full))
+      compactProfiles := compactProfiles.insert sound
+    IO.println s!"Условия с вложенными группами: {cases.size}, звуковые профили — {fullProfiles.size} / {compactProfiles.size}."
+
 private def checkAgreements (markdown : String) : IO Unit := do
   let sectionLines := (markdown.splitOn "\n").dropWhile (·.trimAscii.toString != "### Согласие и отказ")
   let rows := sectionLines.tail.takeWhile (!·.startsWith "#") |>.filterMap fun line => do
@@ -2326,6 +2384,7 @@ def main (args : List String) : IO Unit := do
   checkPreference modality
   checkNamedPreferences modality
   checkSharedPreferenceFrames modality
+  checkNestedPreferenceFrames modality
   checkAgreements modality
   checkConditionalReplyExamples modality
   checkConditionalReplyProfiles

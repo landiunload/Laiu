@@ -257,10 +257,15 @@ def compact (reference : Option Action) (address : Addressee) (wanted : Action) 
   else if clearWithSharedSubject reference address wanted (sharedFrame address wanted) then sharedFrame address wanted
   else (clearWithLocalFrames reference address wanted).getD (full address wanted)
 
+private def writtenTime (word : String) : Option Logic.Tense := (Syntax.takeTime [word]).1.written
+
 private def withoutInheritedParticle (fallback : Logic.Tense)
     (operand : List (List String)) : Option (List String) := do
   match operand with
   | ["тэ" :: _] => return operand.flatten
+  | [frame@("тэ" :: body), [word]] =>
+    let time ← writtenTime word
+    return if time == fallback && startsSharedAction body.dropLast then frame else operand.flatten
   | _ =>
     let words := operand.flatten
     if !isPlainOperand words then none else
@@ -279,13 +284,31 @@ private def shortenTimeLevel (fallback : Logic.Tense) (words : List (List String
   | some (connector, operands) =>
     ([connector.word].intercalate ·) <$> operands.mapM (withoutInheritedParticle fallback)
 
-/-- Only a chain of the addressee's dependent actions shares the modal anchor.
-    A group with a separate subject keeps its own temporal interpretation. -/
+private def dependentTimeScope (fallback : Logic.Tense) (inside following : Frames.Segment) :
+    Option Logic.Tense :=
+  if !startsSharedAction (Frames.render inside) then none else
+    some (match following with
+      | .word word _ => (writtenTime word.token).getD fallback
+      | _ => fallback)
+
+private theorem dependent_scope_uses_written_time (parent time : Logic.Tense)
+    (inside rest : Frames.Segment) (word : Frames.Word)
+    (dependent : startsSharedAction (Frames.render inside) = true) (written : writtenTime word.token = some time) :
+    dependentTimeScope parent inside (.word word rest) = some time := by
+  simp [dependentTimeScope, dependent, written]
+
+private theorem omitting_repeated_frame_time_keeps_scope (parent : Logic.Tense)
+    (inside rest : Frames.Segment) (word : Frames.Word) (repeated : writtenTime word.token = some parent) :
+    dependentTimeScope parent inside (.word word rest) = dependentTimeScope parent inside .empty := by
+  simp [dependentTimeScope, repeated]
+
+/-- A dependent group uses its stated time or inherits from its enclosing scope. -/
 def normalizeTime (fallback : Logic.Tense) (address : Addressee) (action : Action) : Action :=
-  let repeated := action.rest.any fun word => (Syntax.takeTime [word]).1.written == some fallback
-  if action.first != address.person.word || !repeated then action else
-    let dependent := startsSharedAction ∘ Frames.render
-    let normalized := (Frames.parse action.rest).bind (Frames.rewriteLevels? (shortenTimeLevel fallback) dependent)
+  let framed := action.rest.contains "тэ"
+  let relevant := action.rest.any fun word => (writtenTime word).any (fun time => framed || time == fallback)
+  if action.first != address.person.word || !relevant then action else
+    let normalized := (Frames.parse action.rest).bind
+      (Frames.rewriteLevelsIn shortenTimeLevel dependentTimeScope fallback)
     { action with rest := normalized.getD action.rest }
 
 private def mergeSameConnector (connector : Logic.Connector) (operand : List (List String)) :
@@ -324,8 +347,10 @@ def normalizeGroups (address : Addressee) (action : Action) : Action :=
     { action with rest := merged.getD action.rest }
 
 def normalizeAt (fallback : Logic.Tense) (address : Addressee) (action : Action) : Action :=
-  -- Removing a duplicate frame can expose a time marker on a single action.
-  normalizeTime fallback address (normalizeGroups address action)
+  let grouped := normalizeGroups address action
+  let timed := normalizeTime fallback address grouped
+  -- An omitted group time can expose another redundant frame.
+  if timed == grouped then timed else normalizeGroups address timed
 
 def parseAt (fallback : Logic.Tense) (reference : Option Action) (words : List String) :
     Option (Addressee × Action) :=
@@ -335,16 +360,10 @@ def repeatedFrameTriples (words : List String) : Nat :=
   ((words.zip words.tail).zip (words.drop 2)).countP fun ((first, middle), last) =>
     first == middle && middle == last && (first == "тэ" || first == "эт")
 
-private def timeWord : Logic.Tense → String
-  | .past => "ло"
-  | .present => "лэ"
-  | .future => "лу"
-
 /-- Try the marked words from right to left so accepted deletions do not shift pending positions. -/
-private def omitIndividualTimes (word : String) (clear : List String → Bool)
-    (words : List String) : List String :=
+private def omitIndividualTimes (clear : List String → Bool) (words : List String) : List String :=
   words.zipIdx.foldr (fun (token, index) current =>
-    if token != word then current else
+    if (writtenTime token).isNone then current else
       let candidate := current.eraseIdx index
       if clear candidate then candidate else current) words
 
@@ -364,7 +383,7 @@ def compactAt (fallback : Logic.Tense) (reference : Option Action) (address : Ad
         (Phonology.unwantedResemblance candidate).isNone &&
         parseAt fallback reference candidate == some (address, resolved)
     if shortened.length < baseline.length && admissible shortened then shortened else
-      let selective := omitIndividualTimes (timeWord fallback) admissible baseline
+      let selective := omitIndividualTimes admissible baseline
       if selective.length < baseline.length && admissible selective then selective else baseline
 
 private theorem read_clear_addressee (address : Addressee) :

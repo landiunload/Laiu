@@ -17,38 +17,45 @@ def render : Segment → List String
   | .word word rest => word.token :: render rest
   | .frame inside rest => "тэ" :: (render inside ++ "эт" :: render rest)
 
-private def levelChunks [Monad m] (rewrite : List (List String) → m (List String)) (visit : Segment → Bool) :
-    Segment → m (List (List String))
+private def levelChunks [Monad m] (rewrite : α → List (List String) → m (List String))
+    (scope : α → Segment → Segment → Option α) (context : α) : Segment → m (List (List String))
   | .empty => pure []
-  | .word word rest => do return [word.token] :: (← levelChunks rewrite visit rest)
+  | .word word rest => do return [word.token] :: (← levelChunks rewrite scope context rest)
   | .frame inside rest => do
-    let inner ← if visit inside then do rewrite (← levelChunks rewrite visit inside) else pure (render inside)
-    return ("тэ" :: (inner ++ ["эт"])) :: (← levelChunks rewrite visit rest)
+    let inner ← match scope context inside rest with
+      | some nested => do rewrite nested (← levelChunks rewrite scope nested inside)
+      | none => pure (render inside)
+    return ("тэ" :: (inner ++ ["эт"])) :: (← levelChunks rewrite scope context rest)
 
 /-- Rewrite each level from the inside out, presenting each nested frame as one chunk. -/
 def rewriteLevels (rewrite : List (List String) → List String) (segment : Segment) : List String :=
-  rewrite (levelChunks (m := Id) rewrite (fun _ => true) segment)
+  rewrite (levelChunks (m := Id) (fun _ => rewrite) (fun _ _ _ => some ()) () segment)
 
 /-- Read just the outer level, keeping each inner frame in one chunk. -/
 def chunks (segment : Segment) : List (List String) :=
-  levelChunks (m := Id) List.flatten (fun _ => false) segment
+  levelChunks (m := Id) (fun _ => List.flatten) (fun _ _ _ => none) () segment
+
+/-- Rewrite each visited scope with its own context. The following segment can supply a postfix modifier. -/
+def rewriteLevelsIn (rewrite : α → List (List String) → Option (List String))
+    (scope : α → Segment → Segment → Option α) (context : α) (segment : Segment) : Option (List String) := do
+  rewrite context (← levelChunks rewrite scope context segment)
 
 /-- Leave skipped subframes intact and reject the rewrite if a visited level cannot be interpreted. -/
 def rewriteLevels? (rewrite : List (List String) → Option (List String))
-    (visit : Segment → Bool) (segment : Segment) : Option (List String) := do
-  rewrite (← levelChunks rewrite visit segment)
+    (visit : Segment → Bool) (segment : Segment) : Option (List String) :=
+  rewriteLevelsIn (fun _ => rewrite) (fun _ inside _ => if visit inside then some () else none) () segment
 
 theorem flatten_levels_preserves_tokens (segment : Segment) : rewriteLevels List.flatten segment = render segment := by
   unfold rewriteLevels
   induction segment with
   | empty => rfl
   | word word rest ih =>
-    change word.token :: (levelChunks (m := Id) List.flatten (fun _ => true) rest).flatten =
+    change word.token :: (levelChunks (m := Id) (fun _ => List.flatten) (fun _ _ _ => some ()) () rest).flatten =
       word.token :: render rest
     rw [ih]
   | frame inside rest innerIH restIH =>
-    change "тэ" :: (((levelChunks (m := Id) List.flatten (fun _ => true) inside).flatten ++ ["эт"]) ++
-      (levelChunks (m := Id) List.flatten (fun _ => true) rest).flatten) =
+    change "тэ" :: (((levelChunks (m := Id) (fun _ => List.flatten) (fun _ _ _ => some ()) () inside).flatten ++
+      ["эт"]) ++ (levelChunks (m := Id) (fun _ => List.flatten) (fun _ _ _ => some ()) () rest).flatten) =
       "тэ" :: (render inside ++ "эт" :: render rest)
     rw [innerIH, restIH]
     simp [List.append_assoc]

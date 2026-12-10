@@ -81,6 +81,22 @@ private theorem chain_length (join : Join) (operands : List (List String)) :
 
 private def framed (words : List String) : List String := ["тэ"] ++ words ++ ["эт"]
 
+/-- A new frame costs two markers and one group time. A flat run costs one time word per action. -/
+theorem frame_time_run_saves_words (join : Join) (actions : List (List String)) (time : String) :
+    (framed (renderChain join actions) ++ [time]).length <
+      (renderChain join (actions.map (fun action => time :: action))).length ↔ 4 ≤ actions.length := by
+  have repeated : ((actions.map (fun action => time :: action)).map List.length).sum =
+      (actions.map List.length).sum + actions.length := by
+    induction actions with
+    | nil => rfl
+    | cons action rest ih =>
+      simp only [List.map_cons, List.length_cons, List.sum_cons]
+      rw [ih]
+      omega
+  simp only [framed, List.length_append, List.length_cons, List.length_nil, chain_length, List.length_map]
+  rw [repeated]
+  omega
+
 /-- A sole dependent group keeps its result and needs just one pair of scope markers. -/
 theorem shorten_single_scope (connector : Logic.Connector) (value : Bool) (body : List String) :
     connector.eval [value] = value ∧ (framed body).length + 2 = (framed (framed body)).length := by

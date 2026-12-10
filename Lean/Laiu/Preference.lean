@@ -371,10 +371,69 @@ private def rewriteGroups (mergeConnectives : Bool) (address : Addressee) (actio
 /-- Remove a duplicate scope and merge equal nonexclusive connectives within a dependent scope. -/
 def normalizeGroups (address : Addressee) (action : Action) : Action := rewriteGroups true address action
 
+private def expandTimeRun (outside : Option Logic.Connector) (operand : List (List String)) :
+    Option (List String) := do
+  let ["тэ" :: framed, [word]] := operand | none
+  let _ ← writtenTime word
+  let inside ← Frames.parse framed.dropLast
+  let (connector, actions) ← actionOperands (Frames.chunks inside)
+  if connector == .one || outside.any (· != connector) || actions.length < 4 then none else
+    let timed ← actions.mapM fun action => do
+      let explicit ← timeInside action.flatten word
+      let _ ← removableTime explicit
+      return explicit
+    return [connector.word].intercalate timed
+
+private def expandTimeRunsLevel (words : List (List String)) : List String :=
+  match actionOperands words with
+  | none => (expandTimeRun none words).getD words.flatten
+  | some (connector, operands) =>
+    [connector.word].intercalate (operands.map fun operand =>
+      (expandTimeRun (some connector) operand).getD operand.flatten)
+
+private def expandTimeRuns (address : Addressee) (action : Action) : Action :=
+  if action.first != address.person.word ||
+      !(action.rest.zip action.rest.tail).any (fun (last, next) => last == "эт" && (writtenTime next).isSome)
+    then action else
+    let decoded := (Frames.parse action.rest).bind
+      (Frames.rewriteLevels? (some ∘ expandTimeRunsLevel) (startsSharedAction ∘ Frames.render))
+    { action with rest := decoded.getD action.rest }
+
 def normalizeAt (fallback : Logic.Tense) (address : Addressee) (action : Action) : Action :=
   -- Remove duplicate wrappers before deciding which groups carry their own time.
   let unwrapped := rewriteGroups false address action
-  normalizeGroups address (normalizeTime fallback address unwrapped)
+  expandTimeRuns address (normalizeGroups address (normalizeTime fallback address unwrapped))
+
+private def packTimeRunsLevel (parent : Logic.Tense) (words : List (List String)) : List String :=
+  match actionOperands words with
+  | some (connector, operands) =>
+    if connector == .one || !(operands.all isActionOperand) then words.flatten else
+      let runs : List (Option Syntax.Time × List (List String × List String)) :=
+        operands.foldr (fun operand following =>
+          let written := operand.flatten
+          let movable := if isPlainOperand written then (removableTime written).filter
+            (fun (time, _) => time.written != some parent) else none
+          let key := movable.map Prod.fst
+          let spellings := (written, (movable.map Prod.snd).getD written)
+          match following with
+          | (next, actions) :: rest =>
+            if next == key then (key, spellings :: actions) :: rest else (key, [spellings]) :: following
+          | [] => [(key, [spellings])]) []
+      let pieces := runs.map fun (time, actions) =>
+        match time with
+        | some common =>
+          if actions.length ≥ 4 then
+            "тэ" :: ([connector.word].intercalate (actions.map Prod.snd) ++ "эт" :: common.words)
+          else [connector.word].intercalate (actions.map Prod.fst)
+        | none => [connector.word].intercalate (actions.map Prod.fst)
+      [connector.word].intercalate pieces
+  | none => words.flatten
+
+private def packTimeRuns (fallback : Logic.Tense) (address : Addressee) (action : Action) : Action :=
+  if action.first != address.person.word || action.rest.countP (fun word => (writtenTime word).isSome) < 4 then action else
+    let packed := (Frames.parse action.rest).bind
+      (Frames.rewriteLevelsIn (fun time => some ∘ packTimeRunsLevel time) dependentTimeScope fallback)
+    { action with rest := packed.getD action.rest }
 
 def parseAt (fallback : Logic.Tense) (reference : Option Action) (words : List String) :
     Option (Addressee × Action) :=
@@ -391,14 +450,21 @@ private def omitIndividualTimes (clear : List String → Bool) (words : List Str
       let candidate := current.eraseIdx index
       if clear candidate then candidate else current) words
 
+private def preferScopedForm (clear : List String → Bool) (context : Option Action)
+    (address : Addressee) (resolved packed : Action) : List String :=
+  let flat := compact context address resolved
+  if packed == resolved then flat else
+    let framed := compact none address packed
+    if clear framed && (framed.length < flat.length || !clear flat) then framed else flat
+
 /-- Merge redundant groups and omit inherited time when the shorter reading preserves meaning and sound boundaries. -/
 def compactAt (fallback : Logic.Tense) (reference : Option Action) (address : Addressee)
     (wanted : Action) : List String :=
   let baseline := compact reference address wanted
   let resolved := normalizeAt fallback address wanted
   let context := reference.map (normalizeAt fallback address)
-  if resolved == wanted && context == reference then baseline else
-    let shortened := compact context address resolved
+  let packed := packTimeRuns fallback address resolved
+  if resolved == wanted && context == reference && packed == resolved then baseline else
     let admissible (candidate : List String) :=
       (Phonology.sharedVowelBoundaries candidate).length ≤ (Phonology.sharedVowelBoundaries baseline).length &&
         (Phonology.sharedConsonantBoundaries candidate).length ≤
@@ -406,6 +472,7 @@ def compactAt (fallback : Logic.Tense) (reference : Option Action) (address : Ad
         repeatedFrameTriples candidate ≤ repeatedFrameTriples baseline &&
         (Phonology.unwantedResemblance candidate).isNone &&
         parseAt fallback reference candidate == some (address, resolved)
+    let shortened := preferScopedForm admissible context address resolved packed
     if shortened.length < baseline.length && admissible shortened then shortened else
       let selective := omitIndividualTimes admissible baseline
       if selective.length < baseline.length && admissible selective then selective else baseline

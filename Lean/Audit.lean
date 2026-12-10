@@ -2236,6 +2236,71 @@ private def checkCommonGroupTime (markdown : String) : IO Unit := do
                   saved := saved + (baseline.length - selected.length)
   IO.println s!"Общее время после рамки: {checked} форм, короче — {shortened}, убрано слов — {saved}, звуковых профилей — {profiles.size}."
 
+private def checkLongTimeRuns (markdown : String) : IO Unit := do
+  let sectionLines := (markdown.splitOn "\n").dropWhile (·.trimAscii.toString != "##### Когда выгодна новая рамка")
+  let rows := sectionLines.tail.takeWhile (!·.startsWith "#") |>.filterMap fun line => do
+    let [full, short, _] := cells line | none
+    return (← codeWord full, ← codeWord short)
+  require (rows.length == 2) "Нужны примеры длинных рядов с на и эу."
+  for (full, short) in rows do
+    let some (address, flat) := Preference.parse none (spokenTokens full) |
+      throw (IO.userError s!"Не разобран ряд «{full}».")
+    let some (_, framed) := Preference.parse none (spokenTokens short) |
+      throw (IO.userError s!"Не разобрана рамка «{short}».")
+    require (Preference.compactAt .present none address flat == spokenTokens short &&
+      Preference.parseAt .present none (spokenTokens short) == some (address, flat) &&
+      Preference.compactAt .present (some framed) address flat == Preference.short address &&
+      Preference.compactAt .present (some flat) address framed == Preference.short address)
+      s!"«{short}» меняет ряд или повторяет уже названное действие."
+
+  let twice : Preference.Action := ⟨"а",
+    spokenTokens "ву лу на нум лу ил на но лу на роки лу на ки ло на му ло ил куа о на пи ло пи ар на ко ло там"⟩
+  let twoGroups := spokenTokens
+    "им а ми тэ тэ ву на нум ил на но на роки эт лу на тэ ки на му ил куа о на пи пи ар на ко там эт ло эт"
+  require (Preference.compactAt .present none .one twice == twoGroups &&
+    Preference.parseAt .present none twoGroups == some (.one, twice))
+    "Два соседних ряда должны сохранить своё время отдельно."
+
+  let times := [(Logic.Tense.past, "ло"), (.present, "лэ"), (.future, "лу")]
+  let places : List (List (List String) × List (List String)) :=
+    [([], []), ([["ки"]], []), ([], [["ру"]]), ([["ки"]], [["ру"]])]
+  let actions := [("ву", []), ("нум", ["ил"]), ("но", []), ("роки", ["куа", "тив"]),
+    ("му", ["ил", "куа", "о"]), ("пи", ["пи", "ар"])]
+  let mut profiles : Std.HashMap String (Directives.Addressee × Preference.Action) := {}
+  let mut checked := 0
+  let mut shortened := 0
+  let mut saved := 0
+  for (parent, parentWord) in times do
+    for (time, word) in times do
+      if time != parent then
+        for connector in [Logic.Connector.all, .any, .one] do
+          for address in [Directives.Addressee.one, .group, .polite] do
+            for (before, after) in places do
+              for count in [2, 3, 4, 5, 6] do
+                let timed := (actions.take count).map fun (verb, tail) => verb :: word :: tail
+                let plain := (actions.take count).map fun (verb, tail) => verb :: tail
+                let join := [connector.word].intercalate
+                let flat : Preference.Action := ⟨address.person.word, join (before ++ timed ++ after)⟩
+                let grouped : Preference.Action := ⟨address.person.word,
+                  join (before ++ ["тэ" :: (join plain ++ ["эт", word])] ++ after)⟩
+                let baseline := Preference.compact none address flat
+                let selected := Preference.compactAt parent none address flat
+                let profile := parentWord ++ ":" ++ Phonology.withoutSoundLength (String.join selected)
+                let eligible := count ≥ 4 && connector != .one
+                require ((if eligible then
+                    Preference.parseAt parent none (Preference.sharedFrame address grouped) == some (address, flat)
+                  else selected == baseline) &&
+                  Preference.parseAt parent none selected == some (address, flat) &&
+                  selected.length ≤ baseline.length && (profiles[profile]?).all (· == (address, flat)) &&
+                  Preference.repeatedFrameTriples selected ≤ Preference.repeatedFrameTriples baseline)
+                  s!"В «{String.intercalate " " selected}» изменились время, граница или смысл ряда."
+                checkSpeechGroup "Когда выгодна новая рамка" selected
+                profiles := profiles.insert profile (address, flat)
+                checked := checked + 1
+                if selected.length < baseline.length then shortened := shortened + 1
+                saved := saved + (baseline.length - selected.length)
+  IO.println s!"Ряды с общей частицей: {checked} форм, короче — {shortened}, убрано слов — {saved}, звуковых профилей — {profiles.size}."
+
 private def checkSelectiveModalTime : IO Unit := do
   let signature := Phonology.withoutSoundLength ∘ String.join
   let mut profiles : Std.HashMap String (Directives.Addressee × Preference.Action) := {}
@@ -2913,6 +2978,7 @@ def main (args : List String) : IO Unit := do
   checkModalTime modality
   checkScopedModalTime modality
   checkCommonGroupTime modality
+  checkLongTimeRuns modality
   checkSelectiveModalTime
   checkHomogeneousPreferenceExamples modality
   checkSinglePreferenceScopes modality

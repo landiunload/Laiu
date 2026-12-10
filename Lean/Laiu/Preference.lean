@@ -76,20 +76,91 @@ private def isPlainOperand (words : List String) : Bool :=
 private def isBareAction (words : List String) : Bool :=
   isPlainOperand words && (predicateBody words).length == 1
 
+private def timeInside (words : List String) (time : String) : Option (List String) := do
+  let body := predicateBody words
+  let verb :: tail := body | none
+  if isPlainOperand words && (Syntax.takeTime [time]).1 != .implicit &&
+      (Syntax.takeTime tail).1 == .implicit then
+    let modifiers := words.take (words.length - body.length)
+    some (modifiers ++ verb :: time :: tail)
+  else none
+
+private theorem predicateBody_splits (words : List String) :
+    ∃ modifiers, words = modifiers ++ predicateBody words := by
+  have flag (marker : String) (tokens : List String) :
+      ∃ modifiers, tokens = modifiers ++ (Syntax.takeFlag marker tokens).2 := by
+    cases tokens with
+    | nil => exact ⟨[], rfl⟩
+    | cons word rest =>
+      simp only [Syntax.takeFlag]
+      split
+      · exact ⟨[word], rfl⟩
+      · exact ⟨[], rfl⟩
+  have phase (tokens : List String) : ∃ modifiers, tokens = modifiers ++ (Syntax.takePhase tokens).2 := by
+    cases tokens with
+    | nil => exact ⟨[], rfl⟩
+    | cons word rest =>
+      unfold Syntax.takePhase
+      split
+      · exact ⟨["тиа"], by assumption⟩
+      · exact ⟨["нэо"], by assumption⟩
+      · exact ⟨[], rfl⟩
+  let afterNegation := (Syntax.takeFlag "ли" words).2
+  let afterAgain := (Syntax.takeFlag Repetitions.againWord afterNegation).2
+  obtain ⟨negation, negative⟩ := flag "ли" words
+  obtain ⟨repetition, repeated⟩ := flag Repetitions.againWord afterNegation
+  obtain ⟨aspect, phased⟩ := phase afterAgain
+  refine ⟨negation ++ repetition ++ aspect, ?_⟩
+  change words = (negation ++ repetition ++ aspect) ++ (Syntax.takePhase afterAgain).2
+  calc
+    words = negation ++ afterNegation := negative
+    _ = negation ++ (repetition ++ afterAgain) := congrArg (negation ++ ·) repeated
+    _ = negation ++ (repetition ++ (aspect ++ (Syntax.takePhase afterAgain).2)) :=
+      congrArg (fun tail => negation ++ (repetition ++ tail)) phased
+    _ = (negation ++ repetition ++ aspect) ++ (Syntax.takePhase afterAgain).2 := by
+      simp [List.append_assoc]
+
+/-- Moving an outer time particle changes the token order only at the verb's time slot. -/
+private theorem timeInside_preserves_predicate {words result : List String} {time : String}
+    (read : timeInside words time = some result) :
+    ∃ modifiers verb tail, words = modifiers ++ verb :: tail ∧ result = modifiers ++ verb :: time :: tail := by
+  cases body : predicateBody words with
+  | nil => simp [timeInside, body] at read
+  | cons verb tail =>
+    obtain ⟨modifiers, original⟩ := predicateBody_splits words
+    rw [body] at original
+    have takeModifiers : words.take (words.length - (verb :: tail).length) = modifiers := by
+      rw [original, List.length_append, Nat.add_sub_cancel]
+      simp
+    simp only [timeInside, body] at read
+    split at read
+    · obtain rfl := Option.some.inj read
+      exact ⟨modifiers, verb, tail, original, by rw [takeModifiers]⟩
+    · contradiction
+
+/-- Moving the time word to the predicate removes exactly the two surrounding frame markers. -/
+private theorem timeInside_saves_frame {words result : List String} {time : String}
+    (read : timeInside words time = some result) :
+    result.length + 2 = (["тэ"] ++ words ++ ["эт", time]).length := by
+  obtain ⟨modifiers, verb, tail, original, moved⟩ := timeInside_preserves_predicate read
+  simp [original, moved]
+  omega
+
+private def unwrapTimedOperand (operand : List (List String)) : List String :=
+  match operand with
+  | ["тэ" :: words, [time]] => (timeInside words.dropLast time).getD operand.flatten
+  | _ => operand.flatten
+
 private def unwrapOperand (operand : List (List String)) : List String :=
   match operand with
   | ["тэ" :: words] => if isPlainOperand words.dropLast then words.dropLast else operand.flatten
-  | ["тэ" :: words, [time]] =>
-    if (Syntax.takeTime [time]).1 != .implicit && isBareAction words.dropLast then
-      words.dropLast ++ [time]
-    else operand.flatten
-  | _ => operand.flatten
+  | _ => unwrapTimedOperand operand
 
 /-- A frame around a single predicate is transparent only as a complete operand.
     A frame grouping several predicates keeps its original scope. -/
 private def normalizeLevel (words : List (List String)) : List String :=
   match actionOperands words with
-  | none => words.flatten
+  | none => unwrapTimedOperand words
   | some (connector, operands) => [connector.word].intercalate (operands.map unwrapOperand)
 
 private def normalizeFrame (words : List String) : Option (List String) := do
@@ -242,7 +313,7 @@ private def mergeActionLevel (words : List (List String)) : List String :=
       let merge := if connector != .one && operands.all isActionOperand then
         mergeSameConnector connector else unwrapOperand
       [connector.word].intercalate (operands.map merge)
-    | none => words.flatten
+    | none => unwrapTimedOperand words
 
 /-- Remove a duplicate scope and merge equal nonexclusive connectives within a dependent scope. -/
 def normalizeGroups (address : Addressee) (action : Action) : Action :=

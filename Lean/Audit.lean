@@ -2234,6 +2234,71 @@ private def checkSinglePreferenceScopes (markdown : String) : IO Unit := do
   require (shortened > 0 && fewerTriples > 0) "Сокращение повторной рамки должно уменьшать повторы."
   IO.println s!"Повторные рамки: {checked} форм, короче — {shortened}, меньше тройных рамок — {fewerTriples}, звуковых профилей — {profiles.size}."
 
+private def checkTimedPreferenceOperands (markdown : String) : IO Unit := do
+  let sectionLines := (markdown.splitOn "\n").dropWhile (·.trimAscii.toString != "##### Время действия с дополнением")
+  let rows := sectionLines.tail.takeWhile (!·.startsWith "#") |>.filterMap fun line => do
+    let [short, full, _] := cells line | none
+    return (← codeWord short, ← codeWord full)
+  require (rows.length == 3) "Нужны три примера времени после рамки с дополнением."
+  for (short, full) in rows do
+    let some (address, action) := Preference.parse none (spokenTokens full) |
+      throw (IO.userError s!"Не разобрана рамка в «{full}».")
+    let selected := spokenTokens short
+    require (Preference.compactAt .present none address action == selected &&
+      Preference.parseAt .present none selected == Preference.parseAt .present none (spokenTokens full))
+      s!"«{short}» меняет смысл формы «{full}»."
+
+  for rest in [["тэ", "о", "нум", "ил", "эт", "лу"], ["тэ", "ву", "эу", "нум", "ил", "эт", "лу"],
+      ["тэ", "нум", "ло", "ил", "эт", "лу"]] do
+    let action : Preference.Action := ⟨"а", "ки" :: "на" :: rest⟩
+    require (Preference.parseAt .present none (Preference.full .one action) == some (.one, action))
+      s!"Рамка в «{String.intercalate " " rest}» меняет исполнителя или область времени."
+
+  for before in [[], ["ки", "на"]] do
+    let love : Preference.Action := ⟨"а", before ++ ["тэ", "мил", "о", "эт", "лэ"]⟩
+    let want : Preference.Action := ⟨"а", before ++ ["ми", "ло"]⟩
+    let some (_, read) := Preference.parse none (Preference.sharedFrame .one love) |
+      throw (IO.userError "Не разобрано условие с дополнением у «мил».")
+    let chosen := Preference.compactAt .present none .one read
+    require (Preference.parseAt .present none chosen ==
+      some (.one, ⟨"а", before ++ ["мил", "о"]⟩) &&
+      Phonology.withoutSoundLength (String.join chosen) !=
+        Phonology.withoutSoundLength (String.join (Preference.compactAt .present none .one want)))
+      "После переноса времени должны различаться «мил о» и «ми ло»."
+
+  let parts : List (List String × String × List String) := [([], "нум", ["ил"]), (["ли"], "нум", ["ил"]),
+    (["ролу"], "нум", ["ка", "ил"]), (["тиа"], "ки", ["куа", "тив"]), (["нэо"], "пи", ["ар"]),
+    ([], "пи", ["пи", "ар"]), (["ли", "ролу"], "пи", ["пи", "ар"]), ([], "му", ["ил", "куа", "о"])]
+  let connectors := [Logic.Connector.all, .any, .one]
+  let surround := [([], [])] ++ connectors.flatMap fun connector =>
+    [(["роки", connector.word], []), ([], [connector.word, "роки"])]
+  let times := [(Logic.Tense.past, "ло"), (.present, "лэ"), (.future, "лу")]
+  let mut profiles : Std.HashMap String (Directives.Addressee × Preference.Action) := {}
+  let mut checked := 0
+  let mut omitted := 0
+  for (fallback, inherited) in times do
+    for (_, time) in times do
+      for address in [Directives.Addressee.one, .group, .polite] do
+        for (before, after) in surround do
+          for (modifiers, verb, tail) in parts do
+            let restWithTime := before ++ modifiers ++ verb :: time :: tail ++ after
+            let action : Preference.Action := ⟨address.person.word, restWithTime⟩
+            let framed := before ++ ["тэ"] ++ modifiers ++ (verb :: tail) ++ ["эт", time] ++ after
+            let full := Preference.sharedFrame address ⟨address.person.word, framed⟩
+            let stated := if time == inherited then [] else [time]
+            let expected : Preference.Action := ⟨address.person.word, before ++ modifiers ++ (verb :: stated) ++ tail ++ after⟩
+            let selected := Preference.compactAt fallback none address action
+            let profile := inherited ++ ":" ++ Phonology.withoutSoundLength (String.join selected)
+            require (Preference.parse none full == some (address, action) &&
+              Preference.parseAt fallback none selected == some (address, expected) &&
+              (profiles[profile]?).all (· == (address, expected)) && selected.length + 2 ≤ full.length)
+              s!"«{String.intercalate " " selected}» меняет время, дополнение или звуковую границу."
+            checkSpeechGroup "Время внутри действия" selected
+            profiles := profiles.insert profile (address, expected)
+            checked := checked + 1
+            if !selected.contains time then omitted := omitted + 1
+  IO.println s!"Время после рамки с дополнением: {checked} форм короче, убрано повторов времени — {omitted}, звуковых профилей с учётом времени контекста — {profiles.size}."
+
 private def checkNestedPreferenceFrames (markdown : String) : IO Unit := do
   let sectionLines := (markdown.splitOn "\n").dropWhile (·.trimAscii.toString != "##### Действие внутри группы")
   let rows := sectionLines.tail.takeWhile (!·.startsWith "#") |>.filterMap fun line => do
@@ -2710,6 +2775,7 @@ def main (args : List String) : IO Unit := do
   checkSelectiveModalTime
   checkHomogeneousPreferenceExamples modality
   checkSinglePreferenceScopes modality
+  checkTimedPreferenceOperands modality
   checkNestedPreferenceFrames modality
   checkAgreements modality
   checkConditionalReplyExamples modality

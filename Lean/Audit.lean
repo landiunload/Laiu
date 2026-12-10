@@ -1906,6 +1906,59 @@ private def checkNamedPreferences (markdown : String) : IO Unit := do
                 checked := checked + 1
   IO.println s!"Одно названное действие: проверено — {checked}, убрана рамка — {shortened}, общее подлежащее в рамке — {shared}, звуковых профилей — {profiles.size}."
 
+  let mut continuations : Std.HashMap String (Directives.Addressee × Preference.Action) := {}
+  let mut continued := 0
+  let mut withoutFrame := 0
+  for address in [Directives.Addressee.one, .group, .polite] do
+    for verb in Morphology.verbs do
+      for negative in [false, true] do
+        for time in [Syntax.Time.implicit, .past, .present, .future] do
+          let words := (if negative then ["ли"] else []) ++ [verb] ++ time.words ++ [verb]
+          let action : Preference.Action := ⟨address.person.word, words⟩
+          let selected := Preference.compactAt .present reference address action
+          let reading := (address, Preference.normalizeTime .present address action)
+          let profile := sound selected
+          require (Preference.parseAt .present reference selected == some reading &&
+            selected.length ≤ (Preference.full address action).length)
+            s!"Продолжительное условие «{String.intercalate " " selected}» меняет действие или время."
+          require (!profiles.contains profile && (continuations[profile]?).all (· == reading))
+            s!"Продолжительное условие «{String.intercalate " " selected}» смешивается с другим действием."
+          checkSpeechGroup "Продолжительное условие" selected
+          continuations := continuations.insert profile reading
+          if !selected.contains "тэ" then withoutFrame := withoutFrame + 1
+          continued := continued + 1
+  IO.println s!"Продолжительные условия: {continued} форм, из них {withoutFrame} без рамки, {continuations.size} звуковых профилей."
+
+private def checkContinuingPreferenceExamples (markdown : String) : IO Unit := do
+  let sectionLines := (markdown.splitOn "\n").dropWhile (·.trimAscii.toString != "##### Продолжение действия")
+  let rows := sectionLines.tail.takeWhile (!·.startsWith "#") |>.filterMap fun line => do
+    let [short, full, _] := cells line | none
+    return (← codeWord short, ← codeWord full)
+  require (rows.length == 4) "Нужны четыре примера продолжения действия в условии."
+  for (short, full) in rows do
+    let some (address, action) := Preference.parse none (spokenTokens full) |
+      throw (IO.userError s!"Не разобрано условие «{full}».")
+    let selected := spokenTokens short
+    require (Preference.compactAt .present none address action == selected &&
+      Preference.parseAt .present none selected == Preference.parseAt .present none (spokenTokens full))
+      s!"Продолжительное условие «{short}» меняет смысл полной формы."
+    checkSpeechGroup "Модальность.md" selected
+
+  let see : Preference.Action := ⟨"а", ["пи", "пи", "ар"]⟩
+  for (anchor, time) in [(Logic.Tense.past, "ло"), (.present, "лэ"), (.future, "лу")] do
+    let selected := Preference.compactAt anchor none .one see
+    require (selected == ["им", "а", "ми", "пи", time, "пи", "ар"] &&
+      Preference.parseAt anchor none selected == some (.one, see))
+      "Частица между повторами должна разделять созвучие и сохранять время из контекста."
+  let markedSee : Preference.Action := ⟨"а", ["пи", "лэ", "пи", "ар"]⟩
+  require (Preference.compactAt .present (some see) .one markedSee == Preference.short .one &&
+    Preference.compactAt .present (some markedSee) .one see == Preference.short .one)
+    "Уже названное продолжение должно восстанавливаться из краткого условия."
+  let actions : Preference.Action := ⟨"а", ["ки", "лэ", "ки", "на", "но", "лу"]⟩
+  require (Preference.compactAt .present none .one actions ==
+    ["им", "а", "ми", "тэ", "ки", "ки", "на", "но", "лу", "эт"])
+    "Продолжение ходьбы должно наследовать настоящее, а сон сохранять будущее."
+
 private def checkSharedPreferenceFrames (markdown : String) : IO Unit := do
   let sectionLines := (markdown.splitOn "\n").dropWhile (·.trimAscii.toString != "#### Рамка с общим подлежащим")
   let rows := sectionLines.tail.takeWhile (!·.startsWith "#") |>.filterMap fun line => do
@@ -2480,6 +2533,7 @@ def main (args : List String) : IO Unit := do
   checkAttempt modality
   checkPreference modality
   checkNamedPreferences modality
+  checkContinuingPreferenceExamples modality
   checkSharedPreferenceFrames modality
   checkModalTime modality
   checkNestedPreferenceFrames modality

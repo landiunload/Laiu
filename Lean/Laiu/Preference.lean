@@ -42,8 +42,8 @@ private def startsSharedAction (words : List String) : Bool :=
 private def isSinglePredicate (words : List String) : Bool :=
   match predicateBody words with
   | verb :: rest =>
-    let (_, rest) := Syntax.takeTime rest
-    let (_, tail) := Syntax.takeFlag "ка" rest
+    let (_, continuing, afterRepeat) := Repetitions.splitContinuation verb rest
+    let tail := if continuing then afterRepeat else (Syntax.takeFlag "ка" afterRepeat).2
     let predicateWords := ["тэ", "эт", "им", "ним", "мо", "ли", "тиа", "нэо", "ло", "лэ", "лу", "ка",
       Repetitions.againWord]
     Morphology.verbs.contains verb && tail.all fun word =>
@@ -225,14 +225,32 @@ def repeatedFrameTriples (words : List String) : Nat :=
   ((words.zip words.tail).zip (words.drop 2)).countP fun ((first, middle), last) =>
     first == middle && middle == last && (first == "тэ" || first == "эт")
 
+private def separateContinuation (fallback : Logic.Tense) (address : Addressee)
+    (action : Action) : Action :=
+  if action.first != address.person.word then action else
+    match predicateBody action.rest with
+    | verb :: repeated :: remaining =>
+      if verb == repeated && (Phonology.unwantedResemblance [verb, repeated]).isSome &&
+          isPlainOperand action.rest then
+        let time := match fallback with
+          | .past => "ло"
+          | .present => "лэ"
+          | .future => "лу"
+        let modifiers := action.rest.take (action.rest.length - (remaining.length + 2))
+        { action with rest := modifiers ++ (verb :: time :: repeated :: remaining) }
+      else action
+    | _ => action
+
 /-- Use only when the modal time is known and emphasis on a repeated time marker is unnecessary. -/
 def compactAt (fallback : Logic.Tense) (reference : Option Action) (address : Addressee)
     (wanted : Action) : List String :=
   let baseline := compact reference address wanted
   let resolved := normalizeTime fallback address wanted
   let context := reference.map (normalizeTime fallback address)
-  if resolved == wanted && context == reference then baseline else
-    let shortened := compact context address resolved
+  let clear := separateContinuation fallback address resolved
+  if resolved == wanted && context == reference && clear == wanted then baseline else
+    let spokenContext := reference.map (separateContinuation fallback address ∘ normalizeTime fallback address)
+    let shortened := compact spokenContext address clear
     if shortened.length < baseline.length &&
         (Phonology.sharedVowelBoundaries shortened).length ≤ (Phonology.sharedVowelBoundaries baseline).length &&
         (Phonology.sharedConsonantBoundaries shortened).length ≤

@@ -77,6 +77,27 @@ def takeCount (words : List String) : Option Nat × List String :=
 
 def againWord : String := "ролу"
 
+/-- In a continuing predicate the second copy comes after the optional time. -/
+def splitContinuation (verb : String) (words : List String) : Syntax.Time × Bool × List String :=
+  let (time, afterTime) := Syntax.takeTime words
+  let (continuing, remaining) := Syntax.takeFlag verb afterTime
+  (time, continuing, remaining)
+
+theorem split_continuation (verb : String) (time : Syntax.Time) (remaining : List String)
+    (known : Morphology.verbs.contains verb = true) :
+    splitContinuation verb (time.words ++ (verb :: remaining)) = (time, true, remaining) := by
+  have notPast : verb ≠ "ло" := by
+    rintro rfl
+    contradiction
+  have notPresent : verb ≠ "лэ" := by
+    rintro rfl
+    contradiction
+  have notFuture : verb ≠ "лу" := by
+    rintro rfl
+    contradiction
+  cases time <;> simp [splitContinuation, Syntax.Time.words, Syntax.takeTime, Syntax.takeFlag,
+    notPast, notPresent, notFuture]
+
 structure Modifiers where
   count : Option Nat
   again : Bool

@@ -253,7 +253,8 @@ def normalizeGroups (address : Addressee) (action : Action) : Action :=
     { action with rest := merged.getD action.rest }
 
 def normalizeAt (fallback : Logic.Tense) (address : Addressee) (action : Action) : Action :=
-  normalizeGroups address (normalizeTime fallback address action)
+  -- Removing a duplicate frame can expose a time marker on a single action.
+  normalizeTime fallback address (normalizeGroups address action)
 
 def parseAt (fallback : Logic.Tense) (reference : Option Action) (words : List String) :
     Option (Addressee × Action) :=

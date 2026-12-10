@@ -2184,6 +2184,17 @@ private def checkSinglePreferenceScopes (markdown : String) : IO Unit := do
     require (Preference.normalizeAt .present .one action == action)
       s!"Рамка в «{String.intercalate " " rest}» меняет время или исполнителя."
 
+  for (fallback, time) in [(Logic.Tense.past, "ло"), (.present, "лэ"), (.future, "лу")] do
+    for stated in ["ло", "лэ", "лу"] do
+      let action : Preference.Action := ⟨"а", ["роки", "на", "тэ", "тэ", "ву", "эт", "эт", stated]⟩
+      let rest := ["роки", "на", "ву"] ++ (if stated == time then [] else [stated])
+      let expected : Preference.Action := ⟨"а", rest⟩
+      let selected := Preference.compactAt fallback none .one action
+      require (selected == Preference.sharedFrame .one expected &&
+        Preference.parseAt fallback none selected == some (.one, expected) &&
+        Preference.parseAt fallback none (Preference.full .one action) == some (.one, expected))
+        s!"Время «{stated}» меняет смысл после снятия рамки при общем времени «{time}»."
+
   let connectors := [Logic.Connector.all, .any, .one]
   let parts := [["ву"], ["нум"], ["ки", "лу"], ["ли", "но"], ["пи", "пи", "ар"]]
   let groups := parts ++ connectors.flatMap (fun connector => parts.flatMap (fun left =>

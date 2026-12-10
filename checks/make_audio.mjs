@@ -82,9 +82,13 @@ const modalTime = meaningStudy(
   { file: "modal-time.js", global: "laiuModalTime", study: "modal-time", language: "pt" },
   "Разборчивость времени в условиях", "Мягкость условий со временем",
 );
+const groupTime = meaningStudy(
+  { file: "group-time.js", global: "laiuGroupTime", study: "group-time", language: "pt" },
+  "Разборчивость общего времени", "Мягкость общего времени",
+);
 const shortStudies = new Map([
   ["--time", timing], ["--love", love], ["--dialogue", dialogue], ["--invitation", invitation],
-  ["--conditions", conditions], ["--modal-time", modalTime],
+  ["--conditions", conditions], ["--modal-time", modalTime], ["--group-time", groupTime],
 ]);
 
 function recordingFiles(trial) {

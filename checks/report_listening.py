@@ -152,7 +152,7 @@ def render_report(trial, predictions, groups, voices, copies):
     title = {"time": "Скоро и недавно", "love": "Люблю и любил",
              "dialogue": "Реплики в разговоре", "invitation": "Скоро погуляем?",
              "conditions": "Два действия в условии",
-             "modal-time": "Что сделать сейчас?"}.get(study, "Звучание Laiu")
+             "modal-time": "Что сделать сейчас?", "group-time": "Общее время действий"}.get(study, "Звучание Laiu")
     yield f"# {title} · результаты"
     yield ""
     yield "В отчёте посчитаны прохождения. Один слушатель может пройти пробу несколько раз."
@@ -171,7 +171,7 @@ def render_report(trial, predictions, groups, voices, copies):
         yield ""
         yield "### Разборчивость"
         yield ""
-        if study in ("love", "conditions", "modal-time"):
+        if study in ("love", "conditions", "modal-time", "group-time"):
             yield "Модель предполагает слияние одинаковых гласных и согласных."
             yield ""
         yield "| А | Б | Различие в модели | А принято за Б | Б принято за А | Верно с первого раза | С повтором |"
@@ -202,6 +202,8 @@ def main():
                        help="проба «Два действия в условии»")
     study.add_argument("--modal-time", dest="study", action="store_const", const="modal-time",
                        help="проба «Что сделать сейчас?»")
+    study.add_argument("--group-time", dest="study", action="store_const", const="group-time",
+                       help="проба «Общее время действий»")
     parser.add_argument("--voice", type=Path, action="append", default=[], help="готовый набор голоса JSON или JS, собранный из WAV")
     parser.add_argument("-o", "--output", type=Path, help="куда сохранить заметку Markdown")
     options = parser.parse_args()

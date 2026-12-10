@@ -385,6 +385,37 @@ private def checkModalTimeListening (markdown : String) : IO Unit := do
       checkSpeechGroup "Проба времени в условиях" words
   IO.println "Время в условиях на слух: 2 пары на разборчивость, 3 пары с одним смыслом."
 
+private def checkGroupTimeListening (markdown : String) : IO Unit := do
+  let readings := recognitionRows markdown "### Разборчивость общего времени"
+  let ratings := listeningRatingRows markdown "### Мягкость общего времени"
+  let action (rest : String) : Preference.Action := ⟨"а", spokenTokens rest⟩
+  let choice := action "ки на тэ ву эу нум ил эт лу"
+  let series := action "ки на ву лу на нум лу ил на но лу на роки лу"
+  let continuing := action "роки на пи пи ар"
+  let laterWalk := action "ки лу на тэ ву эу нум ил эт"
+  let earlierReturn := action "ки на тэ ву на нум ил на но на роки лэ эт лу"
+  let read (phrase : String) : Option (Directives.Addressee × Preference.Action) := do
+    let "ла" :: words := spokenTokens phrase | none
+    Preference.parseAt .present none words
+  let signature := Phonology.withoutSoundLength ∘ String.join ∘ spokenTokens
+  require (readings.length == 2 && ratings.map (·.1) == ["choice", "series", "continuing"])
+    "Для пробы общего времени нужны две пары на разборчивость и три пары для оценки."
+  for ((first, second, difference), (left, right)) in readings.zip [(choice, laterWalk), (series, earlierReturn)] do
+    require (read first == some (.one, left) && read second == some (.one, right) && left != right &&
+      difference == "сохраняется" && signature first != signature second)
+      s!"В «{first} / {second}» должен различаться выбор времени."
+  for ((_, full, shorter), wanted) in ratings.zip [choice, series, continuing] do
+    let first := spokenTokens full
+    let second := spokenTokens shorter
+    require (read full == some (.one, wanted) && read shorter == some (.one, wanted) &&
+      "ла" :: Preference.compactAt .present none .one wanted == second &&
+      second.length < first.length && signature full != signature shorter)
+      s!"В «{full} / {shorter}» нужны длинная и короткая формы с одним смыслом."
+  for words in ((readings.flatMap fun (first, second, _) => [first, second]) ++
+      (ratings.flatMap fun (_, full, shorter) => [full, shorter])).eraseDups do
+    checkSpeechGroup "Проба общего времени" (spokenTokens words)
+  IO.println "Общее время на слух: 2 пары на разборчивость, 3 пары с одним смыслом."
+
 private def checkSoundRatings (markdown : String) : IO Unit := do
   let sectionLines := (markdown.splitOn "\n").dropWhile (fun line => line.trimAscii.toString != "### Оценка звучания")
   let rows := (sectionLines.tail.takeWhile (!·.startsWith ">")).filterMap fun line => do
@@ -2935,6 +2966,7 @@ def main (args : List String) : IO Unit := do
   checkInvitationListening sounds
   checkConditionListening sounds
   checkModalTimeListening sounds
+  checkGroupTimeListening sounds
   checkSoundRatings sounds
   checkMovementProfiles
   checkClearPronounProfiles

@@ -183,6 +183,8 @@ LISTENING_STUDIES = {
         "Разборчивость условий", "Мягкость условий")),
     "modal-time": ("modal-time.js", "laiuModalTime", lambda: meaning_listening_rows(
         "Разборчивость времени в условиях", "Мягкость условий со временем")),
+    "group-time": ("group-time.js", "laiuGroupTime", lambda: meaning_listening_rows(
+        "Разборчивость общего времени", "Мягкость общего времени")),
 }
 
 

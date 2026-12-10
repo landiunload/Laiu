@@ -36,13 +36,6 @@
     th, td { border-bottom: 1px solid #dcc8c0; padding: 7px 5px; vertical-align: top; }
     [hidden] { display: none !important; }
   </style>
-  <script src="practices.js" defer></script>
-  <script src="timing.js" defer></script>
-  <script src="love.js" defer></script>
-  <script src="dialogue.js" defer></script>
-  <script src="invitation.js" defer></script>
-  <script src="conditions.js" defer></script>
-  <script src="modal-time.js" defer></script>
   <script src="recording.js" defer></script>
 </head>
 <body>
@@ -60,13 +53,15 @@
         <button type="button" id="openBundle" disabled>Открыть набор записей</button>
         <input type="file" id="bundleFile" accept=".json,application/json" hidden>
       </div>
-      <nav aria-label="Пробы на слух">
-        <a id="studyLink" href="?study=time" hidden>Короткая проба «Скоро и недавно»</a>
-        <a id="loveStudyLink" href="?study=love" hidden>Короткая проба «Люблю и любил»</a>
-        <a id="dialogueStudyLink" href="?study=dialogue" hidden>Реплики в разговоре</a>
-        <a id="invitationStudyLink" href="?study=invitation" hidden>Короткая проба «Скоро погуляем?»</a>
-        <a id="conditionsStudyLink" href="?study=conditions" hidden>Два действия в условии</a>
-        <a id="modalTimeStudyLink" href="?study=modal-time" hidden>Что сделать сейчас?</a>
+      <nav id="studyLinks" aria-label="Пробы на слух" hidden>
+        <a href="Проба.html">Открыть общую пробу</a>
+        <a href="?study=time">Короткая проба «Скоро и недавно»</a>
+        <a href="?study=love">Короткая проба «Люблю и любил»</a>
+        <a href="?study=dialogue">Реплики в разговоре</a>
+        <a href="?study=invitation">Короткая проба «Скоро погуляем?»</a>
+        <a href="?study=conditions">Два действия в условии</a>
+        <a href="?study=modal-time">Что сделать сейчас?</a>
+        <a href="?study=group-time">Общее время действий</a>
       </nav>
     </section>
     <section id="recording" hidden aria-labelledby="recordingTitle">
@@ -145,12 +140,13 @@
     const stage = ['intro', 'recording', 'recognition', 'preference', 'results'];
     const studyId = new URLSearchParams(location.search).get('study');
     const studies = new Map([
-      ['time', { key: 'laiuTiming', title: 'Скоро и недавно', count: 'восьми' }],
-      ['love', { key: 'laiuLove', title: 'Люблю и любил', count: 'четырёх' }],
-      ['dialogue', { key: 'laiuDialogue', title: 'Реплики в разговоре' }],
-      ['invitation', { key: 'laiuInvitation', title: 'Скоро погуляем?' }],
-      ['conditions', { key: 'laiuConditions', title: 'Два действия в условии' }],
-      ['modal-time', { key: 'laiuModalTime', title: 'Что сделать сейчас?' }],
+      ['time', { file: 'timing.js', key: 'laiuTiming', title: 'Скоро и недавно', count: 'восьми' }],
+      ['love', { file: 'love.js', key: 'laiuLove', title: 'Люблю и любил', count: 'четырёх' }],
+      ['dialogue', { file: 'dialogue.js', key: 'laiuDialogue', title: 'Реплики в разговоре' }],
+      ['invitation', { file: 'invitation.js', key: 'laiuInvitation', title: 'Скоро погуляем?' }],
+      ['conditions', { file: 'conditions.js', key: 'laiuConditions', title: 'Два действия в условии' }],
+      ['modal-time', { file: 'modal-time.js', key: 'laiuModalTime', title: 'Что сделать сейчас?' }],
+      ['group-time', { file: 'group-time.js', key: 'laiuGroupTime', title: 'Общее время действий' }],
     ]);
     const study = studies.get(studyId);
     const suffix = study ? `-${studyId}` : '';
@@ -361,8 +357,15 @@
         : 'В этой пробе звучит синтетический голос. Результат относится к этим записям. Ответы остаются у вас.';
     }
 
-    document.addEventListener('DOMContentLoaded', () => {
-      data = study ? window[study.key] : window.laiuListening;
+    document.addEventListener('DOMContentLoaded', async () => {
+      const { file, key } = study ?? { file: 'practices.js', key: 'laiuListening' };
+      await new Promise(resolve => {
+        const script = document.createElement('script');
+        script.src = file;
+        script.onload = script.onerror = resolve;
+        document.head.append(script);
+      });
+      data = window[key];
       if (!data) {
         $('about').textContent = 'Откройте страницу из папки «Звучание» скачанного репозитория.';
         return;
@@ -379,15 +382,10 @@
         $('instructions').textContent = data.pairs.some(pair => pair.meanings)
           ? `Выберите смысл услышанного. Заданий — ${data.pairs.length * 2}. Затем оцените мягкость и приятность вариантов с одинаковым смыслом.`
           : `Выберите услышанную фразу в ${study.count} заданиях. Затем оцените мягкость и приятность двух пар.`;
-        $('studyLink').textContent = 'Открыть общую пробу';
-        $('studyLink').href = 'Проба.html';
       }
-      $('studyLink').hidden = !(study ? window.laiuListening : window.laiuTiming);
-      $('loveStudyLink').hidden = !window.laiuLove || studyId === 'love';
-      $('dialogueStudyLink').hidden = !window.laiuDialogue || studyId === 'dialogue';
-      $('invitationStudyLink').hidden = !window.laiuInvitation || studyId === 'invitation';
-      $('conditionsStudyLink').hidden = !window.laiuConditions || studyId === 'conditions';
-      $('modalTimeStudyLink').hidden = !window.laiuModalTime || studyId === 'modal-time';
+      const activeLink = study ? `?study=${studyId}` : 'Проба.html';
+      $('studyLinks').querySelectorAll('a').forEach(link => { link.hidden = link.getAttribute('href') === activeLink; });
+      $('studyLinks').hidden = false;
       if (window.enableLaiuRecording) {
         const bundleName = `laiu-voice${suffix}`;
         window.enableLaiuRecording(Object.keys(data.audio), { show, showMessage, downloadJson, setListeningAudio, bundleName });

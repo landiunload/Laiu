@@ -162,6 +162,22 @@ class ListeningReportTests(TestCase):
         with self.assertRaisesRegex(ValueError, "другой пробе"):
             check_result(result, load_listening_material(study="conditions")[0])
 
+    def test_group_time_reuses_short_clips_for_blind_ratings(self):
+        trial, predictions = load_listening_material(study="group-time")
+        self.assertEqual(list(predictions.values()), ["сохраняется"] * 2)
+        self.assertEqual(len(trial["audio"]), 8)
+        choice, series, continuing = trial["preference"]
+        self.assertEqual([pair["id"] for pair in (choice, series, continuing)], ["choice", "series", "continuing"])
+        self.assertEqual([pair["phrases"][1] for pair in (choice, series)],
+                         [pair["phrases"][0] for pair in trial["pairs"]])
+        checked = check_result(self.make_result(trial), trial)
+        self.assertEqual(tuple(map(len, checked)), (4, 6))
+        groups = {("synthetic", trial["audioSet"]): [checked]}
+        report = "\n".join(render_report(trial, predictions, groups, set(), 0))
+        self.assertIn("Общее время действий", report)
+        self.assertIn("Четыре действия позже", report)
+        self.assertIn("(Прогуляться и вернуться сейчас, остальные три действия позже.)", report)
+
     def test_groups_legacy_and_current_exports_without_counting_copies(self):
         demo = self.make_result()
         legacy = self.make_result()

@@ -172,7 +172,7 @@ theorem activity_role_keeps_vowel_beats (verb : String) :
 
 example : withoutVowelLength "и" = withoutVowelLength "ии" := by decide
 example : syllableCount "нэлу" = 2 ∧ closedSyllableCount "нэлу" = 0 := by decide
-example : syllableCount "ами" = 2 ∧ closedSyllableCount "ами" = 0 := by decide
+example : syllableCount "мэви" = 2 ∧ closedSyllableCount "мэви" = 0 := by decide
 example : syllableCount "киэвэ" = 3 ∧ closedSyllableCount "киэвэ" = 0 := by decide
 
 end Laiu.Phonology

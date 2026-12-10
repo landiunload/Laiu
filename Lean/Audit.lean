@@ -2615,6 +2615,79 @@ private def checkNestedPreferenceFrames (markdown : String) : IO Unit := do
     IO.println s!"Условия с вложенными группами: {cases.size}, звуковые профили — {fullProfiles.size} / {compactProfiles.size}."
   IO.println s!"Снято вложение в {merged} из {three.size + four.size} форм, убрано повторных подлежащих — {subjects}, звуковых профилей — {timedProfiles.size}."
 
+private def checkQuantifiedClauses (markdown : String) : IO Unit := do
+  let sectionLines := (markdown.splitOn "\n").dropWhile (·.trimAscii.toString != "### Кванторы")
+  let rows := sectionLines.tail.takeWhile (!·.startsWith "#") |>.filterMap fun line => do
+    let [written, _] := cells line | none
+    codeWord written
+  let all := Quantifiers.Quantity.participation .all
+  let each := Quantifiers.Quantity.participation .each
+  let someone := Quantifiers.Quantity.some
+  let people (quantity : Quantifiers.Quantity) (negative := false) : Quantifiers.Argument :=
+    .quantified quantity "ир" negative
+  let predicate (verb : Voice.Verb) (negative := false) : Voice.Predicate :=
+    ⟨verb, negative, .neutral, .implicit, false, none⟩
+  let expected : List Quantifiers.Clause := [
+    ⟨false, people all, people someone, predicate .love, false⟩,
+    ⟨true, people all, people someone, predicate .love, false⟩,
+    ⟨false, people all true, people someone, predicate .see, false⟩,
+    ⟨false, people all, people someone, predicate .see true, false⟩]
+  require (rows.length == expected.length) "Нужны четыре примера области кванторов и отрицания."
+  for (written, clause) in rows.zip expected do
+    require (Quantifiers.parse (spokenTokens written) == some clause && clause.render == spokenTokens written)
+      s!"В «{written}» должны сохраняться порядок, участники и отрицание."
+
+  for (text, mode, jointly) in [("ам ир ко там", all, false), ("мэви ир ко там", each, false),
+      ("ам ир ко там наау", all, true)] do
+    let clause : Quantifiers.Clause := ⟨false, people mode, .named "там", predicate .build, jointly⟩
+    require (Quantifiers.parse (spokenTokens text) == some clause)
+      s!"«{text}» меняет способ участия."
+
+  for (long, short) in [("и пи ли иам ир", "и пи нэ ир"), ("и пи ли нэ ир", "и пи ас иам ир"),
+      ("ли иам ир мил ам ир", "нэ ир мил ам ир"), ("и ли пи иам ир", "и ли пи ас иам ир")] do
+    let some clause := Quantifiers.parse (spokenTokens long) | throw (IO.userError s!"Не разобрано «{long}».")
+    require (clause.renderForSpeech == spokenTokens short &&
+      Quantifiers.parse (spokenTokens short) == some clause.compactArguments)
+      s!"В «{short}» меняется область отрицания либо теряется граница дополнения."
+
+  let sound := Phonology.withoutSoundLength ∘ String.join
+  require (sound ["и", "пи", "иам", "ир"] == sound ["и", "пи", "ам", "ир"] &&
+    sound ["и", "пи", "ас", "иам", "ир"] != sound ["и", "пи", "ам", "ир"])
+    "Ас должен сохранять различие «кого-нибудь» и «всех» после пи."
+  let names := [all, each, someone, .none]
+  let phrases := names.flatMap fun quantity => Morphology.nouns.map fun noun => [quantity.word, noun]
+  require ((phrases.map sound).eraseDups.length == phrases.length)
+    "Кванторы с именами должны различаться при слитном произношении."
+  let target := each.word
+  let lexicon := Morphology.reservedForms.filter (· != target)
+  let splits := lexicon.filter fun word => target.startsWith (Phonology.withoutSoundLength word)
+  require (splits.all fun first => lexicon.all fun second => sound [first, second] != target)
+    "Мэви совпало с двумя словарными формами подряд."
+
+  let nouns := ["ир", "иру", "ти", "ил", "там", "тив"]
+  let mut profiles : Std.HashMap String Quantifiers.Clause := {}
+  let mut marked := 0
+  let mut checked := 0
+  for passive in [false, true] do
+    for verb in [Voice.Verb.see, .build, .love] do
+      for time in [Syntax.Time.implicit, .past, .future] do
+        for agent in names do
+          for patient in [all, someone, .none] do
+            for actor in nouns do
+              for item in nouns do
+                let clause : Quantifiers.Clause := ⟨passive, .quantified agent actor false,
+                  .quantified patient item false, { predicate verb with time := time }, false⟩
+                let selected := clause.renderForSpeech
+                let profile := sound selected
+                require (Quantifiers.parse selected == some clause &&
+                  (profiles[profile]?).all (· == clause))
+                  s!"«{String.intercalate " " selected}» теряет время, порядок групп или квантор."
+                checkSpeechGroup "Порядок кванторов" selected
+                profiles := profiles.insert profile clause
+                checked := checked + 1
+                if selected.contains "ас" then marked := marked + 1
+  IO.println s!"Кванторы с именами: {phrases.length} разных профилей. Кванторы в предложениях: {checked} форм, {profiles.size} звуковых профилей, границу ас получили {marked}."
+
 private def checkAgreements (markdown : String) : IO Unit := do
   let sectionLines := (markdown.splitOn "\n").dropWhile (·.trimAscii.toString != "### Согласие и отказ")
   let rows := sectionLines.tail.takeWhile (!·.startsWith "#") |>.filterMap fun line => do
@@ -2950,6 +3023,7 @@ def main (args : List String) : IO Unit := do
   let grammar ← IO.FS.readFile (vault / "Грамматика.md")
   checkDeixis grammar
   checkClearPronouns grammar
+  checkQuantifiedClauses grammar
   checkAffection grammar
   checkRestrictions grammar
   checkRestrictionProfiles

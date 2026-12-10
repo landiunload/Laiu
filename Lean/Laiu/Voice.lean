@@ -56,13 +56,13 @@ theorem passivizing_preserves_roles_and_predicate (clause : Clause) :
     clause.toPassive.reading = clause.reading := by
   cases clause <;> rfl
 
-private def isParticipant (word : String) : Bool :=
+def isParticipant (word : String) : Bool :=
   (Syntax.readPerson word).isSome ||
     (Deixis.read word).any (fun (_, role) => role != .place) ||
     Morphology.nouns.contains word ||
     Morphology.nouns.any (fun noun => noun ++ "ам" == word)
 
-private def predicateWords (predicate : Predicate) (passive : Bool) : List String :=
+def predicateWords (predicate : Predicate) (passive : Bool) : List String :=
   (if predicate.negative then ["ли"] else []) ++
   (if passive then [passiveMarker] else []) ++
   predicate.phase.words ++ [predicate.verb.word] ++ predicate.time.words ++
@@ -183,20 +183,24 @@ private def readSecond (passive : Bool) (body : List String) : Option (Option St
     if isParticipant second then some (some second, tail) else none
   | _, _, _ => none
 
+def readPredicate (words : List String) : Option (Bool × Predicate × List String) := do
+  let (negative, body) := Syntax.takeFlag "ли" words
+  let (passive, body) := Syntax.takeFlag passiveMarker body
+  let (phase, body) := Syntax.takePhase body
+  let verbWord :: body := body | none
+  let verb ← readVerb verbWord
+  let (time, body) := Syntax.takeTime body
+  let (result, body) := Syntax.takeFlag "ка" body
+  return (passive, ⟨verb, negative, phase, time, result, none⟩, body)
+
 /-- Single-word participants with a finite set of verbs and one optional spatial phrase. -/
 def parse : List String → Option Clause
   | first :: body => do
     if !isParticipant first then none else
-      let (negative, body) := Syntax.takeFlag "ли" body
-      let (passive, body) := Syntax.takeFlag passiveMarker body
-      let (phase, body) := Syntax.takePhase body
-      let verbWord :: body := body | none
-      let verb ← readVerb verbWord
-      let (time, body) := Syntax.takeTime body
-      let (result, body) := Syntax.takeFlag "ка" body
+      let (passive, predicate, body) ← readPredicate body
       let (second, tail) ← readSecond passive body
       let spatial ← Syntax.readSpatial tail
-      let predicate : Predicate := ⟨verb, negative, phase, time, result, spatial⟩
+      let predicate := { predicate with spatial := spatial }
       if passive then some (.passive first second predicate)
       else second.map (fun patient => .active first patient predicate)
   | [] => none

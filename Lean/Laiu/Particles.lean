@@ -185,11 +185,11 @@ inductive Participation where
 
 def Participation.word : Participation → String
   | .all => "ам"
-  | .each => "ами"
+  | .each => "мэви"
 
 def readParticipation : List String → Option Participation
   | ["ам"] => some .all
-  | ["ами"] => some .each
+  | ["мэви"] => some .each
   | _ => none
 
 def Participation.holds {α : Type _} (people : Logic.Group α) (acts : Logic.Group α → Prop) :
@@ -227,7 +227,7 @@ theorem never_during_iff_no_occurrence (observations : List Bool) :
 set_option maxRecDepth 4096 in
 set_option maxHeartbeats 0 in
 theorem new_words_are_distinct_without_vowel_length :
-    (["лэ", "лам", "лим", "ами", "нэлу", "тиа"] ++ [Courtesy.greet.word, Courtesy.thank.word]).all (fun word =>
+    (["лэ", "лам", "лим", Participation.each.word, "нэлу", "тиа"] ++ [Courtesy.greet.word, Courtesy.thank.word]).all (fun word =>
       (Morphology.reservedForms.filter (fun candidate =>
         Phonology.withoutVowelLength candidate == Phonology.withoutVowelLength word)) == [word]) = true := by
   decide

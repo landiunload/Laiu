@@ -1,0 +1,269 @@
+import Laiu.Particles
+import Laiu.Voice
+
+namespace Laiu.Quantifiers
+
+inductive Quantity where
+  | participation (mode : Particles.Participation)
+  | some | none
+  deriving DecidableEq, Repr
+
+def Quantity.word : Quantity → String
+  | .participation mode => mode.word
+  | .some => "иам"
+  | .none => "нэ"
+
+def readQuantity (word : String) : Option Quantity :=
+  match word with
+  | "иам" => some .some
+  | "нэ" => some .none
+  | _ => (Particles.readParticipation [word]).map .participation
+
+theorem read_quantity_word (quantity : Quantity) : readQuantity quantity.word = some quantity := by
+  cases quantity with
+  | participation mode => cases mode <;> rfl
+  | some | none => rfl
+
+inductive Argument where
+  | named (word : String)
+  | quantified (quantity : Quantity) (noun : String) (negative : Bool)
+  deriving DecidableEq, Repr
+
+def Argument.words : Argument → List String
+  | .named word => [word]
+  | .quantified quantity noun negative => (if negative then ["ли"] else []) ++ [quantity.word, noun]
+
+def Argument.compact : Argument → Argument
+  | .quantified .some noun true => .quantified .none noun false
+  | .quantified .none noun true => .quantified .some noun false
+  | argument => argument
+
+theorem compact_argument_no_longer (argument : Argument) :
+    argument.compact.words.length ≤ argument.words.length := by
+  cases argument with
+  | named => exact Nat.le_refl _
+  | quantified quantity noun negative =>
+    cases quantity <;> cases negative <;> simp [Argument.compact, Argument.words, List.length]
+
+private def readArgument (words : List String) : Option (Argument × List String) := do
+  let (negative, body) := Syntax.takeFlag "ли" words
+  let first :: rest := body | none
+  match readQuantity first with
+  | some quantity =>
+    let noun :: tail := rest | none
+    if Morphology.nouns.contains noun then some (.quantified quantity noun negative, tail) else none
+  | none => if !negative && Voice.isParticipant first then some (.named first, rest) else none
+
+structure Clause where
+  passive : Bool
+  agent : Argument
+  patient : Argument
+  predicate : Voice.Predicate
+  jointly : Bool
+  deriving DecidableEq, Repr
+
+def Clause.render (clause : Clause) (markPatient : Bool := false) : List String :=
+  let predicate := Voice.predicateWords clause.predicate clause.passive
+  let core := if clause.passive then clause.patient.words ++ predicate ++ [Voice.agentMarker] ++ clause.agent.words
+    else clause.agent.words ++ predicate ++ (if markPatient then [Voice.patientMarker] else []) ++ clause.patient.words
+  core ++ Syntax.spatialWords clause.predicate.spatial ++ (if clause.jointly then ["наау"] else [])
+
+def Clause.compactArguments (clause : Clause) : Clause :=
+  { clause with agent := if clause.jointly then clause.agent else clause.agent.compact
+                patient := clause.patient.compact }
+
+def Clause.needsQuantifiedPatientMarker (clause : Clause) : Bool :=
+  !clause.passive && clause.patient.words.head? == some "иам" &&
+    (Voice.predicateWords clause.predicate false).getLast?.any (Phonology.hasSameVowelBoundary · "иам")
+
+def Clause.renderForSpeech (clause : Clause) (markPatient : Bool := false) : List String :=
+  let shorter := clause.compactArguments
+  shorter.render (markPatient || shorter.needsQuantifiedPatientMarker)
+
+/-- A two-place predicate with noun or pronoun arguments, optionally bound by quantifiers. -/
+def parse (words : List String) : Option Clause := do
+  let (first, rest) ← readArgument words
+  let (passive, predicate, rest) ← Voice.readPredicate rest
+  let (marked, rest) := Syntax.takeFlag (if passive then Voice.agentMarker else Voice.patientMarker) rest
+  if passive && !marked then none else
+    let (second, tail) ← readArgument rest
+    let agent := if passive then second else first
+    let patient := if passive then first else second
+    let jointly := tail.getLast? == some "наау"
+    let spatial ← Syntax.readSpatial (if jointly then tail.dropLast else tail)
+    if let .quantified (.participation .each) _ _ := patient then none else
+      if jointly && !(match agent with | .quantified (.participation .all) _ _ => true | _ => false) then none else
+        return ⟨passive, agent, patient, { predicate with spatial := spatial }, jointly⟩
+
+structure Situation (α : Type _) where
+  domain : String → Logic.Group α
+  namedAgents : String → Logic.Group α
+  namedPatient : String → α
+  action : Voice.Predicate → Logic.Group α → α → Prop
+
+private def deny (negative : Bool) (statement : Prop) : Prop := if negative then ¬ statement else statement
+
+private def Quantity.bind {α : Type _} (quantity : Quantity) (members : Logic.Group α) (test : α → Prop) : Prop :=
+  match quantity with
+  | .participation _ => ∀ person, members person → test person
+  | .some => ∃ person, members person ∧ test person
+  | .none => ¬ ∃ person, members person ∧ test person
+
+private def withinGroup {α : Type _} (members : Logic.Group α) (event : Logic.Group α → α → Prop)
+    (person item : α) : Prop :=
+  ∃ group, (∀ member, group member → members member) ∧ group person ∧ event group item
+
+private def bindAgent {α : Type _} (world : Situation α) (event : Logic.Group α → α → Prop)
+    (argument : Argument) (jointly : Bool) (scope : (α → Prop) → Prop) : Prop :=
+  match argument with
+  | .named word => scope (event (world.namedAgents word))
+  | .quantified quantity noun negative =>
+    let members := world.domain noun
+    deny negative (if jointly then scope (event members) else
+      quantity.bind members fun person =>
+        scope (match quantity with
+          | .participation .each => event (· = person)
+          | _ => withinGroup members event person))
+
+private def bindPatient {α : Type _} (world : Situation α) (argument : Argument) (scope : α → Prop) : Prop :=
+  match argument with
+  | .named word => scope (world.namedPatient word)
+  | .quantified quantity noun negative => deny negative (quantity.bind (world.domain noun) scope)
+
+/-- Each argument takes scope over the rest of the clause in the written order. -/
+def Clause.holds {α : Type _} (world : Situation α) (clause : Clause) : Prop :=
+  let event := world.action { clause.predicate with negative := false }
+  let agent := bindAgent world event clause.agent clause.jointly
+  let patient := bindPatient world clause.patient
+  let negative := clause.predicate.negative
+  if clause.passive then patient (fun item => deny negative (agent (· item)))
+  else agent (fun participates => deny negative (patient participates))
+
+private theorem compact_patient_keeps_meaning {α : Type _} (world : Situation α)
+    (argument : Argument) (scope : α → Prop) :
+    bindPatient world argument.compact scope ↔ bindPatient world argument scope := by
+  classical
+  cases argument with
+  | named => rfl
+  | quantified quantity noun negative =>
+    cases quantity <;> cases negative <;> simp [Argument.compact, bindPatient, Quantity.bind, deny]
+
+private theorem compact_agent_keeps_meaning {α : Type _} (world : Situation α)
+    (event : Logic.Group α → α → Prop) (argument : Argument) (jointly : Bool) (scope : (α → Prop) → Prop) :
+    bindAgent world event (if jointly then argument else argument.compact) jointly scope ↔
+      bindAgent world event argument jointly scope := by
+  classical
+  cases jointly with
+  | true => rfl
+  | false =>
+    cases argument with
+    | named => rfl
+    | quantified quantity noun negative =>
+      cases quantity <;> cases negative <;> simp [Argument.compact, bindAgent, Quantity.bind, deny]
+
+theorem compact_arguments_keeps_meaning {α : Type _} (world : Situation α) (clause : Clause) :
+    clause.compactArguments.holds world ↔ clause.holds world := by
+  have patient := funext (fun scope => propext (compact_patient_keeps_meaning world clause.patient scope))
+  have agent := funext (fun scope => propext (compact_agent_keeps_meaning world
+    (world.action { clause.predicate with negative := false }) clause.agent clause.jointly scope))
+  simp only [Clause.holds, Clause.compactArguments, patient, agent]
+
+theorem modes_preserve_participation {α : Type _} (world : Situation α) (mode : Particles.Participation)
+    (noun item : String) (predicate : Voice.Predicate) :
+    (Clause.holds world ⟨false, .quantified (.participation mode) noun false, .named item,
+      { predicate with negative := false }, false⟩) ↔
+      Particles.Participation.holds (world.domain noun)
+        (fun group => world.action { predicate with negative := false } group (world.namedPatient item)) mode := by
+  cases mode <;> rfl
+
+theorem together_uses_the_whole_group {α : Type _} (world : Situation α) (noun item : String)
+    (predicate : Voice.Predicate) :
+    (Clause.holds world ⟨false, .quantified (.participation .all) noun false, .named item,
+      { predicate with negative := false }, true⟩) ↔
+      Logic.together (world.domain noun)
+        (fun group => world.action { predicate with negative := false } group (world.namedPatient item)) := by
+  rfl
+
+theorem named_passive_adds_two_words (clause : Clause) :
+    ({ clause with passive := false } : Clause).render.length + 2 =
+      ({ clause with passive := true } : Clause).render.length := by
+  simp [Clause.render, Voice.predicateWords]
+  omega
+
+private def positiveQuantifiers (passive : Bool) (agent patient : Quantity) (actors objects : String)
+    (predicate : Voice.Predicate) : Clause :=
+  ⟨passive, .quantified agent actors false, .quantified patient objects false,
+    { predicate with negative := false }, false⟩
+
+theorem existentials_can_change_voice {α : Type _} (world : Situation α) (actors objects : String)
+    (predicate : Voice.Predicate) :
+    (positiveQuantifiers false .some .some actors objects predicate).holds world ↔
+      (positiveQuantifiers true .some .some actors objects predicate).holds world := by
+  constructor
+  · rintro ⟨actor, member, item, valid, occurs⟩
+    exact ⟨item, valid, actor, member, occurs⟩
+  · rintro ⟨item, valid, actor, member, occurs⟩
+    exact ⟨actor, member, item, valid, occurs⟩
+
+theorem universals_can_change_voice {α : Type _} (world : Situation α) (actors objects : String)
+    (mode : Particles.Participation) (predicate : Voice.Predicate) :
+    (positiveQuantifiers false (.participation mode) (.participation .all) actors objects predicate).holds world ↔
+      (positiveQuantifiers true (.participation mode) (.participation .all) actors objects predicate).holds world := by
+  constructor
+  · intro holds item valid actor member
+    exact holds actor member item valid
+  · intro holds actor member item valid
+    exact holds item valid actor member
+
+private def love (passive : Bool) : Clause :=
+  ⟨passive, .quantified (.participation .all) "ир" false, .quantified .some "ир" false,
+    ⟨.love, false, .neutral, .implicit, false, none⟩, false⟩
+
+theorem read_each_has_someone : parse ["ам", "ир", "мил", "иам", "ир"] = some (love false) := by decide
+
+theorem read_someone_for_everyone :
+    parse ["иам", "ир", "сэ", "мил", "рэн", "ам", "ир"] = some (love true) := by decide
+
+theorem common_object_implies_each_has_one {α : Type _} (world : Situation α)
+    (common : (love true).holds world) : (love false).holds world := by
+  obtain ⟨item, inside, all⟩ := common
+  intro person member
+  exact ⟨item, inside, all person member⟩
+
+private def separateObjects : Situation Bool :=
+  ⟨fun _ _ => True, fun _ _ => True, fun _ => false,
+    fun _ group item => group (!item) ∧ ∀ person, group person → person = !item⟩
+
+/-- In a scene with two people, each loves the other and nobody is loved by both. -/
+theorem reversing_scope_can_change_the_reading :
+    (love false).holds separateObjects ∧ ¬ (love true).holds separateObjects := by
+  constructor
+  · intro person _
+    refine ⟨!person, trivial, (· = person), fun _ _ => trivial, rfl, ?_, ?_⟩
+    · simp
+    · intro other equal
+      simpa using equal
+  · rintro ⟨item, _, all⟩
+    obtain ⟨group, _, member, _, only⟩ := all item trivial
+    have impossible := only item member
+    cases item <;> cases impossible
+
+private def seeing (negativeAgent negativeVerb : Bool) : Clause :=
+  ⟨false, .quantified (.participation .all) "ир" negativeAgent, .quantified .some "ир" false,
+    ⟨.see, negativeVerb, .neutral, .implicit, false, none⟩, false⟩
+
+private def oneWitness : Situation Bool :=
+  ⟨fun _ _ => True, fun _ _ => True, fun _ => false,
+    fun _ group _ => group true ∧ ¬ group false⟩
+
+/-- Moving ли from the first quantifier to the verb changes who is claimed to see someone. -/
+theorem denying_all_differs_from_denying_each :
+    (seeing true false).holds oneWitness ∧ ¬ (seeing false true).holds oneWitness := by
+  constructor
+  · intro every
+    obtain ⟨_, _, group, _, included, _, excludes⟩ := every false trivial
+    exact excludes included
+  · intro nobody
+    exact nobody true trivial ⟨true, trivial, (· = true), fun _ _ => trivial, rfl, rfl, by decide⟩
+
+end Laiu.Quantifiers

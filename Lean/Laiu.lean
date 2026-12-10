@@ -20,6 +20,7 @@ import Laiu.PolarityAnswers
 import Laiu.Preference
 import Laiu.Pronunciation
 import Laiu.Pronouns
+import Laiu.Quantifiers
 import Laiu.References
 import Laiu.Repetitions
 import Laiu.RepeatQuestions

@@ -81,6 +81,13 @@ private theorem chain_length (join : Join) (operands : List (List String)) :
 
 private def framed (words : List String) : List String := ["тэ"] ++ words ++ ["эт"]
 
+/-- A sole dependent group keeps its result and needs just one pair of scope markers. -/
+theorem shorten_single_scope (connector : Logic.Connector) (value : Bool) (body : List String) :
+    connector.eval [value] = value ∧ (framed body).length + 2 = (framed (framed body)).length := by
+  constructor
+  · cases connector <;> cases value <;> decide
+  · simp [framed]
+
 /-- Dropping one redundant group removes exactly the two frame markers. -/
 theorem flatten_length (join : Join) (before inner after : List (List String)) (nonempty : inner ≠ []) :
     (renderChain join (before ++ inner ++ after)).length + 2 =

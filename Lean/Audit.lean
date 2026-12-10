@@ -2162,6 +2162,67 @@ private def checkHomogeneousPreferenceExamples (markdown : String) : IO Unit := 
     require (Preference.normalizeGroups .one action == action)
       s!"Рамка в «{String.intercalate " " rest}» меняет область союза, участника или время."
 
+private def checkSinglePreferenceScopes (markdown : String) : IO Unit := do
+  let sectionLines := (markdown.splitOn "\n").dropWhile (·.trimAscii.toString != "##### Одна рамка вокруг одной группы")
+  let rows := sectionLines.tail.takeWhile (!·.startsWith "#") |>.filterMap fun line => do
+    let [short, full, _] := cells line | none
+    return (← codeWord short, ← codeWord full)
+  require (rows.length == 3) "Нужны примеры повторной рамки вокруг действия, выбора и части ряда."
+  for (short, full) in rows do
+    let some (address, action) := Preference.parse none (spokenTokens full) |
+      throw (IO.userError s!"Не разобрана повторная рамка в «{full}».")
+    let selected := spokenTokens short
+    require (Preference.compactAt .present none address action == selected &&
+      Preference.parseAt .present none selected == Preference.parseAt .present none (spokenTokens full) &&
+      selected.length + 2 ≤ (spokenTokens full).length)
+      s!"«{short}» меняет смысл формы «{full}»."
+    checkSpeechGroup "Модальность.md" selected
+
+  for rest in [["тэ", "ву", "на", "нум", "эт", "лу"], ["тэ", "о", "нум", "эт"],
+      ["тэ", "ву", "на", "о", "нум", "эт"]] do
+    let action : Preference.Action := ⟨"а", rest⟩
+    require (Preference.normalizeAt .present .one action == action)
+      s!"Рамка в «{String.intercalate " " rest}» меняет время или исполнителя."
+
+  let connectors := [Logic.Connector.all, .any, .one]
+  let parts := [["ву"], ["нум"], ["ки", "лу"], ["ли", "но"], ["пи", "пи", "ар"]]
+  let groups := parts ++ connectors.flatMap (fun connector => parts.flatMap (fun left =>
+    parts.map fun right => left ++ connector.word :: right))
+  let surround := [([], [])] ++ connectors.flatMap fun connector =>
+    [(["роки", connector.word], []), ([], [connector.word, "роки"])]
+  let frame (body : List String) : List String := "тэ" :: (body ++ ["эт"])
+  let mut profiles : Std.HashMap String (Directives.Addressee × Preference.Action) := {}
+  let mut checked := 0
+  let mut shortened := 0
+  let mut fewerTriples := 0
+  for address in [Directives.Addressee.one, .group, .polite] do
+    for (before, after) in surround do
+      for group in groups do
+        let body := if before.isEmpty && after.isEmpty then group else frame group
+        let clean := Preference.full address ⟨address.person.word, before ++ body ++ after⟩
+        let expected := Preference.parseAt .present none clean
+        for nested in [frame body, frame (frame body)] do
+          let full := Preference.full address ⟨address.person.word, before ++ nested ++ after⟩
+          let some (_, action) := Preference.parse none full |
+            throw (IO.userError s!"Не разобрана повторная рамка в «{String.intercalate " " full}».")
+          let baseline := Preference.compact none address action
+          let selected := Preference.compactAt .present none address action
+          let meaning := (address, Preference.normalizeAt .present address action)
+          let profile := Phonology.withoutSoundLength (String.join selected)
+          require (expected == some meaning && Preference.parseAt .present none selected == expected &&
+            Preference.normalizeAt .present address meaning.2 == meaning.2 &&
+            (profiles[profile]?).all (· == meaning) && selected.length ≤ baseline.length &&
+            Preference.repeatedFrameTriples selected ≤ Preference.repeatedFrameTriples baseline)
+            s!"Смысл или звуковая граница меняются в «{String.intercalate " " selected}»."
+          checkSpeechGroup "Одна рамка вокруг одной группы" selected
+          profiles := profiles.insert profile meaning
+          checked := checked + 1
+          if selected.length < baseline.length then shortened := shortened + 1
+          if Preference.repeatedFrameTriples selected < Preference.repeatedFrameTriples baseline then
+            fewerTriples := fewerTriples + 1
+  require (shortened > 0 && fewerTriples > 0) "Сокращение повторной рамки должно уменьшать повторы."
+  IO.println s!"Повторные рамки: {checked} форм, короче — {shortened}, меньше тройных рамок — {fewerTriples}, звуковых профилей — {profiles.size}."
+
 private def checkNestedPreferenceFrames (markdown : String) : IO Unit := do
   let sectionLines := (markdown.splitOn "\n").dropWhile (·.trimAscii.toString != "##### Действие внутри группы")
   let rows := sectionLines.tail.takeWhile (!·.startsWith "#") |>.filterMap fun line => do
@@ -2637,6 +2698,7 @@ def main (args : List String) : IO Unit := do
   checkModalTime modality
   checkSelectiveModalTime
   checkHomogeneousPreferenceExamples modality
+  checkSinglePreferenceScopes modality
   checkNestedPreferenceFrames modality
   checkAgreements modality
   checkConditionalReplyExamples modality

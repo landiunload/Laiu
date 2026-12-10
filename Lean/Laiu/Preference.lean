@@ -226,17 +226,25 @@ private def mergeSameConnector (connector : Logic.Connector) (operand : List (Li
     if inner == connector && operands.all isActionOperand then
       some framed.dropLast
     else none
-  collapsed.getD operand.flatten
+  collapsed.getD (unwrapOperand operand)
 
 private def mergeActionLevel (words : List (List String)) : List String :=
-  match actionOperands words with
-  | some (connector, operands) =>
-    if connector != .one && operands.all isActionOperand then
-      [connector.word].intercalate (operands.map (mergeSameConnector connector))
-    else words.flatten
-  | none => words.flatten
+  match words with
+  | ["тэ" :: framed] =>
+    let body := framed.dropLast
+    let dependent := match (Frames.parse body).bind (actionOperands ∘ Frames.chunks) with
+      | some (_, operands) => operands.all isActionOperand
+      | none => isPlainOperand body
+    if dependent then body else words.flatten
+  | _ =>
+    match actionOperands words with
+    | some (connector, operands) =>
+      let merge := if connector != .one && operands.all isActionOperand then
+        mergeSameConnector connector else unwrapOperand
+      [connector.word].intercalate (operands.map merge)
+    | none => words.flatten
 
-/-- Merge equal nonexclusive connectives within the same dependent scope. -/
+/-- Remove a duplicate scope and merge equal nonexclusive connectives within a dependent scope. -/
 def normalizeGroups (address : Addressee) (action : Action) : Action :=
   if action.first != address.person.word || !action.rest.contains "тэ" then action else
     let dependent := startsSharedAction ∘ Frames.render

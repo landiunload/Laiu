@@ -2132,6 +2132,36 @@ private def checkSelectiveModalTime : IO Unit := do
                 if chosen.length < baseline.length then shorter := shorter + 1
   IO.println s!"Продолжительные действия в цепочке: {checked} форм, {profiles.size} звуковых профилей, короче — {shorter}."
 
+private def checkHomogeneousPreferenceExamples (markdown : String) : IO Unit := do
+  let sectionLines := (markdown.splitOn "\n").dropWhile (·.trimAscii.toString != "##### Когда можно снять вложенную рамку")
+  let rows := sectionLines.tail.takeWhile (!·.startsWith "#") |>.filterMap fun line => do
+    let [short, full, _] := cells line | none
+    return (← codeWord short, ← codeWord full)
+  require (rows.length == 2) "Нужны примеры объединения рядов с на и эу."
+  for (short, full) in rows do
+    let some (address, action) := Preference.parse none (spokenTokens full) |
+      throw (IO.userError s!"Не разобрана вложенная форма «{full}».")
+    let selected := spokenTokens short
+    require (Preference.compactAt .present none address action == selected &&
+      Preference.parseAt .present none selected == Preference.parseAt .present none (spokenTokens full) &&
+      selected.length + 2 ≤ (spokenTokens full).length)
+      s!"«{short}» меняет смысл вложенной формы «{full}»."
+    checkSpeechGroup "Модальность.md" selected
+
+  let same : Preference.Action := ⟨"а", ["ки", "на", "тэ", "ву", "на", "нум", "эт"]⟩
+  let flat : Preference.Action := ⟨"а", ["ки", "на", "ву", "на", "нум"]⟩
+  require (Preference.compactAt .present (some flat) .one same == Preference.short .one)
+    "Уже названный ряд должен читаться по контексту независимо от лишней рамки."
+  for rest in [
+    ["ки", "эла", "тэ", "ву", "эла", "нум", "эт"],
+    ["ки", "на", "тэ", "ву", "эу", "нум", "эт"],
+    ["ки", "на", "тэ", "о", "ву", "на", "нум", "эт"],
+    ["ки", "на", "тэ", "ву", "на", "нум", "эт", "лу"]
+  ] do
+    let action : Preference.Action := ⟨"а", rest⟩
+    require (Preference.normalizeGroups .one action == action)
+      s!"Рамка в «{String.intercalate " " rest}» меняет область союза, участника или время."
+
 private def checkNestedPreferenceFrames (markdown : String) : IO Unit := do
   let sectionLines := (markdown.splitOn "\n").dropWhile (·.trimAscii.toString != "##### Действие внутри группы")
   let rows := sectionLines.tail.takeWhile (!·.startsWith "#") |>.filterMap fun line => do
@@ -2169,6 +2199,9 @@ private def checkNestedPreferenceFrames (markdown : String) : IO Unit := do
                 let trio := joinGroup inner innerFirst pair ["ву", "ло"]
                 four := four.push (address, joinGroup outer groupFirst trio ["ки"])
 
+  let mut timedProfiles : Std.HashMap String (Directives.Addressee × Preference.Action) := {}
+  let mut merged := 0
+  let mut subjects := 0
   for cases in [three, four] do
     let mut fullProfiles : Std.HashSet String := {}
     let mut compactProfiles : Std.HashSet String := {}
@@ -2188,7 +2221,27 @@ private def checkNestedPreferenceFrames (markdown : String) : IO Unit := do
         s!"Вложенное условие «{String.intercalate " " selected}» совпадает по звуковому профилю."
       fullProfiles := fullProfiles.insert (Phonology.withoutSoundLength (String.join full))
       compactProfiles := compactProfiles.insert sound
+      let shortened := Preference.compactAt .present none address action
+      let meaning := (address, Preference.normalizeAt .present address action)
+      let profile := Phonology.withoutSoundLength (String.join shortened)
+      require (Preference.parseAt .present none shortened == some meaning &&
+        (timedProfiles[profile]?).all (· == meaning) && shortened.length ≤ selected.length &&
+        (sharedVowelBoundaries shortened).length ≤ (sharedVowelBoundaries selected).length &&
+        (Phonology.sharedConsonantBoundaries shortened).length ≤ (Phonology.sharedConsonantBoundaries selected).length &&
+        Preference.repeatedFrameTriples shortened ≤ Preference.repeatedFrameTriples selected)
+        s!"Сокращённая цепочка «{String.intercalate " " shortened}» теряет смысл или границу."
+      checkSpeechGroup "Вложенное условие" shortened
+      timedProfiles := timedProfiles.insert profile meaning
+      if Preference.normalizeGroups address action != action then
+        let some (_, spoken) := Preference.parse none shortened |
+          throw (IO.userError "Короткую форму нельзя разобрать.")
+        require (spoken.rest.count "тэ" < action.rest.count "тэ")
+          s!"У «{String.intercalate " " shortened}» сохранилась лишняя вложенная рамка."
+        merged := merged + 1
+      if selected[4]? == some address.person.word && shortened[4]? != some address.person.word then
+        subjects := subjects + 1
     IO.println s!"Условия с вложенными группами: {cases.size}, звуковые профили — {fullProfiles.size} / {compactProfiles.size}."
+  IO.println s!"Снято вложение в {merged} из {three.size + four.size} форм, убрано повторных подлежащих — {subjects}, звуковых профилей — {timedProfiles.size}."
 
 private def checkAgreements (markdown : String) : IO Unit := do
   let sectionLines := (markdown.splitOn "\n").dropWhile (·.trimAscii.toString != "### Согласие и отказ")
@@ -2583,6 +2636,7 @@ def main (args : List String) : IO Unit := do
   checkSharedPreferenceFrames modality
   checkModalTime modality
   checkSelectiveModalTime
+  checkHomogeneousPreferenceExamples modality
   checkNestedPreferenceFrames modality
   checkAgreements modality
   checkConditionalReplyExamples modality

@@ -217,9 +217,39 @@ def normalizeTime (fallback : Logic.Tense) (address : Addressee) (action : Actio
     let normalized := (Frames.parse action.rest).bind (Frames.rewriteLevels? (shortenTimeLevel fallback) dependent)
     { action with rest := normalized.getD action.rest }
 
+private def mergeSameConnector (connector : Logic.Connector) (operand : List (List String)) :
+    List String :=
+  let collapsed : Option (List String) := do
+    let ["тэ" :: framed] := operand | none
+    let inside ← Frames.parse framed.dropLast
+    let (inner, operands) ← actionOperands (Frames.chunks inside)
+    if inner == connector && operands.all isActionOperand then
+      some framed.dropLast
+    else none
+  collapsed.getD operand.flatten
+
+private def mergeActionLevel (words : List (List String)) : List String :=
+  match actionOperands words with
+  | some (connector, operands) =>
+    if connector != .one && operands.all isActionOperand then
+      [connector.word].intercalate (operands.map (mergeSameConnector connector))
+    else words.flatten
+  | none => words.flatten
+
+/-- Merge equal nonexclusive connectives within the same dependent scope. -/
+def normalizeGroups (address : Addressee) (action : Action) : Action :=
+  if action.first != address.person.word || !action.rest.contains "тэ" then action else
+    let dependent := startsSharedAction ∘ Frames.render
+    let merged := (Frames.parse action.rest).bind
+      (Frames.rewriteLevels? (some ∘ mergeActionLevel) dependent)
+    { action with rest := merged.getD action.rest }
+
+def normalizeAt (fallback : Logic.Tense) (address : Addressee) (action : Action) : Action :=
+  normalizeGroups address (normalizeTime fallback address action)
+
 def parseAt (fallback : Logic.Tense) (reference : Option Action) (words : List String) :
     Option (Addressee × Action) :=
-  (parse reference words).map fun (address, action) => (address, normalizeTime fallback address action)
+  (parse reference words).map fun (address, action) => (address, normalizeAt fallback address action)
 
 def repeatedFrameTriples (words : List String) : Nat :=
   ((words.zip words.tail).zip (words.drop 2)).countP fun ((first, middle), last) =>
@@ -238,12 +268,12 @@ private def omitIndividualTimes (word : String) (clear : List String → Bool)
       let candidate := current.eraseIdx index
       if clear candidate then candidate else current) words
 
-/-- Omit inherited time when the shorter reading preserves meaning and sound boundaries. -/
+/-- Merge redundant groups and omit inherited time when the shorter reading preserves meaning and sound boundaries. -/
 def compactAt (fallback : Logic.Tense) (reference : Option Action) (address : Addressee)
     (wanted : Action) : List String :=
   let baseline := compact reference address wanted
-  let resolved := normalizeTime fallback address wanted
-  let context := reference.map (normalizeTime fallback address)
+  let resolved := normalizeAt fallback address wanted
+  let context := reference.map (normalizeAt fallback address)
   if resolved == wanted && context == reference then baseline else
     let shortened := compact context address resolved
     let admissible (candidate : List String) :=
@@ -315,7 +345,7 @@ theorem compact_preserves_preference (reference : Option Action) (address : Addr
 theorem compact_at_preserves_preference (fallback : Logic.Tense) (reference : Option Action)
     (address : Addressee) (wanted : Action) (explicit : wanted.isExplicit) :
     parseAt fallback reference (compactAt fallback reference address wanted) =
-      some (address, normalizeTime fallback address wanted) := by
+      some (address, normalizeAt fallback address wanted) := by
   dsimp only [compactAt]
   split
   · simp [parseAt, compact_preserves_preference reference address wanted explicit]

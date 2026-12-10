@@ -29,6 +29,10 @@ private def levelChunks [Monad m] (rewrite : List (List String) → m (List Stri
 def rewriteLevels (rewrite : List (List String) → List String) (segment : Segment) : List String :=
   rewrite (levelChunks (m := Id) rewrite (fun _ => true) segment)
 
+/-- Read just the outer level, keeping each inner frame in one chunk. -/
+def chunks (segment : Segment) : List (List String) :=
+  levelChunks (m := Id) List.flatten (fun _ => false) segment
+
 /-- Leave skipped subframes intact and reject the rewrite if a visited level cannot be interpreted. -/
 def rewriteLevels? (rewrite : List (List String) → Option (List String))
     (visit : Segment → Bool) (segment : Segment) : Option (List String) := do

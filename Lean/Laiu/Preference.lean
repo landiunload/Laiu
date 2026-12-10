@@ -270,10 +270,12 @@ private def removableTime (words : List String) : Option (Syntax.Time × List St
     return (time, words.take (words.length - body.length) ++ verb :: after)
   else none
 
-private def shareFrameTime (parent : Logic.Tense) (frame : List String) : Option (List String) := do
+private def shareFrameTime (parent : Logic.Tense) (outside : Option Logic.Connector)
+    (frame : List String) : Option (List String) := do
   if frame.countP (fun word => (writtenTime word).any (· != parent)) < 2 then none else
   let inside ← Frames.parse (frame.drop 1).dropLast
   let (connector, operands) ← actionOperands (Frames.chunks inside)
+  if outside == some connector && connector != .one then none else
   let timed ← operands.mapM fun operand => do
     let words := operand.flatten
     if isPlainOperand words then removableTime words else none
@@ -283,14 +285,14 @@ private def shareFrameTime (parent : Logic.Tense) (frame : List String) : Option
     return "тэ" :: (body ++ "эт" :: time.words)
   else none
 
-private def withoutInheritedParticle (fallback : Logic.Tense)
+private def withoutInheritedParticle (fallback : Logic.Tense) (outside : Option Logic.Connector)
     (operand : List (List String)) : Option (List String) := do
   match operand with
-  | [frame@("тэ" :: _)] => return (shareFrameTime fallback frame).getD frame
+  | [frame@("тэ" :: _)] => return (shareFrameTime fallback outside frame).getD frame
   | [frame@("тэ" :: body), [word]] =>
     let time ← writtenTime word
     return if time == fallback && startsSharedAction body.dropLast then
-      (shareFrameTime fallback frame).getD frame
+      (shareFrameTime fallback outside frame).getD frame
     else operand.flatten
   | _ =>
     let words := operand.flatten
@@ -301,9 +303,9 @@ private def withoutInheritedParticle (fallback : Logic.Tense)
 
 private def shortenTimeLevel (fallback : Logic.Tense) (words : List (List String)) : Option (List String) :=
   match actionOperands words with
-  | none => withoutInheritedParticle fallback words
+  | none => withoutInheritedParticle fallback none words
   | some (connector, operands) =>
-    ([connector.word].intercalate ·) <$> operands.mapM (withoutInheritedParticle fallback)
+    ([connector.word].intercalate ·) <$> operands.mapM (withoutInheritedParticle fallback (some connector))
 
 private def dependentTimeScope (fallback : Logic.Tense) (inside following : Frames.Segment) :
     Option Logic.Tense :=

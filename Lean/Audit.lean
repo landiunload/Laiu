@@ -2184,6 +2184,12 @@ private def checkCommonGroupTime (markdown : String) : IO Unit := do
     require (Preference.normalizeAt .present .one action == action)
       s!"В «{full}» разные времена или самостоятельная группа требуют явной записи."
 
+  let grouped : Preference.Action := ⟨"а", spokenTokens "ки на тэ ву лу на нум лу эт"⟩
+  let flat := Preference.normalizeGroups .one grouped
+  require (Preference.compactAt .present none .one grouped == Preference.sharedFrame .one flat &&
+    Preference.compactAt .present (some flat) .one grouped == Preference.short .one)
+    "Вложенный ряд с тем же союзом должен сокращаться так же, как плоский."
+
   let times := [(Logic.Tense.past, "ло"), (.present, "лэ"), (.future, "лу")]
   let connectors := [Logic.Connector.all, .any, .one]
   let actions : List (List (List String × String × List String)) := [
@@ -2203,7 +2209,7 @@ private def checkCommonGroupTime (markdown : String) : IO Unit := do
       if time != parent then
         for address in [Directives.Addressee.one, .group, .polite] do
           for outside in connectors do
-            for inside in connectors do
+            for inside in connectors.filter (fun inner => inner != outside || inner == .one) do
               for groupFirst in [false, true] do
                 for operands in actions do
                   let written := [inside.word].intercalate (operands.map fun (prefixWords, verb, tail) =>

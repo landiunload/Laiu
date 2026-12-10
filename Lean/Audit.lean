@@ -2666,8 +2666,12 @@ private def checkQuantifiedClauses (markdown : String) : IO Unit := do
 
   let nouns := ["ир", "иру", "ти", "ил", "там", "тив"]
   let mut profiles : Std.HashMap String Quantifiers.Clause := {}
+  let mut preferredProfiles : Std.HashMap String Quantifiers.Clause := {}
   let mut marked := 0
   let mut checked := 0
+  let mut shorter := 0
+  let mut saved := 0
+  let mut smoother := 0
   for passive in [false, true] do
     for verb in [Voice.Verb.see, .build, .love] do
       for time in [Syntax.Time.implicit, .past, .future] do
@@ -2686,7 +2690,47 @@ private def checkQuantifiedClauses (markdown : String) : IO Unit := do
                 profiles := profiles.insert profile clause
                 checked := checked + 1
                 if selected.contains "ас" then marked := marked + 1
+                let (preferred, delimiter) := clause.compactVoice
+                let spoken := preferred.render delimiter
+                let spokenProfile := sound spoken
+                let before := Voice.junctionCount selected
+                let after := Voice.junctionCount spoken
+                require (({ preferred with passive := clause.passive } : Quantifiers.Clause) == clause &&
+                  (preferred.passive == clause.passive || clause.voiceMayChange) &&
+                  Quantifiers.parse spoken == some preferred && after ≤ before &&
+                  (after < before || spoken.length ≤ selected.length) &&
+                  (preferredProfiles[spokenProfile]?).all (· == preferred))
+                  s!"«{String.intercalate " " spoken}» меняет квантор или неудачно переставляет участников."
+                checkSpeechGroup "Выбор залога с кванторами" spoken
+                preferredProfiles := preferredProfiles.insert spokenProfile preferred
+                if spoken.length < selected.length then
+                  shorter := shorter + 1
+                  saved := saved + (selected.length - spoken.length)
+                if after < before then smoother := smoother + 1
   IO.println s!"Кванторы с именами: {phrases.length} разных профилей. Кванторы в предложениях: {checked} форм, {profiles.size} звуковых профилей, границу ас получили {marked}."
+  IO.println s!"Выбор залога с кванторами: короче — {shorter}, убрано слов — {saved}, меньше стыков — {smoother}, звуковых профилей — {preferredProfiles.size}."
+
+private def checkQuantifiedVoice (markdown : String) : IO Unit := do
+  let sectionLines := (markdown.splitOn "\n").dropWhile (·.trimAscii.toString != "#### Короткая запись кванторов")
+  let rows := sectionLines.tail.takeWhile (!·.startsWith "#") |>.filterMap fun line => do
+    let [first, second, _] := cells line | none
+    return (← codeWord first, ← codeWord second)
+  require (rows.length == 4) "Нужны четыре примера выбора залога с кванторами."
+  for ((first, chosen), mode) in rows.zip [0, 1, 2, 3] do
+    let some source := Quantifiers.parse (spokenTokens first) |
+      throw (IO.userError s!"Не разобрана фраза «{first}».")
+    let selected := source.renderPreferredVoice
+    let base := source.renderForSpeech
+    require (selected == spokenTokens chosen && source.voiceMayChange &&
+      if mode == 3 then Voice.junctionCount selected < Voice.junctionCount base
+      else selected.length < base.length)
+      s!"«{chosen}» должно сохранять смысл и улучшать звучание или краткость."
+
+  for text in ["иам ир сэ мил рэн ам ир", "иам ир ли сэ пи рэн и", "иам ир сэ пи рэн ли ам ир",
+      "нэ ир сэ пи рэн нэ ир"] do
+    let some clause := Quantifiers.parse (spokenTokens text) | throw (IO.userError s!"Не разобрано «{text}».")
+    require (!clause.voiceMayChange && clause.renderPreferredVoice == clause.renderForSpeech)
+      s!"Смена залога меняет область квантора или отрицания в «{text}»."
 
 private def checkAgreements (markdown : String) : IO Unit := do
   let sectionLines := (markdown.splitOn "\n").dropWhile (·.trimAscii.toString != "### Согласие и отказ")
@@ -3024,6 +3068,7 @@ def main (args : List String) : IO Unit := do
   checkDeixis grammar
   checkClearPronouns grammar
   checkQuantifiedClauses grammar
+  checkQuantifiedVoice grammar
   checkAffection grammar
   checkRestrictions grammar
   checkRestrictionProfiles

@@ -76,9 +76,47 @@ def Clause.needsQuantifiedPatientMarker (clause : Clause) : Bool :=
   !clause.passive && clause.patient.words.head? == some "иам" &&
     (Voice.predicateWords clause.predicate false).getLast?.any (Phonology.hasSameVowelBoundary · "иам")
 
+def Clause.markPatientForSpeech (clause : Clause) : Bool :=
+  !clause.passive && ((match clause.patient with
+    | .named word => Voice.needsMarkerBefore clause.predicate word
+    | .quantified .. => clause.needsQuantifiedPatientMarker) ||
+    Voice.junctionCount (clause.render true) < Voice.junctionCount clause.render)
+
 def Clause.renderForSpeech (clause : Clause) (markPatient : Bool := false) : List String :=
   let shorter := clause.compactArguments
-  shorter.render (markPatient || shorter.needsQuantifiedPatientMarker)
+  shorter.render (markPatient || shorter.markPatientForSpeech)
+
+private def commutingArguments (jointly : Bool) : Argument → Argument → Bool
+  | .named _, _ | _, .named _ => true
+  | .quantified _ _ false, .quantified _ _ _ => jointly
+  | _, _ => false
+
+private def commutingQuantifiers : Argument → Argument → Bool
+  | .quantified .some _ false, .quantified .some _ false => true
+  | .quantified (.participation _) _ false, .quantified (.participation _) _ false => true
+  | _, _ => false
+
+def Clause.voiceMayChange (clause : Clause) : Bool := !clause.predicate.negative &&
+  (commutingArguments clause.jointly clause.agent clause.patient ||
+    (!clause.jointly && commutingQuantifiers clause.agent clause.patient))
+
+/-- Choose between voices when the context lets either participant come first. -/
+def Clause.compactVoice (clause : Clause) : Clause × Bool :=
+  let base := clause.compactArguments
+  let marked := base.markPatientForSpeech
+  let baseline := base.render marked
+  let other := { base with passive := !base.passive }
+  let otherMarked := other.markPatientForSpeech
+  let candidate := other.render otherMarked
+  let first := Voice.junctionCount baseline
+  let second := Voice.junctionCount candidate
+  if base.voiceMayChange && (Phonology.unwantedResemblance candidate).isNone &&
+      (second < first || (second == first && candidate.length < baseline.length))
+    then (other, otherMarked) else (base, marked)
+
+def Clause.renderPreferredVoice (clause : Clause) : List String :=
+  let (chosen, marked) := clause.compactVoice
+  chosen.render marked
 
 /-- A two-place predicate with noun or pronoun arguments, optionally bound by quantifiers. -/
 def parse (words : List String) : Option Clause := do
@@ -168,6 +206,86 @@ theorem compact_arguments_keeps_meaning {α : Type _} (world : Situation α) (cl
     (world.action { clause.predicate with negative := false }) clause.agent clause.jointly scope))
   simp only [Clause.holds, Clause.compactArguments, patient, agent]
 
+private theorem fixed_arguments_commute {α : Type _} (world : Situation α)
+    (event : Logic.Group α → α → Prop) (jointly : Bool) (agent patient : Argument)
+    (stable : commutingArguments jointly agent patient = true) :
+    bindAgent world event agent jointly (bindPatient world patient) ↔
+      bindPatient world patient (fun item => bindAgent world event agent jointly (· item)) := by
+  cases agent with
+  | named => rfl
+  | quantified quantity actors actorNegative =>
+    cases patient with
+    | named => rfl
+    | quantified amount objects objectNegative =>
+      cases actorNegative with
+      | true => contradiction
+      | false =>
+        have together : jointly = true := stable
+        subst jointly
+        rfl
+
+private theorem matching_quantifiers_commute {α : Type _} (world : Situation α)
+    (event : Logic.Group α → α → Prop) (agent patient : Argument)
+    (stable : commutingQuantifiers agent patient = true) :
+    bindAgent world event agent false (bindPatient world patient) ↔
+      bindPatient world patient (fun item => bindAgent world event agent false (· item)) := by
+  cases agent with
+  | named => rfl
+  | quantified quantity actors actorNegative =>
+    cases patient with
+    | named => rfl
+    | quantified amount objects objectNegative =>
+      cases quantity <;> cases amount <;> cases actorNegative <;> cases objectNegative <;>
+        simp [commutingQuantifiers] at stable
+      · constructor
+        · intro holds item valid actor member
+          exact holds actor member item valid
+        · intro holds actor member item valid
+          exact holds item valid actor member
+      · constructor
+        · rintro ⟨actor, member, item, valid, occurs⟩
+          exact ⟨item, valid, actor, member, occurs⟩
+        · rintro ⟨item, valid, actor, member, occurs⟩
+          exact ⟨actor, member, item, valid, occurs⟩
+
+theorem changing_voice_keeps_meaning {α : Type _} (world : Situation α) (clause : Clause)
+    (stable : clause.voiceMayChange = true) :
+    ({ clause with passive := !clause.passive } : Clause).holds world ↔ clause.holds world := by
+  have clean : clause.predicate.negative = false := by
+    simp [Clause.voiceMayChange, Bool.and_eq_true] at stable
+    exact stable.1
+  let event := world.action { clause.predicate with negative := false }
+  have scopes : bindAgent world event clause.agent clause.jointly (bindPatient world clause.patient) ↔
+      bindPatient world clause.patient (fun item => bindAgent world event clause.agent clause.jointly (· item)) := by
+    by_cases fixed : commutingArguments clause.jointly clause.agent clause.patient = true
+    · exact fixed_arguments_commute world event clause.jointly clause.agent clause.patient fixed
+    · have matching : clause.jointly = false ∧ commutingQuantifiers clause.agent clause.patient = true := by
+        simpa [Clause.voiceMayChange, clean, fixed] using stable
+      rw [matching.1]
+      exact matching_quantifiers_commute world event clause.agent clause.patient matching.2
+  cases voice : clause.passive with
+  | false => simpa [Clause.holds, deny, clean, event, voice] using scopes.symm
+  | true => simpa [Clause.holds, deny, clean, event, voice] using scopes
+
+theorem compact_voice_keeps_meaning {α : Type _} (world : Situation α) (clause : Clause) :
+    clause.compactVoice.1.holds world ↔ clause.holds world := by
+  dsimp only [Clause.compactVoice]
+  split
+  · rename_i selected
+    simp at selected
+    exact (changing_voice_keeps_meaning world _ selected.1.1).trans (compact_arguments_keeps_meaning world clause)
+  · exact compact_arguments_keeps_meaning world clause
+
+theorem preferred_voice_adds_no_junctions (clause : Clause) :
+    Voice.junctionCount clause.renderPreferredVoice ≤ Voice.junctionCount clause.renderForSpeech := by
+  dsimp only [Clause.renderPreferredVoice, Clause.compactVoice, Clause.renderForSpeech, Bool.false_or]
+  split
+  · rename_i selected
+    simp at selected
+    simp only [Bool.false_or]
+    omega
+  · exact Nat.le_refl _
+
 theorem modes_preserve_participation {α : Type _} (world : Situation α) (mode : Particles.Participation)
     (noun item : String) (predicate : Voice.Predicate) :
     (Clause.holds world ⟨false, .quantified (.participation mode) noun false, .named item,
@@ -199,21 +317,14 @@ theorem existentials_can_change_voice {α : Type _} (world : Situation α) (acto
     (predicate : Voice.Predicate) :
     (positiveQuantifiers false .some .some actors objects predicate).holds world ↔
       (positiveQuantifiers true .some .some actors objects predicate).holds world := by
-  constructor
-  · rintro ⟨actor, member, item, valid, occurs⟩
-    exact ⟨item, valid, actor, member, occurs⟩
-  · rintro ⟨item, valid, actor, member, occurs⟩
-    exact ⟨actor, member, item, valid, occurs⟩
+  exact (changing_voice_keeps_meaning world (positiveQuantifiers false .some .some actors objects predicate) rfl).symm
 
 theorem universals_can_change_voice {α : Type _} (world : Situation α) (actors objects : String)
     (mode : Particles.Participation) (predicate : Voice.Predicate) :
     (positiveQuantifiers false (.participation mode) (.participation .all) actors objects predicate).holds world ↔
       (positiveQuantifiers true (.participation mode) (.participation .all) actors objects predicate).holds world := by
-  constructor
-  · intro holds item valid actor member
-    exact holds actor member item valid
-  · intro holds actor member item valid
-    exact holds item valid actor member
+  exact (changing_voice_keeps_meaning world
+    (positiveQuantifiers false (.participation mode) (.participation .all) actors objects predicate) rfl).symm
 
 private def love (passive : Bool) : Clause :=
   ⟨passive, .quantified (.participation .all) "ир" false, .quantified .some "ир" false,

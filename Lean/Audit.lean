@@ -2062,7 +2062,7 @@ private def checkModalTime (markdown : String) : IO Unit := do
   let rows := sectionLines.tail.takeWhile (!·.startsWith "#") |>.filterMap fun line => do
     let [full, shorter, _] := cells line | none
     return (← codeWord full, ← codeWord shorter)
-  require (rows.length == 3) "Нужны три примера опущенного времени внутри условия."
+  require (rows.length == 4) "Нужны четыре примера опущенного времени внутри условия."
   for (full, shorter) in rows do
     let some (address, action) := Preference.parse none (spokenTokens full) |
       throw (IO.userError s!"Не разобрано условие «{full}».")
@@ -2077,14 +2077,61 @@ private def checkModalTime (markdown : String) : IO Unit := do
   let conflict : Preference.Action := ⟨"а", ["нум", "лэ", "лулу"]⟩
   let shifted : Preference.Action := ⟨"а", ["ву", "ло", "на", "нум", "лу"]⟩
   let threeClosings : Preference.Action := ⟨"а", ["ки", "на", "тэ", "но", "эу", "мил", "лэ", "эт"]⟩
+  let earlierTime : Preference.Action := { threeClosings with
+    rest := "ки" :: "лэ" :: threeClosings.rest.tail }
+  let closingBoundary := ["им", "а", "ми", "тэ", "ки", "на", "тэ", "но", "эу", "тэ", "мил", "эт", "лэ", "эт", "эт"]
+  let independentRepeat : Preference.Action :=
+    ⟨"а", ["ки", "лэ", "ки", "на", "тэ", "о", "пи", "лэ", "пи", "ар", "эт"]⟩
   require (Preference.compactAt .present none .one independent ==
       ["им", "а", "ми", "тэ", "ву", "на", "тэ", "о", "нум", "лэ", "эу", "но", "лэ", "эт", "эт"] &&
     Preference.normalizeTime .present .one conflict == conflict &&
     (Preference.normalizeTime .past .one shifted).rest == ["ву", "на", "нум", "лу"] &&
     (Preference.normalizeTime .future .one shifted).rest == ["ву", "ло", "на", "нум"] &&
-    Preference.compactAt .present none .one threeClosings ==
-      ["им", "а", "ми", "тэ", "ки", "на", "тэ", "но", "эу", "тэ", "мил", "эт", "лэ", "эт", "эт"])
+    Preference.compactAt .present none .one threeClosings == closingBoundary &&
+    Preference.compactAt .present none .one earlierTime == closingBoundary &&
+    Preference.compactAt .present none .one independentRepeat ==
+      ["им", "а", "ми", "тэ", "ки", "ки", "на", "тэ", "о", "пи", "лэ", "пи", "ар", "эт", "эт"])
     "Условие теряет границу самостоятельной части либо меняет время при другом временном ориентире."
+
+private def checkSelectiveModalTime : IO Unit := do
+  let signature := Phonology.withoutSoundLength ∘ String.join
+  let mut profiles : Std.HashMap String (Directives.Addressee × Preference.Action) := {}
+  let mut checked := 0
+  let mut shorter := 0
+  let mut longer := 0
+  let mut repaired := 0
+  for verb in Morphology.verbs do
+    for time in [Syntax.Time.implicit, .past, .present, .future] do
+      for seeTime in [Syntax.Time.implicit, .present] do
+        let see := ["пи"] ++ seeTime.words ++ ["пи", "ар"]
+        for address in [Directives.Addressee.one, .group, .polite] do
+          for connector in [Logic.Connector.all, .any, .one] do
+            for seesFirst in [false, true] do
+              for negative in [false, true] do
+                let other := (if negative then ["ли"] else []) ++ [verb] ++ time.words ++ [verb]
+                let rest := if seesFirst then see ++ connector.word :: other else other ++ connector.word :: see
+                let action : Preference.Action := ⟨address.person.word, rest⟩
+                let baseline := Preference.compact none address action
+                let chosen := Preference.compactAt .present none address action
+                let meaning := (address, Preference.normalizeTime .present address action)
+                let hadResemblance := (Phonology.unwantedResemblance baseline).isSome
+                let profile := signature chosen
+                require (Preference.parseAt .present none chosen == some meaning &&
+                  (profiles[profile]?).all (· == meaning))
+                  s!"«{String.intercalate " " chosen}» меняет смысл цепочки или совпадает с другим смыслом."
+                require ((sharedVowelBoundaries chosen).length ≤ (sharedVowelBoundaries baseline).length &&
+                  (Phonology.sharedConsonantBoundaries chosen).length ≤
+                    (Phonology.sharedConsonantBoundaries baseline).length &&
+                  Preference.repeatedFrameTriples chosen ≤ Preference.repeatedFrameTriples baseline &&
+                  (chosen.length ≤ baseline.length || hadResemblance))
+                  s!"«{String.intercalate " " chosen}» добавляет стыки, тройные рамки или лишнее слово."
+                checkSpeechGroup "Продолжительные действия в цепочке" chosen
+                profiles := profiles.insert profile meaning
+                checked := checked + 1
+                if hadResemblance then repaired := repaired + 1
+                if chosen.length < baseline.length then shorter := shorter + 1
+                if chosen.length > baseline.length then longer := longer + 1
+  IO.println s!"Продолжительные действия в цепочке: {checked} форм, {profiles.size} звуковых профилей; короче — {shorter}, длиннее — {longer}, устранено созвучий в формах — {repaired}."
 
 private def checkNestedPreferenceFrames (markdown : String) : IO Unit := do
   let sectionLines := (markdown.splitOn "\n").dropWhile (·.trimAscii.toString != "##### Действие внутри группы")
@@ -2536,6 +2583,7 @@ def main (args : List String) : IO Unit := do
   checkContinuingPreferenceExamples modality
   checkSharedPreferenceFrames modality
   checkModalTime modality
+  checkSelectiveModalTime
   checkNestedPreferenceFrames modality
   checkAgreements modality
   checkConditionalReplyExamples modality

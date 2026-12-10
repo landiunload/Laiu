@@ -186,36 +186,45 @@ def compact (reference : Option Action) (address : Addressee) (wanted : Action) 
   else if clearWithSharedSubject reference address wanted (sharedFrame address wanted) then sharedFrame address wanted
   else (clearWithLocalFrames reference address wanted).getD (full address wanted)
 
-private def withoutInheritedParticle (fallback : Logic.Tense)
-    (operand : List (List String)) : Option (List String) := do
-  match operand with
-  | ["тэ" :: _] => return operand.flatten
-  | _ =>
-    let words := operand.flatten
-    if !isPlainOperand words then none else
-      let verb :: rest := predicateBody words | none
-      let (time, after) := Syntax.takeTime rest
-      let adverbTimes := words.filterMap fun word =>
-        (TemporalAdverbs.splitAdverb [word]).bind (fun (adverb, _) => adverb.tense)
-      if time.written == some fallback && adverbTimes.all (· == fallback) then
-        let modifiers := words.take (words.length - (verb :: rest).length)
-        return modifiers ++ verb :: after
-      else return words
-
-private def shortenTimeLevel (fallback : Logic.Tense) (words : List (List String)) : Option (List String) :=
+private def rewriteActionLevel (rewrite : List String → List String)
+    (words : List (List String)) : Option (List String) :=
+  let operand (chunks : List (List String)) :=
+    let tokens := chunks.flatten
+    match chunks with
+    | ["тэ" :: _] => some tokens
+    | _ => if isPlainOperand tokens then some (rewrite tokens) else none
   match actionOperands words with
-  | none => withoutInheritedParticle fallback words
+  | none => operand words
   | some (connector, operands) =>
-    ([connector.word].intercalate ·) <$> operands.mapM (withoutInheritedParticle fallback)
+    ([connector.word].intercalate ·) <$> operands.mapM operand
+
+private def rewriteDependentActions (address : Addressee) (action : Action)
+    (rewrite : List String → List String) : Action :=
+  if action.first != address.person.word then action else
+    let dependent := startsSharedAction ∘ Frames.render
+    let rewritten := (Frames.parse action.rest).bind (Frames.rewriteLevels? (rewriteActionLevel rewrite) dependent)
+    { action with rest := rewritten.getD action.rest }
+
+private def agreesWithAdverbs (fallback : Logic.Tense) (words : List String) : Bool :=
+  let adverbTimes := words.filterMap fun word =>
+    (TemporalAdverbs.splitAdverb [word]).bind (fun (adverb, _) => adverb.tense)
+  adverbTimes.all (· == fallback)
+
+private def withoutInheritedParticle (fallback : Logic.Tense) (words : List String) : List String :=
+  match predicateBody words with
+  | verb :: rest =>
+    let (time, after) := Syntax.takeTime rest
+    if time.written == some fallback && agreesWithAdverbs fallback words then
+      let modifiers := words.take (words.length - (verb :: rest).length)
+      modifiers ++ verb :: after
+    else words
+  | [] => words
 
 /-- Only a chain of the addressee's dependent actions shares the modal anchor.
     A group with a separate subject keeps its own temporal interpretation. -/
 def normalizeTime (fallback : Logic.Tense) (address : Addressee) (action : Action) : Action :=
   let repeated := action.rest.any fun word => (Syntax.takeTime [word]).1.written == some fallback
-  if action.first != address.person.word || !repeated then action else
-    let dependent := startsSharedAction ∘ Frames.render
-    let normalized := (Frames.parse action.rest).bind (Frames.rewriteLevels? (shortenTimeLevel fallback) dependent)
-    { action with rest := normalized.getD action.rest }
+  if repeated then rewriteDependentActions address action (withoutInheritedParticle fallback) else action
 
 def parseAt (fallback : Logic.Tense) (reference : Option Action) (words : List String) :
     Option (Addressee × Action) :=
@@ -225,40 +234,59 @@ def repeatedFrameTriples (words : List String) : Nat :=
   ((words.zip words.tail).zip (words.drop 2)).countP fun ((first, middle), last) =>
     first == middle && middle == last && (first == "тэ" || first == "эт")
 
-private def separateContinuation (fallback : Logic.Tense) (address : Addressee)
-    (action : Action) : Action :=
-  if action.first != address.person.word then action else
-    match predicateBody action.rest with
-    | verb :: repeated :: remaining =>
-      if verb == repeated && (Phonology.unwantedResemblance [verb, repeated]).isSome &&
-          isPlainOperand action.rest then
-        let time := match fallback with
-          | .past => "ло"
-          | .present => "лэ"
-          | .future => "лу"
-        let modifiers := action.rest.take (action.rest.length - (remaining.length + 2))
-        { action with rest := modifiers ++ (verb :: time :: repeated :: remaining) }
-      else action
-    | _ => action
+private def timeWord : Logic.Tense → String
+  | .past => "ло"
+  | .present => "лэ"
+  | .future => "лу"
 
-/-- Use only when the modal time is known and emphasis on a repeated time marker is unnecessary. -/
+private def blurredRepeat (first second : String) : Bool :=
+  first == second && (Phonology.unwantedResemblance [first, second]).isSome
+
+private def separateContinuations (fallback : Logic.Tense) (address : Addressee)
+    (action : Action) : Action :=
+  if !(action.rest.zip action.rest.tail).any (fun (first, second) => blurredRepeat first second) then action else
+  rewriteDependentActions address action fun words =>
+    match predicateBody words with
+    | verb :: repeated :: remaining =>
+      if blurredRepeat verb repeated && agreesWithAdverbs fallback words then
+        let modifiers := words.take (words.length - (remaining.length + 2))
+        modifiers ++ (verb :: timeWord fallback :: repeated :: remaining)
+      else words
+    | _ => words
+
+/-- Try the marked words from right to left so accepted deletions do not shift pending positions. -/
+private def omitIndividualTimes (word : String) (clear : List String → Bool)
+    (words : List String) : List String :=
+  words.zipIdx.foldr (fun (token, index) current =>
+    if token != word then current else
+      let candidate := current.eraseIdx index
+      if clear candidate then candidate else current) words
+
+/-- Use only when the modal time is known and emphasis is unnecessary.
+    A longer form is allowed when it removes a checked unwanted resemblance. -/
 def compactAt (fallback : Logic.Tense) (reference : Option Action) (address : Addressee)
     (wanted : Action) : List String :=
   let baseline := compact reference address wanted
   let resolved := normalizeTime fallback address wanted
   let context := reference.map (normalizeTime fallback address)
-  let clear := separateContinuation fallback address resolved
+  let clear := separateContinuations fallback address resolved
   if resolved == wanted && context == reference && clear == wanted then baseline else
-    let spokenContext := reference.map (separateContinuation fallback address ∘ normalizeTime fallback address)
+    let spokenContext := reference.map (separateContinuations fallback address ∘ normalizeTime fallback address)
     let shortened := compact spokenContext address clear
-    if shortened.length < baseline.length &&
-        (Phonology.sharedVowelBoundaries shortened).length ≤ (Phonology.sharedVowelBoundaries baseline).length &&
-        (Phonology.sharedConsonantBoundaries shortened).length ≤
+    let admissible (candidate : List String) :=
+      (Phonology.sharedVowelBoundaries candidate).length ≤ (Phonology.sharedVowelBoundaries baseline).length &&
+        (Phonology.sharedConsonantBoundaries candidate).length ≤
           (Phonology.sharedConsonantBoundaries baseline).length &&
-        repeatedFrameTriples shortened ≤ repeatedFrameTriples baseline &&
-        (Phonology.unwantedResemblance shortened).isNone &&
-        parseAt fallback reference shortened == some (address, resolved)
-    then shortened else baseline
+        repeatedFrameTriples candidate ≤ repeatedFrameTriples baseline &&
+        (Phonology.unwantedResemblance candidate).isNone &&
+        parseAt fallback reference candidate == some (address, resolved)
+    let improves (candidate : List String) :=
+      candidate.length < baseline.length || (Phonology.unwantedResemblance baseline).isSome
+    if improves shortened && admissible shortened then shortened else
+      let repaired := separateContinuations fallback address wanted
+      let start := compact reference address repaired
+      let selective := omitIndividualTimes (timeWord fallback) admissible start
+      if improves selective && admissible selective then selective else baseline
 
 private theorem read_clear_addressee (address : Addressee) :
     readAddressee (Pronouns.normalizeWord address.person.clearWord) = some address := by
@@ -325,20 +353,43 @@ theorem compact_at_preserves_preference (fallback : Logic.Tense) (reference : Op
   · split
     · rename_i accepted
       simp at accepted
-      exact accepted.2
-    · simp [parseAt, compact_preserves_preference reference address wanted explicit]
+      exact accepted.2.2
+    · split
+      · rename_i accepted
+        simp at accepted
+        exact accepted.2.2
+      · simp [parseAt, compact_preserves_preference reference address wanted explicit]
 
 theorem compact_at_no_longer (fallback : Logic.Tense) (reference : Option Action)
-    (address : Addressee) (wanted : Action) :
+    (address : Addressee) (wanted : Action)
+    (clear : Phonology.unwantedResemblance (compact reference address wanted) = none) :
     (compactAt fallback reference address wanted).length ≤ (compact reference address wanted).length := by
   dsimp only [compactAt]
   split
   · exact Nat.le_refl _
   · split
     · rename_i accepted
-      simp at accepted
+      simp [clear] at accepted
       omega
-    · exact Nat.le_refl _
+    · split
+      · rename_i accepted
+        simp [clear] at accepted
+        omega
+      · exact Nat.le_refl _
+
+theorem compact_at_longer_repairs_resemblance (fallback : Logic.Tense) (reference : Option Action)
+    (address : Addressee) (wanted : Action)
+    (longer : (compact reference address wanted).length < (compactAt fallback reference address wanted).length) :
+    (Phonology.unwantedResemblance (compact reference address wanted)).isSome = true ∧
+      Phonology.unwantedResemblance (compactAt fallback reference address wanted) = none := by
+  dsimp only [compactAt] at longer ⊢
+  split at longer <;> rename_i shape <;> simp only [shape, ite_true] <;> try omega
+  split at longer <;> rename_i chosen <;> simp only [chosen, ite_true]
+  · simp at chosen
+    exact ⟨chosen.1.resolve_left (by omega), chosen.2.1.2⟩
+  · split at longer <;> rename_i chosen <;> simp only [chosen, ite_true] <;> try omega
+    simp at chosen
+    exact ⟨chosen.1.resolve_left (by omega), chosen.2.1.2⟩
 
 theorem compact_at_no_more_frame_triples (fallback : Logic.Tense) (reference : Option Action)
     (address : Addressee) (wanted : Action) :
@@ -351,7 +402,11 @@ theorem compact_at_no_more_frame_triples (fallback : Logic.Tense) (reference : O
     · rename_i accepted
       simp at accepted
       omega
-    · exact Nat.le_refl _
+    · split
+      · rename_i accepted
+        simp at accepted
+        omega
+      · exact Nat.le_refl _
 
 theorem compact_first_word (reference : Option Action) (address : Addressee) (wanted : Action) :
     (compact reference address wanted).head? = some "им" := by

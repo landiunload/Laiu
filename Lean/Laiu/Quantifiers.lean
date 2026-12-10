@@ -38,6 +38,11 @@ def Argument.compact : Argument → Argument
   | .quantified .none noun true => .quantified .some noun false
   | argument => argument
 
+private def Argument.oppositeExistence : Argument → Option Argument
+  | .quantified .some noun false => some (.quantified .none noun false)
+  | .quantified .none noun false => some (.quantified .some noun false)
+  | _ => none
+
 theorem compact_argument_no_longer (argument : Argument) :
     argument.compact.words.length ≤ argument.words.length := by
   cases argument with
@@ -72,6 +77,17 @@ def Clause.compactArguments (clause : Clause) : Clause :=
   { clause with agent := if clause.jointly then clause.agent else clause.agent.compact
                 patient := clause.patient.compact }
 
+private def Clause.movePredicateNegation (clause : Clause) : Option Clause := do
+  if !clause.predicate.negative then none else
+    let predicate := { clause.predicate with negative := false }
+    if clause.passive then
+      if clause.jointly then none else
+        let agent ← clause.agent.oppositeExistence
+        return { clause with agent, predicate }
+    else
+      let patient ← clause.patient.oppositeExistence
+      return { clause with patient, predicate }
+
 def Clause.needsQuantifiedPatientMarker (clause : Clause) : Bool :=
   !clause.passive && clause.patient.words.head? == some "иам" &&
     (Voice.predicateWords clause.predicate false).getLast?.any (Phonology.hasSameVowelBoundary · "иам")
@@ -82,9 +98,21 @@ def Clause.markPatientForSpeech (clause : Clause) : Bool :=
     | .quantified .. => clause.needsQuantifiedPatientMarker) ||
     Voice.junctionCount (clause.render true) < Voice.junctionCount clause.render)
 
+private def Clause.speechForm (clause : Clause) (markPatient : Bool := false) : Clause × Bool :=
+  let base := clause.compactArguments
+  let marked := markPatient || base.markPatientForSpeech
+  match base.movePredicateNegation with
+  | none => (base, marked)
+  | some shorter =>
+    let shorterMarked := markPatient || shorter.markPatientForSpeech
+    let candidate := shorter.render shorterMarked
+    let baseline := base.render marked
+    if candidate.length ≤ baseline.length && Voice.junctionCount candidate ≤ Voice.junctionCount baseline &&
+        (Phonology.unwantedResemblance candidate).isNone then (shorter, shorterMarked) else (base, marked)
+
 def Clause.renderForSpeech (clause : Clause) (markPatient : Bool := false) : List String :=
-  let shorter := clause.compactArguments
-  shorter.render (markPatient || shorter.markPatientForSpeech)
+  let choice := clause.speechForm markPatient
+  choice.1.render choice.2
 
 private def commutingArguments (jointly : Bool) : Argument → Argument → Bool
   | .named _, _ | _, .named _ => true
@@ -102,15 +130,18 @@ def Clause.voiceMayChange (clause : Clause) : Bool := !clause.predicate.negative
 
 /-- Choose between voices when the context lets either participant come first. -/
 def Clause.compactVoice (clause : Clause) : Clause × Bool :=
-  let base := clause.compactArguments
-  let marked := base.markPatientForSpeech
+  let chosen := clause.speechForm
+  let base := chosen.1
+  let marked := chosen.2
   let baseline := base.render marked
-  let other := { base with passive := !base.passive }
+  -- The change of voice can remove a junction that blocks moving ли on its own.
+  let alternateBase := clause.compactArguments.movePredicateNegation.getD base
+  let other := { alternateBase with passive := !alternateBase.passive }
   let otherMarked := other.markPatientForSpeech
   let candidate := other.render otherMarked
   let first := Voice.junctionCount baseline
   let second := Voice.junctionCount candidate
-  if base.voiceMayChange && (Phonology.unwantedResemblance candidate).isNone &&
+  if alternateBase.voiceMayChange && (Phonology.unwantedResemblance candidate).isNone &&
       (second < first || (second == first && candidate.length < baseline.length))
     then (other, otherMarked) else (base, marked)
 
@@ -206,6 +237,86 @@ theorem compact_arguments_keeps_meaning {α : Type _} (world : Situation α) (cl
     (world.action { clause.predicate with negative := false }) clause.agent clause.jointly scope))
   simp only [Clause.holds, Clause.compactArguments, patient, agent]
 
+private theorem opposite_patient_denies_original {α : Type _} (world : Situation α)
+    {original changed : Argument} (opposite : original.oppositeExistence = some changed) (scope : α → Prop) :
+    bindPatient world changed scope ↔ ¬ bindPatient world original scope := by
+  classical
+  cases original with
+  | named => contradiction
+  | quantified quantity noun negative =>
+    cases quantity <;> cases negative <;> simp [Argument.oppositeExistence] at opposite
+    all_goals subst changed; simp [bindPatient, Quantity.bind, deny]
+
+private theorem opposite_agent_denies_original {α : Type _} (world : Situation α)
+    (event : Logic.Group α → α → Prop) {original changed : Argument}
+    (opposite : original.oppositeExistence = some changed) (scope : (α → Prop) → Prop) :
+    bindAgent world event changed false scope ↔ ¬ bindAgent world event original false scope := by
+  classical
+  cases original with
+  | named => contradiction
+  | quantified quantity noun negative =>
+    cases quantity <;> cases negative <;> simp [Argument.oppositeExistence] at opposite
+    all_goals subst changed; simp [bindAgent, Quantity.bind, deny]
+
+theorem moving_predicate_negation_keeps_meaning {α : Type _} (world : Situation α)
+    {clause shorter : Clause} (moved : clause.movePredicateNegation = some shorter) :
+    shorter.holds world ↔ clause.holds world := by
+  cases negative : clause.predicate.negative with
+  | false => simp [Clause.movePredicateNegation, negative] at moved
+  | true =>
+    cases passive : clause.passive with
+    | false =>
+      cases opposite : clause.patient.oppositeExistence with
+      | none => simp [Clause.movePredicateNegation, negative, passive, opposite] at moved
+      | some changed =>
+        have same := funext (fun scope => propext (opposite_patient_denies_original world opposite scope))
+        simp [Clause.movePredicateNegation, negative, passive, opposite] at moved
+        subst shorter
+        simp [Clause.holds, passive, negative, deny, same]
+    | true =>
+      cases jointly : clause.jointly with
+      | true => simp [Clause.movePredicateNegation, negative, passive, jointly] at moved
+      | false =>
+        cases opposite : clause.agent.oppositeExistence with
+        | none => simp [Clause.movePredicateNegation, negative, passive, jointly, opposite] at moved
+        | some changed =>
+          have same := funext (fun scope => propext (opposite_agent_denies_original world
+            (world.action { clause.predicate with negative := false }) opposite scope))
+          simp [Clause.movePredicateNegation, negative, passive, jointly, opposite] at moved
+          subst shorter
+          simp [Clause.holds, passive, negative, jointly, deny, same]
+
+theorem speech_form_keeps_meaning {α : Type _} (world : Situation α) (clause : Clause) (markPatient : Bool) :
+    (clause.speechForm markPatient).1.holds world ↔ clause.holds world := by
+  have compact := compact_arguments_keeps_meaning world clause
+  simp only [Clause.speechForm]
+  split
+  · exact compact
+  · rename_i moved
+    split
+    · exact (moving_predicate_negation_keeps_meaning world moved).trans compact
+    · exact compact
+
+theorem moving_negation_does_not_add_words (clause : Clause) (markPatient : Bool) :
+    (clause.renderForSpeech markPatient).length ≤
+      (clause.compactArguments.render (markPatient || clause.compactArguments.markPatientForSpeech)).length := by
+  dsimp only [Clause.renderForSpeech, Clause.speechForm]
+  split
+  · exact Nat.le_refl _
+  · split
+    · rename_i chosen
+      simp at chosen
+      exact chosen.1.1
+    · exact Nat.le_refl _
+
+private theorem alternate_base_keeps_meaning {α : Type _} (world : Situation α) (clause : Clause) :
+    (clause.compactArguments.movePredicateNegation.getD clause.speechForm.1).holds world ↔ clause.holds world := by
+  cases moved : clause.compactArguments.movePredicateNegation with
+  | none => simpa [moved] using speech_form_keeps_meaning world clause false
+  | some shorter =>
+    simpa [moved] using
+      (moving_predicate_negation_keeps_meaning world moved).trans (compact_arguments_keeps_meaning world clause)
+
 private theorem fixed_arguments_commute {α : Type _} (world : Situation α)
     (event : Logic.Group α → α → Prop) (jointly : Bool) (agent patient : Argument)
     (stable : commutingArguments jointly agent patient = true) :
@@ -273,16 +384,16 @@ theorem compact_voice_keeps_meaning {α : Type _} (world : Situation α) (clause
   split
   · rename_i selected
     simp at selected
-    exact (changing_voice_keeps_meaning world _ selected.1.1).trans (compact_arguments_keeps_meaning world clause)
-  · exact compact_arguments_keeps_meaning world clause
+    exact (changing_voice_keeps_meaning world _ selected.1.1).trans (alternate_base_keeps_meaning world clause)
+  · exact speech_form_keeps_meaning world clause false
 
 theorem preferred_voice_adds_no_junctions (clause : Clause) :
     Voice.junctionCount clause.renderPreferredVoice ≤ Voice.junctionCount clause.renderForSpeech := by
-  dsimp only [Clause.renderPreferredVoice, Clause.compactVoice, Clause.renderForSpeech, Bool.false_or]
+  dsimp only [Clause.renderPreferredVoice, Clause.compactVoice, Clause.renderForSpeech]
   split
   · rename_i selected
     simp at selected
-    simp only [Bool.false_or]
+    dsimp
     omega
   · exact Nat.le_refl _
 

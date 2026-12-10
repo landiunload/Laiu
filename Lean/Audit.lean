@@ -2644,7 +2644,7 @@ private def checkQuantifiedClauses (markdown : String) : IO Unit := do
       s!"«{text}» меняет способ участия."
 
   for (long, short) in [("и пи ли иам ир", "и пи нэ ир"), ("и пи ли нэ ир", "и пи ас иам ир"),
-      ("ли иам ир мил ам ир", "нэ ир мил ам ир"), ("и ли пи иам ир", "и ли пи ас иам ир")] do
+      ("ли иам ир мил ам ир", "нэ ир мил ам ир")] do
     let some clause := Quantifiers.parse (spokenTokens long) | throw (IO.userError s!"Не разобрано «{long}».")
     require (clause.renderForSpeech == spokenTokens short &&
       Quantifiers.parse (spokenTokens short) == some clause.compactArguments)
@@ -2731,6 +2731,93 @@ private def checkQuantifiedVoice (markdown : String) : IO Unit := do
     let some clause := Quantifiers.parse (spokenTokens text) | throw (IO.userError s!"Не разобрано «{text}».")
     require (!clause.voiceMayChange && clause.renderPreferredVoice == clause.renderForSpeech)
       s!"Смена залога меняет область квантора или отрицания в «{text}»."
+
+private def checkQuantifiedNegation (markdown : String) : IO Unit := do
+  let sectionLines := (markdown.splitOn "\n").dropWhile (·.trimAscii.toString != "#### Отрицание внутри квантора")
+  let rows := sectionLines.tail.takeWhile (!·.startsWith "#") |>.filterMap fun line => do
+    let [first, second, _] := cells line | none
+    return (← codeWord first, ← codeWord second)
+  require (rows.length == 4) "Нужны четыре примера сокращённого отрицания."
+  for (first, short) in rows do
+    let some clause := Quantifiers.parse (spokenTokens first) | throw (IO.userError s!"Не разобрано «{first}».")
+    let some changed := Quantifiers.parse (spokenTokens short) | throw (IO.userError s!"Не разобрано «{short}».")
+    require (clause.renderForSpeech == spokenTokens short && clause.predicate.negative &&
+      !changed.predicate.negative && clause.passive == changed.passive &&
+      (if clause.passive then clause.patient == changed.patient else clause.agent == changed.agent))
+      s!"Сокращение в «{short}» меняет первую группу или её область действия."
+
+  for unchanged in ["иам вус ли сэ пи рэн иам ир", "ли ам ир пи иам ир", "иам ир ли сэ пи рэн и",
+      "ам ир ли пи ам ир", "иам там ли сэ ко рэн ам ир наау"] do
+    let some clause := Quantifiers.parse (spokenTokens unchanged) |
+      throw (IO.userError s!"Не разобрано «{unchanged}».")
+    require (Quantifiers.parse clause.renderForSpeech == some clause)
+      s!"Сокращение в «{unchanged}» меняет область действия или ухудшает стык."
+
+  let original := spokenTokens "а ли сэ пи рэн иам ир"
+  let some passive := Quantifiers.parse original | throw (IO.userError "Не разобран пассив с известным дополнением.")
+  require (passive.renderForSpeech == original && passive.renderPreferredVoice == spokenTokens "нэ ир пи а")
+    "Смена залога должна позволить сократить отрицание без стыка рэн нэ."
+
+  let all := Quantifiers.Quantity.participation .all
+  let outerArguments : List Quantifiers.Argument := [.named "а", .named "вус", .quantified all "ир" false,
+    .quantified all "там" false, .quantified .some "ир" false, .quantified .none "там" false,
+    .quantified all "ир" true]
+  let sound := Phonology.withoutSoundLength ∘ String.join
+  let mut profiles : Std.HashMap String Quantifiers.Clause := {}
+  let mut voiceProfiles : Std.HashMap String Quantifiers.Clause := {}
+  let mut checked := 0
+  let mut changed := 0
+  let mut shorter := 0
+  let mut saved := 0
+  let mut voiceShorter := 0
+  let mut voiceSaved := 0
+  for passive in [false, true] do
+    for verb in [Voice.Verb.see, .build, .love] do
+      for time in [Syntax.Time.implicit, .past, .future] do
+        for (written, opposite) in [(Quantifiers.Quantity.some, Quantifiers.Quantity.none), (.none, .some)] do
+          for noun in ["ир", "там", "тив", "вус"] do
+            for outer in outerArguments do
+              let inner : Quantifiers.Argument := .quantified written noun false
+              let shorterInner : Quantifiers.Argument := .quantified opposite noun false
+              let predicate : Voice.Predicate := ⟨verb, true, .neutral, time, false, none⟩
+              let source : Quantifiers.Clause := if passive then ⟨true, inner, outer, predicate, false⟩
+                else ⟨false, outer, inner, predicate, false⟩
+              let expected := if passive then { source with agent := shorterInner, predicate.negative := false }
+                else { source with patient := shorterInner, predicate.negative := false }
+              let base := source.render source.markPatientForSpeech
+              let selected := source.renderForSpeech
+              let read := Quantifiers.parse selected
+              let profile := sound selected
+              require ((read == some source || read == some expected) && selected.length ≤ base.length &&
+                Voice.junctionCount selected ≤ Voice.junctionCount base &&
+                (profiles[profile]?).all (· == expected))
+                s!"В «{String.intercalate " " selected}» изменились время, квантор или звуковая граница."
+              checkSpeechGroup "Отрицание внутри квантора" selected
+              profiles := profiles.insert profile expected
+              checked := checked + 1
+              if read == some expected then changed := changed + 1
+              if selected.length < base.length then
+                shorter := shorter + 1
+                saved := saved + (base.length - selected.length)
+              let preferred := source.renderPreferredVoice
+              let preferredProfile := sound preferred
+              let spokenJunctions := Voice.junctionCount selected
+              let preferredJunctions := Voice.junctionCount preferred
+              let sameVoice := Quantifiers.parse preferred == read
+              let oppositeVoice := Quantifiers.parse preferred == some { expected with passive := !passive }
+              require ((sameVoice || (expected.voiceMayChange && oppositeVoice)) &&
+                preferredJunctions ≤ spokenJunctions &&
+                (preferredJunctions < spokenJunctions || preferred.length ≤ selected.length) &&
+                (voiceProfiles[preferredProfile]?).all (fun earlier => earlier == expected ||
+                  (expected.voiceMayChange && { earlier with passive := expected.passive } == expected)))
+                s!"В «{String.intercalate " " preferred}» смена залога меняет область отрицания либо ухудшает стык."
+              checkSpeechGroup "Отрицание при смене залога" preferred
+              voiceProfiles := voiceProfiles.insert preferredProfile expected
+              if preferred.length < selected.length then
+                voiceShorter := voiceShorter + 1
+                voiceSaved := voiceSaved + (selected.length - preferred.length)
+  IO.println s!"Отрицание при кванторах: {checked} форм, квантор изменён в {changed}, короче — {shorter}, убрано слов — {saved}, звуковых профилей — {profiles.size}."
+  IO.println s!"Отрицание при смене залога: ещё короче — {voiceShorter}, убрано слов — {voiceSaved}, звуковых профилей — {voiceProfiles.size}."
 
 private def checkAgreements (markdown : String) : IO Unit := do
   let sectionLines := (markdown.splitOn "\n").dropWhile (·.trimAscii.toString != "### Согласие и отказ")
@@ -3069,6 +3156,7 @@ def main (args : List String) : IO Unit := do
   checkClearPronouns grammar
   checkQuantifiedClauses grammar
   checkQuantifiedVoice grammar
+  checkQuantifiedNegation grammar
   checkAffection grammar
   checkRestrictions grammar
   checkRestrictionProfiles

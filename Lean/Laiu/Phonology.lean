@@ -107,8 +107,8 @@ example : withoutSoundLength "аррилубоу" ≠ withoutSoundLength "ари
 private def avoidedProfiles : List String :=
   -- Russian, Spanish/Portuguese, then English (two approximations of /æ/).
   ["каки", "кака", "сука", "пута", "путо", "мэко", "мэку", "паки", "пэки",
-   -- French and Italian, including documented variants with doubled consonants.
-   "пипи", "пиппи", "какка", "куло", "попо", "поппо",
+   -- Italian, including documented variants with doubled consonants.
+   "какка", "куло", "попо", "поппо",
    -- Japanese; the latter projects unrounded [ɯ] to the nearest Laiu vowel.
    "бака", "кусо"]
 
@@ -124,8 +124,7 @@ def unwantedResemblance : List String → Option (List String)
 example : unwantedResemblance ["а", "каа", "ки", "куа"] = some ["каа", "ки"] := by decide
 example : unwantedResemblance ["ла", "пуу", "та"] = some ["пуу", "та"] := by decide
 example : unwantedResemblance ["а", "ку", "ло", "ил"] = some ["ку", "ло"] := by decide
-example : unwantedResemblance ["у", "пи", "пи", "ар"] = some ["пи", "пи"] := by decide
-example : unwantedResemblance ["у", "пи", "лэ", "пи", "ар"] = none := by decide
+example : unwantedResemblance ["у", "пи", "пи", "ар"] = none := by decide
 example : unwantedResemblance ["и", "кэ", "ло", "ка", "ил"] = none := by decide
 example : unwantedResemblance ["баа", "ка"] = some ["баа", "ка"] := by decide
 example : unwantedResemblance ["ку", "со"] = some ["ку", "со"] := by decide

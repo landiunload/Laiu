@@ -1946,10 +1946,14 @@ private def checkContinuingPreferenceExamples (markdown : String) : IO Unit := d
 
   let see : Preference.Action := ⟨"а", ["пи", "пи", "ар"]⟩
   for (anchor, time) in [(Logic.Tense.past, "ло"), (.present, "лэ"), (.future, "лу")] do
-    let selected := Preference.compactAt anchor none .one see
-    require (selected == ["им", "а", "ми", "пи", time, "пи", "ар"] &&
+    let marked : Preference.Action := ⟨"а", ["пи", time, "пи", "ар"]⟩
+    let selected := Preference.compactAt anchor none .one marked
+    require (selected == ["им", "а", "ми", "пи", "пи", "ар"] &&
       Preference.parseAt anchor none selected == some (.one, see))
-      "Частица между повторами должна разделять созвучие и сохранять время из контекста."
+      "Повтор должен наследовать время без лишней частицы."
+  let futureSee : Preference.Action := ⟨"а", ["пи", "лу", "пи", "ар"]⟩
+  require (Preference.compactAt .present none .one futureSee == ["им", "а", "ми", "пи", "лу", "пи", "ар"])
+    "Частица нужна, если действие происходит в другое время."
   let markedSee : Preference.Action := ⟨"а", ["пи", "лэ", "пи", "ар"]⟩
   require (Preference.compactAt .present (some see) .one markedSee == Preference.short .one &&
     Preference.compactAt .present (some markedSee) .one see == Preference.short .one)
@@ -2098,8 +2102,6 @@ private def checkSelectiveModalTime : IO Unit := do
   let mut profiles : Std.HashMap String (Directives.Addressee × Preference.Action) := {}
   let mut checked := 0
   let mut shorter := 0
-  let mut longer := 0
-  let mut repaired := 0
   for verb in Morphology.verbs do
     for time in [Syntax.Time.implicit, .past, .present, .future] do
       for seeTime in [Syntax.Time.implicit, .present] do
@@ -2114,7 +2116,6 @@ private def checkSelectiveModalTime : IO Unit := do
                 let baseline := Preference.compact none address action
                 let chosen := Preference.compactAt .present none address action
                 let meaning := (address, Preference.normalizeTime .present address action)
-                let hadResemblance := (Phonology.unwantedResemblance baseline).isSome
                 let profile := signature chosen
                 require (Preference.parseAt .present none chosen == some meaning &&
                   (profiles[profile]?).all (· == meaning))
@@ -2123,15 +2124,13 @@ private def checkSelectiveModalTime : IO Unit := do
                   (Phonology.sharedConsonantBoundaries chosen).length ≤
                     (Phonology.sharedConsonantBoundaries baseline).length &&
                   Preference.repeatedFrameTriples chosen ≤ Preference.repeatedFrameTriples baseline &&
-                  (chosen.length ≤ baseline.length || hadResemblance))
+                  chosen.length ≤ baseline.length)
                   s!"«{String.intercalate " " chosen}» добавляет стыки, тройные рамки или лишнее слово."
                 checkSpeechGroup "Продолжительные действия в цепочке" chosen
                 profiles := profiles.insert profile meaning
                 checked := checked + 1
-                if hadResemblance then repaired := repaired + 1
                 if chosen.length < baseline.length then shorter := shorter + 1
-                if chosen.length > baseline.length then longer := longer + 1
-  IO.println s!"Продолжительные действия в цепочке: {checked} форм, {profiles.size} звуковых профилей; короче — {shorter}, длиннее — {longer}, устранено созвучий в формах — {repaired}."
+  IO.println s!"Продолжительные действия в цепочке: {checked} форм, {profiles.size} звуковых профилей, короче — {shorter}."
 
 private def checkNestedPreferenceFrames (markdown : String) : IO Unit := do
   let sectionLines := (markdown.splitOn "\n").dropWhile (·.trimAscii.toString != "##### Действие внутри группы")

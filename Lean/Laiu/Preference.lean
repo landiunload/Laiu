@@ -259,24 +259,45 @@ def compact (reference : Option Action) (address : Addressee) (wanted : Action) 
 
 private def writtenTime (word : String) : Option Logic.Tense := (Syntax.takeTime [word]).1.written
 
+private def removableTime (words : List String) : Option (Syntax.Time × List String) := do
+  let body := predicateBody words
+  let verb :: rest := body | none
+  let (time, after) := Syntax.takeTime rest
+  let written ← time.written
+  let adverbTimes := words.filterMap fun word =>
+    (TemporalAdverbs.splitAdverb [word]).bind (fun (adverb, _) => adverb.tense)
+  if adverbTimes.all (· == written) then
+    return (time, words.take (words.length - body.length) ++ verb :: after)
+  else none
+
+private def shareFrameTime (parent : Logic.Tense) (frame : List String) : Option (List String) := do
+  if frame.countP (fun word => (writtenTime word).any (· != parent)) < 2 then none else
+  let inside ← Frames.parse (frame.drop 1).dropLast
+  let (connector, operands) ← actionOperands (Frames.chunks inside)
+  let timed ← operands.mapM fun operand => do
+    let words := operand.flatten
+    if isPlainOperand words then removableTime words else none
+  let (time, first) :: (nextTime, second) :: rest := timed | none
+  if time.written != some parent && nextTime == time && rest.all (fun action => action.1 == time) then
+    let body := [connector.word].intercalate (first :: second :: rest.map Prod.snd)
+    return "тэ" :: (body ++ "эт" :: time.words)
+  else none
+
 private def withoutInheritedParticle (fallback : Logic.Tense)
     (operand : List (List String)) : Option (List String) := do
   match operand with
-  | ["тэ" :: _] => return operand.flatten
+  | [frame@("тэ" :: _)] => return (shareFrameTime fallback frame).getD frame
   | [frame@("тэ" :: body), [word]] =>
     let time ← writtenTime word
-    return if time == fallback && startsSharedAction body.dropLast then frame else operand.flatten
+    return if time == fallback && startsSharedAction body.dropLast then
+      (shareFrameTime fallback frame).getD frame
+    else operand.flatten
   | _ =>
     let words := operand.flatten
     if !isPlainOperand words then none else
-      let verb :: rest := predicateBody words | none
-      let (time, after) := Syntax.takeTime rest
-      let adverbTimes := words.filterMap fun word =>
-        (TemporalAdverbs.splitAdverb [word]).bind (fun (adverb, _) => adverb.tense)
-      if time.written == some fallback && adverbTimes.all (· == fallback) then
-        let modifiers := words.take (words.length - (verb :: rest).length)
-        return modifiers ++ verb :: after
-      else return words
+      match removableTime words with
+      | some (time, shorter) => return if time.written == some fallback then shorter else words
+      | none => return words
 
 private def shortenTimeLevel (fallback : Logic.Tense) (words : List (List String)) : Option (List String) :=
   match actionOperands words with
@@ -322,7 +343,7 @@ private def mergeSameConnector (connector : Logic.Connector) (operand : List (Li
     else none
   collapsed.getD (unwrapOperand operand)
 
-private def mergeActionLevel (words : List (List String)) : List String :=
+private def mergeActionLevel (mergeConnectives : Bool) (words : List (List String)) : List String :=
   match words with
   | ["тэ" :: framed] =>
     let body := framed.dropLast
@@ -333,24 +354,25 @@ private def mergeActionLevel (words : List (List String)) : List String :=
   | _ =>
     match actionOperands words with
     | some (connector, operands) =>
-      let merge := if connector != .one && operands.all isActionOperand then
+      let merge := if mergeConnectives && connector != .one && operands.all isActionOperand then
         mergeSameConnector connector else unwrapOperand
       [connector.word].intercalate (operands.map merge)
     | none => unwrapTimedOperand words
 
-/-- Remove a duplicate scope and merge equal nonexclusive connectives within a dependent scope. -/
-def normalizeGroups (address : Addressee) (action : Action) : Action :=
+private def rewriteGroups (mergeConnectives : Bool) (address : Addressee) (action : Action) : Action :=
   if action.first != address.person.word || !action.rest.contains "тэ" then action else
     let dependent := startsSharedAction ∘ Frames.render
     let merged := (Frames.parse action.rest).bind
-      (Frames.rewriteLevels? (some ∘ mergeActionLevel) dependent)
+      (Frames.rewriteLevels? (some ∘ mergeActionLevel mergeConnectives) dependent)
     { action with rest := merged.getD action.rest }
 
+/-- Remove a duplicate scope and merge equal nonexclusive connectives within a dependent scope. -/
+def normalizeGroups (address : Addressee) (action : Action) : Action := rewriteGroups true address action
+
 def normalizeAt (fallback : Logic.Tense) (address : Addressee) (action : Action) : Action :=
-  let grouped := normalizeGroups address action
-  let timed := normalizeTime fallback address grouped
-  -- An omitted group time can expose another redundant frame.
-  if timed == grouped then timed else normalizeGroups address timed
+  -- Remove duplicate wrappers before deciding which groups carry their own time.
+  let unwrapped := rewriteGroups false address action
+  normalizeGroups address (normalizeTime fallback address unwrapped)
 
 def parseAt (fallback : Logic.Tense) (reference : Option Action) (words : List String) :
     Option (Addressee × Action) :=

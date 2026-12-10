@@ -2139,8 +2139,9 @@ private def checkScopedModalTime (markdown : String) : IO Unit := do
               for groupFirst in [false, true] do
                 let written := join groupFirst ["ки", outsideTime]
                   ["тэ", "ву", eatTime, "эу", "нум", drinkTime, "ил", "эт", groupTime]
-                let nested := ["тэ", "ву"] ++ timeUnless eatTime groupTime ++ ["эу", "нум"] ++
-                  timeUnless drinkTime groupTime ++ ["ил", "эт"] ++ timeUnless groupTime parentWord
+                let expectedTime := if groupTime == parentWord && eatTime == drinkTime then eatTime else groupTime
+                let nested := ["тэ", "ву"] ++ timeUnless eatTime expectedTime ++ ["эу", "нум"] ++
+                  timeUnless drinkTime expectedTime ++ ["ил", "эт"] ++ timeUnless expectedTime parentWord
                 let expected : Preference.Action := ⟨address.person.word,
                   join groupFirst ("ки" :: timeUnless outsideTime parentWord) nested⟩
                 let action : Preference.Action := ⟨address.person.word, written⟩
@@ -2159,6 +2160,75 @@ private def checkScopedModalTime (markdown : String) : IO Unit := do
                 if selected.length < baseline.length then shorter := shorter + 1
                 saved := saved + (baseline.length - selected.length)
   IO.println s!"Время группы: {checked} форм, короче — {shorter}, убрано слов — {saved}, звуковых профилей — {profiles.size}."
+
+private def checkCommonGroupTime (markdown : String) : IO Unit := do
+  let sectionLines := (markdown.splitOn "\n").dropWhile (·.trimAscii.toString != "##### Одна частица на несколько действий")
+  let rows := sectionLines.tail.takeWhile (!·.startsWith "#") |>.filterMap fun line => do
+    let [full, short, _] := cells line | none
+    return (← codeWord full, ← codeWord short)
+  require (rows.length == 3) "Нужны три примера общей частицы времени."
+  for (full, short) in rows do
+    let some (address, action) := Preference.parse none (spokenTokens full) |
+      throw (IO.userError s!"Не разобрано условие «{full}».")
+    let some (_, context) := Preference.parse none (spokenTokens short) |
+      throw (IO.userError s!"Не разобрано условие «{short}».")
+    let selected := spokenTokens short
+    require (Preference.compactAt .present none address action == selected &&
+      Preference.parseAt .present none selected == Preference.parseAt .present none (spokenTokens full) &&
+      Preference.compactAt .present (some context) address action == Preference.short address)
+      s!"«{short}» меняет порядок, союз или время в «{full}»."
+
+  for full in ["ки на тэ ву лу эу нум ло ил эт", "ки на тэ о ву лу эу нум лу ил эт",
+      "ки на тэ нум ло лулу эу но ло эт"] do
+    let action : Preference.Action := ⟨"а", spokenTokens full⟩
+    require (Preference.normalizeAt .present .one action == action)
+      s!"В «{full}» разные времена или самостоятельная группа требуют явной записи."
+
+  let times := [(Logic.Tense.past, "ло"), (.present, "лэ"), (.future, "лу")]
+  let connectors := [Logic.Connector.all, .any, .one]
+  let actions : List (List (List String × String × List String)) := [
+    [([], "ву", []), ([], "нум", ["ил"])],
+    [(["ли"], "пи", ["пи", "ар"]), ([], "роки", ["эн", "тив"])],
+    [([], "но", []), ([], "му", ["ил", "куа", "о"])],
+    [([], "ву", []), ([], "нум", ["ил"]), ([], "но", [])]
+  ]
+  let join (outside : Logic.Connector) (groupFirst : Bool) (group : List String) : List String :=
+    if groupFirst then group ++ [outside.word, "ки"] else "ки" :: outside.word :: group
+  let mut profiles : Std.HashMap String (Directives.Addressee × Preference.Action) := {}
+  let mut checked := 0
+  let mut shortened := 0
+  let mut saved := 0
+  for (parent, parentWord) in times do
+    for (time, word) in times do
+      if time != parent then
+        for address in [Directives.Addressee.one, .group, .polite] do
+          for outside in connectors do
+            for inside in connectors do
+              for groupFirst in [false, true] do
+                for operands in actions do
+                  let written := [inside.word].intercalate (operands.map fun (prefixWords, verb, tail) =>
+                    prefixWords ++ verb :: word :: tail)
+                  let single := [inside.word].intercalate (operands.map fun (prefixWords, verb, tail) =>
+                    prefixWords ++ verb :: tail)
+                  let action : Preference.Action := ⟨address.person.word,
+                    join outside groupFirst ("тэ" :: (written ++ ["эт"]))⟩
+                  let expected : Preference.Action := ⟨address.person.word,
+                    join outside groupFirst ("тэ" :: (single ++ ["эт", word]))⟩
+                  let baseline := Preference.compact none address action
+                  let selected := Preference.compactAt parent none address action
+                  let profile := parentWord ++ ":" ++ Phonology.withoutSoundLength (String.join selected)
+                  require (Preference.normalizeAt parent address action == expected &&
+                    Preference.normalizeAt parent address expected == expected &&
+                    Preference.parseAt parent none selected == some (address, expected) &&
+                    (profiles[profile]?).all (· == (address, expected)) && selected.length ≤ baseline.length &&
+                    Preference.repeatedFrameTriples selected ≤ Preference.repeatedFrameTriples baseline)
+                    s!"В «{String.intercalate " " selected}» сдвинулись время или граница группы."
+                  checkSpeechGroup "Одна частица на несколько действий" selected
+                  profiles := profiles.insert profile (address, expected)
+                  checked := checked + 1
+                  if selected.length < baseline.length then shortened := shortened + 1
+                  saved := saved + (baseline.length - selected.length)
+  IO.println s!"Общее время после рамки: {checked} форм, короче — {shortened}, убрано слов — {saved}, звуковых профилей — {profiles.size}."
 
 private def checkSelectiveModalTime : IO Unit := do
   let signature := Phonology.withoutSoundLength ∘ String.join
@@ -2432,7 +2502,7 @@ private def checkNestedPreferenceFrames (markdown : String) : IO Unit := do
         s!"Сокращённая цепочка «{String.intercalate " " shortened}» теряет смысл или границу."
       checkSpeechGroup "Вложенное условие" shortened
       timedProfiles := timedProfiles.insert profile meaning
-      if Preference.normalizeGroups address action != action then
+      if meaning.2.rest.count "тэ" < action.rest.count "тэ" then
         let some (_, spoken) := Preference.parse none shortened |
           throw (IO.userError "Короткую форму нельзя разобрать.")
         require (spoken.rest.count "тэ" < action.rest.count "тэ")
@@ -2836,6 +2906,7 @@ def main (args : List String) : IO Unit := do
   checkSharedPreferenceFrames modality
   checkModalTime modality
   checkScopedModalTime modality
+  checkCommonGroupTime modality
   checkSelectiveModalTime
   checkHomogeneousPreferenceExamples modality
   checkSinglePreferenceScopes modality

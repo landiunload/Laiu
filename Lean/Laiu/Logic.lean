@@ -232,6 +232,20 @@ theorem omitting_matching_particle_preserves_dependent_times (fallback fixed : T
       (resolveTense fallback none (some fixed)).map (fun time => actionTenses time .dependent actions) := by
   rw [matching_particle_is_redundant]
 
+/-- Put the common time on the group if each action already states it and its adverb agrees. -/
+theorem moving_common_time_to_group (parent shared : Tense) (adverbs : List (Option Tense))
+    (agrees : ∀ adverb ∈ adverbs, adverb = none ∨ adverb = some shared) :
+    actionTensesWithAdverbs parent .dependent (adverbs.map (fun adverb => (some shared, adverb))) =
+      actionTensesWithAdverbs shared .dependent (adverbs.map (fun adverb => (none, adverb))) := by
+  induction adverbs with
+  | nil => rfl
+  | cons adverb tail ih =>
+    have first : resolveTense parent (some shared) adverb = resolveTense shared none adverb := by
+      rcases agrees adverb (by simp) with rfl | rfl <;> simp [resolveTense]
+    have rest := ih (fun word member => agrees word (by simp [member]))
+    simp only [actionTensesWithAdverbs, List.map_cons, inheritedTense, List.mapM_cons] at rest ⊢
+    rw [first, rest]
+
 example :
     actionTenses .past .dependent [none, some .present, none] =
       [.past, .present, .past] := by

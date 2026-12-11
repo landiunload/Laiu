@@ -203,6 +203,26 @@ class ListeningReportTests(TestCase):
         self.assertIn("| Отказ в ответ на вопрос о дереве |", report)
         self.assertIn("Идентификатор сверён", report)
 
+    def test_affection_rates_canon_and_experiments_without_a_demo_voice(self):
+        trial, predictions = load_listening_material(study="affection")
+        self.assertNotIn("audio", trial)
+        self.assertEqual(len(listening_phrases(trial)), 11)
+        self.assertEqual(list(predictions.values()), ["сохраняется"] * 3)
+        vowel, link = trial["preference"][-2:]
+        self.assertEqual(vowel["phrases"], ["нулун, мо но.", "нулан, мо но."])
+        self.assertEqual(link["phrases"], ["нулун, мо но.", "нумун, мо но."])
+        result = self.make_result({**trial, "audioSet": "a" * 64})
+        with self.assertRaisesRegex(ValueError, "живую запись"):
+            check_result(result, trial)
+        result["source"] = "human"
+        checked = check_result(result, trial)
+        self.assertEqual(tuple(map(len, checked)), (6, 10))
+        groups = {("human", result["audioSet"]): [checked]}
+        report = "\n".join(render_report(trial, predictions, groups, set(), 0))
+        self.assertIn("# Луночка, спи", report)
+        self.assertIn("| `нулун, мо но.` | `нулан, мо но.` |", report)
+        self.assertIn("| `нулун, мо но.` | `нумун, мо но.` |", report)
+
     def test_groups_legacy_and_current_exports_without_counting_copies(self):
         demo = self.make_result()
         legacy = self.make_result()

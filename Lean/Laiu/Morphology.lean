@@ -130,10 +130,11 @@ theorem repetition_forms_are_fresh :
 def nonAffectionateForms : List String :=
   basicReservedForms ++ possessiveForms ++ extraPersonForms ++ repetitionForms
 
-def affectionateEnding : String := "ан"
+def affectionateEnding : String := "ун"
 
 def affectionateForm (noun : String) : String :=
-  let onset := if noun.toList.getLast?.any Lexicon.vowels.contains then "л" else ""
+  let onset := if noun.toList.getLast?.any (fun sound => Lexicon.vowels.contains sound || sound == 'с')
+    then "л" else ""
   noun ++ onset ++ affectionateEnding
 
 def affectionateForms : List String := nouns.map affectionateForm

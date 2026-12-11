@@ -476,6 +476,44 @@ private def checkQuantifierListening (markdown : String) : IO Unit := do
       checkSpeechGroup "Проба кванторов" words
   IO.println "Кванторы на слух: 3 пары на разборчивость, 3 пары с одним смыслом, 12 реплик для записи."
 
+private def checkAffectionListening (markdown : String) : IO Unit := do
+  let readings := recognitionRows markdown "### Разборчивость ласковых обращений"
+  let ratings := listeningRatingRows markdown "### Мягкость ласковых обращений"
+  let expected := [
+    ("ну", "вим", ["мо", "но"]),
+    ("ар", "ари", ["ила", "мо", "ки"]),
+    ("ти", "тив", ["и", "мил", "а"])]
+  let paired := [("ну", ["мо", "но"]), ("вим", ["мо", "но"]), ("ари", ["ила", "мо", "ки"])]
+  let variants := ["нулан", "нумун"]
+  let groups := fun text => (speechGroups text).filter (!·.isEmpty)
+  let read := fun text => do
+    let [address, message] := groups text | none
+    return (← Morphology.readAffectionateAddress address, message)
+  let profile := Phonology.withoutSoundLength ∘ String.join ∘ spokenTokens
+  let syllables := fun text => ((spokenTokens text).map Phonology.syllableCount).sum
+  let phrases := (readings.flatMap fun (first, second, _) => [first, second]) ++
+    (ratings.flatMap fun (_, full, shorter) => [full, shorter])
+  require (readings.length == expected.length &&
+      ratings.map (·.1) == ["moon", "heart", "star", "vowel", "link"] &&
+      (phrases.map profile).eraseDups.length == 11)
+    "Для пробы ласковых обращений нужны одиннадцать различимых записей."
+  for ((first, second, difference), (left, right, message)) in readings.zip expected do
+    require (read first == some (left, message) && read second == some (right, message) &&
+      difference == "сохраняется" && profile first != profile second)
+      s!"Пара «{first} / {second}» должна различать только прозвище."
+  for ((_, full, shorter), (noun, message)) in ratings.zip paired do
+    require (groups full == [["мэли", noun], message] && read shorter == some (noun, message) &&
+      syllables shorter + 1 == syllables full)
+      s!"В «{full} / {shorter}» нужны полное и короткое обращения с одним смыслом."
+  for ((_, first, second), variant) in (ratings.drop paired.length).zip variants do
+    require (read first == some ("ну", ["мо", "но"]) && groups second == [[variant], ["мо", "но"]] &&
+      syllables first == syllables second && !Morphology.reservedForms.contains variant)
+      s!"В «{first} / {second}» должно меняться только проверяемое окончание."
+  for phrase in phrases.eraseDups do
+    for words in groups phrase do
+      checkSpeechGroup "Проба ласковых обращений" words
+  IO.println "Ласковые обращения на слух: 3 пары на разборчивость, 5 пар звучания, 11 реплик для записи."
+
 private def checkSoundRatings (markdown : String) : IO Unit := do
   let sectionLines := (markdown.splitOn "\n").dropWhile (fun line => line.trimAscii.toString != "### Оценка звучания")
   let rows := (sectionLines.tail.takeWhile (!·.startsWith ">")).filterMap fun line => do
@@ -3711,6 +3749,7 @@ def main (args : List String) : IO Unit := do
   checkModalTimeListening sounds
   checkGroupTimeListening sounds
   checkQuantifierListening sounds
+  checkAffectionListening sounds
   checkSoundRatings sounds
   checkMovementProfiles
   checkClearPronounProfiles

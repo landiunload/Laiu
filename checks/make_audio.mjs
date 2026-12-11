@@ -90,10 +90,14 @@ const quantifiers = meaningStudy(
   { file: "quantifiers.js", global: "laiuQuantifiers", study: "quantifiers", recordingOnly: true },
   "Разборчивость кванторов", "Мягкость кванторов",
 );
+const affection = meaningStudy(
+  { file: "affection.js", global: "laiuAffection", study: "affection", recordingOnly: true },
+  "Разборчивость ласковых обращений", "Мягкость ласковых обращений",
+);
 const shortStudies = new Map([
   ["--time", timing], ["--love", love], ["--dialogue", dialogue], ["--invitation", invitation],
   ["--conditions", conditions], ["--modal-time", modalTime], ["--group-time", groupTime],
-  ["--quantifiers", quantifiers],
+  ["--quantifiers", quantifiers], ["--affection", affection],
 ]);
 
 function recordingFiles(trial) {

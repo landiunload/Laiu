@@ -187,6 +187,8 @@ LISTENING_STUDIES = {
         "Разборчивость общего времени", "Мягкость общего времени")),
     "quantifiers": ("quantifiers.js", "laiuQuantifiers", lambda: meaning_listening_rows(
         "Разборчивость кванторов", "Мягкость кванторов")),
+    "affection": ("affection.js", "laiuAffection", lambda: meaning_listening_rows(
+        "Разборчивость ласковых обращений", "Мягкость ласковых обращений")),
 }
 
 
@@ -211,9 +213,9 @@ def load_listening_material(*, study=None):
     if not pairs or trial["pairs"] != pairs or trial["preference"] != preference:
         raise ValueError("Фразы пробы расходятся с фонологией")
     phrases = listening_phrases(trial)
-    if study == "quantifiers":
+    if study in ("quantifiers", "affection"):
         if {"source", "audio", "audioSet"} & trial.keys():
-            raise ValueError("Для пробы кванторов предусмотрена запись живого голоса")
+            raise ValueError("Для этой пробы предусмотрена запись живого голоса")
     else:
         if trial["source"] != "synthetic":
             raise ValueError("Публичная проба должна использовать свой синтетический набор")

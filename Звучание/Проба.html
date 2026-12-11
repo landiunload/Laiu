@@ -69,6 +69,7 @@
         <a href="?study=modal-time">Что сделать сейчас?</a>
         <a href="?study=group-time">Общее время действий</a>
         <a href="?study=quantifiers">Все или кто-то?</a>
+        <a href="?study=affection">Луночка, спи</a>
       </nav>
     </section>
     <section id="recording" hidden aria-labelledby="recordingTitle">
@@ -155,6 +156,7 @@
       ['modal-time', { file: 'modal-time.js', key: 'laiuModalTime', title: 'Что сделать сейчас?' }],
       ['group-time', { file: 'group-time.js', key: 'laiuGroupTime', title: 'Общее время действий' }],
       ['quantifiers', { file: 'quantifiers.js', key: 'laiuQuantifiers', title: 'Все или кто-то?' }],
+      ['affection', { file: 'affection.js', key: 'laiuAffection', title: 'Луночка, спи' }],
     ]);
     const study = studies.get(studyId);
     const suffix = study ? `-${studyId}` : '';

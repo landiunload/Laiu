@@ -110,7 +110,9 @@ private def avoidedProfiles : List String :=
    -- Italian, including documented variants with doubled consonants.
    "какка", "куло", "попо", "поппо",
    -- Japanese; the latter projects unrounded [ɯ] to the nearest Laiu vowel.
-   "бака", "кусо"]
+   "бака", "кусо",
+   -- Russian, for affectionate names.
+   "писун"]
 
 /-- Looks for complete words or runs of up to four words within one speech group. -/
 def unwantedResemblance : List String → Option (List String)
@@ -164,7 +166,7 @@ theorem affectionate_addresses_save_a_syllable :
       let word := Morphology.affectionateForm noun
       syllableCount word + 1 == syllableCount "мэли" + syllableCount noun &&
         vowelBeats word + 1 == vowelBeats "мэли" + vowelBeats noun &&
-        closedSyllableCount word == 1 &&
+        closedSyllableCount word == (if noun.toList.getLast? == some 'с' then 2 else 1) &&
         unwantedResemblance [word] == none) = true := by
   decide
 

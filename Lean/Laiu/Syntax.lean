@@ -277,11 +277,14 @@ private def readRelation : String → Option Relation
   | "эн" => some .source
   | _ => none
 
-private def readPlace : String → Option Place
+def readPlace : String → Option Place
   | "тив" => some .garden
   | "там" => some .house
   | "ти" => some .tree
   | _ => none
+
+@[simp] theorem readPlace_word (place : Place) : readPlace place.word = some place := by
+  cases place <;> rfl
 
 def readSpatial : List String → Option (Option (Relation × Place))
   | [] => some none

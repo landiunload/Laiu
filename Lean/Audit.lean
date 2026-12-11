@@ -549,21 +549,77 @@ private def checkSoundRatings (markdown : String) : IO Unit := do
   IO.println s!"Звучание: {rows.length} пары для оценки сверены с грамматическими моделями."
 
 private def checkSpatialAnswers (markdown : String) : IO Unit := do
-  let sectionLines := (markdown.splitOn "\n").dropWhile (fun line =>
-    line.trimAscii.toString != "### Краткие ответы о месте")
-  let rows := (sectionLines.tail.takeWhile (!·.startsWith "#")).filterMap fun line => do
+  let rows (heading : String) := (sectionLines markdown heading).filterMap fun line => do
     let [question, full, short] := cells line | none
     return (← codeWord question, ← codeWord full, ← codeWord short)
-  require (!rows.isEmpty) "Не найдены короткие ответы на пространственные вопросы."
-  for (question, full, short) in rows do
+  let direct := rows "### Краткие ответы о месте"
+  require (direct.length == 4) "Нужны четыре примера краткого ответа о месте."
+  for (question, full, short) in direct do
     let context := SpatialAnswers.readQuestion (spokenTokens question)
     let fullWords := tokens full
     let shortWords := tokens short
     require (SpatialAnswers.recover context shortWords == some fullWords)
       s!"Ответ «{short}» на «{question}» не даёт полной реплики «{full}»."
-    require (SpatialAnswers.compact context fullWords == shortWords && shortWords.length < fullWords.length)
+    require (SpatialAnswers.compact context fullWords == shortWords && shortWords.length == 1)
       s!"Сокращение «{full}» до «{short}» не подтверждено."
-  IO.println s!"Короткие ответы: {rows.length} примера восстановлены пословно."
+  let several := rows "### Если открыты два вопроса о месте"
+  require (several.map (fun (_, _, reply) => (tokens reply).length) == [2, 5, 1])
+    "В примерах конкурирующих вопросов нужны ответ с предлогом, полная реплика и одно слово."
+  for (questions, full, reply) in several do
+    let contexts := (speechGroups questions).filterMap (fun words => SpatialAnswers.readQuestion words (some .one))
+    require (contexts.length == 2 && SpatialAnswers.compactFrom contexts (tokens full) == tokens reply)
+      s!"Ответ «{reply}» на «{questions}» не соответствует разбору «{full}»."
+  IO.println s!"Ответы о месте: {direct.length} однозначных примера, {several.length} примера с двумя вопросами."
+
+private def checkSpatialReplyProfiles : IO Unit := do
+  let relations : List (String × Syntax.Relation) := [("эмбо", .location), ("эмкуа", .direction), ("эмэн", .source)]
+  let places : List Syntax.Place := [.garden, .house, .tree]
+  let times : List Syntax.Time := [.implicit, .past, .present, .future]
+  let verbs : List Syntax.Travel := [.go, .returnTo, .move]
+  let phases : List Syntax.Phase := [.neutral, .starts, .stops]
+  let movement := relations.flatMap fun (question, relation) =>
+    verbs.flatMap fun travel =>
+      phases.flatMap fun phase =>
+        times.flatMap fun time =>
+          [false, true].map fun result =>
+            let clause : Syntax.Phrase := ⟨.listener, false, phase, travel, time, result, none⟩
+            (question :: Syntax.render clause,
+              (⟨Syntax.render { clause with person := .speaker }, relation⟩ : SpatialAnswers.Context))
+  let copula := times.map fun time =>
+    (["эмбо", "а", "ри"] ++ time.words, (⟨["и", "ри"] ++ time.words, .location⟩ : SpatialAnswers.Context))
+  let questions := movement ++ copula
+  for (question, context) in questions do
+    require (SpatialAnswers.readQuestion question == some context)
+      s!"В «{String.intercalate " " question}» не восстановился пространственный вопрос."
+    for place in places do
+      let full := SpatialAnswers.full context place
+      let marked := SpatialAnswers.marked context place
+      let bare := SpatialAnswers.short place
+      require (SpatialAnswers.compact (some context) full == bare &&
+        [bare, marked].all (fun reply => SpatialAnswers.recover (some context) reply == some full) &&
+        SpatialAnswers.recover none bare == none)
+        s!"Не сохранился смысл ответа «{String.intercalate " " full}»."
+      checkSpeechGroup "Ответ о месте" bare
+  let contexts := (movement.filter fun (_, context) => context.lead.length ≤ 3).map (·.2) ++ copula.map (·.2)
+  let mut bareCount := 0
+  let mut markedCount := 0
+  let mut fullCount := 0
+  for first in contexts do
+    for second in contexts do
+      for place in places do
+        let full := SpatialAnswers.full first place
+        let expected := if first == second then SpatialAnswers.short place
+          else if first.relation != second.relation then SpatialAnswers.marked first place
+          else full
+        require (SpatialAnswers.compactFrom [first, second] full == expected &&
+          SpatialAnswers.compactFrom [second, first] full == expected &&
+          (expected == full || SpatialAnswers.recoverFrom [first, second] expected == some full))
+          s!"Короткий ответ меняет место, действие или время в «{String.intercalate " " full}»."
+        if expected == full then fullCount := fullCount + 1
+        else if expected.length == 1 then bareCount := bareCount + 1
+        else markedCount := markedCount + 1
+  IO.println s!"Ответы о месте: {questions.length} вопросов, {questions.length * places.length} однословных ответов."
+  IO.println s!"Два вопроса о месте: {bareCount} ответов в одно слово, {markedCount} с предлогом, {fullCount} полных."
 
 private def checkTransferAnswers (markdown : String) : IO Unit := do
   let rows := ["### Короткие ответы о передаче", "#### Когда в вопросе есть бэло"].flatMap fun heading =>
@@ -1449,18 +1505,20 @@ private def checkDirectives (markdown : String) : IO Unit := do
       s!"«{short}» не сохраняет разбор «{full}» для адресата «{address}»."
   IO.println s!"Проверены примеры побуждений ({rows.length}). Адресат и действие сохраняются."
 
-private def checkNewRoot (root : String) (family : List String) : IO Unit := do
+private def checkNewRoot (root : String) (family : List String)
+    (syllables : Nat := 2) (closedSyllables : Nat := 0) : IO Unit := do
   let known := Morphology.reservedForms.eraseDups
-  require (family.contains root && family.all known.contains && Phonology.syllableCount root == 2 &&
-    Phonology.closedSyllableCount root == 0)
-    s!"«{root}» или его производные отсутствуют в словаре либо не соблюдена форма из двух открытых слогов."
+  require (family.contains root && family.all known.contains && Phonology.syllableCount root == syllables &&
+    Phonology.closedSyllableCount root == closedSyllables)
+    s!"«{root}» или производные отсутствуют в словаре либо расходится слоговая структура."
   let oldProfiles := (known.filter (!family.contains ·)).map Phonology.withoutSoundLength
   for form in family do
     require (!oldProfiles.contains (Phonology.withoutSoundLength form))
       s!"«{form}» совпадает с прежней формой без долготы."
-  let shortProfiles := oldProfiles.filter (fun form => form.length ≤ root.length)
+  let rootProfile := Phonology.withoutSoundLength root
+  let shortProfiles := oldProfiles.filter (fun form => form.length ≤ rootProfile.length)
   require (!(shortProfiles.any fun left =>
-    shortProfiles.any fun right => Phonology.withoutSoundLength (left ++ right) == root))
+    shortProfiles.any fun right => Phonology.withoutSoundLength (left ++ right) == rootProfile))
     s!"«{root}» совпадает с сочетанием двух прежних форм без долготы и границы слов."
   IO.println s!"{root}: {family.length} форм без совпадений с остальным словарём. Основное слово различимо с двумя словами подряд."
 
@@ -1556,6 +1614,9 @@ private def checkAffection (grammar : String) : IO Unit := do
   require (["ви там", "мэли там", "мэли ир, и мил а."].all (fun phrase => grammar.contains ("`" ++ phrase ++ "`")))
     "Не совпадают примеры ласкового прилагательного."
   checkNewRoot adjective family
+  let eye := "пэл"
+  checkNewRoot eye [eye, Morphology.attach eye "ам", Morphology.affectionateForm eye]
+    (syllables := 1) (closedSyllables := 1)
   let nicknameLines := sectionLines grammar "### Ласковые прозвища"
   let rows := nicknameLines.filterMap fun line => do
     let [base, address, syllables] := cells line | none
@@ -3516,6 +3577,8 @@ private def checkGardenDialogue (turns : List String) : IO Unit := do
   let mut consonantBoundaries := []
   let mut wordCount := 0
   let mut temporalQuestion := none
+  let mut spatialQuestion := none
+  let mut spatialReplies := 0
   for text in turns do
     let groups := (speechGroups text).filter (!·.isEmpty)
     let phrase := groups.flatten
@@ -3530,14 +3593,23 @@ private def checkGardenDialogue (turns : List String) : IO Unit := do
         require ((TimeAnswers.recover temporalQuestion event).isSome)
           s!"Не удалось понять ответ о времени «{String.intercalate " " group}»."
       temporalQuestion := TimeAnswers.readQuestion group
+      if group != ["мали"] then
+        if spatialQuestion.isSome then
+          let some full := SpatialAnswers.recover spatialQuestion group |
+            throw (IO.userError s!"Не разобран ответ о месте «{String.intercalate " " group}».")
+          require (SpatialAnswers.compact spatialQuestion full == group)
+            s!"В разговоре в саду ответ «{String.intercalate " " group}» можно сократить."
+          spatialReplies := spatialReplies + 1
+        spatialQuestion := SpatialAnswers.readQuestion group (some .one)
       match group.head? with
       | some "эмбо" | some "эмкуа" | some "эмэн" =>
-        require ((SpatialAnswers.readQuestion group (some .one)).isSome)
+        require (spatialQuestion.isSome)
           s!"В разговоре в саду не удалось прочитать вопрос «{String.intercalate " " group}»."
       | _ => pure ()
     boundaries := boundaries ++ groups.flatMap sharedVowelBoundaries
     consonantBoundaries := consonantBoundaries ++ groups.flatMap Phonology.sharedConsonantBoundaries
-  IO.println s!"Разговор в саду: {turns.length} живых реплик сверены со словарём и рамками."
+  require (spatialReplies == 2 && spatialQuestion.isNone) "В саду нужны два ответа о месте."
+  IO.println s!"Разговор в саду: {turns.length} реплик, восстановлены {spatialReplies} ответа о месте."
   IO.println s!"Слов в диалоге: {wordCount}."
   let detail := if boundaries.isEmpty then "" else s!" ({formatBoundaries boundaries})"
   IO.println s!"Стыков одинаковых гласных внутри реплик — {boundaries.length}{detail}."
@@ -3760,6 +3832,7 @@ def main (args : List String) : IO Unit := do
   checkVoiceProfiles
   let questions ← IO.FS.readFile (vault / "Вопросительные слова.md")
   checkSpatialAnswers questions
+  checkSpatialReplyProfiles
   checkPolarityAnswers questions
   checkQuantifiedAgreements questions
   checkReplyCorrections questions

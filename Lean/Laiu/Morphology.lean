@@ -7,7 +7,7 @@ def verbs : List String :=
   ["ки", "роки", "ру", "но", "нум", "ву", "сум", "кэ", "му", "мут", "ко", "лиси", "пи", "рис", "мит", "та", "ра", "мил", "ми", "мэру", "лип", "тал", "тил", "ри"]
 
 def nouns : List String :=
-  ["ар", "ну", "ари", "боа", "са", "со", "сок", "ти", "ил", "или", "лап", "ир", "ур", "ор", "иру", "кам", "пис", "кув", "ник", "вим", "тив", "там", "вус", "кири", "лури", "мири", "рари", "лиил"]
+  ["ар", "ну", "ари", "боа", "са", "со", "сок", "ти", "ил", "или", "лап", "ир", "ур", "ор", "иру", "кам", "пэл", "кув", "ник", "вим", "тив", "там", "вус", "кири", "лури", "мири", "рари", "лиил"]
 
 def adjectives : List String :=
   ["ви", "мэли", "ва", "ал", "эл", "ул", "ол", "пар", "нар", "сим", "лик", "ма"]
@@ -133,8 +133,7 @@ def nonAffectionateForms : List String :=
 def affectionateEnding : String := "ун"
 
 def affectionateForm (noun : String) : String :=
-  let onset := if noun.toList.getLast?.any (fun sound => Lexicon.vowels.contains sound || sound == 'с')
-    then "л" else ""
+  let onset := if noun.toList.getLast?.any Lexicon.vowels.contains then "л" else ""
   noun ++ onset ++ affectionateEnding
 
 def affectionateForms : List String := nouns.map affectionateForm

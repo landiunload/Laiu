@@ -106,13 +106,11 @@ example : withoutSoundLength "аррилубоу" ≠ withoutSoundLength "ари
 /-- Selected unwanted resemblances, written using the sounds of Laiu. -/
 private def avoidedProfiles : List String :=
   -- Russian, Spanish/Portuguese, then English (two approximations of /æ/).
-  ["каки", "кака", "сука", "пута", "путо", "мэко", "мэку", "паки", "пэки",
+  ["каки", "кака", "сука", "писун", "пута", "путо", "мэко", "мэку", "паки", "пэки",
    -- Italian, including documented variants with doubled consonants.
    "какка", "куло", "попо", "поппо",
    -- Japanese; the latter projects unrounded [ɯ] to the nearest Laiu vowel.
-   "бака", "кусо",
-   -- Russian, for affectionate names.
-   "писун"]
+   "бака", "кусо"]
 
 /-- Looks for complete words or runs of up to four words within one speech group. -/
 def unwantedResemblance : List String → Option (List String)
@@ -166,7 +164,7 @@ theorem affectionate_addresses_save_a_syllable :
       let word := Morphology.affectionateForm noun
       syllableCount word + 1 == syllableCount "мэли" + syllableCount noun &&
         vowelBeats word + 1 == vowelBeats "мэли" + vowelBeats noun &&
-        closedSyllableCount word == (if noun.toList.getLast? == some 'с' then 2 else 1) &&
+        closedSyllableCount word == 1 &&
         unwantedResemblance [word] == none) = true := by
   decide
 

@@ -6,6 +6,10 @@ open Laiu.Phonology (sharedVowelBoundaries)
 private def cells (line : String) : List String :=
   (line.splitOn "|").drop 1 |>.dropLast |>.map (fun cell => cell.trimAscii.toString)
 
+private def sectionLines (markdown heading : String) : List String :=
+  ((markdown.splitOn "\n").dropWhile (fun line => line.trimAscii.toString != heading)).tail
+    |>.takeWhile (!·.startsWith "#")
+
 private def codeWord (cell : String) : Option String :=
   match cell.splitOn "`" with
   | ["", word, ""] => some word
@@ -1514,6 +1518,34 @@ private def checkAffection (grammar : String) : IO Unit := do
   require (["ви там", "мэли там", "мэли ир, и мил а."].all (fun phrase => grammar.contains ("`" ++ phrase ++ "`")))
     "Не совпадают примеры ласкового прилагательного."
   checkNewRoot adjective family
+  let nicknameLines := sectionLines grammar "### Ласковые прозвища"
+  let rows := nicknameLines.filterMap fun line => do
+    let [base, address, syllables] := cells line | none
+    let noun ← (tokens base).head?.bind codeWord
+    let nickname ← (tokens address).head?.bind codeWord
+    return (noun, nickname, syllables)
+  require (rows.length >= 6 && (rows.map (·.1)).eraseDups.length == rows.length)
+    "В справочнике должны быть разные примеры ласковых прозвищ."
+  for (noun, nickname, syllables) in rows do
+    require (Morphology.readAffectionateAddress [nickname] == some noun &&
+        syllables.replace "·" "" == nickname &&
+        (syllables.splitOn "·").length == Phonology.syllableCount nickname)
+      s!"Неверная основа или число слогов у «{nickname}»."
+  let phrases := nicknameLines.flatMap (fun line => codeSpans (line.splitOn "`"))
+  let addressed := phrases.filterMap fun phrase => do
+    let [address, message] := (speechGroups phrase).filter (!·.isEmpty) | none
+    let noun ← Morphology.readAffectionateAddress address
+    return (noun, message)
+  require (addressed == [("ну", ["и", "мил", "а"]), ("вим", ["мо", "но"]),
+      ("ари", ["ила", "мо", "ки"])])
+    "Изменились прозвища или содержание ласковых реплик."
+  for (_, message) in addressed do
+    checkSpeechGroup "Ласковые реплики" message
+    require (message.all Morphology.nonAffectionateForms.contains &&
+        (sharedVowelBoundaries message).isEmpty &&
+        (Phonology.sharedConsonantBoundaries message).isEmpty)
+      s!"Проверь слова и стыки в «{String.intercalate " " message}»."
+  IO.println s!"Ласковые обращения: {Morphology.affectionateForms.length} форм короче как минимум на один слог, {rows.length} примеров и {addressed.length} реплики."
 
 private def checkRepetitions (numbers modality questions : String) : IO Unit := do
   let family := Morphology.repetitionForms
@@ -3473,36 +3505,73 @@ private def checkGardenDialogue (turns : List String) : IO Unit := do
   IO.println s!"Стыков одинаковых гласных внутри реплик — {boundaries.length}{detail}."
   IO.println s!"Стыков одинаковых согласных внутри реплик — {consonantBoundaries.length} ({formatBoundaries consonantBoundaries})."
 
+private def laiuSyllables (text : String) : Nat :=
+  ((tokens text).map Phonology.syllableCount).sum
+
+private def russianSyllables (text : String) : Nat :=
+  (text.toLower.toList.filter ("аеёиоуыэюя".toList.contains ·)).length
+
 private def checkBenchmarks (markdown : String) : IO (List String) := do
-  let table := (markdown.splitOn "\n").map cells
+  let table := (sectionLines markdown "## Краткость в сопоставимых фразах").map cells
   let rows := table.filterMap fun row => do
-    let [laiu, russian, letters, words] := row | none
-    return (← codeWord laiu, russian, letters, words)
+    let [laiu, russian, letters, words, syllables] := row | none
+    return (← codeWord laiu, russian, letters, words, syllables)
   require (!rows.isEmpty) "В формальном анализе не найдены фразы для сравнения."
-  for (laiu, russian, letters, words) in rows do
+  for (laiu, russian, letters, words, syllables) in rows do
     let expectedLetters := comparison (cyrillicLetters laiu) (cyrillicLetters russian)
     let expectedWords := comparison (tokens laiu).length (tokens russian).length
-    require (letters == expectedLetters && words == expectedWords)
-      s!"Фраза «{laiu}»: ожидается {expectedLetters} букв и {expectedWords} слов."
+    let expectedSyllables := comparison (laiuSyllables laiu) (russianSyllables russian)
+    require (letters == expectedLetters && words == expectedWords && syllables == expectedSyllables)
+      s!"Фраза «{laiu}»: ожидается {expectedLetters} букв, {expectedWords} слов и {expectedSyllables} слогов."
     require (Frames.balances (tokens laiu)) s!"Разорванная рамка тэ … эт: «{laiu}»."
     for token in tokens laiu do
       require (Morphology.reservedForms.contains token) s!"Фраза «{laiu}»: неизвестное слово «{token}»."
-  let left := rows.map (fun (laiu, _, _, _) => laiu)
-  let right := rows.map (fun (_, russian, _, _) => russian)
+  let left := rows.map (fun (laiu, _, _, _, _) => laiu)
+  let right := rows.map (fun (_, russian, _, _, _) => russian)
   let totalLetters := comparison (left.map cyrillicLetters).sum (right.map cyrillicLetters).sum
   let totalWords := comparison (left.flatMap tokens).length (right.flatMap tokens).length
+  let totalSyllables := comparison (left.map laiuSyllables).sum (right.map russianSyllables).sum
   let totals := table.filter fun row => row.head? == some "Всего"
-  require (totals == [["Всего", toString rows.length, totalLetters, totalWords]])
-    s!"Строка «Всего»: ожидается {rows.length}, {totalLetters} букв, {totalWords} слов."
+  require (totals == [["Всего", toString rows.length, totalLetters, totalWords, totalSyllables]])
+    s!"Строка «Всего»: ожидается {rows.length} фраз, {totalLetters} букв, {totalWords} слов и {totalSyllables} слогов."
   let laiuWords := left.flatMap tokens
   let boundaries := left.flatMap (sharedVowelBoundaries ∘ tokens)
-  IO.println s!"Краткость: {rows.length} фраз, буквы {totalLetters}, слова {totalWords} (Laiu / русский)."
+  IO.println s!"Краткость: {rows.length} фраз, буквы {totalLetters}, слова {totalWords}, слоги {totalSyllables} (Laiu / русский)."
   IO.println s!"Laiu: {(laiuWords.map Phonology.glyphBases).sum} основных знаков письма, {(laiuWords.map Phonology.vowelBeats).sum} гласных долей."
   let syllables := (laiuWords.map Phonology.syllableCount).sum
   let closed := (laiuWords.map Phonology.closedSyllableCount).sum
   IO.println s!"Слоги Laiu: {syllables - closed} открытых и {closed} закрытых."
   IO.println s!"Стыки одинаковых гласных ({boundaries.length}): {formatBoundaries boundaries}."
   return left
+
+private def checkSpokenChallenge (markdown : String) (benchmark : List String) : IO Unit := do
+  let table := (sectionLines markdown "### Сопоставление с английским и мандаринским").map cells
+  let rows := table.filterMap fun row => do
+    let [laiu, english, hanzi, pinyin, syllables] := row | none
+    return (← codeWord laiu, english, hanzi, pinyin, syllables)
+  let forms := rows.map (·.1)
+  require (forms.length == 12 && forms.eraseDups.length == forms.length &&
+      forms.all benchmark.contains)
+    "Для сравнения нужны 12 разных фраз из основной таблицы."
+  let mut totalLaiu := 0
+  let mut totalEnglish := 0
+  let mut totalMandarin := 0
+  for (laiu, english, hanzi, pinyin, syllables) in rows do
+    let laiuCount := laiuSyllables laiu
+    let englishCount := (tokens (english.replace "·" " ")).length
+    let mandarinCount := (tokens pinyin).length
+    let characters := (hanzi.toList.filter (fun c => 0x4E00 ≤ c.toNat && c.toNat ≤ 0x9FFF)).length
+    let expected := s!"{laiuCount} / {englishCount} / {mandarinCount}"
+    require (mandarinCount == characters && englishCount > 0 && syllables == expected)
+      s!"Фраза «{laiu}»: ожидается {expected} слогов. Иероглифов в мандаринском варианте: {characters}."
+    totalLaiu := totalLaiu + laiuCount
+    totalEnglish := totalEnglish + englishCount
+    totalMandarin := totalMandarin + mandarinCount
+  let expected := s!"{totalLaiu} / {totalEnglish} / {totalMandarin}"
+  require ((table.filter (fun row => row.head? == some "Всего")) ==
+      [["Всего", toString rows.length, "", "", expected]])
+    s!"Сопоставление речи: ожидается {expected} слогов."
+  IO.println s!"Краткость речи: {rows.length} фраз, {expected} слогов (Laiu / английский / мандаринский)."
 
 private def writtenWithPairs (pairs : List (Char × Char)) : List Script.Glyph → Nat
   | first :: second :: rest =>
@@ -3707,7 +3776,9 @@ def main (args : List String) : IO Unit := do
   checkTransferRepeatProfiles
   let garden ← dialogueTurns (← IO.FS.readFile (vault / "Разговор в саду.md"))
   checkGardenDialogue garden
-  let benchmark ← checkBenchmarks (← IO.FS.readFile (vault / "Формальный анализ.md"))
+  let formalAnalysis ← IO.FS.readFile (vault / "Формальный анализ.md")
+  let benchmark ← checkBenchmarks formalAnalysis
+  checkSpokenChallenge formalAnalysis benchmark
   checkLigatures (benchmark ++ garden ++ (← dialogueTurns transfer))
   let recorded := (recognitionRows sounds "### Разборчивость реплик").flatMap
     (fun (first, second, _) => [first, second])

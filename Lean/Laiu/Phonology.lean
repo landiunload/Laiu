@@ -147,6 +147,26 @@ set_option maxHeartbeats 0 in
 theorem checked_forms_fit_available_repeat_marks :
     Morphology.reservedForms.all fitsRepeatMarks = true := by decide
 
+set_option maxRecDepth 4096 in
+set_option maxHeartbeats 0 in
+theorem affectionate_addresses_keep_distinct_sounds :
+    (Morphology.affectionateForms.map withoutSoundLength).Nodup ∧
+      (Morphology.affectionateForms.map withoutSoundLength).all
+        (fun profile => profile.toList.take 2 == Morphology.affectionatePrefix.toList) = true ∧
+      (Morphology.nonAffectionateForms.map withoutSoundLength).all (fun profile =>
+        !(profile.toList.take 2 == Morphology.affectionatePrefix.toList ||
+          Morphology.affectionatePrefix.toList.take profile.length == profile.toList)) = true := by
+  decide
+
+theorem affectionate_addresses_save_a_syllable :
+    Morphology.nouns.all (fun noun =>
+      let word := Morphology.affectionateForm noun
+      decide (syllableCount word + 1 ≤ syllableCount "мэли" + syllableCount noun) &&
+        vowelBeats word + 1 == vowelBeats "мэли" + vowelBeats noun &&
+        closedSyllableCount word == closedSyllableCount noun &&
+        unwantedResemblance [word] == none) = true := by
+  decide
+
 theorem activity_roles_have_distinct_profiles :
     (Morphology.activityRoles.map (withoutSoundLength ∘ Morphology.ActivityRole.word)).Nodup := by
   decide

@@ -37,9 +37,10 @@ theorem short_preserves_open_syllables (person : Person) :
       Phonology.syllableCount (possessiveForm person) = Phonology.syllableCount person.word + 1 := by
   cases person <;> decide
 
-theorem possession_fits_reserved_forms (person : Person) : possessiveForm person ∈ reservedForms :=
-  List.mem_append_left _ (List.mem_append_left _
-    (List.mem_append_right _ (List.mem_map.mpr ⟨person, person.mem_all, rfl⟩)))
+theorem possession_fits_reserved_forms (person : Person) : possessiveForm person ∈ reservedForms := by
+  have known : possessiveForm person ∈ possessiveForms :=
+    List.mem_map.mpr ⟨person, person.mem_all, rfl⟩
+  simp [reservedForms, nonAffectionateForms, known]
 
 theorem short_keeps_personal_contrasts (first second : Person) :
     Phonology.withoutSoundLength (possessiveForm first) =

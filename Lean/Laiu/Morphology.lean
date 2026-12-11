@@ -127,8 +127,29 @@ theorem repetition_forms_are_fresh :
       repetitionForms.filter ((basicReservedForms ++ possessiveForms ++ extraPersonForms).contains ·) = [] := by
   decide
 
-def reservedForms : List String :=
+def nonAffectionateForms : List String :=
   basicReservedForms ++ possessiveForms ++ extraPersonForms ++ repetitionForms
+
+def affectionatePrefix : String := "би"
+
+def affectionateForm (noun : String) : String := affectionatePrefix ++ noun
+
+def affectionateForms : List String := nouns.map affectionateForm
+
+/-- The nickname occupies its own vocative group, separated by a pause. -/
+def readAffectionateAddress : List String → Option String
+  | [word] => nouns.find? (fun noun => affectionateForm noun == word)
+  | _ => none
+
+theorem affectionate_addresses_roundtrip :
+    nouns.all (fun noun => readAffectionateAddress [affectionateForm noun] == some noun) = true := by
+  decide
+
+theorem affectionate_forms_are_fresh :
+    affectionateForms.Nodup ∧ affectionateForms.filter (nonAffectionateForms.contains ·) = [] := by
+  decide
+
+def reservedForms : List String := nonAffectionateForms ++ affectionateForms
 
 theorem activity_roles_roundtrip :
     activityRoles.all (fun role => readActivityRole role.word == some role) = true := by decide
@@ -156,7 +177,7 @@ theorem approved_compound_preserves_dictionary_uniqueness {left right spelling :
   refine List.nodup_cons.mpr ⟨?_, Lexicon.entries_have_no_duplicate_forms⟩
   intro present
   apply proposed_compound_is_fresh accepted
-  simp [reservedForms, basicReservedForms, present]
+  simp [reservedForms, nonAffectionateForms, basicReservedForms, present]
 
 example : proposeCompound "ки" "ти" = none := by decide
 example : proposeCompound "ко" "ти" = none := by decide

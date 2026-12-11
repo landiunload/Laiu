@@ -16,21 +16,25 @@ private def replyClause : Clause → Option Clause
     let recipient ← event.recipient.mapM replyPerson
     return .transfer { reading with event := { event with actor, source, recipient } }
 
-/-- Expand what the responder agrees to in a two-party dialogue. Denying a
-    restriction or changing an unresolved personal group needs an explicit target. -/
-def anchor (agreement : Agreement) : Option Preference.Action := do
-  let action := agreement.action
-  let hasRestriction := match action.clause with
+private def eventAnchor (answer : Answer) (event : Clause) (repeated : Bool) : Option (List String) := do
+  let hasRestriction := match event with
     | .movement _ => false
     | .transfer reading => reading.scope.isSome
-  if agreement.answer == .deny && hasRestriction then none else
-    let clause ← replyClause action.clause
-    let negative := if agreement.answer == .confirm then clause.negative else !clause.negative
+  if answer == .deny && hasRestriction then none else
+    let clause ← replyClause event
+    let negative := if answer == .confirm then clause.negative else !clause.negative
     let revised := clause.withTimeAndPolarity clause.time negative
-    let core := if action.repeated then (RepeatQuestions.full revised).dropLast else revised.render
-    let words := action.timing.elim core (fun adverb => adverb.place .final core)
-    let first :: rest := words | none
-    return ⟨first, rest⟩
+    return if repeated then (RepeatQuestions.full revised).dropLast else revised.render
+
+/-- Expand what the responder agrees to in a two-party dialogue. An unresolved
+    personal group or the denial of an exclusive event needs an explicit target. -/
+def anchor (agreement : Agreement) : Option Preference.Action := do
+  let (core, timing) ← match agreement.action with
+    | .event clause repeated timing => (eventAnchor agreement.answer clause repeated).map (·, timing)
+    | .quantified .. => agreement.quantifiedReply.map fun (clause, timing) => (clause.renderForSpeech, timing)
+  let words := timing.elim core (fun adverb => adverb.place .final core)
+  let first :: rest := words | none
+  return ⟨first, rest⟩
 
 structure Reply where
   agreement : Agreement

@@ -280,7 +280,7 @@ private def checkInvitationListening (markdown : String) : IO Unit := do
     [(.brieflyAt .soon, .briefly), (.brieflyAt .soon, .at .soon)]
   let walk : Dialogue.Clause := .movement ⟨.inclusive, false, .neutral, .go, .future, false, none⟩
   let question (adverb : TemporalAdverbs.Adverb) : PolarityAnswers.QuestionedAction :=
-    ⟨walk, false, some adverb⟩
+    .event walk false (some adverb)
   let sound := Phonology.withoutSoundLength ∘ String.join
   require (readings.length == expected.length && ratings.map (·.1) == ["length", "order"])
     "В пробе приглашений нужны два различия смысла и две пары звучания."
@@ -2913,9 +2913,10 @@ private def checkAgreements (markdown : String) : IO Unit := do
   for clause in additionContexts ++ scopedAdditionContexts do
     for repeated in [false, true] do
       let action : PolarityAnswers.QuestionedAction :=
-        ⟨if repeated then RepeatQuestions.resolved clause else clause, repeated, none⟩
+        .event (if repeated then RepeatQuestions.resolved clause else clause) repeated none
       let body := if repeated then (RepeatQuestions.full clause).dropLast else clause.render
-      let changed := { action with repeated := !repeated }
+      let changed : PolarityAnswers.QuestionedAction :=
+        .event (if repeated then RepeatQuestions.resolved clause else clause) (!repeated) none
       require ((PolarityAnswers.readQuestionedAction [] body).isNone)
         "Утверждение прочитано как вопрос без вопросительной частицы."
       if repeated then
@@ -2942,6 +2943,94 @@ private def checkAgreements (markdown : String) : IO Unit := do
               "Краткий ответ меняет вопрос, благодарность или добавляет повторный стык."
             answers := answers + 1
   IO.println s!"Согласие и отказ: проверено вопросов — {questions}, ответов — {answers}, примеров — {rows.length}."
+
+private def checkQuantifiedAgreements (markdown : String) : IO Unit := do
+  let rows := (markdown.splitOn "\n").dropWhile (·.trimAscii.toString != "#### Ответ на вопрос с квантором")
+    |>.tail.takeWhile (!·.startsWith "#")
+    |>.filterMap fun line => do
+      let [question, answer, full, _] := cells line | none
+      return (← codeWord question, ← codeWord answer, ← codeWord full)
+  require (rows.length == 5) "Нужно пять примеров короткого ответа на вопрос с квантором."
+  for (question, answer, full) in rows do
+    let active := PolarityAnswers.readQuestionedAction [] (spokenTokens question)
+    let some agreement := PolarityAnswers.readAgreement active (spokenTokens answer) |
+      throw (IO.userError s!"Не разобран ответ «{answer}» на «{question}».")
+    let some wanted := ConditionalReplies.anchor agreement |
+      throw (IO.userError s!"Не восстановлен ответ на «{question}».")
+    require (wanted.words == spokenTokens full && wanted.words.length > 1)
+      s!"«{full}» должно сохранять смысл и точку зрения отвечающего."
+    let reply : ConditionalReplies.Reply := ⟨agreement, .one, wanted⟩
+    let shortCondition := agreement.words ++ ["им", "а", "ми"]
+    require (ConditionalReplies.read active shortCondition == some reply &&
+      ConditionalReplies.read active (ConditionalReplies.full reply) == some reply &&
+      ConditionalReplies.compact active reply == some shortCondition)
+      s!"Краткий ответ с условием меняет смысл «{full}»."
+    for words in [spokenTokens question, spokenTokens answer, wanted.words] do
+      checkSpeechGroup "Ответ с квантором" words
+      require ((sharedVowelBoundaries words).isEmpty && (Phonology.sharedConsonantBoundaries words).isEmpty)
+        s!"В «{String.intercalate " " words}» есть стык одинаковых звуков."
+
+  let named : List Quantifiers.Argument := [.named "а", .named "и", .named "там"]
+  let arguments (quantities : List Quantifiers.Quantity) :=
+    named ++ quantities.flatMap fun quantity =>
+      [Quantifiers.Argument.quantified quantity "ир" false, .quantified quantity "ир" true]
+  let agents := arguments [.participation .all, .participation .each, .some, .none]
+  let patients := arguments [.participation .all, .some, .none]
+  let switch : Quantifiers.Argument → Quantifiers.Argument
+    | .named "а" => .named "и"
+    | .named "и" => .named "а"
+    | argument => argument
+  let mut questions := 0
+  let mut answers := 0
+  for passive in [false, true] do
+    for agent in agents do
+      for patient in patients do
+        let groupings := match agent with
+          | .quantified (.participation .all) _ _ => [false, true]
+          | _ => [false]
+        for jointly in groupings do
+          for verb in [Voice.Verb.see, .build, .love] do
+            for time in [Syntax.Time.implicit, .past] do
+              for negative in [false, true] do
+                let spatial := if time == .past then some (Syntax.Relation.location, Syntax.Place.garden) else none
+                let clause : Quantifiers.Clause := ⟨passive, agent, patient,
+                  ⟨verb, negative, .neutral, time, false, spatial⟩, jointly⟩
+                let body := clause.render clause.markPatientForSpeech
+                let original : PolarityAnswers.QuestionedAction := .quantified clause none
+                let different : PolarityAnswers.QuestionedAction := .quantified clause.complement none
+                let respondent := { clause with agent := switch agent, patient := switch patient }
+                for marker in [Particles.Question.neutral, .biased .confirm, .biased .deny] do
+                  let active := PolarityAnswers.readQuestionedAction [] (body ++ [marker.word])
+                  require (active == some original && (PolarityAnswers.readAgreement active ["малу"]).isNone)
+                    s!"В вопросе «{String.intercalate " " body}» изменились время, роли или кванторы."
+                  questions := questions + 1
+                  for answer in [Particles.Answer.confirm, .deny] do
+                    let expected := if answer == .confirm then respondent else respondent.complement
+                    for thanks in [false, true] do
+                      let agreement : PolarityAnswers.Agreement := ⟨original, answer, thanks⟩
+                      let words := agreement.words
+                      require (PolarityAnswers.readAgreement active words == some agreement &&
+                        agreement.quantifiedReply == some (expected, none) &&
+                        PolarityAnswers.compactAgreement active agreement == some words &&
+                        (PolarityAnswers.compactAgreement (some different) agreement).isNone &&
+                        (PolarityAnswers.readAgreement none words).isNone &&
+                        (sharedVowelBoundaries words).isEmpty && (Phonology.sharedConsonantBoundaries words).isEmpty)
+                        "Короткий ответ меняет область вопроса, участников или благодарность."
+                      answers := answers + 1
+
+  let soon := PolarityAnswers.readQuestionedAction [] ["лулу", "ам", "ир", "пи", "а", "эм"]
+  let final := PolarityAnswers.readQuestionedAction [] ["ам", "ир", "пи", "а", "лулу", "эм"]
+  let expected := PolarityAnswers.readQuestionedAction [] ["ли", "ам", "ир", "пи", "лу", "и", "лулу", "эм"]
+  let reply := (PolarityAnswers.readAgreement soon ["ли"]).bind ConditionalReplies.anchor
+  require (soon.isSome && soon == final && expected.isSome &&
+    (reply.bind (fun action => PolarityAnswers.readQuestionedAction [] (action.words ++ ["эм"]))) == expected &&
+    (PolarityAnswers.readQuestionedAction [] ["лулу", "ам", "ир", "пи", "ло", "а", "эм"]).isNone)
+    "При развёртывании ответа должно сохраняться близкое будущее."
+  let uncertain := PolarityAnswers.readQuestionedAction [] ["аа", "пи", "иам", "там", "эм"]
+  let uncertainReply := PolarityAnswers.readAgreement uncertain ["ли"]
+  require (uncertainReply.isSome && (uncertainReply.bind ConditionalReplies.anchor).isNone)
+    "Неясное местоимение допускает ответ на вопрос, а развёртывание требует ясного участника."
+  IO.println s!"Ответы на вопросы с кванторами: {rows.length} примеров, {questions} вопросов и {answers} ответов."
 
 private def checkConditionalReplyExamples (markdown : String) : IO Unit := do
   let sectionLines := (markdown.splitOn "\n").dropWhile (·.trimAscii.toString != "#### Да, если хочешь")
@@ -2999,7 +3088,7 @@ private def checkConditionalReplyProfiles : IO Unit := do
     for repeated in [false, true] do
       let timing : Option TemporalAdverbs.Adverb :=
         if repeated && clause.time == .future then some (.brieflyAt .soon) else none
-      let action : PolarityAnswers.QuestionedAction := ⟨clause, repeated, timing⟩
+      let action : PolarityAnswers.QuestionedAction := .event clause repeated timing
       let active := some action
       for answer in [Particles.Answer.confirm, .deny] do
         for thanks in [false, true] do
@@ -3018,8 +3107,8 @@ private def checkConditionalReplyProfiles : IO Unit := do
             let reply : ConditionalReplies.Reply := ⟨agreement, address, wanted⟩
             let polarity := if answer == .confirm then clause.negative else !clause.negative
             let corrected := switched.withTimeAndPolarity clause.time polarity
-            let expected : PolarityAnswers.QuestionedAction := ⟨corrected, repeated, timing⟩
-            let changed := { action with repeated := !repeated }
+            let expected : PolarityAnswers.QuestionedAction := .event corrected repeated timing
+            let changed : PolarityAnswers.QuestionedAction := .event clause (!repeated) timing
             require (PolarityAnswers.readQuestionedAction [] (wanted.words ++ ["эм"]) == some expected &&
               ConditionalReplies.read active bare == some reply &&
               ConditionalReplies.read active (ConditionalReplies.full reply) == some reply &&
@@ -3256,6 +3345,7 @@ def main (args : List String) : IO Unit := do
   let questions ← IO.FS.readFile (vault / "Вопросительные слова.md")
   checkSpatialAnswers questions
   checkPolarityAnswers questions
+  checkQuantifiedAgreements questions
   checkReplyCorrections questions
   checkReplyProfiles
   checkAdditionReplies questions

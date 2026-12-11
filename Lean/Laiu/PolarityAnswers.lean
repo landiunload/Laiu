@@ -1,5 +1,6 @@
 import Laiu.Particles
 import Laiu.PredicateContext
+import Laiu.Quantifiers
 import Laiu.RepeatQuestions
 import Laiu.TemporalAdverbs
 
@@ -45,11 +46,26 @@ def readAnswer : List String → Option Answer
 
 /-- The whole proposition, from the questioner's perspective. Keeping its
     scope makes rejection distinct from negating the action inside `бэло`. -/
-structure QuestionedAction where
-  clause : Dialogue.Clause
-  repeated : Bool
-  timing : Option TemporalAdverbs.Adverb := none
+inductive QuestionedAction where
+  | event (clause : Dialogue.Clause) (repeated : Bool) (timing : Option TemporalAdverbs.Adverb)
+  | quantified (clause : Quantifiers.Clause) (timing : Option TemporalAdverbs.Adverb)
   deriving DecidableEq, Repr
+
+def QuestionedAction.repeated : QuestionedAction → Bool
+  | .event _ repeated _ => repeated
+  | .quantified .. => false
+
+def QuestionedAction.timing : QuestionedAction → Option TemporalAdverbs.Adverb
+  | .event _ _ timing | .quantified _ timing => timing
+
+private def readQuantifiedQuestion (words : List String) (timing : Option TemporalAdverbs.Adverb) :
+    Option QuestionedAction := do
+  let clause ← Quantifiers.parse (Pronouns.normalize words)
+  match timing with
+  | none => return .quantified clause none
+  | some adverb =>
+    let time ← adverb.normalizeTime clause.predicate.time
+    return .quantified { clause with predicate.time := Attempt.explicitTime time } timing
 
 def readQuestionedAction (preceding : List Dialogue.Clause) (words : List String) :
     Option QuestionedAction := do
@@ -57,19 +73,71 @@ def readQuestionedAction (preceding : List Dialogue.Clause) (words : List String
   let body := words.dropLast
   match TemporalAdverbs.splitAdverb body with
   | none =>
-    ((Dialogue.Clause.parse body).map (fun clause => ⟨clause, false, none⟩)).orElse fun _ =>
-      (RepeatQuestions.parse preceding (body ++ [Question.neutral.word])).map (fun clause => ⟨clause, true, none⟩)
-  | some (adverb, core) => do
-    let (clause, repeated) ← ((Dialogue.Clause.parse core).map (·, false)).orElse fun _ =>
-      (RepeatQuestions.readFullClause (core ++ [Question.neutral.word])).map (·, true)
-    let time ← adverb.normalizeTime clause.time
-    return ⟨clause.withTimeAndPolarity (Attempt.explicitTime time) clause.negative, repeated, some adverb⟩
+    (Dialogue.Clause.parse body).map (fun clause => .event clause false none) <|>
+      readQuantifiedQuestion body none <|>
+      (RepeatQuestions.parse preceding (body ++ [Question.neutral.word])).map (fun clause => .event clause true none)
+  | some (adverb, core) =>
+    let event : Option QuestionedAction := do
+      let (clause, repeated) ← ((Dialogue.Clause.parse core).map (·, false)).orElse fun _ =>
+        (RepeatQuestions.readFullClause (core ++ [Question.neutral.word])).map (·, true)
+      let time ← adverb.normalizeTime clause.time
+      return .event (clause.withTimeAndPolarity (Attempt.explicitTime time) clause.negative) repeated (some adverb)
+    event <|> readQuantifiedQuestion core (some adverb)
 
 structure Agreement where
   action : QuestionedAction
   answer : Answer
   thanks : Bool
   deriving DecidableEq, Repr
+
+def quantifiedAnswer (answer : Answer) (clause : Quantifiers.Clause) : Quantifiers.Clause :=
+  match answer with
+  | .confirm => clause
+  | .deny => clause.complement
+
+theorem quantified_answer_keeps_scope {α : Type _} (world : Quantifiers.Situation α)
+    (clause : Quantifiers.Clause) (answer : Answer) :
+    (quantifiedAnswer answer clause).holds world ↔
+      match answer with
+      | .confirm => clause.holds world
+      | .deny => ¬ clause.holds world := by
+  cases answer with
+  | confirm => rfl
+  | deny => exact Quantifiers.complement_denies_clause world clause
+
+def replyName (word : String) : Option String :=
+  match readPerson word with
+  | some person => (replyPerson person).map Person.word
+  | none => some word
+
+/-- Expand an answer in the respondent's perspective, preserving the order of quantifier scope. -/
+def Agreement.quantifiedReply (agreement : Agreement) :
+    Option (Quantifiers.Clause × Option TemporalAdverbs.Adverb) := do
+  let .quantified clause timing := agreement.action | none
+  let revised ← clause.renameArguments replyName
+  return (quantifiedAnswer agreement.answer revised, timing)
+
+theorem quantified_reply_keeps_meaning {α : Type _} {speaker respondent : Quantifiers.Situation α}
+    {agreement : Agreement} {clause full : Quantifiers.Clause} {timing finalTiming : Option TemporalAdverbs.Adverb}
+    (question : agreement.action = .quantified clause timing)
+    (reply : agreement.quantifiedReply = some (full, finalTiming))
+    (domains : respondent.domain = speaker.domain) (action : respondent.action = speaker.action)
+    (agents : ∀ old new, replyName old = some new → respondent.namedAgents new = speaker.namedAgents old)
+    (patients : ∀ old new, replyName old = some new → respondent.namedPatient new = speaker.namedPatient old) :
+    finalTiming = timing ∧
+      (full.holds respondent ↔ match agreement.answer with
+        | .confirm => clause.holds speaker
+        | .deny => ¬ clause.holds speaker) := by
+  cases read : clause.renameArguments replyName with
+  | none => simp [Agreement.quantifiedReply, question, read] at reply
+  | some renamed =>
+    simp [Agreement.quantifiedReply, question, read] at reply
+    obtain ⟨rfl, rfl⟩ := reply
+    have same := Quantifiers.renamed_arguments_keep_meaning read domains action agents patients
+    refine ⟨rfl, (quantified_answer_keeps_scope respondent renamed _).trans ?_⟩
+    cases agreement.answer with
+    | confirm => exact same
+    | deny => exact not_congr same
 
 def Agreement.words (agreement : Agreement) : List String :=
   short agreement.answer ++ (if agreement.thanks then [Courtesy.thank.word] else [])
@@ -115,15 +183,15 @@ theorem denying_only_differs_from_only_not {α : Type} {relevant receives : α �
     fun onlyNot => Restriction.chosen_holds onlyNot chosenReceives⟩
 
 private def shortWalk : QuestionedAction :=
-  ⟨.movement ⟨.inclusive, false, .neutral, .go, .future, false, none⟩, false,
-    some (.brieflyAt .soon)⟩
+  .event (.movement ⟨.inclusive, false, .neutral, .go, .future, false, none⟩) false (some (.brieflyAt .soon))
 
 example : readQuestionedAction [] ["ила", "ки", "лу", "луви", "лулу", "эм"] = some shortWalk := by decide
 example : readQuestionedAction [] ["лулу", "ила", "ки", "луви", "эм"] = some shortWalk := by decide
 example : readAgreement (readQuestionedAction [] ["ила", "ки", "луви", "лулу", "эм"]) ["ла"] =
     some ⟨shortWalk, .confirm, false⟩ := by decide
 example : readQuestionedAction [] ["ила", "ролу", "ки", "луви", "лулу", "эм"] =
-    some { shortWalk with repeated := true } := by decide
+  some (.event (.movement ⟨.inclusive, false, .neutral, .go, .future, false, none⟩) true
+    (some (.brieflyAt .soon))) := by decide
 example : readQuestionedAction [] ["ила", "ки", "ло", "луви", "лулу", "эм"] = none := by decide
 
 def expand (context : Phrase) (answer : Answer) : Phrase :=

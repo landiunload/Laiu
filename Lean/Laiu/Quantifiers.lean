@@ -208,6 +208,84 @@ def Clause.holds {α : Type _} (world : Situation α) (clause : Clause) : Prop :
   if clause.passive then patient (fun item => deny negative (agent (· item)))
   else agent (fun participates => deny negative (patient participates))
 
+/-- Deny the outermost operator in the written order. A named argument is
+    transparent, so the predicate carries the denial when that argument comes first. -/
+def Clause.complement (clause : Clause) : Clause :=
+  if clause.passive then
+    match clause.patient with
+    | .named _ => { clause with predicate.negative := !clause.predicate.negative }
+    | .quantified quantity noun negative => { clause with patient := .quantified quantity noun !negative }
+  else
+    match clause.agent with
+    | .named _ => { clause with predicate.negative := !clause.predicate.negative }
+    | .quantified quantity noun negative => { clause with agent := .quantified quantity noun !negative }
+
+theorem complement_denies_clause {α : Type _} (world : Situation α) (clause : Clause) :
+    clause.complement.holds world ↔ ¬ clause.holds world := by
+  classical
+  rcases clause with ⟨passive, agent, patient, predicate, jointly⟩
+  cases passive with
+  | false =>
+    cases agent with
+    | named word =>
+      cases polarity : predicate.negative <;> simp [Clause.complement, Clause.holds, bindAgent, deny, polarity]
+    | quantified quantity noun negative =>
+      cases negative <;> simp [Clause.complement, Clause.holds, bindAgent, deny]
+  | true =>
+    cases patient with
+    | named word =>
+      cases polarity : predicate.negative <;> simp [Clause.complement, Clause.holds, bindPatient, deny, polarity]
+    | quantified quantity noun negative =>
+      cases negative <;> simp [Clause.complement, Clause.holds, bindPatient, deny]
+
+theorem complement_twice (clause : Clause) : clause.complement.complement = clause := by
+  rcases clause with ⟨passive, agent, patient, predicate, jointly⟩
+  cases passive <;> cases agent <;> cases patient <;> cases predicate <;> simp [Clause.complement]
+
+private def Argument.rename (name : String → Option String) : Argument → Option Argument
+  | .named word => (name word).map .named
+  | argument => some argument
+
+def Clause.renameArguments (clause : Clause) (name : String → Option String) : Option Clause := do
+  let agent ← clause.agent.rename name
+  let patient ← clause.patient.rename name
+  return { clause with agent, patient }
+
+theorem renamed_arguments_keep_meaning {α : Type _} {source target : Situation α}
+    {before after : Clause} {name : String → Option String}
+    (renamed : before.renameArguments name = some after)
+    (domains : target.domain = source.domain) (action : target.action = source.action)
+    (agents : ∀ old new, name old = some new → target.namedAgents new = source.namedAgents old)
+    (patients : ∀ old new, name old = some new → target.namedPatient new = source.namedPatient old) :
+    after.holds target ↔ before.holds source := by
+  obtain ⟨agent, agentRead, tail⟩ := Option.bind_eq_some_iff.mp renamed
+  obtain ⟨patient, patientRead, result⟩ := Option.bind_eq_some_iff.mp tail
+  obtain rfl := Option.some.inj result
+  have agentDenotation (event : Logic.Group α → α → Prop) (scope : (α → Prop) → Prop) :
+      bindAgent target event agent before.jointly scope =
+        bindAgent source event before.agent before.jointly scope := by
+    cases previous : before.agent with
+    | named word =>
+      simp [Argument.rename, previous, Option.map_eq_some_iff] at agentRead
+      obtain ⟨next, named, rfl⟩ := agentRead
+      simp [bindAgent, agents word next named]
+    | quantified quantity noun negative =>
+      simp [Argument.rename, previous] at agentRead
+      subst agent
+      simp [bindAgent, domains]
+  have patientDenotation (scope : α → Prop) :
+      bindPatient target patient scope = bindPatient source before.patient scope := by
+    cases previous : before.patient with
+    | named word =>
+      simp [Argument.rename, previous, Option.map_eq_some_iff] at patientRead
+      obtain ⟨next, named, rfl⟩ := patientRead
+      simp [bindPatient, patients word next named]
+    | quantified quantity noun negative =>
+      simp [Argument.rename, previous] at patientRead
+      subst patient
+      simp [bindPatient, domains]
+  simp [Clause.holds, action, agentDenotation, patientDenotation]
+
 private theorem compact_patient_keeps_meaning {α : Type _} (world : Situation α)
     (argument : Argument) (scope : α → Prop) :
     bindPatient world argument.compact scope ↔ bindPatient world argument scope := by

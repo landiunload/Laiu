@@ -1,0 +1,65 @@
+{
+  "corpus": "Parallel Universal Dependencies (PUD)",
+  "ud_release": "r2.19",
+  "sentences_per_language": 1000,
+  "selection": "all sentences in the official test files, in source order",
+  "alignment_key": "sent_id",
+  "license": "CC BY-SA 3.0",
+  "license_url": "https://creativecommons.org/licenses/by-sa/3.0/",
+  "languages": [
+    {
+      "code": "en",
+      "name": "English",
+      "repository": "UD_English-PUD",
+      "commit": "b476442618b0bd52c973bbc0235205397f765f03",
+      "file": "en_pud-ud-test.conllu",
+      "sha256": "94a4ac756feac250c50630cdb49f6053e86c35361fd44b948d6fc9c4fc6bdecd",
+      "treebank_url": "https://universaldependencies.org/treebanks/en_pud/index.html"
+    },
+    {
+      "code": "ru",
+      "name": "Russian",
+      "repository": "UD_Russian-PUD",
+      "commit": "878b61922328a8cecdec890a4352de981fcae5da",
+      "file": "ru_pud-ud-test.conllu",
+      "sha256": "b2e7c253a21f6d8b9d34e1eb9a18b180cfeaea5e6b4363e8b3ff85902744418a",
+      "treebank_url": "https://universaldependencies.org/treebanks/ru_pud/index.html"
+    },
+    {
+      "code": "zh",
+      "name": "Mandarin Chinese",
+      "repository": "UD_Chinese-PUD",
+      "commit": "49e46c3520fe412d6b9dc5f8fe43e65bfe423f0f",
+      "file": "zh_pud-ud-test.conllu",
+      "sha256": "57ce58185f10f22b0e14f839b33938a69fa392d565c3104f957a692919406968",
+      "treebank_url": "https://universaldependencies.org/treebanks/zh_pud/index.html"
+    },
+    {
+      "code": "it",
+      "name": "Italian",
+      "repository": "UD_Italian-PUD",
+      "commit": "85b341bc75e399cdaf278168fe5a9467ce8f7328",
+      "file": "it_pud-ud-test.conllu",
+      "sha256": "6bc54c5670a95d1dbcdbe8f4c4676a01a07e306d67f0a0bb295414fc1c41f525",
+      "treebank_url": "https://universaldependencies.org/treebanks/it_pud/index.html"
+    },
+    {
+      "code": "fr",
+      "name": "French",
+      "repository": "UD_French-PUD",
+      "commit": "39795fdf1dfbe2c51a8a77256c41cd97c8107b01",
+      "file": "fr_pud-ud-test.conllu",
+      "sha256": "17cede0c484aab1e659e74385cf03a05b6573bf6fa3378bb75fc87e7ef5e2fc7",
+      "treebank_url": "https://universaldependencies.org/treebanks/fr_pud/index.html"
+    },
+    {
+      "code": "ja",
+      "name": "Japanese",
+      "repository": "UD_Japanese-PUD",
+      "commit": "4abd575c57bfa125dd4bc564f2ceb8973bbbf422",
+      "file": "ja_pud-ud-test.conllu",
+      "sha256": "0323bba9854781a80d2bcf28d07e98f59dcf4d0dc3a23bf15ffd2144e52b0ec9",
+      "treebank_url": "https://universaldependencies.org/treebanks/ja_pud/index.html"
+    }
+  ]
+}

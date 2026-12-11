@@ -5,7 +5,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 
-from check_docs import listening_fingerprint, load_listening_material
+from check_docs import listening_fingerprint, listening_phrases, load_listening_material
 from report_listening import check_result, check_voice, collect_results, render_report
 
 
@@ -177,6 +177,31 @@ class ListeningReportTests(TestCase):
         self.assertIn("Общее время действий", report)
         self.assertIn("Четыре действия позже", report)
         self.assertIn("(Прогуляться и вернуться сейчас, остальные три действия позже.)", report)
+
+    def test_quantifier_trial_requires_live_recordings_and_keeps_pairs_blind(self):
+        trial, predictions = load_listening_material(study="quantifiers")
+        self.assertNotIn("audio", trial)
+        phrases = listening_phrases(trial)
+        self.assertEqual(len(phrases), 12)
+        self.assertEqual(list(predictions.values()), ["сохраняется"] * 3)
+        audio = dict(zip(phrases, list(self.trial["audio"].values())[:len(phrases)], strict=True))
+        digest = listening_fingerprint(audio, phrases)
+        result = self.make_result({**trial, "audioSet": digest})
+        with self.assertRaisesRegex(ValueError, "живую запись"):
+            check_result(result, trial)
+        result["source"] = "human"
+        checked = check_result(result, trial)
+        self.assertEqual(tuple(map(len, checked)), (6, 6))
+        groups = {("human", digest): [checked]}
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "voice.json"
+            path.write_text(json.dumps(dict(version=1, phrases=phrases, audioSet=digest, audio=audio)), encoding="utf-8")
+            voices = {check_voice(path, trial)}
+        report = "\n".join(render_report(trial, predictions, groups, voices, 0))
+        self.assertIn("Все или кто-то?", report)
+        self.assertIn("(Дерево видят не все.)", report)
+        self.assertIn("| Отказ в ответ на вопрос о дереве |", report)
+        self.assertIn("Идентификатор сверён", report)
 
     def test_groups_legacy_and_current_exports_without_counting_copies(self):
         demo = self.make_result()

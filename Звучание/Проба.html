@@ -47,6 +47,12 @@
     <section id="intro">
       <p id="about">Подготавливаются записи.</p>
       <p id="instructions">Сначала выберите услышанные фразы. Затем прослушайте несколько пар и оцените мягкость и приятность каждой записи.</p>
+      <details id="quantifierGuide" hidden>
+        <summary>Памятка перед пробой</summary>
+        <p><b>ам</b> — все, <b>иам</b> — хотя бы один, <b>нэ</b> — ни один, <b>мэви</b> — каждый отдельно, <b>наау</b> — вместе.</p>
+        <p><b>ли</b> перед группой отрицает эту группу, а перед глаголом — действие. <b>сэ</b> ставит предмет первым, <b>рэн</b> вводит исполнителя. <b>ас</b> отмечает предмет в активе.</p>
+        <p><b>ир</b> — человек, <b>ти</b> — дерево, <b>там</b> — дом, <b>пи</b> — видеть, <b>ко</b> — строить. <b>и</b> — я, <b>а</b> — ты. В конце фразы <b>эм</b> задаёт вопрос. В отдельном ответе <b>ли</b> означает «нет».</p>
+      </details>
       <div class="actions">
         <button type="button" class="primary" id="start" disabled>Начать пробу</button>
         <button type="button" id="recordVoice" disabled>Записать голос</button>
@@ -62,6 +68,7 @@
         <a href="?study=conditions">Два действия в условии</a>
         <a href="?study=modal-time">Что сделать сейчас?</a>
         <a href="?study=group-time">Общее время действий</a>
+        <a href="?study=quantifiers">Все или кто-то?</a>
       </nav>
     </section>
     <section id="recording" hidden aria-labelledby="recordingTitle">
@@ -147,6 +154,7 @@
       ['conditions', { file: 'conditions.js', key: 'laiuConditions', title: 'Два действия в условии' }],
       ['modal-time', { file: 'modal-time.js', key: 'laiuModalTime', title: 'Что сделать сейчас?' }],
       ['group-time', { file: 'group-time.js', key: 'laiuGroupTime', title: 'Общее время действий' }],
+      ['quantifiers', { file: 'quantifiers.js', key: 'laiuQuantifiers', title: 'Все или кто-то?' }],
     ]);
     const study = studies.get(studyId);
     const suffix = study ? `-${studyId}` : '';
@@ -355,6 +363,7 @@
       $('about').textContent = data.source === 'human'
         ? 'В этой пробе звучат записи живой речи. Ответы сохраняются на вашем устройстве.'
         : 'В этой пробе звучит синтетический голос. Результат относится к этим записям. Ответы остаются у вас.';
+      $('start').disabled = false;
     }
 
     document.addEventListener('DOMContentLoaded', async () => {
@@ -375,20 +384,25 @@
         $('about').textContent = 'Откройте страницу и файлы записей из одного выпуска Laiu.';
         return;
       }
-      setListeningAudio(data);
-      $('start').disabled = false;
+      if (data.audio) {
+        setListeningAudio(data);
+      } else {
+        $('about').textContent = 'Чтобы начать, запишите фразы или откройте готовый набор живой речи.';
+      }
       if (study) {
         $('studyTitle').textContent = `${study.title} · Laiu`;
         $('instructions').textContent = data.pairs.some(pair => pair.meanings)
           ? `Выберите смысл услышанного. Заданий — ${data.pairs.length * 2}. Затем оцените мягкость и приятность вариантов с одинаковым смыслом.`
           : `Выберите услышанную фразу в ${study.count} заданиях. Затем оцените мягкость и приятность двух пар.`;
       }
+      $('quantifierGuide').hidden = studyId !== 'quantifiers';
       const activeLink = study ? `?study=${studyId}` : 'Проба.html';
       $('studyLinks').querySelectorAll('a').forEach(link => { link.hidden = link.getAttribute('href') === activeLink; });
       $('studyLinks').hidden = false;
       if (window.enableLaiuRecording) {
         const bundleName = `laiu-voice${suffix}`;
-        window.enableLaiuRecording(Object.keys(data.audio), { show, showMessage, downloadJson, setListeningAudio, bundleName });
+        const phrases = [...new Set([...data.pairs, ...data.preference].flatMap(pair => pair.phrases))];
+        window.enableLaiuRecording(phrases, { show, showMessage, downloadJson, setListeningAudio, bundleName });
       }
     });
   </script>

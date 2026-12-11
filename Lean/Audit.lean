@@ -416,6 +416,62 @@ private def checkGroupTimeListening (markdown : String) : IO Unit := do
     checkSpeechGroup "Проба общего времени" (spokenTokens words)
   IO.println "Общее время на слух: 2 пары на разборчивость, 3 пары с одним смыслом."
 
+private def checkQuantifierListening (markdown : String) : IO Unit := do
+  let readings := recognitionRows markdown "### Разборчивость кванторов"
+  let ratings := listeningRatingRows markdown "### Мягкость кванторов"
+  let all := Quantifiers.Argument.quantified (.participation .all) "ир" false
+  let tree := Quantifiers.Argument.named "ти"
+  let house := Quantifiers.Argument.named "там"
+  let see : Voice.Predicate := ⟨.see, false, .neutral, .implicit, false, none⟩
+  let build := { see with verb := .build }
+  let sight : Quantifiers.Clause := ⟨false, all, tree, see, false⟩
+  let common : Quantifiers.Clause := { sight with patient := .quantified .some "там" false }
+  let building : Quantifiers.Clause := ⟨false, all, house, build, true⟩
+  let expected := [
+    ({ sight with agent := .quantified (.participation .all) "ир" true },
+      { sight with predicate.negative := true }),
+    (common, { common with passive := true }),
+    (building, { building with agent := .quantified (.participation .each) "ир" false, jointly := false })]
+  let phrases := (readings.flatMap fun (first, second, _) => [first, second]) ++
+    (ratings.flatMap fun (_, full, shorter) => [full, shorter])
+  let profile := Phonology.withoutSoundLength ∘ String.join ∘ spokenTokens
+  let read := Quantifiers.parse ∘ spokenTokens
+  require (readings.length == expected.length && ratings.map (·.1) == ["negative", "voice", "answer"] &&
+    (phrases.map profile).eraseDups.length == 12)
+    "Для пробы кванторов нужны двенадцать различимых записей."
+  for ((first, second, difference), (left, right)) in readings.zip expected do
+    require (read first == some left && read second == some right &&
+      difference == "сохраняется" && profile first != profile second)
+      s!"Пара «{first} / {second}» должна различать отрицание, область квантора или совместность."
+  for (code, full, shorter) in ratings do
+    let before := spokenTokens full
+    let after := spokenTokens shorter
+    require (after.length < before.length) s!"«{shorter}» должно быть короче полной записи."
+    if code == "answer" then
+      let [question, answer, stated] := (speechGroups full).filter (!·.isEmpty) |
+        throw (IO.userError "В полной записи нужны вопрос, отказ и развёрнутый ответ.")
+      let [questionAgain, shortAnswer] := (speechGroups shorter).filter (!·.isEmpty) |
+        throw (IO.userError "В краткой записи нужны вопрос и отказ.")
+      let active := PolarityAnswers.readQuestionedAction [] question
+      let some agreement := PolarityAnswers.readAgreement active answer |
+        throw (IO.userError "Ответ на вопрос о дереве должен разбираться.")
+      let expanded := (ConditionalReplies.anchor agreement).map Preference.Action.words
+      require (question == questionAgain && answer == ["ли"] && shortAnswer == answer && expanded == some stated)
+        "Обе записи должны передавать отказ в одном контексте."
+    else
+      let some source := read full | throw (IO.userError s!"Не разобрана фраза «{full}».")
+      let selected := if code == "voice" then source.renderPreferredVoice else source.renderForSpeech
+      let expected := if code == "voice" then
+          { source with passive := false, agent := .quantified .none "ир" false, predicate.negative := false }
+        else { source with patient := .quantified .none "ти" false, predicate.negative := false }
+      require (selected == after && read shorter == some expected && source.passive == (code == "voice") &&
+        Voice.junctionCount after ≤ Voice.junctionCount before)
+        s!"Сокращение в «{shorter}» меняет смысл, порядок областей действия или добавляет стык."
+  for phrase in phrases do
+    for words in speechGroups phrase do
+      checkSpeechGroup "Проба кванторов" words
+  IO.println "Кванторы на слух: 3 пары на разборчивость, 3 пары с одним смыслом, 12 реплик для записи."
+
 private def checkSoundRatings (markdown : String) : IO Unit := do
   let sectionLines := (markdown.splitOn "\n").dropWhile (fun line => line.trimAscii.toString != "### Оценка звучания")
   let rows := (sectionLines.tail.takeWhile (!·.startsWith ">")).filterMap fun line => do
@@ -3334,6 +3390,7 @@ def main (args : List String) : IO Unit := do
   checkConditionListening sounds
   checkModalTimeListening sounds
   checkGroupTimeListening sounds
+  checkQuantifierListening sounds
   checkSoundRatings sounds
   checkMovementProfiles
   checkClearPronounProfiles

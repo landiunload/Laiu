@@ -234,6 +234,7 @@
       file.value = '';
       if (!selected) return;
       const start = element('start');
+      let ready = !start.disabled;
       [start, open, recordVoice].forEach(button => { button.disabled = true; });
       element('message').hidden = true;
       try {
@@ -247,14 +248,17 @@
         if (!keys.length || !keys.every(phrase => phrases.includes(phrase)) ||
             bundle.audioSet !== await fingerprint(phrases, bundle.audio)) throw new Error('Invalid voice bundle.');
         audio = bundle.audio;
-        if (keys.length === phrases.length) useRecordings(bundle.audioSet);
-        else showRecorder();
+        if (keys.length === phrases.length) {
+          useRecordings(bundle.audioSet);
+          ready = true;
+        } else showRecorder();
       } catch {
         showMessage('Не удалось открыть файл с записями. Выберите сохранённый набор или черновик.');
       } finally {
-        [start, open].forEach(button => { button.disabled = false; });
+        start.disabled = !ready;
+        open.disabled = false;
         recordVoice.disabled = !canRecord;
-        if (!element('intro').hidden && element('message').hidden) start.focus();
+        if (!element('intro').hidden && element('message').hidden) (ready ? start : open).focus();
       }
     };
 

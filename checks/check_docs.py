@@ -185,7 +185,13 @@ LISTENING_STUDIES = {
         "Разборчивость времени в условиях", "Мягкость условий со временем")),
     "group-time": ("group-time.js", "laiuGroupTime", lambda: meaning_listening_rows(
         "Разборчивость общего времени", "Мягкость общего времени")),
+    "quantifiers": ("quantifiers.js", "laiuQuantifiers", lambda: meaning_listening_rows(
+        "Разборчивость кванторов", "Мягкость кванторов")),
 }
+
+
+def listening_phrases(trial):
+    return list(dict.fromkeys(phrase for row in trial["pairs"] + trial["preference"] for phrase in row["phrases"]))
 
 
 def load_listening_material(*, study=None):
@@ -200,13 +206,19 @@ def load_listening_material(*, study=None):
     if not preference or len({item["id"] for item in preference}) != len(preference):
         raise ValueError("У пар оценки должны быть разные коды")
     trial = read_trial_script(ROOT / "Звучание" / filename, target)
-    if trial["source"] != "synthetic" or trial.get("study") != study:
-        raise ValueError("Публичная проба должна использовать свой синтетический набор")
+    if trial.get("study") != study:
+        raise ValueError("Набор относится к другой пробе")
     if not pairs or trial["pairs"] != pairs or trial["preference"] != preference:
         raise ValueError("Фразы пробы расходятся с фонологией")
-    phrases = list(dict.fromkeys(phrase for row in pairs + preference for phrase in row["phrases"]))
-    if list(trial["audio"]) != phrases or trial["audioSet"] != listening_fingerprint(trial["audio"], phrases):
-        raise ValueError("Идентификатор набора не совпадает с WAV-записями")
+    phrases = listening_phrases(trial)
+    if study == "quantifiers":
+        if {"source", "audio", "audioSet"} & trial.keys():
+            raise ValueError("Для пробы кванторов предусмотрена запись живого голоса")
+    else:
+        if trial["source"] != "synthetic":
+            raise ValueError("Публичная проба должна использовать свой синтетический набор")
+        if list(trial["audio"]) != phrases or trial["audioSet"] != listening_fingerprint(trial["audio"], phrases):
+            raise ValueError("Идентификатор набора не совпадает с WAV-записями")
     predictions = {pair["id"]: row[2] for pair, row in zip(pairs, rows, strict=True)}
     return trial, predictions
 
@@ -219,4 +231,7 @@ if __name__ == "__main__":
     print(f"Справочник: {link_count} ссылок и {node_count} узлов карты проверены.")
     for study, (filename, _, _) in LISTENING_STUDIES.items():
         trial, _ = load_listening_material(study=study)
-        print(f"Проба на слух: {filename}, проверено записей — {len(trial['audio'])}.")
+        if "audio" in trial:
+            print(f"Проба на слух: {filename}, проверено записей — {len(trial['audio'])}.")
+        else:
+            print(f"Проба на слух: {filename}, проверено реплик для записи — {len(listening_phrases(trial))}.")

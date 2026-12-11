@@ -86,9 +86,14 @@ const groupTime = meaningStudy(
   { file: "group-time.js", global: "laiuGroupTime", study: "group-time", language: "pt" },
   "Разборчивость общего времени", "Мягкость общего времени",
 );
+const quantifiers = meaningStudy(
+  { file: "quantifiers.js", global: "laiuQuantifiers", study: "quantifiers", recordingOnly: true },
+  "Разборчивость кванторов", "Мягкость кванторов",
+);
 const shortStudies = new Map([
   ["--time", timing], ["--love", love], ["--dialogue", dialogue], ["--invitation", invitation],
   ["--conditions", conditions], ["--modal-time", modalTime], ["--group-time", groupTime],
+  ["--quantifiers", quantifiers],
 ]);
 
 function recordingFiles(trial) {
@@ -119,9 +124,9 @@ if (isHuman) {
   if (!folder) throw new Error("Укажите отдельную папку со сделанными WAV-записями");
   destination = pathToFileURL(resolve(folder) + sep);
   if (resolve(fileURLToPath(destination)).toLowerCase() === resolve(fileURLToPath(output)).toLowerCase()) {
-    throw new Error("Выберите отдельную папку для живых записей, чтобы сохранить синтетическую пробу");
+    throw new Error("Выберите отдельную папку для живых записей, чтобы сохранить публичные материалы пробы");
   }
-} else {
+} else if (!selected.recordingOnly) {
   const engine = mode ? pathToFileURL(resolve(mode)).href : "@echogarden/espeak-ng-emscripten";
   const { default: init } = await import(engine);
   makeVoice = async (language = "es") => {
@@ -237,7 +242,13 @@ async function writeExamples(examples) {
   }
 }
 
-async function writeTrial({ file, global, study, pairs, preference }) {
+async function writeTrial({ file, global, study, pairs, preference, recordingOnly }) {
+  if (recordingOnly && !isHuman) {
+    const data = { study, pairs, preference };
+    await writeFile(new URL(file, destination), `window.${global} = ${JSON.stringify(data)};\n`);
+    console.log(`${file}: пар — ${pairs.length}, реплик для записи — ${recordingFiles(data).size}.`);
+    return;
+  }
   const recordings = recordingFiles({ pairs, preference });
   const audio = {};
   const fingerprint = createHash("sha256");
@@ -273,7 +284,7 @@ if (!isHuman && !shortStudy) {
   voice = await makeVoice();
   await writeExamples(clips);
   for (const trial of shortStudies.values()) {
-    voice = await makeVoice(trial.language);
+    if (!trial.recordingOnly) voice = await makeVoice(trial.language);
     await writeTrial(trial);
   }
 }

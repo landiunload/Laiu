@@ -9,11 +9,11 @@ import re
 from statistics import median_high, median_low
 import wave
 
-from check_docs import LISTENING_STUDIES, listening_fingerprint, load_listening_material, read_trial_script
+from check_docs import LISTENING_STUDIES, listening_fingerprint, listening_phrases, load_listening_material, read_trial_script
 
 
 def check_voice(path, trial):
-    phrases = list(trial["audio"])
+    phrases = listening_phrases(trial)
     if path.suffix == ".js":
         _, target, _ = LISTENING_STUDIES[trial.get("study")]
         bundle = read_trial_script(path, target)
@@ -25,7 +25,7 @@ def check_voice(path, trial):
         if type(bundle["version"]) is not int or bundle["version"] != 1 or bundle["phrases"] != phrases:
             raise ValueError("нужен набор с фразами из той же пробы")
     digest = listening_fingerprint(bundle["audio"], phrases)
-    if digest != bundle["audioSet"] or digest == trial["audioSet"]:
+    if digest != bundle["audioSet"] or digest == trial.get("audioSet"):
         raise ValueError("записи не совпадают с идентификатором или дублируют демонстрационный набор")
     return digest
 
@@ -55,7 +55,9 @@ def check_result(result, trial):
         raise ValueError("ответы относятся к другой пробе. Проверьте выбранный режим")
     if source not in ("human", "synthetic") or not re.fullmatch("[0-9a-f]{64}", digest):
         raise ValueError("неизвестный источник записи или неверный идентификатор набора")
-    if (source == "synthetic") != (digest == trial["audioSet"]):
+    if source == "synthetic" and "audioSet" not in trial:
+        raise ValueError("Для этой пробы нужны ответы на живую запись")
+    if (source == "synthetic") != (digest == trial.get("audioSet")):
         raise ValueError("источник не совпадает с набором текущей демонстрационной пробы")
     if version == 4 and not re.fullmatch("[0-9a-f]{32}", result["attempt"]):
         raise ValueError("неверный идентификатор прохождения")
@@ -152,7 +154,8 @@ def render_report(trial, predictions, groups, voices, copies):
     title = {"time": "Скоро и недавно", "love": "Люблю и любил",
              "dialogue": "Реплики в разговоре", "invitation": "Скоро погуляем?",
              "conditions": "Два действия в условии",
-             "modal-time": "Что сделать сейчас?", "group-time": "Общее время действий"}.get(study, "Звучание Laiu")
+             "modal-time": "Что сделать сейчас?", "group-time": "Общее время действий",
+             "quantifiers": "Все или кто-то?"}.get(study, "Звучание Laiu")
     yield f"# {title} · результаты"
     yield ""
     yield "В отчёте посчитаны прохождения. Один слушатель может пройти пробу несколько раз."
@@ -171,7 +174,7 @@ def render_report(trial, predictions, groups, voices, copies):
         yield ""
         yield "### Разборчивость"
         yield ""
-        if study in ("love", "conditions", "modal-time", "group-time"):
+        if study in ("love", "conditions", "modal-time", "group-time", "quantifiers"):
             yield "Модель предполагает слияние одинаковых гласных и согласных."
             yield ""
         yield "| А | Б | Различие в модели | А принято за Б | Б принято за А | Верно с первого раза | С повтором |"
@@ -204,6 +207,8 @@ def main():
                        help="проба «Что сделать сейчас?»")
     study.add_argument("--group-time", dest="study", action="store_const", const="group-time",
                        help="проба «Общее время действий»")
+    study.add_argument("--quantifiers", dest="study", action="store_const", const="quantifiers",
+                       help="проба «Все или кто-то?»")
     parser.add_argument("--voice", type=Path, action="append", default=[], help="готовый набор голоса JSON или JS, собранный из WAV")
     parser.add_argument("-o", "--output", type=Path, help="куда сохранить заметку Markdown")
     options = parser.parse_args()

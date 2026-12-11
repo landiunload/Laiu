@@ -30,11 +30,42 @@ private def readShort (words : List String) : Option (Bool × Time) :=
 def resolved (clause : Clause) : Clause :=
   clause.withTimeAndPolarity (Attempt.explicitTime clause.time) clause.negative
 
-/-- Context supplies one action, already expressed from the current speaker's perspective. -/
+private def uniqueReading : List Clause → Option Clause
+  | [] => none
+  | first :: rest => if rest.all (· == first) then some first else none
+
+private theorem unique_reading_iff (readings : List Clause) (clause : Clause) :
+    uniqueReading readings = some clause ↔ clause ∈ readings ∧ ∀ other ∈ readings, other = clause := by
+  cases readings with
+  | nil => simp [uniqueReading]
+  | cons first rest =>
+    constructor
+    · intro read
+      simp [uniqueReading] at read
+      obtain ⟨same, rfl⟩ := read
+      refine ⟨by simp, ?_⟩
+      intro other inside
+      rcases List.mem_cons.mp inside with equal | inside
+      · exact equal
+      · exact same other inside
+    · rintro ⟨_, same⟩
+      have firstEq := same first (List.mem_cons_self ..)
+      subst clause
+      have restEq : rest.all (· == first) = true := List.all_eq_true.mpr fun other inside =>
+        by simpa using same other (List.mem_cons_of_mem _ inside)
+      simp [uniqueReading, restEq]
+
+private theorem unique_reading_same_members (first second : List Clause)
+    (same : ∀ clause, clause ∈ first ↔ clause ∈ second) : uniqueReading first = uniqueReading second := by
+  apply Option.ext
+  intro clause
+  simp only [unique_reading_iff, same]
+
+/-- Candidate actions are already expressed from the current speaker's perspective. -/
 def recover (context : List Clause) (words : List String) : Option Clause := do
-  let [action] := context | none
   let (negative, time) ← readShort words
-  return action.withTimeAndPolarity (Attempt.inheritedTime action.time time) negative
+  uniqueReading (context.map fun action =>
+    action.withTimeAndPolarity (Attempt.inheritedTime action.time time) negative)
 
 def readFullClause (words : List String) : Option Clause := do
   let (header, rest) ← splitPrefix words
@@ -49,10 +80,6 @@ private def readFull (words : List String) : Option Clause :=
 
 def parse (context : List Clause) (words : List String) : Option Clause :=
   (readFull words).orElse fun _ => recover context words
-
-private theorem full_is_not_read_from_short (negative : Bool) (time : Time) :
-    readFull (short negative time) = none := by
-  cases negative <;> cases time <;> rfl
 
 private theorem flag_rejoins (flag : String) (words : List String) :
     (if (takeFlag flag words).1 then [flag] else []) ++ (takeFlag flag words).2 = words := by
@@ -130,7 +157,24 @@ theorem read_short (negative : Bool) (time : Time) :
 theorem recover_short (action : Clause) (negative : Bool) (time : Time) :
     recover [action] (short negative time) =
       some (action.withTimeAndPolarity (Attempt.inheritedTime action.time time) negative) := by
-  simp [recover, read_short]
+  simp [recover, read_short, uniqueReading]
+
+theorem recover_short_iff (context : List Clause) (negative : Bool) (time : Time) (clause : Clause) :
+    recover context (short negative time) = some clause ↔
+      clause ∈ (context.map fun action => action.withTimeAndPolarity (Attempt.inheritedTime action.time time) negative) ∧
+      ∀ action ∈ context, action.withTimeAndPolarity (Attempt.inheritedTime action.time time) negative = clause := by
+  simp [recover, read_short, unique_reading_iff]
+
+theorem recover_same_context (first second : List Clause) (words : List String)
+    (same : ∀ clause, clause ∈ first ↔ clause ∈ second) : recover first words = recover second words := by
+  cases read : readShort words with
+  | none => simp [recover, read]
+  | some markers =>
+    rcases markers with ⟨negative, time⟩
+    simp only [recover, read]
+    apply unique_reading_same_members
+    intro clause
+    simp only [List.mem_map, same]
 
 theorem recover_quantified (clause : Quantifiers.Clause) (negative : Bool) (time : Time) :
     recover [.quantified clause] (short negative time) =
@@ -139,53 +183,48 @@ theorem recover_quantified (clause : Quantifiers.Clause) (negative : Bool) (time
   rw [recover_short]
   rfl
 
-theorem recover_needs_one_action (context : List Clause) (words : List String)
-    (notUnique : context.length ≠ 1) : recover context words = none := by
-  cases context with
-  | nil => rfl
-  | cons action more =>
-    cases more with
-    | nil => contradiction
-    | cons second rest => rfl
+private def preferredSound (first second : List String) : Bool :=
+  let firstCount := Voice.junctionCount first
+  let secondCount := Voice.junctionCount second
+  firstCount < secondCount || (firstCount == secondCount && first.length ≤ second.length)
 
-private def contextualTime (context : List Clause) (clause : Clause) : Time :=
-  match context with
-  | [action] => if action.time.resolved == clause.time.resolved then .implicit else Attempt.explicitTime clause.time
-  | _ => .implicit
+private def chooseCompact (read : List String → Option Clause) (clause : Clause)
+    (baseline : List String) (candidates : List (List String)) : List String :=
+  ((candidates.mergeSort preferredSound).find? fun written =>
+    read written == some (resolved clause) && written.length < baseline.length &&
+      Voice.junctionCount written ≤ Voice.junctionCount baseline &&
+      (Phonology.unwantedResemblance written).isNone).getD baseline
 
-private def candidate (context : List Clause) (clause : Clause) : List String :=
-  short clause.negative (contextualTime context clause)
+private theorem compact_selection (read : List String → Option Clause) (clause : Clause)
+    (baseline : List String) (candidates : List (List String))
+    (shortened : chooseCompact read clause baseline candidates ≠ baseline) :
+    read (chooseCompact read clause baseline candidates) = some (resolved clause) ∧
+      (chooseCompact read clause baseline candidates).length < baseline.length ∧
+      Voice.junctionCount (chooseCompact read clause baseline candidates) ≤ Voice.junctionCount baseline := by
+  dsimp only [chooseCompact, Option.getD] at shortened ⊢
+  split at shortened
+  · rename_i written selected
+    have accepted := List.find?_some selected
+    simp at accepted
+    exact ⟨accepted.1.1.1, accepted.1.1.2, accepted.1.2⟩
+  · contradiction
 
 def compact (context : List Clause) (clause : Clause) : List String :=
-  let written := candidate context clause
-  if recover context written == some (resolved clause) &&
-      written.length < (full clause).length &&
-      (Phonology.unwantedResemblance written).isNone then written
-  else full clause
+  chooseCompact (parse context) clause (full clause)
+    [short clause.negative .implicit, short clause.negative (Attempt.explicitTime clause.time)]
 
 theorem compact_preserves_question (context : List Clause) (clause : Clause)
     (canonical : Clause.parse clause.render = some clause) :
     parse context (compact context clause) = some (resolved clause) := by
-  dsimp only [compact]
-  split
-  · rename_i accepted
-    simp at accepted
-    have notFull : readFull (candidate context clause) = none := by
-      unfold candidate
-      exact full_is_not_read_from_short _ _
-    simp [parse, notFull, accepted.1.1]
-  · exact parse_full context clause canonical
+  by_cases same : compact context clause = full clause
+  · rw [same]
+    exact parse_full context clause canonical
+  · exact (compact_selection _ _ _ _ same).1
 
 theorem compact_saves_words (context : List Clause) (clause : Clause)
     (shortened : compact context clause ≠ full clause) :
     (compact context clause).length < (full clause).length := by
-  dsimp only [compact] at shortened ⊢
-  split
-  · rename_i accepted
-    simp at accepted
-    exact accepted.1.2
-  · rename_i rejected
-    simp [rejected] at shortened
+  exact (compact_selection _ _ _ _ shortened).2.1
 
 /-- Locate the first copy after the subject group and its predicate modifiers. -/
 private def splitContinuingPredicate (words : List String) : Option (List String × String × List String) := do
@@ -216,12 +255,36 @@ private def readShortContinuation (words : List String) : Option (String × Bool
 def continuingDependents (clause : Clause) : List String :=
   ((splitContinuingPredicate clause.render).map (fun (_, _, tail) => (takeTime tail).2)).getD []
 
-def recoverContinuing (context : List Clause) (words : List String) : Option Clause := do
-  let [clause] := context | none
-  let (verb, negative, time, retained) ← readShortContinuation words
+private def continuationFrom (verb : String) (negative : Bool) (time : Time)
+    (retained : List String) (clause : Clause) : Option Clause :=
   let recovered := clause.withTimeAndPolarity (Attempt.inheritedTime clause.time time) negative
   if verb == clause.verb && (retained.isEmpty || retained == continuingDependents recovered) then
     some recovered else none
+
+def possibleContinuations (context : List Clause) (words : List String) : List Clause :=
+  match readShortContinuation words with
+  | none => []
+  | some (verb, negative, time, retained) => context.filterMap (continuationFrom verb negative time retained)
+
+def recoverContinuing (context : List Clause) (words : List String) : Option Clause :=
+  uniqueReading (possibleContinuations context words)
+
+theorem recover_continuing_iff (context : List Clause) (words : List String) (clause : Clause) :
+    recoverContinuing context words = some clause ↔
+      clause ∈ possibleContinuations context words ∧ ∀ other ∈ possibleContinuations context words, other = clause :=
+  unique_reading_iff _ _
+
+theorem recover_continuing_same_context (first second : List Clause) (words : List String)
+    (same : ∀ clause, clause ∈ first ↔ clause ∈ second) :
+    recoverContinuing first words = recoverContinuing second words := by
+  unfold recoverContinuing
+  apply unique_reading_same_members
+  intro clause
+  cases read : readShortContinuation words with
+  | none => simp [possibleContinuations, read]
+  | some markers =>
+    rcases markers with ⟨verb, negative, time, retained⟩
+    simp only [possibleContinuations, read, List.mem_filterMap, same]
 
 def readContinuingClause (words : List String) : Option Clause := do
   let (header, verb, tail) ← splitContinuingPredicate words
@@ -264,7 +327,7 @@ theorem recover_continuing (clause : Clause) (negative : Bool) (time : Time) :
     cases negative with
     | false => simpa [continuingShort, List.append_assoc] using strip 0
     | true => simpa [continuingShort, List.append_assoc] using strip 1
-  simp [recoverContinuing, readShortContinuation, read, copies]
+  simp [recoverContinuing, possibleContinuations, continuationFrom, uniqueReading, readShortContinuation, read, copies]
 
 set_option maxHeartbeats 0 in
 /-- The two short question patterns remain distinct without duration or word boundaries. -/
@@ -285,32 +348,19 @@ theorem continuing_short_sounds_distinct (clause : Clause) (continuing again : B
     cases reading.predicate.verb <;> cases continuing <;> cases again <;>
       cases continuingTime <;> cases againTime <;> decide
 
-private def continuingCandidates (clause : Clause) (time : Time) : List (List String) :=
-  let spell retained := continuingShort clause.verb clause.negative time retained
-  let bare := spell []
-  let marked := spell (continuingDependents (resolved clause))
-  if Voice.junctionCount marked < Voice.junctionCount bare then [marked, bare] else [bare, marked]
-
 def compactContinuing (context : List Clause) (clause : Clause) : List String :=
-  let baseline := continuingFull clause
-  let time := contextualTime context clause
-  ((continuingCandidates clause time).find? fun written =>
-    parseContinuing context written == some (resolved clause) && written.length < baseline.length &&
-      Voice.junctionCount written ≤ Voice.junctionCount baseline &&
-      (Phonology.unwantedResemblance written).isNone).getD baseline
+  let retained := continuingDependents (resolved clause)
+  let times := [Time.implicit, Attempt.explicitTime clause.time]
+  let candidates := times.flatMap fun time =>
+    [continuingShort clause.verb clause.negative time, continuingShort clause.verb clause.negative time retained]
+  chooseCompact (parseContinuing context) clause (continuingFull clause) candidates
 
 theorem compact_continuing_keeps_reading (context : List Clause) (clause : Clause)
     (shortened : compactContinuing context clause ≠ continuingFull clause) :
     parseContinuing context (compactContinuing context clause) = some (resolved clause) ∧
       (compactContinuing context clause).length < (continuingFull clause).length ∧
       Voice.junctionCount (compactContinuing context clause) ≤ Voice.junctionCount (continuingFull clause) := by
-  dsimp only [compactContinuing, Option.getD] at shortened ⊢
-  split at shortened
-  · rename_i written selected
-    have accepted := List.find?_some selected
-    simp at accepted
-    exact ⟨accepted.1.1.1, accepted.1.1.2, accepted.1.2⟩
-  · contradiction
+  exact compact_selection _ _ _ _ shortened
 
 #guard compact [.movement ⟨.inclusive, false, .neutral, .go, .past, false, some (.location, .garden)⟩]
     (.movement ⟨.inclusive, false, .neutral, .go, .future, false, some (.location, .garden)⟩) ==

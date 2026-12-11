@@ -1654,7 +1654,7 @@ private def checkRepeatQuestions (markdown : String) : IO Unit := do
       throw (IO.userError s!"Не читается контекст «{action}».")
     let some expected := RepeatQuestions.parse [] (tokens full) |
       throw (IO.userError s!"Не читается полный вопрос «{full}».")
-    let ambiguous := [reference, .movement ⟨.speaker, false, .neutral, .go, .present, false, none⟩]
+    let ambiguous := [reference, .movement ⟨.speaker, false, .neutral, .move, .present, false, none⟩]
     require (RepeatQuestions.compact [reference] expected == tokens short &&
       RepeatQuestions.parse [reference] (tokens short) == some expected &&
       (RepeatQuestions.parse [] (tokens short)).isNone &&
@@ -1753,7 +1753,7 @@ private def checkQuantifiedRepeatQuestions (markdown : String) : IO Unit := do
                       short == RepeatQuestions.short negative expectedTime && short.length < full.length &&
                       RepeatQuestions.recover [context] short == some wanted &&
                       (RepeatQuestions.recover [] short).isNone &&
-                      (RepeatQuestions.recover [context, context] short).isNone &&
+                      RepeatQuestions.recover [context, context] short == some wanted &&
                       Voice.junctionCount short == 0)
                       "Короткий вопрос должен восстанавливать исходную область действия без стыков."
                     for marker in [Particles.Question.neutral, .biased .confirm, .biased .deny] do
@@ -1827,7 +1827,7 @@ private def checkContinuingQuestions (markdown : String) : IO Unit := do
             RepeatQuestions.recoverContinuing [context] candidate == some wanted &&
             RepeatQuestions.recoverContinuing [context] retained == some wanted &&
             (RepeatQuestions.parseContinuing [] candidate).isNone &&
-            (RepeatQuestions.parseContinuing [context, context] candidate).isNone &&
+            RepeatQuestions.parseContinuing [context, context] candidate == some wanted &&
             (if alternatives.isEmpty then selected == full else
               alternatives.contains selected && alternatives.all fun other =>
                 Voice.junctionCount selected < Voice.junctionCount other ||
@@ -1866,6 +1866,83 @@ private def checkContinuingQuestions (markdown : String) : IO Unit := do
     (RepeatQuestions.recoverContinuing [visible] (tokens "пи пи там эм")).isNone)
     "При развёртывании ответа должны сохраняться продолжение, действие и участники."
   IO.println s!"Вопросы о продолжении: {rows.length} примеров и {checked} форм, сокращено — {shortened}, уточнения сохранены в {retainedCount}, убрано слов — {saved}."
+
+private def checkSeveralActions (markdown : String) : IO Unit := do
+  let rows := (markdown.splitOn "\n").dropWhile (·.trimAscii.toString != "#### Несколько действий в разговоре")
+    |>.tail.takeWhile (!·.startsWith "#")
+    |>.filterMap fun line => do
+      let [context, short, full] := cells line | none
+      return (← codeWord context, ← codeWord short, ← codeWord full)
+  let read (words : List String) : IO Dialogue.Clause :=
+    match Dialogue.Clause.parse words with
+    | some clause => pure clause
+    | none => throw (IO.userError s!"Не разобран контекст «{String.intercalate " " words}».")
+  require (rows.length == 4) "Нужно четыре примера с несколькими действиями в разговоре."
+  for (context, short, full) in rows do
+    let active ← ((speechGroups context).filter (!·.isEmpty)).mapM read
+    let words := tokens short
+    let again := words.contains Repetitions.againWord
+    let expand := if again then RepeatQuestions.parse else RepeatQuestions.parseContinuing
+    let compact := if again then RepeatQuestions.compact else RepeatQuestions.compactContinuing
+    let some wanted := expand [] (tokens full) | throw (IO.userError s!"Не разобран «{full}».")
+    let expected : PolarityAnswers.QuestionedAction := ⟨wanted, if again then .again else .continuing, none⟩
+    require (active.length == 2 && expand active words == some wanted && expand active.reverse words == some wanted &&
+      compact active wanted == words && PolarityAnswers.readQuestionedAction active words == some expected)
+      s!"«{short}» должно однозначно восстанавливать «{full}»."
+    checkSpeechGroup "Несколько действий в разговоре" words
+
+  let sources ← ([
+    "а ки ин тив", "ила роки куа там", "инэ ру эн тив", "у му ил куа о",
+    "а кэ ил", "ам ир пи ти", "там сэ ко рэн мэви ир", "ли ам ир мил а"].map tokens).mapM read
+  let mut separated := 0
+  let mut joined := 0
+  for source in sources do
+    let past := source.withTimeAndPolarity .past true
+    let present := source.withTimeAndPolarity .present false
+    let ambiguousTime := [past, present]
+    for time in [Syntax.Time.past, .present, .future] do
+      for negative in [false, true] do
+        let wanted := source.withTimeAndPolarity time negative
+        let still := RepeatQuestions.continuingShort wanted.verb negative time
+        let again := RepeatQuestions.short negative time
+        let shortStill := RepeatQuestions.compactContinuing ambiguousTime wanted
+        require ((RepeatQuestions.recover ambiguousTime (RepeatQuestions.short negative .implicit)).isNone &&
+          (RepeatQuestions.recoverContinuing ambiguousTime
+            (RepeatQuestions.continuingShort wanted.verb negative .implicit)).isNone &&
+          RepeatQuestions.recover ambiguousTime again == some wanted &&
+          RepeatQuestions.recoverContinuing ambiguousTime still == some wanted &&
+          RepeatQuestions.compact ambiguousTime wanted == again &&
+          RepeatQuestions.parseContinuing ambiguousTime shortStill == some wanted &&
+          shortStill.length < (RepeatQuestions.continuingFull wanted).length)
+          "Явное время должно снимать временную неоднозначность и сохранять роли."
+        joined := joined + 1
+        for other in sources do
+          if source.verb == other.verb then continue
+          let context := [other, source, source]
+          let compact := RepeatQuestions.compactContinuing context wanted
+          require (RepeatQuestions.recoverContinuing context still == some wanted &&
+            RepeatQuestions.recoverContinuing context.reverse still == some wanted &&
+            RepeatQuestions.parseContinuing context compact == some wanted &&
+            compact.length < (RepeatQuestions.continuingFull wanted).length &&
+            (RepeatQuestions.recover context again).isNone &&
+            RepeatQuestions.compact context wanted == RepeatQuestions.full wanted)
+            "Удвоенный глагол должен выбирать действие, а ролу оставаться неоднозначным при разных глаголах."
+          separated := separated + 1
+
+  let first ← read (tokens "а ки ин тив")
+  let second ← read (tokens "у ки ин тив")
+  let wanted := RepeatQuestions.resolved first
+  let context := [first, second]
+  require ((RepeatQuestions.parseContinuing context (tokens "ки ки эм")).isNone &&
+    (RepeatQuestions.parseContinuing context (tokens "ки ки ин тив эм")).isNone &&
+    RepeatQuestions.compactContinuing context wanted == RepeatQuestions.continuingFull wanted &&
+    (RepeatQuestions.recover context (tokens "лу ролу эм")).isNone)
+    "При разных исполнителях полная форма должна сохраняться даже при совпадающем месте."
+  let all ← read (tokens "ам ир пи ти")
+  let somePeople ← read (tokens "иам ир пи ти")
+  require ((RepeatQuestions.recoverContinuing [all, somePeople] (tokens "пи пи ти эм")).isNone)
+    "Совпадающий предмет не должен скрывать смену квантора."
+  IO.println s!"Несколько действий: {rows.length} примера, {separated} сочетаний с разными глаголами, {joined} сочетаний с явным временем."
 
 private def checkAdditionReplies (markdown : String) : IO Unit := do
   let sectionLines := (markdown.splitOn "\n").dropWhile (fun line =>
@@ -3151,7 +3228,7 @@ private def checkAgreements (markdown : String) : IO Unit := do
         let short := RepeatQuestions.short clause.negative clause.time
         require (PolarityAnswers.readQuestionedAction [clause] short == some action &&
           (PolarityAnswers.readQuestionedAction [] short).isNone &&
-          (PolarityAnswers.readQuestionedAction [clause, clause] short).isNone)
+          PolarityAnswers.readQuestionedAction [clause, clause] short == some action)
           "Короткий вопрос о повторе читается без однозначного контекста или меняет смысл."
       for marker in [Particles.Question.neutral, .biased .confirm, .biased .deny] do
         let context := PolarityAnswers.readQuestionedAction [] (body ++ [marker.word])
@@ -3625,6 +3702,7 @@ def main (args : List String) : IO Unit := do
   checkRepeatQuestions questions
   checkQuantifiedRepeatQuestions questions
   checkContinuingQuestions questions
+  checkSeveralActions questions
   checkRepeatQuestionProfiles
   checkTransferRepeatProfiles
   let garden ← dialogueTurns (← IO.FS.readFile (vault / "Разговор в саду.md"))

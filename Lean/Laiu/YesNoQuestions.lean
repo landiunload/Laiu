@@ -43,16 +43,20 @@ def Predicate.render : Predicate → List String
   | .possession reading => reading.render
   | .desire address action => [address.person.word, "ми"] ++ action
 
+private def sameNormalizedForms (first second : List String) : Bool :=
+  Pronouns.normalize first == Pronouns.normalize second
+
 private def readDesire (words : List String) : Option Predicate := do
   let (address, action) ← Preference.parseAt Logic.Tense.present none ("им" :: words)
   if action.first != address.person.word then none else
-    if Predicate.render (.desire address action.rest) == words then some (.desire address action.rest) else none
+    if sameNormalizedForms (Predicate.render (.desire address action.rest)) words then
+      some (.desire address action.rest) else none
 
 private def readPredicate (words : List String) : Option Predicate := do
   let predicate ← (Dialogue.Clause.parse words).map .event <|>
     (readPossession words).map .possession <|>
     readDesire words
-  if predicate.render == words then some predicate else none
+  if sameNormalizedForms predicate.render words then some predicate else none
 
 structure Utterance where
   predicate : Predicate
@@ -67,7 +71,7 @@ def parse (tokens : List String) : Option Utterance := do
   let question ← Particles.readQuestion marker
   let predicate ← readPredicate tokens.dropLast
   let utterance := ⟨predicate, question⟩
-  if utterance.render == tokens then some utterance else none
+  if sameNormalizedForms utterance.render tokens then some utterance else none
 
 def parseAddressed (active : Option Directives.Addressee) (tokens : List String) : Option Utterance :=
   match parse tokens with
@@ -101,6 +105,16 @@ example : parseAddressed (some .group) ["аа", "ки", "эм"] =
 
 example : parseAddressed (some .polite) ["ааа", "ки", "эм"] =
     parse ["ааа", "ки", "эм"] := by decide
+
+example : parse ["амэ", "ки", "эм"] = parse ["аа", "ки", "эм"] := by decide
+
+example : parse ["авэ", "ки", "эм"] = parse ["ааа", "ки", "эм"] := by decide
+
+example : parse ["амэ", "сум", "ил", "эм"] = parse ["аа", "сум", "ил", "эм"] := by decide
+
+example : parse ["амэ", "ми", "нум", "эм"] = parse ["аа", "ми", "нум", "эм"] := by decide
+
+example : parse ["авэ", "ми", "нум", "эм"] = parse ["ааа", "ми", "нум", "эм"] := by decide
 
 example : parseAddressed (some .group) ["ки", "эм"] = none := by decide
 

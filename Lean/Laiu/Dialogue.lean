@@ -37,6 +37,11 @@ def Clause.negative : Clause → Bool
   | .transfer reading => reading.event.negative
   | .quantified reading => reading.predicate.negative
 
+def Clause.verb : Clause → String
+  | .movement phrase => phrase.travel.word
+  | .transfer reading => reading.event.action.word
+  | .quantified reading => reading.predicate.verb.word
+
 def Clause.withTimeAndPolarity (clause : Clause) (time : Time) (negative : Bool) : Clause :=
   match clause with
   | .movement phrase => .movement { phrase with time, negative }

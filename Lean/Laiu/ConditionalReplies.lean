@@ -23,8 +23,10 @@ def anchor (agreement : Agreement) : Option Preference.Action := do
         let revised := { event with actor, source, recipient, negative := polarity event.negative }
         pure (.transfer { reading with event := revised })
     | .quantified _ => agreement.quantifiedReply.map fun (clause, _) => .quantified clause
-  let core := if agreement.action.repeated then (RepeatQuestions.full reply).dropLast
-    else match reply with
+  let core := match agreement.action.aspect with
+    | .again => (RepeatQuestions.full reply).dropLast
+    | .continuing => RepeatQuestions.continuingBody reply
+    | .ordinary => match reply with
       | .quantified clause => clause.renderForSpeech
       | other => other.render
   let words := agreement.action.timing.elim core (fun adverb => adverb.place .final core)

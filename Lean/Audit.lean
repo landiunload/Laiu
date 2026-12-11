@@ -1745,7 +1745,7 @@ private def checkQuantifiedRepeatQuestions (markdown : String) : IO Unit := do
                   for negative in [false, true] do
                     let wanted : Dialogue.Clause := .quantified { clause with predicate :=
                       { clause.predicate with time, negative } }
-                    let expected : PolarityAnswers.QuestionedAction := ⟨wanted, true, none⟩
+                    let expected : PolarityAnswers.QuestionedAction := .event wanted true none
                     let full := RepeatQuestions.full wanted
                     let short := RepeatQuestions.compact [context] wanted
                     let expectedTime := if start.resolved == time.resolved then Syntax.Time.implicit else time
@@ -1776,6 +1776,96 @@ private def checkQuantifiedRepeatQuestions (markdown : String) : IO Unit := do
   require (spelled.map Preference.Action.words == some (tokens "ли ам ир ролу пи лу ти"))
     "Отказ на весь вопрос должен отрицать первый квантор и сохранять ролу."
   IO.println s!"Повтор с кванторами: {rows.length} примеров, {checked} сокращений, убрано слов — {saved}."
+
+private def checkContinuingQuestions (markdown : String) : IO Unit := do
+  let rows := (markdown.splitOn "\n").dropWhile (·.trimAscii.toString != "### Всё ещё?")
+    |>.tail.takeWhile (!·.startsWith "#")
+    |>.filterMap fun line => do
+      let [reference, short, full] := cells line | none
+      return (← codeWord reference, ← codeWord short, ← codeWord full)
+  require (rows.length == 6) "Нужно шесть примеров короткого вопроса о продолжении."
+  for (reference, short, full) in rows do
+    let some before := Dialogue.Clause.parse (tokens reference) |
+      throw (IO.userError s!"Не разобран контекст «{reference}».")
+    let some after := RepeatQuestions.readContinuingClause (tokens full) |
+      throw (IO.userError s!"Не разобран вопрос «{full}».")
+    require (RepeatQuestions.continuingFull after == tokens full &&
+      RepeatQuestions.compactContinuing [before] after == tokens short &&
+      RepeatQuestions.parseContinuing [before] (tokens short) == some (RepeatQuestions.resolved after))
+      s!"«{short}» должно сохранять продолжение, группы, отрицание и время."
+    for form in [short, full] do
+      checkSpeechGroup "Вопрос о продолжении" (tokens form)
+
+  let contexts := [
+    "а ки ин тив", "ила роки куа там", "инэ ру эн тив", "а тиа ки ин тив", "у нэо ру",
+    "у му ил куа о", "о кэ ил эн а", "у бэло му ил эн и куа о", "а кэ ил бэло эн о",
+    "ам ир пи ти", "иам там сэ пи рэн ам ир", "ли ам ир мил а", "о сэ мил рэн нэ ир",
+    "ам ир ко там наау", "там сэ ко рэн мэви ир", "иам ир ли пи нэ там"]
+  let times := [Syntax.Time.past, .present, .future]
+  let mut checked := 0
+  let mut shortened := 0
+  let mut retainedCount := 0
+  let mut saved := 0
+  for text in contexts do
+    let some original := Dialogue.Clause.parse (tokens text) |
+      throw (IO.userError s!"Не разобрано «{text}».")
+    for start in .implicit :: times do
+      let context := original.withTimeAndPolarity start original.negative
+      for time in times do
+        let expectedTime := if start.resolved == time.resolved then Syntax.Time.implicit else time
+        for negative in [false, true] do
+          let wanted := context.withTimeAndPolarity time negative
+          let full := RepeatQuestions.continuingFull wanted
+          let candidate := RepeatQuestions.continuingShort wanted.verb negative expectedTime
+          let retained := RepeatQuestions.continuingShort wanted.verb negative expectedTime
+            (RepeatQuestions.continuingDependents wanted)
+          let selected := RepeatQuestions.compactContinuing [context] wanted
+          let usable (words : List String) := words.length < full.length &&
+            Voice.junctionCount words ≤ Voice.junctionCount full && (Phonology.unwantedResemblance words).isNone
+          let alternatives := [candidate, retained].filter usable
+          require (RepeatQuestions.readContinuingClause full == some wanted &&
+            RepeatQuestions.recoverContinuing [context] candidate == some wanted &&
+            RepeatQuestions.recoverContinuing [context] retained == some wanted &&
+            (RepeatQuestions.parseContinuing [] candidate).isNone &&
+            (RepeatQuestions.parseContinuing [context, context] candidate).isNone &&
+            (if alternatives.isEmpty then selected == full else
+              alternatives.contains selected && alternatives.all fun other =>
+                Voice.junctionCount selected < Voice.junctionCount other ||
+                  (Voice.junctionCount selected == Voice.junctionCount other && selected.length ≤ other.length)))
+            s!"«{String.intercalate " " full}» должно сохранять роли и отличие продолжения от нового случая."
+          let expected : PolarityAnswers.QuestionedAction := ⟨wanted, .continuing, none⟩
+          for marker in [Particles.Question.neutral, .biased .confirm, .biased .deny] do
+            let question := PolarityAnswers.readQuestionedAction [context] (selected.dropLast ++ [marker.word])
+            let fullQuestion := PolarityAnswers.readQuestionedAction [] (full.dropLast ++ [marker.word])
+            let again := PolarityAnswers.readQuestionedAction [] ((RepeatQuestions.full wanted).dropLast ++ [marker.word])
+            require (question == some expected && question == fullQuestion &&
+              again == some (.event wanted true none))
+              "У продолжения и нового случая должна различаться область вопроса."
+            for answer in [Particles.Answer.confirm, .deny] do
+              let agreement : PolarityAnswers.Agreement := ⟨expected, answer, false⟩
+              require (PolarityAnswers.readAgreement question agreement.words == some agreement &&
+                PolarityAnswers.compactAgreement again agreement == none)
+                "Короткий ответ должен сохранять, продолжается ли действие."
+          checked := checked + 1
+          if selected != full then
+            shortened := shortened + 1
+            saved := saved + (full.length - selected.length)
+            if selected != candidate then
+              require (Voice.junctionCount selected < Voice.junctionCount candidate)
+                "Сохранённые слова должны убирать стык в проверенных репликах."
+              retainedCount := retainedCount + 1
+
+  let some visible := Dialogue.Clause.parse (tokens "а пи ти") |
+    throw (IO.userError "Не разобран контекст вопроса о дереве.")
+  let active := PolarityAnswers.readQuestionedAction [visible] (tokens "пи пи эм")
+  let yes := (PolarityAnswers.readAgreement active ["ла"]).bind ConditionalReplies.anchor
+  let no := (PolarityAnswers.readAgreement active ["ли"]).bind ConditionalReplies.anchor
+  require (yes.map Preference.Action.words == some (tokens "и пи лэ пи ти") &&
+    no.map Preference.Action.words == some (tokens "и ли пи лэ пи ти") &&
+    (RepeatQuestions.recoverContinuing [visible] (tokens "ко ко эм")).isNone &&
+    (RepeatQuestions.recoverContinuing [visible] (tokens "пи пи там эм")).isNone)
+    "При развёртывании ответа должны сохраняться продолжение, действие и участники."
+  IO.println s!"Вопросы о продолжении: {rows.length} примеров и {checked} форм, сокращено — {shortened}, уточнения сохранены в {retainedCount}, убрано слов — {saved}."
 
 private def checkAdditionReplies (markdown : String) : IO Unit := do
   let sectionLines := (markdown.splitOn "\n").dropWhile (fun line =>
@@ -3534,6 +3624,7 @@ def main (args : List String) : IO Unit := do
   checkRecurrenceProfiles
   checkRepeatQuestions questions
   checkQuantifiedRepeatQuestions questions
+  checkContinuingQuestions questions
   checkRepeatQuestionProfiles
   checkTransferRepeatProfiles
   let garden ← dialogueTurns (← IO.FS.readFile (vault / "Разговор в саду.md"))

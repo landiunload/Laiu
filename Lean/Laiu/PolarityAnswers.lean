@@ -44,33 +44,46 @@ def readAnswer : List String → Option Answer
   | ["ли"] => some .deny
   | _ => none
 
+inductive ActionAspect where
+  | ordinary | again | continuing
+  deriving DecidableEq, Repr
+
 /-- The whole proposition, from the questioner's perspective. Keeping its
     scope makes rejection distinct from negating the action inside `бэло`. -/
 structure QuestionedAction where
   clause : Dialogue.Clause
-  repeated : Bool
+  aspect : ActionAspect
   timing : Option TemporalAdverbs.Adverb
   deriving DecidableEq, Repr
 
 abbrev QuestionedAction.event (clause : Dialogue.Clause) (repeated : Bool)
-    (timing : Option TemporalAdverbs.Adverb) : QuestionedAction := ⟨clause, repeated, timing⟩
+    (timing : Option TemporalAdverbs.Adverb) : QuestionedAction :=
+  ⟨clause, if repeated then .again else .ordinary, timing⟩
+
+def QuestionedAction.repeated (action : QuestionedAction) : Bool := action.aspect == .again
 
 abbrev QuestionedAction.quantified (clause : Quantifiers.Clause)
-    (timing : Option TemporalAdverbs.Adverb) : QuestionedAction := ⟨.quantified clause, false, timing⟩
+    (timing : Option TemporalAdverbs.Adverb) : QuestionedAction := ⟨.quantified clause, .ordinary, timing⟩
+
+private def readWithAspect (body : List String)
+    (readAgain readContinuing : List String → Option Dialogue.Clause) : Option (Dialogue.Clause × ActionAspect) :=
+  let question := body ++ [Question.neutral.word]
+  (Dialogue.Clause.parse body).map (·, .ordinary) <|>
+    (readAgain question).map (·, .again) <|>
+    (readContinuing question).map (·, .continuing)
 
 def readQuestionedAction (preceding : List Dialogue.Clause) (words : List String) :
     Option QuestionedAction := do
   let _ ← words.getLast?.bind readQuestion
   let body := words.dropLast
   match TemporalAdverbs.splitAdverb body with
-  | none =>
-    (Dialogue.Clause.parse body).map (fun clause => .event clause false none) <|>
-      (RepeatQuestions.parse preceding (body ++ [Question.neutral.word])).map (fun clause => .event clause true none)
+  | none => do
+    let (clause, aspect) ← readWithAspect body (RepeatQuestions.parse preceding) (RepeatQuestions.parseContinuing preceding)
+    return ⟨clause, aspect, none⟩
   | some (adverb, core) => do
-    let (clause, repeated) ← ((Dialogue.Clause.parse core).map (·, false)).orElse fun _ =>
-      (RepeatQuestions.readFullClause (core ++ [Question.neutral.word])).map (·, true)
+    let (clause, aspect) ← readWithAspect core RepeatQuestions.readFullClause RepeatQuestions.readContinuingClause
     let time ← adverb.normalizeTime clause.time
-    return .event (clause.withTimeAndPolarity (Attempt.explicitTime time) clause.negative) repeated (some adverb)
+    return ⟨clause.withTimeAndPolarity (Attempt.explicitTime time) clause.negative, aspect, some adverb⟩
 
 structure Agreement where
   action : QuestionedAction

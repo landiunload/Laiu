@@ -148,11 +148,13 @@ theorem recover_needs_one_action (context : List Clause) (words : List String)
     | nil => contradiction
     | cons second rest => rfl
 
+private def contextualTime (context : List Clause) (clause : Clause) : Time :=
+  match context with
+  | [action] => if action.time.resolved == clause.time.resolved then .implicit else Attempt.explicitTime clause.time
+  | _ => .implicit
+
 private def candidate (context : List Clause) (clause : Clause) : List String :=
-  let time := match context with
-    | [action] => if action.time.resolved == clause.time.resolved then .implicit else Attempt.explicitTime clause.time
-    | _ => .implicit
-  short clause.negative time
+  short clause.negative (contextualTime context clause)
 
 def compact (context : List Clause) (clause : Clause) : List String :=
   let written := candidate context clause
@@ -184,6 +186,131 @@ theorem compact_saves_words (context : List Clause) (clause : Clause)
     exact accepted.1.2
   · rename_i rejected
     simp [rejected] at shortened
+
+/-- Locate the first copy after the subject group and its predicate modifiers. -/
+private def splitContinuingPredicate (words : List String) : Option (List String × String × List String) := do
+  let (_, core) ← splitPrefix words
+  let (_, core) := takeFlag Voice.passiveMarker core
+  let (_, core) := takePhase core
+  let verb :: tail := core | none
+  if Morphology.verbs.contains verb then some (words.take (words.length - tail.length), verb, tail) else none
+
+def continuingBody (clause : Clause) : List String :=
+  match splitContinuingPredicate clause.render with
+  | none => []
+  | some (header, verb, tail) =>
+    let (time, tail) := takeTime tail
+    header ++ time.words ++ verb :: tail
+
+def continuingFull (clause : Clause) : List String := continuingBody clause ++ ["эм"]
+
+def continuingShort (verb : String) (negative : Bool) (time : Time) (retained : List String := []) : List String :=
+  (if negative then ["ли"] else []) ++ [verb] ++ time.words ++ verb :: retained ++ ["эм"]
+
+private def readShortContinuation (words : List String) : Option (String × Bool × Time × List String) := do
+  let (negative, words) := takeNegation words
+  let verb :: tail := words | none
+  let (time, continuing, rest) := Repetitions.splitContinuation verb tail
+  if continuing && rest.getLast? == some "эм" then some (verb, negative, time, rest.dropLast) else none
+
+def continuingDependents (clause : Clause) : List String :=
+  ((splitContinuingPredicate clause.render).map (fun (_, _, tail) => (takeTime tail).2)).getD []
+
+def recoverContinuing (context : List Clause) (words : List String) : Option Clause := do
+  let [clause] := context | none
+  let (verb, negative, time, retained) ← readShortContinuation words
+  let recovered := clause.withTimeAndPolarity (Attempt.inheritedTime clause.time time) negative
+  if verb == clause.verb && (retained.isEmpty || retained == continuingDependents recovered) then
+    some recovered else none
+
+def readContinuingClause (words : List String) : Option Clause := do
+  let (header, verb, tail) ← splitContinuingPredicate words
+  let (time, continuing, rest) := Repetitions.splitContinuation verb tail
+  if continuing && rest.getLast? == some "эм" then Clause.parse (header ++ time.words ++ rest.dropLast)
+  else none
+
+def parseContinuing (context : List Clause) (words : List String) : Option Clause :=
+  (readContinuingClause words).map resolved <|> recoverContinuing context words
+
+private theorem supported_verb (clause : Clause) : Morphology.verbs.contains clause.verb = true := by
+  cases clause with
+  | movement phrase =>
+    change Morphology.verbs.contains phrase.travel.word = true
+    cases phrase.travel <;> decide
+  | transfer reading =>
+    change Morphology.verbs.contains reading.event.action.word = true
+    cases reading.event.action <;> decide
+  | quantified reading =>
+    change Morphology.verbs.contains reading.predicate.verb.word = true
+    cases reading.predicate.verb <;> decide
+
+theorem recover_continuing (clause : Clause) (negative : Bool) (time : Time) :
+    recoverContinuing [clause] (continuingShort clause.verb negative time) =
+      some (clause.withTimeAndPolarity (Attempt.inheritedTime clause.time time) negative) := by
+  have known := supported_verb clause
+  have endOfNegation : ([clause.verb] ++ time.words ++ [clause.verb, "эм"]).head? ≠ some "ли" := by
+    have verb : clause.verb ≠ "ли" := by
+      intro same
+      rw [same] at known
+      contradiction
+    simpa using verb
+  have strip (count : Nat) :
+      takeNegation (List.replicate count "ли" ++ ([clause.verb] ++ time.words ++ [clause.verb, "эм"])) =
+        (count % 2 != 0, [clause.verb] ++ time.words ++ [clause.verb, "эм"]) :=
+    takeNegation_replicate count _ endOfNegation
+  have copies := Repetitions.split_continuation clause.verb time ["эм"] known
+  have read : takeNegation (continuingShort clause.verb negative time) =
+      (negative, clause.verb :: (time.words ++ [clause.verb, "эм"])) := by
+    cases negative with
+    | false => simpa [continuingShort, List.append_assoc] using strip 0
+    | true => simpa [continuingShort, List.append_assoc] using strip 1
+  simp [recoverContinuing, readShortContinuation, read, copies]
+
+set_option maxHeartbeats 0 in
+/-- The two short question patterns remain distinct without duration or word boundaries. -/
+theorem continuing_short_sounds_distinct (clause : Clause) (continuing again : Bool)
+    (continuingTime againTime : Time) :
+    Phonology.withoutSoundLength (String.join (continuingShort clause.verb continuing continuingTime)) ≠
+      Phonology.withoutSoundLength (String.join (short again againTime)) := by
+  cases clause with
+  | movement phrase =>
+    simp only [Clause.verb]
+    cases phrase.travel <;> cases continuing <;> cases again <;> cases continuingTime <;> cases againTime <;> decide
+  | transfer reading =>
+    simp only [Clause.verb]
+    cases reading.event.action <;> cases continuing <;> cases again <;>
+      cases continuingTime <;> cases againTime <;> decide
+  | quantified reading =>
+    simp only [Clause.verb]
+    cases reading.predicate.verb <;> cases continuing <;> cases again <;>
+      cases continuingTime <;> cases againTime <;> decide
+
+private def continuingCandidates (clause : Clause) (time : Time) : List (List String) :=
+  let spell retained := continuingShort clause.verb clause.negative time retained
+  let bare := spell []
+  let marked := spell (continuingDependents (resolved clause))
+  if Voice.junctionCount marked < Voice.junctionCount bare then [marked, bare] else [bare, marked]
+
+def compactContinuing (context : List Clause) (clause : Clause) : List String :=
+  let baseline := continuingFull clause
+  let time := contextualTime context clause
+  ((continuingCandidates clause time).find? fun written =>
+    parseContinuing context written == some (resolved clause) && written.length < baseline.length &&
+      Voice.junctionCount written ≤ Voice.junctionCount baseline &&
+      (Phonology.unwantedResemblance written).isNone).getD baseline
+
+theorem compact_continuing_keeps_reading (context : List Clause) (clause : Clause)
+    (shortened : compactContinuing context clause ≠ continuingFull clause) :
+    parseContinuing context (compactContinuing context clause) = some (resolved clause) ∧
+      (compactContinuing context clause).length < (continuingFull clause).length ∧
+      Voice.junctionCount (compactContinuing context clause) ≤ Voice.junctionCount (continuingFull clause) := by
+  dsimp only [compactContinuing, Option.getD] at shortened ⊢
+  split at shortened
+  · rename_i written selected
+    have accepted := List.find?_some selected
+    simp at accepted
+    exact ⟨accepted.1.1.1, accepted.1.1.2, accepted.1.2⟩
+  · contradiction
 
 #guard compact [.movement ⟨.inclusive, false, .neutral, .go, .past, false, some (.location, .garden)⟩]
     (.movement ⟨.inclusive, false, .neutral, .go, .future, false, some (.location, .garden)⟩) ==

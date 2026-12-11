@@ -75,6 +75,32 @@ theorem only_shared_dictionary_forms :
       ["кири", "рари", "мири", "виу"] := by
   decide
 
+/-- A lexical entry may share a productive spelling only when it keeps the
+    meaning contributed by the same stem and suffix. -/
+structure SharedSense where
+  stem : String
+  suffix : String
+  gloss : String
+  deriving DecidableEq, Repr
+
+def sharedSenses : List SharedSense :=
+  [ ⟨"ки", "ри", "странствие"⟩
+  , ⟨"ра", "ри", "вера"⟩
+  , ⟨"ми", "ри", "мечта"⟩
+  , ⟨"ви", "у", "мало"⟩
+  ]
+
+def SharedSense.form (sense : SharedSense) : String := attach sense.stem sense.suffix
+
+def SharedSense.matchesDictionary (sense : SharedSense) : Bool :=
+  Lexicon.entries.contains (sense.form, sense.gloss)
+
+theorem shared_forms_have_no_second_meaning :
+    generated.filter ((Lexicon.forms Lexicon.entries).contains ·) =
+        sharedSenses.map SharedSense.form ∧
+      sharedSenses.all SharedSense.matchesDictionary = true := by
+  decide
+
 theorem numeric_forms_do_not_collide :
     ((Lexicon.forms Lexicon.entries) ++ higherNumericForms).Nodup ∧
       higherNumericForms.filter (generated.contains ·) = [] := by

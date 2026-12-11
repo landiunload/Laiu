@@ -51,13 +51,13 @@ theorem compact_argument_no_longer (argument : Argument) :
     cases quantity <;> cases negative <;> simp [Argument.compact, Argument.words, List.length]
 
 private def readArgument (words : List String) : Option (Argument × List String) := do
-  let (negative, body) := Syntax.takeFlag "ли" words
+  let (count, body) := Syntax.takeNegationCount words
   let first :: rest := body | none
   match readQuantity first with
   | some quantity =>
     let noun :: tail := rest | none
-    if Morphology.nouns.contains noun then some (.quantified quantity noun negative, tail) else none
-  | none => if !negative && Voice.isParticipant first then some (.named first, rest) else none
+    if Morphology.nouns.contains noun then some (.quantified quantity noun (count % 2 != 0), tail) else none
+  | none => if count == 0 && Voice.isParticipant first then some (.named first, rest) else none
 
 structure Clause where
   passive : Bool

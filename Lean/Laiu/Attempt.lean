@@ -56,7 +56,7 @@ def compact (clause : Clause) : List String :=
 private def parseHead (written : List String) : Option (Head × List String) := do
   let personWord :: rest := written | none
   let person ← readPerson (Pronouns.normalizeWord personWord)
-  let (negative, rest) := takeFlag "ли" rest
+  let (negative, rest) := takeNegation rest
   let marker :: rest := rest | none
   if marker != word then none
   else
@@ -93,13 +93,14 @@ private theorem parseHead_render (head : Head) (tail : List String)
   cases tail with
   | nil =>
     cases negative <;> cases time <;> cases finished <;>
-      simp [Head.render, parseHead, Pronouns.normalize_standard, readPerson_word, word, takeTime, Time.words, takeFlag]
+      simp [Head.render, parseHead, Pronouns.normalize_standard, readPerson_word, word, takeTime, Time.words, takeFlag,
+        takeNegation, takeNegationCount]
   | cons token rest =>
     simp at first
     obtain ⟨past, present, future, result⟩ := first
     cases negative <;> cases time <;> cases finished <;>
       simp [Head.render, parseHead, Pronouns.normalize_standard, readPerson_word, word, takeTime, Time.words, takeFlag,
-        past, present, future, result]
+        takeNegation, takeNegationCount, past, present, future, result]
 
 private theorem render_subject (phrase : Phrase) :
     phrase.person.word :: (Syntax.render phrase).tail = Syntax.render phrase := by

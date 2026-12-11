@@ -191,6 +191,59 @@ def takeFlag (marker : String) : List String → Bool × List String
   | [] => (false, [])
   | first :: rest => if first == marker then (true, rest) else (false, first :: rest)
 
+/-- Read the consecutive ли tokens at the current grammatical position. -/
+def takeNegationCount : List String → Nat × List String
+  | "ли" :: words =>
+    let (count, rest) := takeNegationCount words
+    (count + 1, rest)
+  | words => (0, words)
+
+def takeNegation (words : List String) : Bool × List String :=
+  let scanned := takeNegationCount words
+  (scanned.1 % 2 != 0, scanned.2)
+
+def squashNegation (words : List String) : List String :=
+  let scanned := takeNegation words
+  (if scanned.1 then ["ли"] else []) ++ scanned.2
+
+theorem takeNegationCount_rejoin (words : List String) :
+    List.replicate (takeNegationCount words).1 "ли" ++ (takeNegationCount words).2 = words := by
+  induction words with
+  | nil => rfl
+  | cons word rest ih =>
+    by_cases same : word = "ли"
+    · subst word
+      simpa [takeNegationCount, List.replicate_succ] using congrArg ("ли" :: ·) ih
+    · simp [takeNegationCount, same]
+
+theorem takeNegationCount_replicate (count : Nat) (tail : List String)
+    (boundary : tail.head? ≠ some "ли") :
+    takeNegationCount (List.replicate count "ли" ++ tail) = (count, tail) := by
+  induction count with
+  | zero =>
+    cases tail with
+    | nil => rfl
+    | cons word rest => simp [takeNegationCount, show word ≠ "ли" from by simpa using boundary]
+  | succ count ih => simp [List.replicate_succ, takeNegationCount, ih]
+
+theorem takeNegation_replicate (count : Nat) (tail : List String)
+    (boundary : tail.head? ≠ some "ли") :
+    takeNegation (List.replicate count "ли" ++ tail) = (count % 2 != 0, tail) := by
+  simp [takeNegation, takeNegationCount_replicate _ _ boundary]
+
+theorem squashNegation_no_longer (words : List String) : (squashNegation words).length ≤ words.length := by
+  have size := congrArg List.length (takeNegationCount_rejoin words)
+  simp only [List.length_append, List.length_replicate] at size
+  cases read : takeNegationCount words with
+  | mk count rest =>
+    simp [read] at size
+    simp [squashNegation, takeNegation, read]
+    split <;> simp only [List.length_nil, List.length_cons] <;> omega
+
+def squashNegationAfterSubject : List String → List String
+  | [] => []
+  | subject :: tail => subject :: squashNegation tail
+
 def takePhase : List String → Phase × List String
   | "тиа" :: rest => (.starts, rest)
   | "нэо" :: rest => (.stops, rest)
@@ -232,7 +285,7 @@ def parse : List String → Option Phrase
   | [] => none
   | subject :: tail => do
     let person ← readPerson subject
-    let (negative, tail) := takeFlag "ли" tail
+    let (negative, tail) := takeNegation tail
     let (phase, tail) := takePhase tail
     let (travel, tail) ← takeTravel tail
     let (time, tail) := takeTime tail
@@ -246,11 +299,9 @@ private theorem bind_from_some {α β : Type} (value : α) (next : α → Option
 
 private theorem takeNegative_render (negative : Bool) (phase : Phase) (travel : Travel)
     (tail : List String) :
-    takeFlag "ли" ((if negative then ["ли"] else []) ++ (phase.words ++ travel.word :: tail)) =
+    takeNegation ((if negative then ["ли"] else []) ++ (phase.words ++ travel.word :: tail)) =
       (negative, phase.words ++ travel.word :: tail) := by
-  cases negative with
-  | true => rfl
-  | false => cases phase <;> cases travel <;> rfl
+  cases negative <;> cases phase <;> cases travel <;> rfl
 
 private theorem takePhase_render (phase : Phase) (travel : Travel) (tail : List String) :
     takePhase (phase.words ++ travel.word :: tail) = (phase, travel.word :: tail) := by
@@ -305,7 +356,7 @@ theorem parse_render (clause : Phrase) : parse (render clause) = some clause := 
     takeTime_render, takeResult_render, readSpatial_render]
   rfl
 
-private theorem readPerson_rejoin {word : String} {person : Person}
+theorem readPerson_rejoin {word : String} {person : Person}
     (read : readPerson word = some person) : person.word = word := by
   unfold readPerson at read
   split at read <;> simp at read
@@ -371,9 +422,9 @@ theorem readSpatial_rejoin {words : List String} {spatial : Option (Relation × 
     simp only [spatialWords, readRelation_rejoin relationRead, readPlace_rejoin placeRead]
   · contradiction
 
-/-- Every accepted token sequence is the canonical rendering of its decoded clause. -/
+/-- Rendering an accepted clause removes only pairs of ли before its predicate. -/
 theorem render_parse {words : List String} {clause : Phrase}
-    (read : parse words = some clause) : render clause = words := by
+    (read : parse words = some clause) : render clause = squashNegationAfterSubject words := by
   cases words with
   | nil => contradiction
   | cons subject tail =>
@@ -383,15 +434,22 @@ theorem render_parse {words : List String} {clause : Phrase}
     obtain ⟨spatial, spatialRead, read⟩ := Option.bind_eq_some_iff.mp read
     have equal : _ = clause := Option.some.inj read
     subst clause
-    simp only [render, List.append_assoc, List.cons_append, List.nil_append]
+    simp only [render, squashNegationAfterSubject, List.append_assoc, List.cons_append, List.nil_append]
     rw [readSpatial_rejoin spatialRead, takeFlag_rejoin, takeTime_rejoin, takeTravel_rejoin travelRead,
-      takePhase_rejoin, takeFlag_rejoin, readPerson_rejoin personRead]
+      takePhase_rejoin, readPerson_rejoin personRead]
+    rfl
+
+theorem render_parse_no_longer {words : List String} {clause : Phrase}
+    (read : parse words = some clause) : (render clause).length ≤ words.length := by
+  rw [render_parse read]
+  cases words with
+  | nil => exact Nat.le_refl _
+  | cons subject tail => exact Nat.succ_le_succ (squashNegation_no_longer tail)
 
 theorem compact_minimal_among_parsed {words : List String} {alternative : Phrase}
     (clause : Phrase) (read : parse words = some alternative) (equal : sameMeaning clause alternative) :
     (render (compact clause)).length ≤ words.length := by
-  rw [← render_parse read]
-  exact compact_minimal clause alternative equal
+  exact Nat.le_trans (compact_minimal clause alternative equal) (render_parse_no_longer read)
 
 /-- No two encoded movement clauses in the fragment have the same surface form. -/
 theorem render_injective {left right : Phrase} (same : render left = render right) :

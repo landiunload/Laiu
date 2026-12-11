@@ -90,7 +90,7 @@ def parse : List String → Option Reading
   | subject :: words => do
     let actor ← readPerson (Pronouns.normalizeWord subject)
     let (actorFocus, words) := takeFlag marker words
-    let (negative, words) := takeFlag "ли" words
+    let (negative, words) := takeNegation words
     let (phase, words) := takePhase words
     let action ← words.head?.bind readAction
     let (time, words) := takeTime words.tail

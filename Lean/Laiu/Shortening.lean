@@ -28,6 +28,13 @@ theorem keep_only_negation_parity (n : Nat) (truth : Bool) :
 def renderNegation (n : Nat) (body : List String) : List String :=
   List.replicate n "ли" ++ body
 
+theorem read_negation_keeps_truth (n : Nat) (truth : Bool) (body : List String)
+    (boundary : body.head? ≠ some "ли") :
+    (if (Syntax.takeNegation (renderNegation n body)).1 then !truth else truth) = negateTimes n truth := by
+  rw [renderNegation, Syntax.takeNegation_replicate n body boundary, ← keep_only_negation_parity n truth]
+  have parity : n % 2 = 0 ∨ n % 2 = 1 := by omega
+  rcases parity with parity | parity <;> simp [parity, negateTimes]
+
 theorem shorten_negation (n : Nat) (truth : Bool) (body : List String) :
     negateTimes (n % 2) truth = negateTimes n truth ∧
       (renderNegation (n % 2) body).length + 2 * (n / 2) = (renderNegation n body).length := by

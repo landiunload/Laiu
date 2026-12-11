@@ -186,7 +186,7 @@ private def readSecond (passive : Bool) (body : List String) : Option (Option St
   | _, _, _ => none
 
 def readPredicate (words : List String) : Option (Bool × Predicate × List String) := do
-  let (negative, body) := Syntax.takeFlag "ли" words
+  let (negative, body) := Syntax.takeNegation words
   let (passive, body) := Syntax.takeFlag passiveMarker body
   let (phase, body) := Syntax.takePhase body
   let verbWord :: body := body | none

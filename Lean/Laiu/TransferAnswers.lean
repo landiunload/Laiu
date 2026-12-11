@@ -45,7 +45,7 @@ private def readExplicitQuestion : List String → Option Context
     let (askedFocus, words) := takeFlag Restriction.marker words
     let "а" :: rest := words | none
     let (actorFocus, rest) := takeFlag Restriction.marker rest
-    let (negative, rest) := takeFlag "ли" rest
+    let (negative, rest) := takeNegation rest
     let (again, rest) := takeFlag Repetitions.againWord rest
     let (phase, rest) := takePhase rest
     let action ← rest.head?.bind readAction

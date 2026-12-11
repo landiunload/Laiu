@@ -80,10 +80,24 @@ private theorem render_parts {clause : Phrase} {subject : String} {body : List S
     clause.person.word = subject ∧ (render clause).tail = body :=
   List.cons.inj ((render_head_tail clause).trans written)
 
+def squashDirectiveNegation : List String → List String
+  | "мо" :: body => "мо" :: squashNegation body
+  | subject :: "мо" :: body => subject :: "мо" :: squashNegation body
+  | words => words
+
+private theorem squashDirectiveNegation_no_longer (written : List String) :
+    (squashDirectiveNegation written).length ≤ written.length := by
+  unfold squashDirectiveNegation
+  split
+  · exact Nat.succ_le_succ (squashNegation_no_longer _)
+  · exact Nat.succ_le_succ (Nat.succ_le_succ (squashNegation_no_longer _))
+  · exact Nat.le_refl _
+
 theorem parsed_surface {active : Option Addressee} {written : List String} {clause : Phrase}
     (read : parse active written = some clause) :
-    written = renderExplicit clause ∨
-      ∃ address, active = some address ∧ address.person = clause.person ∧ written = renderShort clause := by
+    squashDirectiveNegation written = renderExplicit clause ∨
+      ∃ address, active = some address ∧ address.person = clause.person ∧
+        squashDirectiveNegation written = renderShort clause := by
   unfold parse at read
   split at read
   · rename_i body
@@ -94,21 +108,24 @@ theorem parsed_surface {active : Option Addressee} {written : List String} {clau
       obtain ⟨subject, tail⟩ := render_parts (render_parse read)
       have samePerson := congrArg readPerson subject
       rw [readPerson_word, readPerson_word] at samePerson
-      exact Or.inr ⟨address, rfl, (Option.some.inj samePerson).symm, by simp [renderShort, tail]⟩
+      exact Or.inr ⟨address, rfl, (Option.some.inj samePerson).symm,
+        by simp [squashDirectiveNegation, renderShort, tail]⟩
   · obtain ⟨subject, tail⟩ := render_parts (render_parse read)
-    exact Or.inl (by simp [renderExplicit, renderShort, subject, tail])
+    exact Or.inl (by simp [squashDirectiveNegation, renderExplicit, renderShort, ← subject, tail,
+      person_is_not_marker])
   · contradiction
 
 theorem compact_minimal {active : Option Addressee} {written : List String} {clause : Phrase}
     (read : parse active written = some clause) : (compact active clause).length ≤ written.length := by
+  apply Nat.le_trans _ (squashDirectiveNegation_no_longer written)
   rcases parsed_surface read with equal | ⟨address, known, samePerson, equal⟩
-  · subst written
+  · rw [equal]
     cases active with
     | none => simp [compact]
     | some address =>
       by_cases h : address.person = clause.person <;> simp [compact, h, renderExplicit]
-  · subst active written
-    simp [compact, samePerson]
+  · subst active
+    simp [compact, samePerson, equal]
 
 example : parse (some .one) ["мо", "ли", "ки"] =
     some ⟨.listener, true, .neutral, .go, .implicit, false, none⟩ := by decide

@@ -108,14 +108,15 @@ private def takeModifiers (words : List String) : Modifiers × List String :=
   let (again, rest) := Syntax.takeFlag againWord rest
   (⟨count, again⟩, rest)
 
-private def takeAfterNegation (words : List String) : Modifiers × List String :=
-  let (negative, rest) := Syntax.takeFlag "ли" words
+private def takeAfterNegation (words : List String) : Option (Modifiers × List String) :=
+  let (negative, rest) := Syntax.takeNegation words
   let (modifiers, rest) := takeModifiers rest
-  (modifiers, if negative then "ли" :: rest else rest)
+  if rest.head? == some "ли" then none
+  else some (modifiers, if negative then "ли" :: rest else rest)
 
 def parseModifiedMovement (words : List String) : Option (Syntax.Phrase × Modifiers) := do
   let subject :: rest := words | none
-  let (modifiers, body) := takeAfterNegation rest
+  let (modifiers, body) ← takeAfterNegation rest
   let movement ← Syntax.parse (Pronouns.normalizeWord subject :: body)
   return (movement, modifiers)
 
@@ -142,18 +143,18 @@ structure AttemptReading where
   targetOccurrences : Option Nat
   deriving DecidableEq, Repr
 
-private def takeTarget (words : List String) : Modifiers × List String :=
+private def takeTarget (words : List String) : Option (Modifiers × List String) :=
   match words with
   | "тэ" :: rest =>
     match rest with
-    | subject :: body =>
+    | subject :: body => do
       if (Syntax.readPerson (Pronouns.normalizeWord subject)).isSome then
-        let (count, body) := takeAfterNegation body
-        (count, "тэ" :: subject :: body)
+        let (count, body) ← takeAfterNegation body
+        return (count, "тэ" :: subject :: body)
       else
-        let (count, body) := takeAfterNegation rest
-        (count, "тэ" :: body)
-    | [] => (⟨none, false⟩, words)
+        let (count, body) ← takeAfterNegation rest
+        return (count, "тэ" :: body)
+    | [] => some (⟨none, false⟩, words)
   | _ => takeAfterNegation words
 
 structure ModifiedAttemptReading where
@@ -164,14 +165,14 @@ structure ModifiedAttemptReading where
 
 def parseModifiedAttempt (words : List String) : Option ModifiedAttemptReading := do
   let subject :: rest := words | none
-  let (negative, afterNegation) := Syntax.takeFlag "ли" rest
+  let (negative, afterNegation) := Syntax.takeNegation rest
   let (attempts, rest) := takeModifiers afterNegation
   let verb :: rest := rest | none
   if verb != Attempt.word then none
   else
     let (time, rest) := Syntax.takeTime rest
     let (finished, rest) := Syntax.takeFlag "ка" rest
-    let (targetOccurrences, target) := takeTarget rest
+    let (targetOccurrences, target) ← takeTarget rest
     let clause ← Attempt.parse ([subject] ++ (if negative then ["ли"] else []) ++
       [verb] ++ time.words ++ (if finished then ["ка"] else []) ++ target)
     return ⟨clause, attempts, targetOccurrences⟩

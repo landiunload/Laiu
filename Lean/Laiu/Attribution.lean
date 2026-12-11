@@ -25,21 +25,28 @@ def sourceWords : Option Syntax.Person → List String
 def render (claim : Claim) : List String :=
   sourceWords claim.source ++ claim.stance.words ++ Syntax.render claim.content
 
+private def readStance (words : List String) : Stance × List String :=
+  let (negative, body) := Syntax.takeNegation words
+  match body with
+  | "эли" :: content => (if negative then .impossible else .possible, content)
+  | _ => (.plain, words)
+
 private def readContent (source : Option Syntax.Person) (words : List String) : Option Claim :=
-  let (stance, content) :=
-    if words.head? = some "эли" then (.possible, words.tail)
-    else if words.head? = some "ли" ∧ words.tail.head? = some "эли" then (.impossible, words.drop 2)
-    else (Stance.plain, words)
+  let (stance, content) := readStance words
   (Syntax.parse content).map (fun clause => ⟨source, stance, clause⟩)
 
-private def readClaim : List String → Option Claim
+def parse : List String → Option Claim
   | "мэн" :: person :: "," :: rest => do
     readContent (some (← Syntax.readPerson person)) rest
   | rest => readContent none rest
 
-def parse (written : List String) : Option Claim := do
-  let claim ← readClaim written
-  if render claim = written then some claim else none
+private def normalizeContent (words : List String) : List String :=
+  let (stance, content) := readStance words
+  stance.words ++ Syntax.squashNegationAfterSubject content
+
+def normalize : List String → List String
+  | "мэн" :: person :: "," :: rest => ["мэн", person, ","] ++ normalizeContent rest
+  | rest => normalizeContent rest
 
 private theorem render_cons (content : Syntax.Phrase) :
     Syntax.render content = content.person.word :: (Syntax.render content).tail := by
@@ -56,36 +63,56 @@ private theorem read_rendered_content (source : Option Syntax.Person) (stance : 
     rw [render_cons content] at parsed ⊢
     cases person : content.person <;>
       simp only [person, Syntax.Person.word] at parsed ⊢ <;>
-      simp [readContent, parsed]
-  | possible => simp [Stance.words, readContent, Syntax.parse_render]
-  | impossible => simp [Stance.words, readContent, Syntax.parse_render]
+      simp [readContent, readStance, Syntax.takeNegation, Syntax.takeNegationCount, parsed]
+  | possible => simp [Stance.words, readContent, readStance, Syntax.takeNegation, Syntax.takeNegationCount,
+      Syntax.parse_render]
+  | impossible => simp [Stance.words, readContent, readStance, Syntax.takeNegation, Syntax.takeNegationCount,
+      Syntax.parse_render]
 
 theorem parse_render (claim : Claim) : parse (render claim) = some claim := by
   rcases claim with ⟨source, stance, content⟩
-  have decoded : readClaim (render ⟨source, stance, content⟩) = some ⟨source, stance, content⟩ := by
-    cases source with
-    | none =>
-      cases stance with
-      | plain =>
-        simp only [render, sourceWords, Stance.words, List.nil_append]
-        have parsed := read_rendered_content none .plain content
-        simp only [Stance.words, List.nil_append] at parsed
-        rw [render_cons content] at parsed ⊢
-        cases person : content.person <;>
-          simp only [person, Syntax.Person.word] at parsed ⊢ <;>
-          exact parsed
-      | possible => simpa [render, sourceWords, Stance.words, readClaim] using
-          read_rendered_content none .possible content
-      | impossible => simpa [render, sourceWords, Stance.words, readClaim] using
-          read_rendered_content none .impossible content
-    | some person => simpa [render, sourceWords, readClaim, Syntax.readPerson_word, List.append_assoc] using
-        read_rendered_content (some person) stance content
-  simp [parse, decoded]
+  cases source with
+  | none =>
+    cases stance with
+    | plain =>
+      simp only [render, sourceWords, Stance.words, List.nil_append]
+      have parsed := read_rendered_content none .plain content
+      simp only [Stance.words, List.nil_append] at parsed
+      rw [render_cons content] at parsed ⊢
+      cases person : content.person <;>
+        simp only [person, Syntax.Person.word] at parsed ⊢ <;>
+        exact parsed
+    | possible => simpa [render, sourceWords, Stance.words, parse] using
+        read_rendered_content none .possible content
+    | impossible => simpa [render, sourceWords, Stance.words, parse] using
+        read_rendered_content none .impossible content
+  | some person => simpa [render, sourceWords, parse, Syntax.readPerson_word, List.append_assoc] using
+      read_rendered_content (some person) stance content
+
+private theorem render_content {source : Option Syntax.Person} {words : List String} {claim : Claim}
+    (accepted : readContent source words = some claim) :
+    render claim = sourceWords source ++ normalizeContent words := by
+  cases reading : readStance words with
+  | mk stance content =>
+    simp only [readContent, reading, Option.map_eq_some_iff] at accepted
+    obtain ⟨clause, decoded, rfl⟩ := accepted
+    simp [render, normalizeContent, reading, Syntax.render_parse decoded, List.append_assoc]
 
 theorem render_parse {written : List String} {claim : Claim} (accepted : parse written = some claim) :
-    render claim = written := by
-  obtain ⟨decoded, _, result⟩ := Option.bind_eq_some_iff.mp accepted
-  split at result <;> simp_all
+    render claim = normalize written := by
+  unfold parse at accepted
+  split at accepted
+  next person rest =>
+    obtain ⟨source, read, decoded⟩ := Option.bind_eq_some_iff.mp accepted
+    have same := Syntax.readPerson_rejoin read
+    simp [normalize, render_content decoded, sourceWords, same]
+  next remainder other =>
+    have canonical := render_content accepted
+    simp only [sourceWords, List.nil_append] at canonical
+    unfold normalize
+    split
+    · contradiction
+    · exact canonical
 
 theorem same_writing_same_claim {first second : Claim} (written : render first = render second) :
     first = second := by

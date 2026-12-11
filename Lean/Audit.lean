@@ -2732,6 +2732,76 @@ private def checkQuantifiedVoice (markdown : String) : IO Unit := do
     require (!clause.voiceMayChange && clause.renderPreferredVoice == clause.renderForSpeech)
       s!"Смена залога меняет область квантора или отрицания в «{text}»."
 
+private def checkRepeatedNegation (markdown : String) : IO Unit := do
+  let agrees {α : Type} [BEq α] (read : List String → Option α) (long short : List String) : IO Unit := do
+    let expected := read short
+    require (expected.isSome && read long == expected)
+      s!"«{String.intercalate " " long}» и «{String.intercalate " " short}» должны иметь один разбор."
+  let rows := (markdown.splitOn "\n").dropWhile (·.trimAscii.toString != "### Два `ли` подряд")
+    |>.tail.takeWhile (!·.startsWith "#")
+    |>.filterMap fun line => do
+      let [long, short, _] := cells line | none
+      return (← codeWord long, ← codeWord short)
+  require (rows.length == 5) "Нужны пять примеров с повторением ли."
+  for (long, short) in rows do
+    let source := spokenTokens long
+    let compact := spokenTokens short
+    require (source.length == compact.length + 2 || source.length == compact.length + 4)
+      s!"В «{long}» сокращаются только целые пары ли."
+    if (Syntax.parse compact).isSome then agrees Syntax.parse source compact
+    else if (Attribution.parse compact).isSome then agrees Attribution.parse source compact
+    else agrees Quantifiers.parse source compact
+    checkSpeechGroup "Двойное отрицание" compact
+
+  let some action := Dialogue.Clause.parse ["а", "бэло", "му", "ло", "ил", "куа", "и"] |
+    throw (IO.userError "Не разобран контекст вопроса о повторной передаче.")
+  let some asked := Syntax.parse ["и", "ки"] |
+    throw (IO.userError "Не разобран контекст отрицательного ответа.")
+  for count in List.range 7 do
+    let long := List.replicate count "ли"
+    let short := List.replicate (count % 2) "ли"
+    let exercise {α : Type} [BEq α] (read : List String → Option α) (before after : List String) : IO Unit :=
+      agrees read (before ++ long ++ after) (before ++ short ++ after)
+    exercise Syntax.parse ["и"] ["ки"]
+    exercise Voice.parse ["там"] ["сэ", "ко", "ло", "рэн", "а"]
+    exercise Attempt.parse ["и"] ["мэру", "ло", "ки"]
+    exercise Attempt.parse ["и", "мэру", "ло", "тэ", "о"] ["ки", "эт"]
+    exercise (Directives.parse (some .one)) ["мо"] ["ки"]
+    exercise (Directives.parse none) ["а", "мо"] ["ки"]
+    exercise Restriction.parse ["а", "бэло"] ["му", "ло", "ил", "куа", "и"]
+    exercise Repetitions.parseModifiedMovement ["и"] ["ролу", "ки"]
+    exercise (RepeatQuestions.parse [action]) [] ["ролу", "эм"]
+    exercise (RepeatQuestions.parse []) ["а", "бэло"] ["ролу", "му", "ло", "ил", "куа", "и", "эм"]
+    exercise (fun words => TransferAnswers.readQuestion words) ["эмкуа", "а"] ["му", "лу", "ил"]
+    exercise (Preference.parse none) ["им", "а", "ми"] ["нум"]
+    exercise (Preference.parse none) ["им", "а", "ми", "тэ", "о"] ["нум", "на", "ли", "ки", "эт"]
+    exercise (Preference.parse none) ["им", "а", "ми", "тэ", "ли", "ву", "на", "тэ"] ["нум", "эт", "эт"]
+    exercise (PolarityAnswers.readReply (some asked)) [] ["ки"]
+    exercise Attribution.parse [] ["эли", "у", "ки", "лу"]
+    exercise Attribution.parse ["мэн", "о", ","] ["эли", "у", "ли", "ки", "лу"]
+    exercise Attribution.parse ["мэн", "о", ",", "ли", "эли", "у"] ["ки", "лу"]
+
+  let positions := List.range 5
+  for outer in positions do
+    for verb in positions do
+      for inner in positions do
+        let phrase (negations : Nat → List String) (predicate : List String) :=
+          negations outer ++ ["ам", "ир"] ++ negations verb ++ predicate ++ negations inner ++ ["иам", "ир"]
+        for predicate in [["пи"], ["сэ", "пи", "рэн"]] do
+          agrees Quantifiers.parse (phrase (List.replicate · "ли") predicate)
+            (phrase (fun count => List.replicate (count % 2) "ли") predicate)
+
+  require (Quantifiers.parse ["ли", "ли", "и", "пи", "ам", "ир"] == none &&
+    Quantifiers.parse ["ам", "ир", "пи", "ли", "ли", "а"] == none)
+    "Пара ли перед именной группой требует квантора."
+  require ((Repetitions.parseModifiedMovement ["и", "ли", "ролу", "ли", "ки"]).isNone &&
+    (RepeatQuestions.parse [] ["а", "бэло", "ли", "ролу", "ли", "му", "ло", "ил", "куа", "и", "эм"]).isNone)
+    "Ролу разделяет два ли. Отрицание допустимо только до ролу."
+  require (PolarityAnswers.readReply (some asked) ["ли"] == some { asked with negative := true } &&
+    (PolarityAnswers.readReply (some asked) ["ли", "ли"]).isNone)
+    "Ответ ли должен сохранять самостоятельное значение."
+  IO.println "Двойное отрицание: 5 примеров, 126 разборов конструкций и 250 комбинаций трёх областей."
+
 private def checkQuantifiedNegation (markdown : String) : IO Unit := do
   let sectionLines := (markdown.splitOn "\n").dropWhile (·.trimAscii.toString != "#### Отрицание внутри квантора")
   let rows := sectionLines.tail.takeWhile (!·.startsWith "#") |>.filterMap fun line => do
@@ -3156,6 +3226,7 @@ def main (args : List String) : IO Unit := do
   checkClearPronouns grammar
   checkQuantifiedClauses grammar
   checkQuantifiedVoice grammar
+  checkRepeatedNegation grammar
   checkQuantifiedNegation grammar
   checkAffection grammar
   checkRestrictions grammar

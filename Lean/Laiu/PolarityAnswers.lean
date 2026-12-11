@@ -216,7 +216,7 @@ theorem read_compactReply (context : Option Phrase) (clause : Phrase) :
       cases h : Syntax.parse (compact context clause) with
       | none => rfl
       | some parsed =>
-        have size := congrArg List.length (Syntax.render_parse h)
+        have size := Syntax.render_parse_no_longer h
         rw [length] at size
         simp only [Syntax.render, List.length_append, List.length_cons, List.length_nil] at size
         omega

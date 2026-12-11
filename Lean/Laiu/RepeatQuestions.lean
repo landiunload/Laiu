@@ -11,9 +11,9 @@ def short (negative : Bool) (time : Time) : List String :=
 private def splitPrefix : List String → Option (List String × List String)
   | subject :: words =>
     let (focused, words) := takeFlag Restriction.marker words
-    let (negative, words) := takeFlag "ли" words
+    let (negations, words) := takeNegationCount words
     some ([subject] ++ (if focused then [Restriction.marker] else []) ++
-      (if negative then ["ли"] else []), words)
+      List.replicate negations "ли", words)
   | [] => none
 
 def full (clause : Clause) : List String :=
@@ -23,7 +23,7 @@ def full (clause : Clause) : List String :=
 
 private def readShort (words : List String) : Option (Bool × Time) :=
   let (time, rest) := takeTime words
-  let (negative, rest) := takeFlag "ли" rest
+  let (negative, rest) := takeNegation rest
   let (again, rest) := takeFlag Repetitions.againWord rest
   if again && rest == ["эм"] then some (negative, time) else none
 
@@ -41,7 +41,8 @@ def readFullClause (words : List String) : Option Clause := do
   let (again, rest) := takeFlag Repetitions.againWord rest
   if !again || rest.getLast? != some "эм" then none
   else
-    Clause.parse (header ++ rest.dropLast)
+    let body := rest.dropLast
+    if body.head? == some "ли" then none else Clause.parse (header ++ body)
 
 private def readFull (words : List String) : Option Clause :=
   (readFullClause words).map resolved
@@ -67,7 +68,7 @@ private theorem header_rejoins (words header rest : List String)
   | cons subject body =>
     simp only [splitPrefix, Option.some.injEq, Prod.mk.injEq] at parts
     rw [← parts.1, ← parts.2]
-    simp only [List.append_assoc, flag_rejoins]
+    rw [List.append_assoc, takeNegationCount_rejoin, List.append_assoc, flag_rejoins]
     rfl
 
 private theorem header_with_question (words header rest : List String)
@@ -77,10 +78,43 @@ private theorem header_with_question (words header rest : List String)
   cases words with
   | nil => contradiction
   | cons subject body =>
+    let tail := Repetitions.againWord :: rest ++ ["эм"]
+    let count := (takeNegationCount (takeFlag Restriction.marker body).2).1
+    let stacked := List.replicate count "ли" ++ tail
+    have negative : takeNegationCount stacked = (count, tail) :=
+      takeNegationCount_replicate count tail (by simp [tail, Repetitions.againWord])
+    have unmarked : takeFlag Restriction.marker stacked = (false, stacked) := by
+      dsimp only [stacked, tail]
+      generalize count = n
+      cases n <;> rfl
+    have marked : takeFlag Restriction.marker (Restriction.marker :: stacked) = (true, stacked) := by
+      simp [takeFlag]
     cases focused : (takeFlag Restriction.marker body).1 <;>
-      cases negative : (takeFlag "ли" (takeFlag Restriction.marker body).2).1 <;>
-      simp [splitPrefix, focused, negative] at parts <;>
-      rw [← parts.1] <;> rfl
+      simp [splitPrefix, focused] at parts <;>
+      rw [← parts.1] <;>
+      simp only [List.append_assoc, List.cons_append, List.nil_append]
+    · change splitPrefix (subject :: stacked) = some (subject :: List.replicate count "ли", tail)
+      simp [splitPrefix, unmarked, negative]
+    · change splitPrefix (subject :: Restriction.marker :: stacked) =
+        some (subject :: Restriction.marker :: List.replicate count "ли", tail)
+      simp [splitPrefix, marked, negative]
+
+private theorem body_starts_after_negation (words header rest : List String)
+    (parts : splitPrefix words = some (header, rest)) : rest.head? ≠ some "ли" := by
+  have suffix (body : List String) : (takeNegationCount body).2.head? ≠ some "ли" := by
+    induction body with
+    | nil => simp [takeNegationCount]
+    | cons word more ih =>
+      by_cases same : word = "ли"
+      · subst word
+        simpa [takeNegationCount] using ih
+      · simp [takeNegationCount, same]
+  cases words with
+  | nil => contradiction
+  | cons subject body =>
+    simp only [splitPrefix, Option.some.injEq, Prod.mk.injEq] at parts
+    rw [← parts.2]
+    exact suffix _
 
 theorem parse_full (context : List Clause) (clause : Clause)
     (canonical : Clause.parse clause.render = some clause) :
@@ -98,7 +132,8 @@ theorem parse_full (context : List Clause) (clause : Clause)
     rw [header_with_question _ _ _ parts]
     have last : (rest ++ ["эм"]).getLast? = some "эм" := by simp
     have body : (rest ++ ["эм"]).dropLast = rest := by simp
-    simp [takeFlag, last, body, header_rejoins _ _ _ parts, canonical]
+    have afterNegation := body_starts_after_negation _ _ _ parts
+    simp [takeFlag, last, body, afterNegation, header_rejoins _ _ _ parts, canonical]
   simp only [parse, full, parts, decoded] <;> rfl
 
 theorem read_short (negative : Bool) (time : Time) :

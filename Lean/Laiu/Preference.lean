@@ -29,7 +29,7 @@ def sharedFrame (address : Addressee) (action : Action) : List String :=
   short address ++ ["тэ"] ++ action.rest ++ ["эт"]
 
 private def predicateBody (words : List String) : List String :=
-  let (_, body) := Syntax.takeFlag "ли" words
+  let (_, body) := Syntax.takeNegation words
   let (_, body) := Syntax.takeFlag Repetitions.againWord body
   (Syntax.takePhase body).2
 
@@ -105,9 +105,10 @@ private theorem predicateBody_splits (words : List String) :
       · exact ⟨["тиа"], by assumption⟩
       · exact ⟨["нэо"], by assumption⟩
       · exact ⟨[], rfl⟩
-  let afterNegation := (Syntax.takeFlag "ли" words).2
+  let afterNegation := (Syntax.takeNegation words).2
   let afterAgain := (Syntax.takeFlag Repetitions.againWord afterNegation).2
-  obtain ⟨negation, negative⟩ := flag "ли" words
+  let negation := List.replicate (Syntax.takeNegationCount words).1 "ли"
+  have negative : words = negation ++ afterNegation := (Syntax.takeNegationCount_rejoin words).symm
   obtain ⟨repetition, repeated⟩ := flag Repetitions.againWord afterNegation
   obtain ⟨aspect, phased⟩ := phase afterAgain
   refine ⟨negation ++ repetition ++ aspect, ?_⟩
@@ -156,16 +157,30 @@ private def unwrapOperand (operand : List (List String)) : List String :=
   | ["тэ" :: words] => if isPlainOperand words.dropLast then words.dropLast else operand.flatten
   | _ => unwrapTimedOperand operand
 
+private def squashPredicateNegation (words : List String) : List String :=
+  if words.head? == some "ли" && startsPredicate words then Syntax.squashNegation words else words
+
+private def squashOperandNegation (words : List String) : List String :=
+  match words with
+  | subject :: tail =>
+    if (Syntax.readPerson (Pronouns.normalizeWord subject)).isSome ||
+        Morphology.nouns.contains subject then
+      subject :: squashPredicateNegation tail
+    else squashPredicateNegation words
+  | [] => []
+
 /-- A frame around a single predicate is transparent only as a complete operand.
     A frame grouping several predicates keeps its original scope. -/
-private def normalizeLevel (words : List (List String)) : List String :=
+private def normalizeLevel (normalize : List String → List String) (words : List (List String)) : List String :=
   match actionOperands words with
-  | none => unwrapTimedOperand words
-  | some (connector, operands) => [connector.word].intercalate (operands.map unwrapOperand)
+  | none => normalize (unwrapTimedOperand words)
+  | some (connector, operands) =>
+    [connector.word].intercalate (operands.map (normalize ∘ unwrapOperand))
 
 private def normalizeFrame (words : List String) : Option (List String) := do
   let body ← Frames.parse words
-  return Frames.rewriteLevels normalizeLevel body
+  let normalize := if words.count "ли" < 2 then id else squashOperandNegation
+  return Frames.rewriteLevels (normalizeLevel normalize) body
 
 def Action.isExplicit (action : Action) : Bool :=
   !startsSharedAction action.words && normalizeFrame action.words == some action.words
@@ -184,7 +199,7 @@ def parse (reference : Option Action) : List String → Option (Addressee × Act
   | "им" :: listener :: "ми" :: predicate@(_ :: _) => do
     let address ← readAddressee (Pronouns.normalizeWord listener)
     if (predicateBody predicate).head? != some "ми" && isSinglePredicate predicate then
-      some (address, ⟨address.person.word, predicate⟩)
+      some (address, ⟨address.person.word, Syntax.squashNegation predicate⟩)
     else none
   | _ => none
 

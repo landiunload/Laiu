@@ -190,6 +190,16 @@ theorem affectionate_linker_blocks_a_future_root :
       !nouns.contains "нул" ∧ ¬ ((nouns ++ ["нул"]).map affectionateForm).Nodup := by
   decide
 
+/-- Every vowel-final root `noun` collides with the hypothetical consonant-final root
+    `noun + л` under the current linker rule. This is a structural collision class, not
+    just the witness `ну` / `нул`; the accepted lexicon must keep such future roots out
+    unless the formation rule itself changes. -/
+theorem affectionate_linker_collision_for_vowel_final_root (noun : String)
+    (endsInVowel : noun.toList.getLast?.any Lexicon.vowels.contains = true) :
+    affectionateForm noun = affectionateForm (noun ++ "л") := by
+  have linkerIsConsonant : 'л' ∉ Lexicon.vowels := by decide
+  simp [affectionateForm, endsInVowel, linkerIsConsonant]
+
 def reservedForms : List String := nonAffectionateForms ++ affectionateForms
 
 theorem activity_roles_roundtrip :

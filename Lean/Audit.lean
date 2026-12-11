@@ -25,6 +25,13 @@ private def dictionaryRow (line : String) : Option (String × String) := do
 private def require (holds : Bool) (message : String) : IO Unit :=
   unless holds do throw (IO.userError message)
 
+/-- Two parses are equivalent only when both sides contain a successful reading. -/
+private def sameSuccessfulParse {α : Type} [BEq α] (left right : Option α) : Bool :=
+  left.isSome && left == right
+
+#guard !sameSuccessfulParse (none : Option Nat) none
+#guard sameSuccessfulParse (some 1) (some 1)
+
 private def checkDictionary (markdown : String) : IO Unit := do
   let entries := (markdown.splitOn "\n").filterMap dictionaryRow
   if entries != Lexicon.entries then
@@ -2448,7 +2455,8 @@ private def checkContinuingPreferenceExamples (markdown : String) : IO Unit := d
       throw (IO.userError s!"Не разобрано условие «{full}».")
     let selected := spokenTokens short
     require (Preference.compactAt .present none address action == selected &&
-      Preference.parseAt .present none selected == Preference.parseAt .present none (spokenTokens full))
+      sameSuccessfulParse (Preference.parseAt .present none selected)
+        (Preference.parseAt .present none (spokenTokens full)))
       s!"Продолжительное условие «{short}» меняет смысл полной формы."
     checkSpeechGroup "Модальность.md" selected
 
@@ -2580,7 +2588,8 @@ private def checkModalTime (markdown : String) : IO Unit := do
       throw (IO.userError s!"Не разобрано условие «{full}».")
     let selected := spokenTokens shorter
     require (Preference.compactAt .present none address action == selected &&
-      Preference.parseAt .present none selected == Preference.parseAt .present none (spokenTokens full) &&
+      sameSuccessfulParse (Preference.parseAt .present none selected)
+        (Preference.parseAt .present none (spokenTokens full)) &&
       selected.length < (spokenTokens full).length)
       s!"«{shorter}» меняет условие или сохраняет лишнее слово."
     checkSpeechGroup "Модальность.md" selected
@@ -2616,7 +2625,8 @@ private def checkScopedModalTime (markdown : String) : IO Unit := do
       throw (IO.userError s!"Не разобрано условие «{full}».")
     let selected := spokenTokens short
     require (Preference.compactAt .present none address action == selected &&
-      Preference.parseAt .present none selected == Preference.parseAt .present none (spokenTokens full))
+      sameSuccessfulParse (Preference.parseAt .present none selected)
+        (Preference.parseAt .present none (spokenTokens full)))
       s!"«{short}» меняет время группы или глагола в «{full}»."
 
   for (full, short) in [
@@ -2682,7 +2692,8 @@ private def checkCommonGroupTime (markdown : String) : IO Unit := do
       throw (IO.userError s!"Не разобрано условие «{short}».")
     let selected := spokenTokens short
     require (Preference.compactAt .present none address action == selected &&
-      Preference.parseAt .present none selected == Preference.parseAt .present none (spokenTokens full) &&
+      sameSuccessfulParse (Preference.parseAt .present none selected)
+        (Preference.parseAt .present none (spokenTokens full)) &&
       Preference.compactAt .present (some context) address action == Preference.short address)
       s!"«{short}» меняет порядок, союз или время в «{full}»."
 
@@ -2855,7 +2866,8 @@ private def checkHomogeneousPreferenceExamples (markdown : String) : IO Unit := 
       throw (IO.userError s!"Не разобрана вложенная форма «{full}».")
     let selected := spokenTokens short
     require (Preference.compactAt .present none address action == selected &&
-      Preference.parseAt .present none selected == Preference.parseAt .present none (spokenTokens full) &&
+      sameSuccessfulParse (Preference.parseAt .present none selected)
+        (Preference.parseAt .present none (spokenTokens full)) &&
       selected.length + 2 ≤ (spokenTokens full).length)
       s!"«{short}» меняет смысл вложенной формы «{full}»."
     checkSpeechGroup "Модальность.md" selected
@@ -2885,7 +2897,8 @@ private def checkSinglePreferenceScopes (markdown : String) : IO Unit := do
       throw (IO.userError s!"Не разобрана повторная рамка в «{full}».")
     let selected := spokenTokens short
     require (Preference.compactAt .present none address action == selected &&
-      Preference.parseAt .present none selected == Preference.parseAt .present none (spokenTokens full) &&
+      sameSuccessfulParse (Preference.parseAt .present none selected)
+        (Preference.parseAt .present none (spokenTokens full)) &&
       selected.length + 2 ≤ (spokenTokens full).length)
       s!"«{short}» меняет смысл формы «{full}»."
     checkSpeechGroup "Модальность.md" selected
@@ -2957,7 +2970,8 @@ private def checkTimedPreferenceOperands (markdown : String) : IO Unit := do
       throw (IO.userError s!"Не разобрана рамка в «{full}».")
     let selected := spokenTokens short
     require (Preference.compactAt .present none address action == selected &&
-      Preference.parseAt .present none selected == Preference.parseAt .present none (spokenTokens full))
+      sameSuccessfulParse (Preference.parseAt .present none selected)
+        (Preference.parseAt .present none (spokenTokens full)))
       s!"«{short}» меняет смысл формы «{full}»."
 
   for rest in [["тэ", "о", "нум", "ил", "эт", "лу"], ["тэ", "ву", "эу", "нум", "ил", "эт", "лу"],

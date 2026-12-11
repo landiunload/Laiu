@@ -216,6 +216,16 @@ theorem takeNegationCount_rejoin (words : List String) :
       simpa [takeNegationCount, List.replicate_succ] using congrArg ("ли" :: ·) ih
     · simp [takeNegationCount, same]
 
+theorem takeNegationCount_boundary (words : List String) :
+    (takeNegationCount words).2.head? ≠ some "ли" := by
+  induction words with
+  | nil => simp [takeNegationCount]
+  | cons word more ih =>
+    by_cases same : word = "ли"
+    · subst word
+      simpa [takeNegationCount] using ih
+    · simp [takeNegationCount, same]
+
 theorem takeNegationCount_replicate (count : Nat) (tail : List String)
     (boundary : tail.head? ≠ some "ли") :
     takeNegationCount (List.replicate count "ли" ++ tail) = (count, tail) := by

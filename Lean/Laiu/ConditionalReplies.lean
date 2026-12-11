@@ -5,34 +5,29 @@ namespace Laiu.ConditionalReplies
 
 open Dialogue Particles PolarityAnswers
 
-private def replyClause : Clause → Option Clause
-  | .movement phrase => do
-    let person ← replyPerson phrase.person
-    return .movement { phrase with person }
-  | .transfer reading => do
-    let event := reading.event
-    let actor ← replyPerson event.actor
-    let source ← event.source.mapM replyPerson
-    let recipient ← event.recipient.mapM replyPerson
-    return .transfer { reading with event := { event with actor, source, recipient } }
-
-private def eventAnchor (answer : Answer) (event : Clause) (repeated : Bool) : Option (List String) := do
-  let hasRestriction := match event with
-    | .movement _ => false
-    | .transfer reading => reading.scope.isSome
-  if answer == .deny && hasRestriction then none else
-    let clause ← replyClause event
-    let negative := if answer == .confirm then clause.negative else !clause.negative
-    let revised := clause.withTimeAndPolarity clause.time negative
-    return if repeated then (RepeatQuestions.full revised).dropLast else revised.render
-
 /-- Expand what the responder agrees to in a two-party dialogue. An unresolved
     personal group or the denial of an exclusive event needs an explicit target. -/
 def anchor (agreement : Agreement) : Option Preference.Action := do
-  let (core, timing) ← match agreement.action with
-    | .event clause repeated timing => (eventAnchor agreement.answer clause repeated).map (·, timing)
-    | .quantified .. => agreement.quantifiedReply.map fun (clause, timing) => (clause.renderForSpeech, timing)
-  let words := timing.elim core (fun adverb => adverb.place .final core)
+  let deny := agreement.answer == .deny
+  let polarity := fun negative => if deny then !negative else negative
+  let reply : Clause ← match agreement.action.clause with
+    | .movement phrase => do
+      let person ← replyPerson phrase.person
+      pure (.movement { phrase with person, negative := polarity phrase.negative })
+    | .transfer reading => do
+      if deny && reading.scope.isSome then none else
+        let event := reading.event
+        let actor ← replyPerson event.actor
+        let source ← event.source.mapM replyPerson
+        let recipient ← event.recipient.mapM replyPerson
+        let revised := { event with actor, source, recipient, negative := polarity event.negative }
+        pure (.transfer { reading with event := revised })
+    | .quantified _ => agreement.quantifiedReply.map fun (clause, _) => .quantified clause
+  let core := if agreement.action.repeated then (RepeatQuestions.full reply).dropLast
+    else match reply with
+      | .quantified clause => clause.renderForSpeech
+      | other => other.render
+  let words := agreement.action.timing.elim core (fun adverb => adverb.place .final core)
   let first :: rest := words | none
   return ⟨first, rest⟩
 

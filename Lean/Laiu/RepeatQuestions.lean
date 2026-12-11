@@ -8,13 +8,13 @@ open Syntax Dialogue
 def short (negative : Bool) (time : Time) : List String :=
   time.words ++ (if negative then ["ли"] else []) ++ [Repetitions.againWord, "эм"]
 
-private def splitPrefix : List String → Option (List String × List String)
-  | subject :: words =>
-    let (focused, words) := takeFlag Restriction.marker words
-    let (negations, words) := takeNegationCount words
-    some ([subject] ++ (if focused then [Restriction.marker] else []) ++
-      List.replicate negations "ли", words)
-  | [] => none
+private def splitAfterArgument (reading : Quantifiers.ArgumentRead) : List String × List String :=
+  let (focused, words) := takeFlag Restriction.marker reading.tail
+  let (negations, words) := takeNegationCount words
+  (reading.surface ++ (if focused then [Restriction.marker] else []) ++ List.replicate negations "ли", words)
+
+private def splitPrefix (words : List String) : Option (List String × List String) :=
+  (Quantifiers.readArgument words).map splitAfterArgument
 
 def full (clause : Clause) : List String :=
   match splitPrefix clause.render with
@@ -63,69 +63,56 @@ private theorem flag_rejoins (flag : String) (words : List String) :
 
 private theorem header_rejoins (words header rest : List String)
     (parts : splitPrefix words = some (header, rest)) : header ++ rest = words := by
-  cases words with
-  | nil => contradiction
-  | cons subject body =>
-    simp only [splitPrefix, Option.some.injEq, Prod.mk.injEq] at parts
-    rw [← parts.1, ← parts.2]
-    rw [List.append_assoc, takeNegationCount_rejoin, List.append_assoc, flag_rejoins]
-    rfl
+  obtain ⟨reading, read, equal⟩ := Option.map_eq_some_iff.mp parts
+  have headEqual : (splitAfterArgument reading).1 = header := congrArg Prod.fst equal
+  have suffix : (splitAfterArgument reading).2 = rest := congrArg Prod.snd equal
+  rw [← headEqual, ← suffix]
+  simp only [splitAfterArgument, List.append_assoc, takeNegationCount_rejoin, flag_rejoins]
+  exact Quantifiers.read_argument_rejoins read
 
 private theorem header_with_question (words header rest : List String)
     (parts : splitPrefix words = some (header, rest)) :
     splitPrefix (header ++ [Repetitions.againWord] ++ rest ++ ["эм"]) =
       some (header, Repetitions.againWord :: rest ++ ["эм"]) := by
-  cases words with
-  | nil => contradiction
-  | cons subject body =>
-    let tail := Repetitions.againWord :: rest ++ ["эм"]
-    let count := (takeNegationCount (takeFlag Restriction.marker body).2).1
-    let stacked := List.replicate count "ли" ++ tail
-    have negative : takeNegationCount stacked = (count, tail) :=
-      takeNegationCount_replicate count tail (by simp [tail, Repetitions.againWord])
-    have unmarked : takeFlag Restriction.marker stacked = (false, stacked) := by
-      dsimp only [stacked, tail]
-      generalize count = n
-      cases n <;> rfl
-    have marked : takeFlag Restriction.marker (Restriction.marker :: stacked) = (true, stacked) := by
-      simp [takeFlag]
-    cases focused : (takeFlag Restriction.marker body).1 <;>
-      simp [splitPrefix, focused] at parts <;>
-      rw [← parts.1] <;>
-      simp only [List.append_assoc, List.cons_append, List.nil_append]
-    · change splitPrefix (subject :: stacked) = some (subject :: List.replicate count "ли", tail)
-      simp [splitPrefix, unmarked, negative]
-    · change splitPrefix (subject :: Restriction.marker :: stacked) =
-        some (subject :: Restriction.marker :: List.replicate count "ли", tail)
-      simp [splitPrefix, marked, negative]
+  obtain ⟨reading, read, equal⟩ := Option.map_eq_some_iff.mp parts
+  let tail := Repetitions.againWord :: rest ++ ["эм"]
+  let count := (takeNegationCount (takeFlag Restriction.marker reading.tail).2).1
+  let stacked := List.replicate count "ли" ++ tail
+  have negative : takeNegationCount stacked = (count, tail) :=
+    takeNegationCount_replicate count tail (by simp [tail, Repetitions.againWord])
+  have unmarked : takeFlag Restriction.marker stacked = (false, stacked) := by
+    dsimp only [stacked, tail]
+    generalize count = n
+    cases n <;> rfl
+  have marked : takeFlag Restriction.marker (Restriction.marker :: stacked) = (true, stacked) := by
+    simp [takeFlag]
+  have headEqual : (splitAfterArgument reading).1 = header := congrArg Prod.fst equal
+  cases focused : (takeFlag Restriction.marker reading.tail).1 <;>
+    rw [← headEqual] <;>
+    simp only [splitAfterArgument, focused, Bool.false_eq_true, ite_false, ite_true,
+      List.append_assoc, List.cons_append, List.nil_append, splitPrefix]
+  · change (Quantifiers.readArgument (reading.surface ++ stacked)).map splitAfterArgument =
+      some (reading.surface ++ List.replicate count "ли", tail)
+    rw [Quantifiers.read_argument_with_tail read]
+    simp [splitAfterArgument, unmarked, negative]
+  · change (Quantifiers.readArgument (reading.surface ++ Restriction.marker :: stacked)).map splitAfterArgument =
+      some (reading.surface ++ (Restriction.marker :: List.replicate count "ли"), tail)
+    rw [Quantifiers.read_argument_with_tail read]
+    simp [splitAfterArgument, marked, negative, List.append_assoc]
 
 private theorem body_starts_after_negation (words header rest : List String)
     (parts : splitPrefix words = some (header, rest)) : rest.head? ≠ some "ли" := by
-  have suffix (body : List String) : (takeNegationCount body).2.head? ≠ some "ли" := by
-    induction body with
-    | nil => simp [takeNegationCount]
-    | cons word more ih =>
-      by_cases same : word = "ли"
-      · subst word
-        simpa [takeNegationCount] using ih
-      · simp [takeNegationCount, same]
-  cases words with
-  | nil => contradiction
-  | cons subject body =>
-    simp only [splitPrefix, Option.some.injEq, Prod.mk.injEq] at parts
-    rw [← parts.2]
-    exact suffix _
+  obtain ⟨reading, _, equal⟩ := Option.map_eq_some_iff.mp parts
+  have suffix : (splitAfterArgument reading).2 = rest := congrArg Prod.snd equal
+  rw [← suffix]
+  exact takeNegationCount_boundary _
 
 theorem parse_full (context : List Clause) (clause : Clause)
     (canonical : Clause.parse clause.render = some clause) :
     parse context (full clause) = some (resolved clause) := by
   obtain ⟨header, rest, parts⟩ : ∃ header rest, splitPrefix clause.render = some (header, rest) := by
-    cases written : clause.render with
-    | nil =>
-      have empty : Clause.parse [] = none := rfl
-      rw [written, empty] at canonical
-      contradiction
-    | cons subject body => simp [splitPrefix]
+    obtain ⟨first, read⟩ := Clause.parse_reads_argument canonical
+    exact ⟨(splitAfterArgument first).1, (splitAfterArgument first).2, by simp [splitPrefix, read]⟩
   have decoded : readFull (header ++ [Repetitions.againWord] ++ rest ++ ["эм"]) =
       some (resolved clause) := by
     unfold readFull readFullClause
@@ -144,6 +131,13 @@ theorem recover_short (action : Clause) (negative : Bool) (time : Time) :
     recover [action] (short negative time) =
       some (action.withTimeAndPolarity (Attempt.inheritedTime action.time time) negative) := by
   simp [recover, read_short]
+
+theorem recover_quantified (clause : Quantifiers.Clause) (negative : Bool) (time : Time) :
+    recover [.quantified clause] (short negative time) =
+      some (.quantified { clause with predicate :=
+        { clause.predicate with time := Attempt.inheritedTime clause.predicate.time time, negative } }) := by
+  rw [recover_short]
+  rfl
 
 theorem recover_needs_one_action (context : List Clause) (words : List String)
     (notUnique : context.length ≠ 1) : recover context words = none := by

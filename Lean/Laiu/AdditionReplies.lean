@@ -103,6 +103,7 @@ private def choices : Clause → List (Role × Person)
   | .transfer reading =>
     ([.actor, .source, .recipient] : List Role).flatMap fun role =>
       (role.person reading.event).toList.map (fun person => (role, person))
+  | .quantified _ => []
 
 def full (clause : Clause) : List String := "на" :: clause.render
 

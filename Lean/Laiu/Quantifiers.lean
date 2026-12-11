@@ -1,4 +1,5 @@
 import Laiu.Particles
+import Laiu.Pronouns
 import Laiu.Voice
 
 namespace Laiu.Quantifiers
@@ -50,14 +51,80 @@ theorem compact_argument_no_longer (argument : Argument) :
   | quantified quantity noun negative =>
     cases quantity <;> cases negative <;> simp [Argument.compact, Argument.words, List.length]
 
-private def readArgument (words : List String) : Option (Argument × List String) := do
-  let (count, body) := Syntax.takeNegationCount words
-  let first :: rest := body | none
-  match readQuantity first with
-  | some quantity =>
-    let noun :: tail := rest | none
-    if Morphology.nouns.contains noun then some (.quantified quantity noun (count % 2 != 0), tail) else none
-  | none => if count == 0 && Voice.isParticipant first then some (.named first, rest) else none
+structure ArgumentRead where
+  argument : Argument
+  surface : List String
+  tail : List String
+
+private def readAfterNegations (count : Nat) : List String → Option ArgumentRead
+  | [] => none
+  | first :: rest => do
+    match readQuantity first with
+    | some quantity =>
+      let noun :: tail := rest | none
+      if Morphology.nouns.contains noun then
+        some ⟨.quantified quantity noun (count % 2 != 0), List.replicate count "ли" ++ [first, noun], tail⟩
+      else none
+    | none =>
+      let word := Pronouns.normalizeWord first
+      if count == 0 && Voice.isParticipant word then some ⟨.named word, [first], rest⟩ else none
+
+/-- Read a participant and keep its written prefix, including any repeated negation. -/
+def readArgument (words : List String) : Option ArgumentRead :=
+  let scanned := Syntax.takeNegationCount words
+  readAfterNegations scanned.1 scanned.2
+
+private theorem readAfterNegations_prefix (count : Nat) (words : List String) {reading : ArgumentRead}
+    (accepted : readAfterNegations count words = some reading) :
+    reading.surface ++ reading.tail = List.replicate count "ли" ++ words := by
+  cases words with
+  | nil => contradiction
+  | cons first rest =>
+    cases quantity : readQuantity first with
+    | none =>
+      simp [readAfterNegations, quantity] at accepted
+      obtain ⟨⟨rfl, _⟩, rfl⟩ := accepted
+      rfl
+    | some quantity =>
+      cases rest with
+      | nil => simp [readAfterNegations, quantity] at accepted
+      | cons noun tail =>
+        simp [readAfterNegations, quantity] at accepted
+        obtain ⟨_, rfl⟩ := accepted
+        simp [List.append_assoc]
+
+theorem read_argument_rejoins {words : List String} {reading : ArgumentRead}
+    (accepted : readArgument words = some reading) : reading.surface ++ reading.tail = words := by
+  exact (readAfterNegations_prefix _ _ accepted).trans (Syntax.takeNegationCount_rejoin words)
+
+/-- Replacing following tokens leaves the already recognized participant intact. -/
+theorem read_argument_with_tail {words : List String} {reading : ArgumentRead}
+    (accepted : readArgument words = some reading) (tail : List String) :
+    readArgument (reading.surface ++ tail) = some { reading with tail } := by
+  have last := Syntax.takeNegationCount_boundary words
+  unfold readArgument at accepted
+  cases scanned : Syntax.takeNegationCount words with
+  | mk count body =>
+    rw [scanned] at accepted last
+    cases body with
+    | nil => contradiction
+    | cons first rest =>
+      have boundary : first ≠ "ли" := by simpa using last
+      have scan (suffix : List String) :
+          Syntax.takeNegationCount (List.replicate count "ли" ++ first :: suffix) = (count, first :: suffix) :=
+        Syntax.takeNegationCount_replicate count _ (by simpa using boundary)
+      cases quantity : readQuantity first with
+      | none =>
+        simp [readAfterNegations, quantity] at accepted
+        obtain ⟨⟨rfl, valid⟩, rfl⟩ := accepted
+        simp [readArgument, readAfterNegations, Syntax.takeNegationCount, boundary, quantity, valid]
+      | some amount =>
+        cases rest with
+        | nil => simp [readAfterNegations, quantity] at accepted
+        | cons noun rest =>
+          simp [readAfterNegations, quantity] at accepted
+          obtain ⟨valid, rfl⟩ := accepted
+          simp [readArgument, List.append_assoc, scan, readAfterNegations, quantity, valid]
 
 structure Clause where
   passive : Bool
@@ -149,20 +216,23 @@ def Clause.renderPreferredVoice (clause : Clause) : List String :=
   let (chosen, marked) := clause.compactVoice
   chosen.render marked
 
-/-- A two-place predicate with noun or pronoun arguments, optionally bound by quantifiers. -/
-def parse (words : List String) : Option Clause := do
-  let (first, rest) ← readArgument words
-  let (passive, predicate, rest) ← Voice.readPredicate rest
+def parseAfterArgument (first : ArgumentRead) : Option Clause := do
+  let (passive, predicate, rest) ← Voice.readPredicate first.tail
   let (marked, rest) := Syntax.takeFlag (if passive then Voice.agentMarker else Voice.patientMarker) rest
   if passive && !marked then none else
-    let (second, tail) ← readArgument rest
-    let agent := if passive then second else first
-    let patient := if passive then first else second
+    let second ← readArgument rest
+    let agent := if passive then second.argument else first.argument
+    let patient := if passive then first.argument else second.argument
+    let tail := second.tail
     let jointly := tail.getLast? == some "наау"
     let spatial ← Syntax.readSpatial (if jointly then tail.dropLast else tail)
     if let .quantified (.participation .each) _ _ := patient then none else
       if jointly && !(match agent with | .quantified (.participation .all) _ _ => true | _ => false) then none else
         return ⟨passive, agent, patient, { predicate with spatial := spatial }, jointly⟩
+
+/-- A two-place predicate with noun or pronoun arguments, optionally bound by quantifiers. -/
+def parse (words : List String) : Option Clause := do
+  parseAfterArgument (← readArgument words)
 
 structure Situation (α : Type _) where
   domain : String → Logic.Group α

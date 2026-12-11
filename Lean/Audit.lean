@@ -1695,6 +1695,88 @@ private def checkRepeatQuestionProfiles : IO Unit := do
     require (RepeatQuestions.compact [.movement context] (.movement other) ==
       RepeatQuestions.full (.movement other)) "В вопросе с другим исполнителем пропущено подлежащее."
 
+private def checkQuantifiedRepeatQuestions (markdown : String) : IO Unit := do
+  let rows := (markdown.splitOn "\n").dropWhile (·.trimAscii.toString != "#### Повтор с квантором")
+    |>.tail.takeWhile (!·.startsWith "#")
+    |>.filterMap fun line => do
+      let [reference, short, full] := cells line | none
+      return (← codeWord reference, ← codeWord short, ← codeWord full)
+  require (rows.length == 5) "Нужно пять примеров повторных вопросов с кванторами."
+  for (reference, short, full) in rows do
+    let some before@(.quantified _) := Dialogue.Clause.parse (tokens reference) |
+      throw (IO.userError s!"Не разобран контекст «{reference}».")
+    let some after@(.quantified _) := RepeatQuestions.readFullClause (tokens full) |
+      throw (IO.userError s!"Не разобран вопрос «{full}».")
+    require (RepeatQuestions.recover [before] (tokens short) == some (RepeatQuestions.resolved after) &&
+      RepeatQuestions.compact [before] after == tokens short)
+      s!"В «{short}» меняются группы, область отрицания, совместность или время."
+    for form in [short, full] do
+      checkSpeechGroup "Повтор с квантором" (tokens form)
+
+  let arguments (quantities : List Quantifiers.Quantity) (named : String) :=
+    Quantifiers.Argument.named named :: quantities.flatMap fun quantity =>
+      [.quantified quantity "ир" false, .quantified quantity "ир" true]
+  let agents := arguments [.participation .all, .participation .each, .some] "а"
+  let patients := arguments [.participation .all, .some] "ти"
+  let times := [Syntax.Time.past, .present, .future]
+  let mut checked := 0
+  let mut saved := 0
+  for passive in [false, true] do
+    for agent in agents do
+      for patient in patients do
+        let groupings := match agent with
+          | .quantified (.participation .all) _ _ => [false, true]
+          | _ => [false]
+        for jointly in groupings do
+          for verb in [Voice.Verb.see, .build] do
+            for start in [Syntax.Time.implicit, .past, .future] do
+              for oldPolarity in [false, true] do
+                let phase := if verb == .see then Syntax.Phase.neutral
+                  else if oldPolarity then .starts else .stops
+                let clause : Quantifiers.Clause := ⟨passive, agent, patient,
+                  ⟨verb, oldPolarity, phase, start, false, none⟩, jointly⟩
+                let context : Dialogue.Clause := .quantified clause
+                require (Dialogue.Clause.parse context.render == some context)
+                  "Исходное действие должно сохранять порядок участников."
+                let different : Dialogue.Clause := .quantified { clause with patient := .named "там" }
+                require (RepeatQuestions.compact [context] different == RepeatQuestions.full different)
+                  "При смене предмета нужно назвать его в вопросе."
+                for time in times do
+                  for negative in [false, true] do
+                    let wanted : Dialogue.Clause := .quantified { clause with predicate :=
+                      { clause.predicate with time, negative } }
+                    let expected : PolarityAnswers.QuestionedAction := ⟨wanted, true, none⟩
+                    let full := RepeatQuestions.full wanted
+                    let short := RepeatQuestions.compact [context] wanted
+                    let expectedTime := if start.resolved == time.resolved then Syntax.Time.implicit else time
+                    require (RepeatQuestions.readFullClause full == some wanted &&
+                      short == RepeatQuestions.short negative expectedTime && short.length < full.length &&
+                      RepeatQuestions.recover [context] short == some wanted &&
+                      (RepeatQuestions.recover [] short).isNone &&
+                      (RepeatQuestions.recover [context, context] short).isNone &&
+                      Voice.junctionCount short == 0)
+                      "Короткий вопрос должен восстанавливать исходную область действия без стыков."
+                    for marker in [Particles.Question.neutral, .biased .confirm, .biased .deny] do
+                      require (PolarityAnswers.readQuestionedAction [] (full.dropLast ++ [marker.word]) == some expected &&
+                        PolarityAnswers.readQuestionedAction [context] (short.dropLast ++ [marker.word]) == some expected)
+                        "Полный и короткий вопросы должны допускать один и тот же ответ."
+                    checked := checked + 1
+                    saved := saved + (full.length - short.length)
+
+  for wrong in ["ам ролу ир пи ти эм", "ам ир ролу ли пи ти эм", "ам ир пи ти ролу эм"] do
+    require ((RepeatQuestions.readFullClause (tokens wrong)).isNone)
+      s!"В «{wrong}» повтор разрывает группу или меняет позицию отрицания."
+  let affirmative := RepeatQuestions.readFullClause (tokens "ам ир ролу пи ти эм")
+  require (affirmative.isSome &&
+    RepeatQuestions.readFullClause (tokens "ли ли ам ир ли ли ролу пи ти эм") == affirmative)
+    "Двойное отрицание в группе и у глагола должно читаться по отдельности."
+  let yesNo := PolarityAnswers.readQuestionedAction [] (tokens "ам ир ролу пи лу ти эм")
+  let answer := PolarityAnswers.readAgreement yesNo ["ли"]
+  let spelled := answer.bind ConditionalReplies.anchor
+  require (spelled.map Preference.Action.words == some (tokens "ли ам ир ролу пи лу ти"))
+    "Отказ на весь вопрос должен отрицать первый квантор и сохранять ролу."
+  IO.println s!"Повтор с кванторами: {rows.length} примеров, {checked} сокращений, убрано слов — {saved}."
+
 private def checkAdditionReplies (markdown : String) : IO Unit := do
   let sectionLines := (markdown.splitOn "\n").dropWhile (fun line =>
     line.trimAscii.toString != "### Я тоже")
@@ -1735,16 +1817,16 @@ private def additionContexts : List Dialogue.Clause :=
 
 private def scopedAdditionContexts : List Dialogue.Clause :=
   additionContexts.flatMap fun
-    | .movement _ => []
     | .transfer reading =>
       let scopes : List Restriction.Scope := [.actor, .action, .item, .source, .recipient]
       (scopes.filter (·.hasTarget reading.event)).map fun scope =>
         .transfer { reading with scope := some scope }
+    | _ => []
 
 private def checkTransferRepeatProfiles : IO Unit := do
   let transfers := (additionContexts ++ scopedAdditionContexts).filterMap fun
     | .transfer reading => some reading
-    | .movement _ => none
+    | _ => none
   checkRepeatProfiles "передачи" (transfers.map .transfer)
   let mut count := 0
   for reading in transfers do
@@ -3132,15 +3214,17 @@ private def checkConditionalReplyProfiles : IO Unit := do
   let mut checked := 0
   let mut shortened := 0
   for clause in conditionalReplyClauses do
-    let (peopleKnown, switched, hasRestriction) := match clause with
-      | .movement phrase => (known phrase.person, Dialogue.Clause.movement { phrase with person := switch phrase.person }, false)
+    let (peopleKnown, switched, hasRestriction) ← match clause with
+      | .movement phrase =>
+        pure (known phrase.person, Dialogue.Clause.movement { phrase with person := switch phrase.person }, false)
       | .transfer reading =>
         let event := reading.event
         let source := event.source.map switch
         let recipient := event.recipient.map switch
-        (known event.actor && event.source.all known && event.recipient.all known,
+        pure (known event.actor && event.source.all known && event.recipient.all known,
           Dialogue.Clause.transfer { reading with event := { event with actor := switch event.actor, source, recipient } },
           reading.scope.isSome)
+      | .quantified _ => throw (IO.userError "В этом переборе нужны движение и передача.")
     for repeated in [false, true] do
       let timing : Option TemporalAdverbs.Adverb :=
         if repeated && clause.time == .future then some (.brieflyAt .soon) else none
@@ -3449,6 +3533,7 @@ def main (args : List String) : IO Unit := do
   checkRecurrence adverbs modality
   checkRecurrenceProfiles
   checkRepeatQuestions questions
+  checkQuantifiedRepeatQuestions questions
   checkRepeatQuestionProfiles
   checkTransferRepeatProfiles
   let garden ← dialogueTurns (← IO.FS.readFile (vault / "Разговор в саду.md"))

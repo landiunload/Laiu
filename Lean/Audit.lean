@@ -1614,9 +1614,9 @@ private def checkAffection (grammar : String) : IO Unit := do
   require (["ви там", "мэли там", "мэли ир, и мил а."].all (fun phrase => grammar.contains ("`" ++ phrase ++ "`")))
     "Не совпадают примеры ласкового прилагательного."
   checkNewRoot adjective family
-  let eye := "пэл"
+  let eye := "пэ"
   checkNewRoot eye [eye, Morphology.attach eye "ам", Morphology.affectionateForm eye]
-    (syllables := 1) (closedSyllables := 1)
+    (syllables := 1) (closedSyllables := 0)
   let nicknameLines := sectionLines grammar "### Ласковые прозвища"
   let rows := nicknameLines.filterMap fun line => do
     let [base, address, syllables] := cells line | none

@@ -223,13 +223,6 @@ theorem active_lookup_unambiguous {form first second : String}
     first = second :=
   unique_lookup entries entries_have_no_duplicate_forms hl hr
 
-def beforeComparativeSplit : List (String × String) :=
-  [("у", "third person masculine"), ("о", "third person feminine"),
-   ("у", "more"), ("о", "less")]
-
-theorem canon40_comparatives_collided : ¬ (forms beforeComparativeSplit).Nodup := by
-  decide
-
 def vowels : List Char := ['а', 'э', 'и', 'о', 'у']
 
 def containsVowel (word : List Char) : Prop :=

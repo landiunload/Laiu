@@ -76,28 +76,34 @@ theorem only_shared_dictionary_forms :
   decide
 
 /-- Explicit glosses for forms that also arise through productive morphology. -/
-structure SharedSense where
+structure DeclaredMorphologicalGloss where
   stem : String
   suffix : String
   gloss : String
   deriving DecidableEq, Repr
 
-def sharedSenses : List SharedSense :=
+def declaredMorphologicalGlosses : List DeclaredMorphologicalGloss :=
   [ ⟨"ки", "ри", "странствие"⟩
   , ⟨"ра", "ри", "вера"⟩
   , ⟨"ми", "ри", "мечта"⟩
   , ⟨"ви", "у", "мало"⟩
   ]
 
-def SharedSense.form (sense : SharedSense) : String := attach sense.stem sense.suffix
+def DeclaredMorphologicalGloss.form (sense : DeclaredMorphologicalGloss) : String :=
+  attach sense.stem sense.suffix
 
-def SharedSense.matchesDictionary (sense : SharedSense) : Bool :=
+def DeclaredMorphologicalGloss.matchesDictionary (sense : DeclaredMorphologicalGloss) : Bool :=
   Lexicon.entries.contains (sense.form, sense.gloss)
 
-theorem shared_forms_have_no_second_meaning :
+theorem shared_forms_match_declared_glosses :
     generated.filter ((Lexicon.forms Lexicon.entries).contains ·) =
-        sharedSenses.map SharedSense.form ∧
-      sharedSenses.all SharedSense.matchesDictionary = true := by
+        declaredMorphologicalGlosses.map DeclaredMorphologicalGloss.form ∧
+      declaredMorphologicalGlosses.all DeclaredMorphologicalGloss.matchesDictionary = true := by
+  decide
+
+/-- The noun лури is stored as a lexical root; the productive rules do not derive it. -/
+theorem luri_is_a_root_not_a_productive_form :
+    nouns.contains "лури" = true ∧ generated.contains "лури" = false := by
   decide
 
 theorem numeric_forms_do_not_collide :
@@ -174,6 +180,14 @@ theorem affectionate_addresses_roundtrip :
 
 theorem affectionate_forms_are_fresh :
     affectionateForms.Nodup ∧ affectionateForms.filter (nonAffectionateForms.contains ·) = [] := by
+  decide
+
+/-- The vowel-conditioned linker is not injective for every possible future root.
+    The current noun inventory avoids this collision; adding `нул` as a root would duplicate
+    the existing affectionate form `нулун` and fail `affectionate_forms_are_fresh`. -/
+theorem affectionate_linker_blocks_a_future_root :
+    affectionateForm "ну" = affectionateForm "нул" ∧
+      !nouns.contains "нул" ∧ ¬ ((nouns ++ ["нул"]).map affectionateForm).Nodup := by
   decide
 
 def reservedForms : List String := nonAffectionateForms ++ affectionateForms

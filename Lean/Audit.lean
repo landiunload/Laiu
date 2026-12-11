@@ -826,8 +826,7 @@ private def checkAddressedYesNoQuestions (markdown : String) : IO Unit := do
     let [full, short, _, audience] := cells line | none
     return (← codeWord full, ← codeWord short, audience)
   require (!rows.isEmpty) "Не найдены примеры коротких вопросов да или нет."
-  let mut semanticRows := 0
-  let mut surfaceRows := 0
+  let mut matchingReads := 0
   for (full, short, audience) in rows do
     let active : Laiu.Directives.Addressee ← match audience with
       | "один собеседник" | "один собеседник, речь о нём" => pure .one
@@ -838,20 +837,15 @@ private def checkAddressedYesNoQuestions (markdown : String) : IO Unit := do
     let shortWords := spokenTokens short
     let elision := active == Laiu.Directives.Addressee.one && fullWords.head? == some "а"
     let sameForm := if elision then fullWords == "а" :: shortWords else fullWords == shortWords
-    let fullReading := Laiu.PolarityAnswers.readQuestionedAction [] fullWords
-    let shortReading := Laiu.PolarityAnswers.readQuestionedActionAddressed (some active) [] shortWords
-    let semanticMatch := match fullReading, shortReading with
-      | some fullValue, some shortValue => fullValue == shortValue
-      | none, none => true
-      | _, _ => false
-    if fullReading.isSome && shortReading.isSome then semanticRows := semanticRows + 1
-    else if fullReading.isNone && shortReading.isNone then surfaceRows := surfaceRows + 1
+    let fullReading := Laiu.YesNoQuestions.parse fullWords
+    let shortReading := Laiu.YesNoQuestions.parseAddressed (some active) shortWords
+    if fullReading.isSome && shortReading.isSome then matchingReads := matchingReads + 1
     require (sameForm && fullWords.getLast? == shortWords.getLast? &&
-      (fullWords.getLast?.bind Laiu.Particles.readQuestion).isSome && shortReading == fullReading &&
-      semanticMatch && (if elision then shortWords.length + 1 == fullWords.length else shortWords == fullWords))
+      (fullWords.getLast?.bind Laiu.Particles.readQuestion).isSome && fullReading.isSome &&
+      shortReading == fullReading && (if elision then shortWords.length + 1 == fullWords.length else shortWords == fullWords))
       s!"Сокращение «{short}» должно сохранять вопрос «{full}» и убирать только местоимение одного собеседника."
     checkSpeechGroup "Вопросительные слова.md" shortWords
-  IO.println s!"Вопросы да или нет: полный разбор {semanticRows}, структура формы сверена {surfaceRows}; звук коротких форм проверен."
+  IO.println s!"Вопросы да или нет: обе формы успешно разобраны и их типизированные структуры совпали в {matchingReads} случаях; короткое звучание проверено отдельно."
 
 private def checkTemporalAdverbs (markdown : String) : IO Unit := do
   let rows := (markdown.splitOn "\n").filterMap fun line => do
@@ -996,7 +990,12 @@ private def checkClearPronouns (markdown : String) : IO Unit := do
     let compact := Morphology.possessiveForm person
     let clear := Morphology.clearPossessiveForm person
     for noun in Morphology.nouns do
-      require (Possessives.parseGroup [noun, clear] == Possessives.parseGroup [noun, compact])
+      let some fullReading := Possessives.parseGroup [noun, clear] |
+        throw (IO.userError s!"Не разобралась форма обладателя «{noun} {clear}».")
+      let some shortReading := Possessives.parseGroup [noun, compact] |
+        throw (IO.userError s!"Не разобралась краткая форма «{noun} {compact}».")
+      require (fullReading == shortReading && fullReading.head.val == noun &&
+        fullReading.owners.isEmpty && fullReading.person == some person)
         s!"В «{noun} {clear}» изменился владелец."
   IO.println s!"Местоимения: {rows.length} дополнительных форм; проверены ответы после куа и эн и короткая принадлежность."
 
@@ -1023,7 +1022,12 @@ private def checkPossessives (markdown : String) : IO Unit := do
     for noun in Morphology.nouns do
       let full := noun :: Possessives.renderFull person
       let short := noun :: Possessives.renderShort person
-      require (Possessives.parseGroup full == Possessives.parseGroup short &&
+      let some fullReading := Possessives.parseGroup full |
+        throw (IO.userError s!"Не разобралась полная группа «{String.intercalate " " full}».")
+      let some shortReading := Possessives.parseGroup short |
+        throw (IO.userError s!"Не разобралась короткая группа «{String.intercalate " " short}».")
+      require (fullReading == shortReading && fullReading.head.val == noun &&
+        fullReading.owners.isEmpty && fullReading.person == some person &&
         (sharedVowelBoundaries short).length ≤ (sharedVowelBoundaries full).length &&
         (Phonology.sharedConsonantBoundaries short).length ≤
           (Phonology.sharedConsonantBoundaries full).length)
@@ -3814,18 +3818,21 @@ private def showLengthContrasts : IO Unit := do
     IO.println (String.intercalate " / " group)
 
 private def showSoundMergers : IO Unit := do
-  let forms := Morphology.reservedForms.eraseDups
-  let sounds := Lexicon.vowels ++ Phonology.consonants
-  let pairs := sounds.zipIdx |>.flatMap fun (first, index) =>
-    (sounds.drop (index + 1)).map (first, ·)
-  let collisionFree := pairs.filter fun (first, second) => Id.run do
-    let mut seen : Std.HashSet String := {}
-    for word in forms do
-      let normalized := word.map fun sound => if sound == second then first else sound
-      if seen.contains normalized then return false
-      seen := seen.insert normalized
-    return true
-  IO.println s!"Слияние звуков без переписывания слов: {pairs.length} пар, {pairs.length - collisionFree.length} дают совпадения."
+  let noWitness := fun pairs => pairs.filter fun (first, second) =>
+    (Phonology.mergerCollisionWitness first second).isNone
+  let vowelSafe := noWitness Phonology.vowelPairs
+  let consonantSafe := noWitness Phonology.consonantPairs
+  require vowelSafe.isEmpty "Для слияния гласных не найдено столкновение в нынешнем инвентаре."
+  require consonantSafe.isEmpty "Для слияния согласных не найдено столкновение в нынешнем инвентаре."
+  IO.println s!"Слияния гласных: {Phonology.vowelPairs.length} пары, каждая сталкивает формы текущего инвентаря."
+  IO.println s!"Слияния согласных: {Phonology.consonantPairs.length} пары, каждая сталкивает формы текущего инвентаря."
+  let exactBoundaries := Phonology.lexicalBoundaryCollisions id
+  let lostDuration := Phonology.lexicalBoundaryCollisions Phonology.withoutSoundLength
+  require (exactBoundaries == [("ики", ["и", "ки"]), ("иру", ["и", "ру"]),
+      ("уки", ["у", "ки"]), ("оки", ["о", "ки"])])
+    "Изменился список точных коллизий границ в коротких фразах движения."
+  require (lostDuration.length == 11) "Изменилось число совпадений при потере границ и долготы."
+  IO.println s!"Границы в 39 простых фразах: точных коллизий — {exactBoundaries.length}, при потере долготы — {lostDuration.length}."
 
 def main (args : List String) : IO Unit := do
   let vault : System.FilePath ← match args with

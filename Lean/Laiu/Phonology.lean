@@ -40,6 +40,96 @@ def withoutConsonantLength (word : String) : String :=
 def withoutSoundLength (word : String) : String :=
   String.ofList (collapseRuns (fun _ => true) none word.toList)
 
+/-- Replace one sound by another in every form, modelling a categorical phoneme merger. -/
+def mergeSound (source target : Char) (word : String) : String :=
+  word.map fun sound => if sound == target then source else sound
+
+def soundPairs (sounds : List Char) : List (Char × Char) :=
+  sounds.zipIdx |>.flatMap fun (first, index) =>
+    (sounds.drop (index + 1)).map (first, ·)
+
+def mergerCollisionWitness (source target : Char) : Option (String × String) :=
+  let forms := Morphology.reservedForms.eraseDups
+  forms.findSome? fun first =>
+    forms.findSome? fun second =>
+      if first != second && mergeSound source target first == mergeSound source target second then
+        some (first, second)
+      else none
+
+def vowelPairs : List (Char × Char) := soundPairs Lexicon.vowels
+
+def consonantPairs : List (Char × Char) := soundPairs consonants
+
+set_option maxRecDepth 4096
+set_option maxHeartbeats 0
+
+def vowelCollisionWitnesses : List (String × String) :=
+  [("а", "э"), ("и", "а"), ("а", "о"), ("а", "у"), ("и", "э"),
+   ("о", "э"), ("инэ", "ину"), ("и", "о"), ("и", "у"), ("у", "о")]
+
+def consonantCollisionWitnesses : List (String × String) :=
+  [("ба", "па"), ("тэ", "пэ"), ("ка", "па"), ("пи", "ви"), ("сэ", "пэ"),
+   ("лам", "лап"), ("ни", "пи"), ("пи", "ри"), ("ли", "пи"),
+   ("ба", "та"), ("ка", "ба"), ("ба", "ва"), ("ба", "са"), ("мо", "бо"),
+   ("ба", "на"), ("ба", "ра"), ("ла", "ба"), ("тэ", "кэ"), ("та", "ва"),
+   ("тэ", "сэ"), ("эм", "эт"), ("тэ", "нэ"), ("тиа", "риа"), ("ли", "ти"),
+   ("ка", "ва"), ("ка", "са"), ("лим", "лик"), ("ка", "на"), ("ка", "ра"),
+   ("ли", "ки"), ("сии", "вии"), ("мо", "во"), ("наа", "ваа"), ("ув", "ур"),
+   ("ли", "ви"), ("мо", "со"), ("сэ", "нэ"), ("ас", "ар"), ("ли", "си"),
+   ("инэ", "имэ"), ("ам", "ар"), ("ли", "ми"), ("ин", "ир"), ("ли", "ни"),
+   ("ли", "ри")]
+
+def mergerWitnessValid (pair : Char × Char) (words : String × String) : Bool :=
+  Morphology.reservedForms.contains words.1 && Morphology.reservedForms.contains words.2 &&
+    words.1 != words.2 &&
+      words.1.toList.map (fun sound => if sound == pair.2 then pair.1 else sound) ==
+        words.2.toList.map (fun sound => if sound == pair.2 then pair.1 else sound)
+
+def mergerWitnessesCover (sounds : List Char) (witnesses : List (String × String)) : Bool :=
+  let pairs := soundPairs sounds
+  pairs.length == witnesses.length && (pairs.zip witnesses).all fun (pair, words) =>
+    mergerWitnessValid pair words
+
+/-- Each listed minimal pair proves a collision for the corresponding vowel merger.
+    The list covers all vowel pairs; the claim is finite and tied to today's inventory. -/
+theorem every_vowel_merger_has_an_inventory_counterexample :
+    mergerWitnessesCover Lexicon.vowels vowelCollisionWitnesses = true := by decide
+
+/-- Explicit word pairs prove a collision for every merger of two current consonants. -/
+theorem every_consonant_merger_has_an_inventory_counterexample :
+    mergerWitnessesCover consonants consonantCollisionWitnesses = true := by decide
+
+/-- Positive one-verb movement clauses used to check whether ordinary word boundaries
+    protect short utterances from sounding like one existing word. -/
+def simpleMovementClauses : List Syntax.Phrase :=
+  Syntax.Person.all.flatMap fun person =>
+    [Syntax.Travel.go, .returnTo, .move].map fun travel =>
+      ⟨person, false, .neutral, travel, .implicit, false, none⟩
+
+def lexicalBoundaryCollisions (normalize : String → String) : List (String × List String) :=
+  simpleMovementClauses.flatMap fun clause =>
+    let words := Syntax.render clause
+    let spoken := normalize (String.join words)
+    Morphology.reservedForms.eraseDups.filterMap fun form =>
+      if Syntax.parse words == some clause && normalize form == spoken then some (form, words) else none
+
+/-- A valid clause and the number seven have the same sound string without a word boundary. -/
+theorem go_and_seven_merge_without_a_pause :
+    Syntax.parse ["и", "ки"] = some ⟨.speaker, false, .neutral, .go, .implicit, false, none⟩ ∧
+    Lexicon.entries.contains ("ики", "число 7") = true ∧ String.join ["и", "ки"] = "ики" := by decide
+
+theorem man_goes_and_six_merge_without_a_pause :
+    Syntax.parse ["у", "ки"] = some ⟨.man, false, .neutral, .go, .implicit, false, none⟩ ∧
+    Lexicon.entries.contains ("уки", "число 6") = true ∧ String.join ["у", "ки"] = "уки" := by decide
+
+theorem woman_goes_and_eight_merge_without_a_pause :
+    Syntax.parse ["о", "ки"] = some ⟨.woman, false, .neutral, .go, .implicit, false, none⟩ ∧
+    Lexicon.entries.contains ("оки", "число 8") = true ∧ String.join ["о", "ки"] = "оки" := by decide
+
+theorem speaker_moves_and_child_merge_without_a_pause :
+    Syntax.parse ["и", "ру"] = some ⟨.speaker, false, .neutral, .move, .implicit, false, none⟩ ∧
+    Lexicon.entries.contains ("иру", "ребёнок") = true ∧ String.join ["и", "ру"] = "иру" := by decide
+
 theorem duration_loss_preserves_onset (text : String) :
     (withoutVowelLength text).toList.head? = text.toList.head? := by
   cases sounds : text.toList <;> simp [withoutVowelLength, sounds, collapseRuns]

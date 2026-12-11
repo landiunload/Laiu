@@ -75,8 +75,7 @@ theorem only_shared_dictionary_forms :
       ["кири", "рари", "мири", "виу"] := by
   decide
 
-/-- A lexical entry may share a productive spelling only when it keeps the
-    meaning contributed by the same stem and suffix. -/
+/-- Explicit glosses for forms that also arise through productive morphology. -/
 structure SharedSense where
   stem : String
   suffix : String

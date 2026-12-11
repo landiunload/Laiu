@@ -877,10 +877,13 @@ private def checkTimeCompaction (markdown : String) : IO Unit := do
       throw (IO.userError s!"Не удалось разобрать «{original}».")
     let some actual := utterance.resolvedTime .present |
       throw (IO.userError s!"Частица и наречие задают разные времена в «{original}».")
-    let actualName := match actual with
-      | .past => "прошлое"
-      | .present => "настоящее"
-      | .future => "будущее"
+    let actualName := match utterance.adverb with
+      | .at .soon | .brieflyAt .soon => "близкое будущее"
+      | .at .recently | .brieflyAt .recently => "недавнее прошлое"
+      | _ => match actual with
+        | .past => "прошлое"
+        | .present => "настоящее"
+        | .future => "будущее"
     require (time == actualName) s!"В «{original}» время должно быть «{actualName}»."
     let position : TemporalAdverbs.Position :=
       if TemporalAdverbs.render utterance .initial == fullWords then .initial else .final

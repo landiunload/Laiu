@@ -1,4 +1,5 @@
 import Laiu.Particles
+import Laiu.Directives
 import Laiu.PredicateContext
 import Laiu.Quantifiers
 import Laiu.RepeatQuestions
@@ -84,6 +85,43 @@ def readQuestionedAction (preceding : List Dialogue.Clause) (words : List String
     let (clause, aspect) ← readWithAspect core RepeatQuestions.readFullClause RepeatQuestions.readContinuingClause
     let time ← adverb.normalizeTime clause.time
     return ⟨clause.withTimeAndPolarity (Attempt.explicitTime time) clause.negative, aspect, some adverb⟩
+
+private def addListenerToQuestionBody (body : List String) : List String :=
+  match TemporalAdverbs.splitAdverb body with
+  | none => "а" :: body
+  | some (adverb, core) =>
+    let position := if adverb.place .initial core == body then .initial else .final
+    adverb.place position ("а" :: core)
+
+/-- A standalone yes/no question to one person may leave its listener subject implicit.
+    Existing explicit readings win; fronted or final time adverbs keep their position. -/
+def readQuestionedActionAddressed (active : Option Directives.Addressee)
+    (preceding : List Dialogue.Clause) (words : List String) : Option QuestionedAction :=
+  match readQuestionedAction preceding words with
+  | some action => some action
+  | none =>
+    match active, words.getLast? with
+    | some .one, some marker =>
+      if (readQuestion marker).isSome then
+        readQuestionedAction preceding (addListenerToQuestionBody words.dropLast ++ [marker])
+      else none
+    | _, _ => none
+
+example : (readQuestionedAction [] ["а", "ки", "эм"]).isSome = true := by decide
+example : readQuestionedActionAddressed (some .one) [] ["ки", "эм"] =
+    readQuestionedAction [] ["а", "ки", "эм"] := by decide
+example : (readQuestionedActionAddressed (some .one) [] ["ки", "эм"]).isSome = true := by decide
+example : readQuestionedActionAddressed (some .one) [] ["ли", "ки", "эм"] =
+    readQuestionedAction [] ["а", "ли", "ки", "эм"] := by decide
+example : readQuestionedActionAddressed (some .one) [] ["лулу", "ки", "эм"] =
+    readQuestionedAction [] ["лулу", "а", "ки", "эм"] := by decide
+example : readQuestionedActionAddressed (some .one) [] ["ки", "лулу", "эм"] =
+    readQuestionedAction [] ["а", "ки", "лулу", "эм"] := by decide
+example : readQuestionedActionAddressed (some .group) [] ["ки", "эм"] = none := by decide
+example : readQuestionedActionAddressed (some .polite) [] ["ки", "эм"] = none := by decide
+example : (readQuestionedActionAddressed (some .group) [] ["аа", "ки", "эм"]).isSome = true := by decide
+example : readQuestionedActionAddressed (some .one) [] ["у", "ки", "эм"] =
+    readQuestionedAction [] ["у", "ки", "эм"] := by decide
 
 structure Agreement where
   action : QuestionedAction

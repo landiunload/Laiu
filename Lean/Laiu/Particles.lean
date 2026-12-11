@@ -1,6 +1,7 @@
 import Laiu.Logic
 import Laiu.Phonology
 import Laiu.Syntax
+import Laiu.Directives
 
 namespace Laiu.Particles
 
@@ -150,9 +151,112 @@ def parseUtterance (tokens : List String) : Option Utterance := do
   let utterance ← readUtterance tokens
   if renderUtterance utterance = tokens then some utterance else none
 
+def renderAddressedUtterance (active : Option Directives.Addressee) (utterance : Utterance) : List String :=
+  if active == some .one && utterance.question.isSome && utterance.clause.person == .listener then
+    (renderUtterance utterance).tail
+  else renderUtterance utterance
+
+/-- In a direct question to one listener, an omitted initial subject is the addressee.
+    Explicitly parsed subjects always take precedence. -/
+def parseAddressedUtterance (active : Option Directives.Addressee) (tokens : List String) : Option Utterance :=
+  match parseUtterance tokens with
+  | some utterance => some utterance
+  | none =>
+    if active == some .one && (tokens.getLast?.bind readQuestion).isSome then
+      parseUtterance ("а" :: tokens)
+    else none
+
+theorem parse_addressed_explicit (active : Option Directives.Addressee) (utterance : Utterance) :
+    parseAddressedUtterance active (renderUtterance utterance) = some utterance := by
+  simp [parseAddressedUtterance, parseUtterance, read_utterance_render]
+
+private theorem parse_unrecognized_person {word : String} {rest : List String}
+    (unknown : Syntax.readPerson word = none) : Syntax.parse (word :: rest) = none := by
+  simp [Syntax.parse, unknown]
+
+private theorem parse_rendered_clause_tail_none (clause : Syntax.Phrase) :
+    Syntax.parse (Syntax.render clause).tail = none := by
+  cases clause with
+  | mk person negative phase travel time result spatial =>
+    cases negative <;> cases phase <;> cases travel <;>
+      apply parse_unrecognized_person <;>
+      simp [Syntax.readPerson, Syntax.Travel.word]
+
+private theorem render_questioned_tokens (clause : Syntax.Phrase) (question : Question) :
+    renderUtterance ⟨clause, some question⟩ =
+      clause.person.word :: ((Syntax.render clause).tail ++ [question.word]) := by
+  have rendered : Syntax.render clause = clause.person.word :: (Syntax.render clause).tail := by
+    cases clause
+    rfl
+  unfold renderUtterance
+  rw [rendered, List.cons_append]
+  simp
+
+private theorem parse_utterance_tail_none (clause : Syntax.Phrase) (question : Question) :
+    parseUtterance (renderUtterance ⟨clause, some question⟩).tail = none := by
+  have body : ((Syntax.render clause).tail ++ [question.word]).dropLast =
+      (Syntax.render clause).tail := by simp
+  rw [render_questioned_tokens]
+  simp only [List.tail_cons]
+  unfold parseUtterance readUtterance
+  rw [body]
+  simp [read_question_word, parse_rendered_clause_tail_none]
+
+theorem addressed_question_saves_one (utterance : Utterance)
+    (question : utterance.question.isSome) (listener : utterance.clause.person = .listener) :
+    (renderAddressedUtterance (some .one) utterance).length + 1 =
+      (renderUtterance utterance).length := by
+  cases utterance with
+  | mk clause writtenQuestion =>
+    cases clause with
+    | mk person negative phase travel time result spatial =>
+      simp_all [renderAddressedUtterance, renderUtterance, Syntax.render]
+
+example : parseAddressedUtterance (some .one) ["ки", "эм"] =
+    some ⟨⟨.listener, false, .neutral, .go, .implicit, false, none⟩, some .neutral⟩ := by decide
+example : parseAddressedUtterance (some .one) ["ли", "ки", "лим"] =
+    some ⟨⟨.listener, true, .neutral, .go, .implicit, false, none⟩, some (.biased .deny)⟩ := by decide
+example : parseAddressedUtterance (some .group) ["ки", "эм"] = none := by decide
+example : parseAddressedUtterance (some .polite) ["ки", "эм"] = none := by decide
+example : parseAddressedUtterance none ["ки", "эм"] = none := by decide
+example : parseAddressedUtterance (some .one) ["у", "ки", "эм"] =
+    some ⟨⟨.man, false, .neutral, .go, .implicit, false, none⟩, some .neutral⟩ := by decide
+example : renderAddressedUtterance (some .one)
+    ⟨⟨.listener, false, .neutral, .go, .implicit, false, none⟩, some .neutral⟩ = ["ки", "эм"] := rfl
+example : parseAddressedUtterance (some .one) ["ки"] = none := by decide
+
 theorem parse_utterance_render (utterance : Utterance) :
     parseUtterance (renderUtterance utterance) = some utterance := by
   simp [parseUtterance, read_utterance_render]
+
+theorem parse_addressed_render (utterance : Utterance) :
+    parseAddressedUtterance (some .one) (renderAddressedUtterance (some .one) utterance) = some utterance := by
+  rcases utterance with ⟨clause, question⟩
+  rcases clause with ⟨person, negative, phase, travel, time, result, spatial⟩
+  cases question with
+  | none =>
+    simp [renderAddressedUtterance, parse_addressed_explicit]
+  | some question =>
+    by_cases listener : person = .listener
+    · subst person
+      have shortFails : parseUtterance (renderUtterance
+          ⟨⟨.listener, negative, phase, travel, time, result, spatial⟩, some question⟩).tail = none :=
+        parse_utterance_tail_none _ _
+      have qEnd : ((renderUtterance
+          ⟨⟨.listener, negative, phase, travel, time, result, spatial⟩, some question⟩).tail.getLast?.bind
+          readQuestion).isSome = true := by
+        rw [render_questioned_tokens]
+        simp [read_question_word]
+      have restored : parseUtterance ("а" :: (renderUtterance
+          ⟨⟨.listener, negative, phase, travel, time, result, spatial⟩, some question⟩).tail) =
+            some ⟨⟨.listener, negative, phase, travel, time, result, spatial⟩, some question⟩ := by
+        have equation : "а" :: (renderUtterance
+            ⟨⟨.listener, negative, phase, travel, time, result, spatial⟩, some question⟩).tail =
+              renderUtterance ⟨⟨.listener, negative, phase, travel, time, result, spatial⟩, some question⟩ := by
+          cases phase <;> cases travel <;> cases time <;> cases result <;> cases spatial <;> rfl
+        rw [equation, parse_utterance_render]
+      simp [renderAddressedUtterance, parseAddressedUtterance, shortFails, qEnd, restored]
+    · simp [renderAddressedUtterance, parse_addressed_explicit, listener]
 
 theorem render_utterance_parse {tokens : List String} {utterance : Utterance}
     (accepted : parseUtterance tokens = some utterance) : renderUtterance utterance = tokens := by

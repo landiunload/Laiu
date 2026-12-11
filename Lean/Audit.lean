@@ -821,6 +821,38 @@ private def checkShortQuestions (markdown : String) : IO Unit := do
     removed := removed + (junctions explicit - junctions implicit)
   IO.println s!"Проверено коротких вопросов — {rows.length}, убрано стыков — {removed}."
 
+private def checkAddressedYesNoQuestions (markdown : String) : IO Unit := do
+  let rows := (sectionLines markdown "### Вопрос да или нет без местоимения").filterMap fun line => do
+    let [full, short, _, audience] := cells line | none
+    return (← codeWord full, ← codeWord short, audience)
+  require (!rows.isEmpty) "Не найдены примеры коротких вопросов да или нет."
+  let mut semanticRows := 0
+  let mut surfaceRows := 0
+  for (full, short, audience) in rows do
+    let active : Laiu.Directives.Addressee ← match audience with
+      | "один собеседник" | "один собеседник, речь о нём" => pure .one
+      | "группа" => pure .group
+      | "вежливо" => pure .polite
+      | _ => throw (IO.userError s!"Неизвестный тип обращения «{audience}».")
+    let fullWords := spokenTokens full
+    let shortWords := spokenTokens short
+    let elision := active == Laiu.Directives.Addressee.one && fullWords.head? == some "а"
+    let sameForm := if elision then fullWords == "а" :: shortWords else fullWords == shortWords
+    let fullReading := Laiu.PolarityAnswers.readQuestionedAction [] fullWords
+    let shortReading := Laiu.PolarityAnswers.readQuestionedActionAddressed (some active) [] shortWords
+    let semanticMatch := match fullReading, shortReading with
+      | some fullValue, some shortValue => fullValue == shortValue
+      | none, none => true
+      | _, _ => false
+    if fullReading.isSome && shortReading.isSome then semanticRows := semanticRows + 1
+    else if fullReading.isNone && shortReading.isNone then surfaceRows := surfaceRows + 1
+    require (sameForm && fullWords.getLast? == shortWords.getLast? &&
+      (fullWords.getLast?.bind Laiu.Particles.readQuestion).isSome && shortReading == fullReading &&
+      semanticMatch && (if elision then shortWords.length + 1 == fullWords.length else shortWords == fullWords))
+      s!"Сокращение «{short}» должно сохранять вопрос «{full}» и убирать только местоимение одного собеседника."
+    checkSpeechGroup "Вопросительные слова.md" shortWords
+  IO.println s!"Вопросы да или нет: полный разбор {semanticRows}, структура формы сверена {surfaceRows}; звук коротких форм проверен."
+
 private def checkTemporalAdverbs (markdown : String) : IO Unit := do
   let rows := (markdown.splitOn "\n").filterMap fun line => do
     let [last, first, counts, preferred] := cells line | none
@@ -3845,6 +3877,7 @@ def main (args : List String) : IO Unit := do
   checkAdditionReplies questions
   checkAdditionReplyProfiles
   checkShortQuestions questions
+  checkAddressedYesNoQuestions questions
   let transfer ← IO.FS.readFile (vault / "Обладание и передача.md")
   checkTransferAnswers transfer
   checkRecurringTransferAnswers

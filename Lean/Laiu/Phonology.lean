@@ -152,18 +152,19 @@ set_option maxHeartbeats 0 in
 theorem affectionate_addresses_keep_distinct_sounds :
     (Morphology.affectionateForms.map withoutSoundLength).Nodup ∧
       (Morphology.affectionateForms.map withoutSoundLength).all
-        (fun profile => profile.toList.take 2 == Morphology.affectionatePrefix.toList) = true ∧
+        (fun profile => profile.toList.reverse.take 2 == Morphology.affectionateEnding.toList.reverse) = true ∧
       (Morphology.nonAffectionateForms.map withoutSoundLength).all (fun profile =>
-        !(profile.toList.take 2 == Morphology.affectionatePrefix.toList ||
-          Morphology.affectionatePrefix.toList.take profile.length == profile.toList)) = true := by
+        let reversed := profile.toList.reverse
+        let ending := Morphology.affectionateEnding.toList.reverse
+        !(reversed.take 2 == ending || ending.take profile.length == reversed)) = true := by
   decide
 
 theorem affectionate_addresses_save_a_syllable :
     Morphology.nouns.all (fun noun =>
       let word := Morphology.affectionateForm noun
-      decide (syllableCount word + 1 ≤ syllableCount "мэли" + syllableCount noun) &&
+      syllableCount word + 1 == syllableCount "мэли" + syllableCount noun &&
         vowelBeats word + 1 == vowelBeats "мэли" + vowelBeats noun &&
-        closedSyllableCount word == closedSyllableCount noun &&
+        closedSyllableCount word == 1 &&
         unwantedResemblance [word] == none) = true := by
   decide
 

@@ -1545,7 +1545,7 @@ private def checkAffection (grammar : String) : IO Unit := do
         (sharedVowelBoundaries message).isEmpty &&
         (Phonology.sharedConsonantBoundaries message).isEmpty)
       s!"Проверь слова и стыки в «{String.intercalate " " message}»."
-  IO.println s!"Ласковые обращения: {Morphology.affectionateForms.length} форм короче как минимум на один слог, {rows.length} примеров и {addressed.length} реплики."
+  IO.println s!"Ласковые обращения: {Morphology.affectionateForms.length} форм короче на один слог, {rows.length} примеров и {addressed.length} реплики."
 
 private def checkRepetitions (numbers modality questions : String) : IO Unit := do
   let family := Morphology.repetitionForms

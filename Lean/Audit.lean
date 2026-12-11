@@ -482,8 +482,10 @@ private def checkAffectionListening (markdown : String) : IO Unit := do
   let expected := [
     ("ну", "вим", ["мо", "но"]),
     ("ар", "ари", ["ила", "мо", "ки"]),
-    ("ти", "тив", ["и", "мил", "а"])]
-  let paired := [("ну", ["мо", "но"]), ("вим", ["мо", "но"]), ("ари", ["ила", "мо", "ки"])]
+    ("ти", "тив", ["и", "мил", "а"]),
+    ("пэ", "ну", ["мо", "но"])]
+  let paired := [("ну", ["мо", "но"]), ("вим", ["мо", "но"]),
+    ("ари", ["ила", "мо", "ки"]), ("пэ", ["мо", "но"])]
   let variants := ["нулан", "нумун"]
   let groups := fun text => (speechGroups text).filter (!·.isEmpty)
   let read := fun text => do
@@ -494,9 +496,9 @@ private def checkAffectionListening (markdown : String) : IO Unit := do
   let phrases := (readings.flatMap fun (first, second, _) => [first, second]) ++
     (ratings.flatMap fun (_, full, shorter) => [full, shorter])
   require (readings.length == expected.length &&
-      ratings.map (·.1) == ["moon", "heart", "star", "vowel", "link"] &&
-      (phrases.map profile).eraseDups.length == 11)
-    "Для пробы ласковых обращений нужны одиннадцать различимых записей."
+      ratings.map (·.1) == ["moon", "heart", "star", "eye", "vowel", "link"] &&
+      (phrases.map profile).eraseDups.length == 13)
+    "Для пробы ласковых обращений нужны тринадцать различимых записей."
   for ((first, second, difference), (left, right, message)) in readings.zip expected do
     require (read first == some (left, message) && read second == some (right, message) &&
       difference == "сохраняется" && profile first != profile second)
@@ -512,7 +514,7 @@ private def checkAffectionListening (markdown : String) : IO Unit := do
   for phrase in phrases.eraseDups do
     for words in groups phrase do
       checkSpeechGroup "Проба ласковых обращений" words
-  IO.println "Ласковые обращения на слух: 3 пары на разборчивость, 5 пар звучания, 11 реплик для записи."
+  IO.println "Ласковые обращения на слух: 4 пары на разборчивость, 6 пар звучания, 13 реплик для записи."
 
 private def checkSoundRatings (markdown : String) : IO Unit := do
   let sectionLines := (markdown.splitOn "\n").dropWhile (fun line => line.trimAscii.toString != "### Оценка звучания")

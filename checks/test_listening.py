@@ -206,8 +206,12 @@ class ListeningReportTests(TestCase):
     def test_affection_rates_canon_and_experiments_without_a_demo_voice(self):
         trial, predictions = load_listening_material(study="affection")
         self.assertNotIn("audio", trial)
-        self.assertEqual(len(listening_phrases(trial)), 11)
-        self.assertEqual(list(predictions.values()), ["сохраняется"] * 3)
+        self.assertEqual(len(listening_phrases(trial)), 13)
+        self.assertEqual(list(predictions.values()), ["сохраняется"] * 4)
+        eye = next(pair for pair in trial["pairs"] if pair["id"] == "04")
+        self.assertEqual(eye["phrases"], ["пэлун, мо но.", "нулун, мо но."])
+        self.assertEqual(eye["meanings"], ["Глазик, спи.", "Луночка, спи."])
+        self.assertEqual(trial["preference"][3]["phrases"], ["мэли пэ, мо но.", "пэлун, мо но."])
         vowel, link = trial["preference"][-2:]
         self.assertEqual(vowel["phrases"], ["нулун, мо но.", "нулан, мо но."])
         self.assertEqual(link["phrases"], ["нулун, мо но.", "нумун, мо но."])
@@ -216,7 +220,7 @@ class ListeningReportTests(TestCase):
             check_result(result, trial)
         result["source"] = "human"
         checked = check_result(result, trial)
-        self.assertEqual(tuple(map(len, checked)), (6, 10))
+        self.assertEqual(tuple(map(len, checked)), (8, 12))
         groups = {("human", result["audioSet"]): [checked]}
         report = "\n".join(render_report(trial, predictions, groups, set(), 0))
         self.assertIn("# Луночка, спи", report)

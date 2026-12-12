@@ -208,6 +208,45 @@ theorem utterance_compact_recovers {u : Utterance} {words : List String}
       exact ok
     · contradiction
 
+/-! Restricted extension of the existing singular-addressee omission.
+    Explicit subjects always win. Do not recover a subject of an assertion
+    or a question buried in a content frame. -/
+private def isShortEmotion (u : Utterance) : Bool :=
+  match u with
+  | .question (.simple action) _ =>
+    action.subject == .listener &&
+      ["тим", "ро", "мэло", "рэл", "нэм", "мэу"].contains action.verb.word
+  | _ => false
+
+def parseAddressed (active : Option Directives.Addressee) (words : List String) : Option Utterance :=
+  match parseFinishedUtterance words with
+  | some u => some u
+  | none =>
+    if active == some .one && !words.isEmpty &&
+        !(words.head?.any (fun word => (readPerson (Pronouns.normalizeWord word)).isSome)) then
+      match parseFinishedUtterance ("а" :: words) with
+      | some u => if isShortEmotion u then some u else none
+      | none => none
+    else none
+
+/-- Only return an actual shorter question after a complete tree comparison.
+    The general utterance renderer remains the fallback for other cases. -/
+def compactAddressed? (active : Option Directives.Addressee) (u : Utterance) : Option (List String) :=
+  if active = some .one ∧ isShortEmotion u = true ∧
+      parseAddressed active u.render.tail = some u then some u.render.tail
+  else none
+
+theorem addressed_compact_recovers {active : Option Directives.Addressee}
+    {u : Utterance} {words : List String}
+    (h : compactAddressed? active u = some words) :
+    parseAddressed active words = some u := by
+  unfold compactAddressed? at h
+  split at h
+  · rename_i ok
+    obtain rfl := Option.some.inj h
+    exact ok.2.2
+  · contradiction
+
 set_option maxRecDepth 4096
 set_option maxHeartbeats 0
 
@@ -266,5 +305,21 @@ example : (match parseFinishedUtterance ["и", "та", "тэ", "у", "ки", "э
   | some u => u.compact? == some ["и", "та", "тэ", "у", "ки", "эт", "эм"]
   | none => false) = true := by decide
 example : parseFinishedUtterance ["и", "та", "тэ", "эт", "эм"] = none := by decide
+
+example : (parseAddressed (some .one) ["тим", "и", "эм"]).isSome = true := by decide
+example : (parseAddressed (some .one) ["рэл", "и", "лам"]).isSome = true := by decide
+example : (parseAddressed (some .one) ["ли", "нэм", "эм"]).isSome = true := by decide
+example : parseAddressed (some .one) ["тим", "и", "эм"] =
+    parseFinishedUtterance ["а", "тим", "и", "эм"] := by decide
+example : (match parseFinishedUtterance ["а", "тим", "и", "эм"] with
+  | some u => compactAddressed? (some .one) u == some ["тим", "и", "эм"]
+  | none => false) = true := by decide
+example : parseAddressed none ["тим", "и", "эм"] = none := by decide
+example : parseAddressed (some .group) ["тим", "и", "эм"] = none := by decide
+example : parseAddressed (some .polite) ["тим", "и", "эм"] = none := by decide
+example : parseAddressed (some .one) ["тим", "и"] = none := by decide
+example : parseAddressed (some .one) ["та", "тэ", "у", "ки", "эм"] = none := by decide
+example : parseAddressed (some .one) ["и", "тим", "а", "эм"] =
+    parseFinishedUtterance ["и", "тим", "а", "эм"] := by decide
 
 end Laiu.EmotionalContent

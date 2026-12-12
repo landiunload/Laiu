@@ -100,6 +100,14 @@ mutual
         formulaMeaningAt model first world :: formulaListMeaningsAt model rest world
 end
 
+theorem nested_modal_clauses_compose_at_each_world (model : Interpretation)
+    (outer inner : Operator) (controller complementSubject : Person)
+    (scope : Formula) (world : model.World) :
+    formulaMeaningAt model (.modal outer controller (.modal inner complementSubject scope)) world =
+      model.modal outer controller
+        (fun next => model.modal inner complementSubject
+          (fun innerWorld => formulaMeaningAt model scope innerWorld) next) world := rfl
+
 theorem groupedFormula_uses_simpleAction (model : Interpretation) (action : GroupedAction)
     (simple : SimpleAction) (lowered : action.simpleAction? = some simple)
     (world : model.World) :

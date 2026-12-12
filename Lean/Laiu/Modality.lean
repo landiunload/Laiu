@@ -109,9 +109,33 @@ theorem simple_and_grouped_readings_are_disjoint (subject : Person)
     · simp [readSimpleAction, framed, subjectWritten]
     · simp [readGroupedAction, framed, subjectWritten]
 
+/-! A recursive semantic form for the modal fragment. It keeps operators and their
+    scopes explicit; lexical and modal meanings remain interpretation parameters. -/
+
+mutual
+  inductive Formula where
+    | noun (subject : Person) (phrase : Morphology.NounPhrase)
+    | predicate (subject : Person) (verb : KnownVerb) (arguments : List String)
+    | grouped (action : GroupedAction)
+    | negate (scope : Formula)
+    | aspect (again continuing : Bool) (scope : Formula)
+    | phase (value : Phase) (scope : Formula)
+    | time (value : Time) (scope : Formula)
+    | result (scope : Formula)
+    | modal (operator : Operator) (subject : Person) (scope : Formula)
+    | coordinate (connector : Logic.Connector) (first : Formula) (rest : FormulaList)
+    deriving DecidableEq, Repr
+
+  inductive FormulaList where
+    | nil
+    | cons (first : Formula) (rest : FormulaList)
+    deriving DecidableEq, Repr
+end
+
 inductive ActionComplement where
   | simple (action : SimpleAction)
   | grouped (action : GroupedAction)
+  | embedded (formula : Formula) (surface : List String)
   deriving DecidableEq, Repr
 
 /-! A typed tree for recognized actions inside a modal frame. Keeping `first` and
@@ -140,6 +164,7 @@ def ActionExpressionList.ofSimpleActions (actions : List SimpleAction) : ActionE
 def ActionComplement.render : ActionComplement → List String
   | .simple action => action.render
   | .grouped action => action.render
+  | .embedded _ surface => surface
 
 /-! Parse a modal complement into one disjoint typed action shape. -/
 def readAction (subject : Person) (words : List String) :
@@ -174,6 +199,7 @@ private def GroupedAction.coordinatedActionParts? (action : GroupedAction) :
     match ← readAction action.subject operand.flatten with
     | .simple simple => pure simple
     | .grouped _ => none
+    | .embedded _ _ => none
   let first ← readSimple firstOperand
   let second ← readSimple secondOperand
   let rest ← restOperands.mapM readSimple
@@ -238,6 +264,7 @@ def GroupedAction.nestedExpressionWithFuel : Nat → GroupedAction → Option Ac
                 match nested.coordinatedExpression? with
                 | some expression => pure expression
                 | none => nested.nestedExpressionWithFuel fuel
+        | .embedded _ _ => none
       match expressions with
       | first :: second :: rest =>
           some (.coordinate connector first second (ActionExpressionList.ofList rest))
@@ -291,7 +318,54 @@ def Clause.render (clause : Clause) : List String :=
     [clause.operator.word] ++ clause.time.words ++ (if clause.result then ["ка"] else []) ++
     clause.complement.words
 
-private def readComplement (operator : Operator) (subject : Person) (words : List String) :
+def SimpleAction.coreFormula (action : SimpleAction) : Formula :=
+  let lexical := Formula.predicate action.subject action.verb action.arguments
+  let aspect := Formula.aspect action.again action.continuing lexical
+  let phased := Formula.phase action.phase aspect
+  let timed := Formula.time action.time phased
+  if action.result then Formula.result timed else timed
+
+def SimpleAction.formula (action : SimpleAction) : Formula :=
+  if action.negative then Formula.negate action.coreFormula else action.coreFormula
+
+mutual
+  /-- Convert a supported nested action tree into the common formula AST. -/
+  def ActionExpression.formula : ActionExpression → Formula
+    | .simple action => action.formula
+    | .coordinate connector first second rest =>
+        Formula.coordinate connector first.formula (FormulaList.cons second.formula rest.formulas)
+
+  def ActionExpressionList.formulas : ActionExpressionList → FormulaList
+    | .nil => .nil
+    | .cons first rest => .cons first.formula rest.formulas
+end
+
+def GroupedAction.formula (action : GroupedAction) : Formula :=
+  match action.actionExpression? with
+  | some expression => expression.formula
+  | none => Formula.grouped action
+
+def ActionComplement.formula : ActionComplement → Formula
+  | .simple action => action.formula
+  | .grouped action => action.formula
+  | .embedded formula _ => formula
+
+def Complement.formula (subject : Person) {operator : Operator} :
+    Complement operator → Formula
+  | Complement.noun phrase => Formula.noun subject phrase
+  | Complement.action reading => reading.formula
+
+def Clause.coreFormula (clause : Clause) : Formula :=
+  let complement := clause.complement.formula clause.subject
+  let modal := Formula.modal clause.operator clause.subject complement
+  let phased := Formula.phase clause.phase modal
+  let timed := Formula.time clause.time phased
+  if clause.result then Formula.result timed else timed
+
+def Clause.formula (clause : Clause) : Formula :=
+  if clause.negative then Formula.negate clause.coreFormula else clause.coreFormula
+
+private def readOrdinaryComplement (operator : Operator) (subject : Person) (words : List String) :
     Option (Complement operator) :=
   let action := readAction subject words
   match operator with
@@ -306,17 +380,61 @@ private def readComplement (operator : Operator) (subject : Person) (words : Lis
   | .obligation => action.map Complement.action
   | .attempt => action.map Complement.action
 
-def parse (words : List String) : Option Clause := do
-  let subjectWord :: tail := words | none
-  let subject ← readPerson (Pronouns.normalizeWord subjectWord)
-  let (negative, tail) := takeNegation tail
-  let (phase, tail) := takePhase tail
-  let operatorWord :: tail := tail | none
-  let operator ← readOperator operatorWord
-  let (time, tail) := takeTime tail
-  let (result, tail) := takeFlag "ка" tail
-  let complement ← readComplement operator subject tail
-  return ⟨subject, operator, negative, phase, time, result, complement⟩
+mutual
+  /-- Parse modal clauses with a fuel bound so a complete modal clause may occur
+      inside an explicitly delimited dependent clause. -/
+  def parseFuel : Nat → List String → Option Clause
+    | 0, _ => none
+    | fuel + 1, words => do
+      let subjectWord :: tail := words | none
+      let subject ← readPerson (Pronouns.normalizeWord subjectWord)
+      let (negative, tail) := takeNegation tail
+      let (phase, tail) := takePhase tail
+      let operatorWord :: tail := tail | none
+      let operator ← readOperator operatorWord
+      let (time, tail) := takeTime tail
+      let (result, tail) := takeFlag "ка" tail
+      let complement ← readComplementFuel fuel operator subject tail
+      return ⟨subject, operator, negative, phase, time, result, complement⟩
+
+  /-- Read a modal complement. A complete embedded clause is accepted only when
+      the ordinary parser has no structured action reading to compete with it.
+      Opaque grouped forms are refined by the typed clause reading. -/
+  def readComplementFuel : Nat → (operator : Operator) → (subject : Person) →
+      List String → Option (Complement operator)
+    | 0, operator, subject, words => readOrdinaryComplement operator subject words
+    | fuel + 1, operator, subject, words =>
+      let embedded : Option ActionComplement := do
+        let "тэ" :: insideAndClose := words | none
+        if insideAndClose.getLast? != some "эт" then none
+        let inside := insideAndClose.dropLast
+        if inside.isEmpty then none
+        let child ← parseFuel fuel inside
+        return .embedded child.formula (["тэ"] ++ child.render ++ ["эт"])
+      let ordinary := readAction subject words
+      let action := match embedded, ordinary with
+        | some nested, none => some nested
+        | some nested, some (.grouped grouped) =>
+            if grouped.actionExpression?.isSome then some (.grouped grouped) else some nested
+        | some _, some (.simple simple) => some (.simple simple)
+        | some _, some (.embedded _ _) => none
+        | none, some reading => some reading
+        | none, none => none
+      match operator with
+      | .desire =>
+          let noun := Morphology.readNounPhrase words
+          match noun, action with
+          | some phrase, none => some (.noun phrase)
+          | none, some reading => some (.action reading)
+          | _, _ => none
+      | .ability => action.map Complement.action
+      | .permission => action.map Complement.action
+      | .obligation => action.map Complement.action
+      | .attempt => action.map Complement.action
+end
+
+def parse (words : List String) : Option Clause :=
+  parseFuel (words.length + 1) words
 
 /-- Denotations for simple and grouped actions. Simple-action negation and the order of aspect,
     phase, time, result, and modal scope are fixed here; the model supplies lexical and modal meanings. -/
@@ -431,29 +549,6 @@ theorem GroupedAction.denotation_uses_coordinated_actions (interpretation : Inte
         ActionExpression.denotation,
         ActionExpressionList.denotations_ofSimpleActions]
 
-/-! A recursive semantic form for the modal fragment. It keeps operators and their
-    scopes explicit; lexical and modal meanings remain interpretation parameters. -/
-
-mutual
-  inductive Formula where
-    | noun (subject : Person) (phrase : Morphology.NounPhrase)
-    | predicate (subject : Person) (verb : KnownVerb) (arguments : List String)
-    | grouped (action : GroupedAction)
-    | negate (scope : Formula)
-    | aspect (again continuing : Bool) (scope : Formula)
-    | phase (value : Phase) (scope : Formula)
-    | time (value : Time) (scope : Formula)
-    | result (scope : Formula)
-    | modal (operator : Operator) (subject : Person) (scope : Formula)
-    | coordinate (connector : Logic.Connector) (first : Formula) (rest : FormulaList)
-    deriving DecidableEq, Repr
-
-  inductive FormulaList where
-    | nil
-    | cons (first : Formula) (rest : FormulaList)
-    deriving DecidableEq, Repr
-end
-
 def FormulaList.ofList : List Formula → FormulaList
   | [] => .nil
   | first :: rest => .cons first (FormulaList.ofList rest)
@@ -541,28 +636,6 @@ theorem Formula.coordinate_meaning_ofList (interpretation : Interpretation)
         (first.meaning interpretation :: rest.map (fun formula => formula.meaning interpretation)) := by
   simp [Formula.meaning, FormulaList.meanings_ofList]
 
-def SimpleAction.coreFormula (action : SimpleAction) : Formula :=
-  let lexical := Formula.predicate action.subject action.verb action.arguments
-  let aspect := Formula.aspect action.again action.continuing lexical
-  let phased := Formula.phase action.phase aspect
-  let timed := Formula.time action.time phased
-  if action.result then Formula.result timed else timed
-
-def SimpleAction.formula (action : SimpleAction) : Formula :=
-  if action.negative then Formula.negate action.coreFormula else action.coreFormula
-
-mutual
-  /-- Convert a supported nested action tree into the common formula AST. -/
-  def ActionExpression.formula : ActionExpression → Formula
-    | .simple action => action.formula
-    | .coordinate connector first second rest =>
-        Formula.coordinate connector first.formula (FormulaList.cons second.formula rest.formulas)
-
-  def ActionExpressionList.formulas : ActionExpressionList → FormulaList
-    | .nil => .nil
-    | .cons first rest => .cons first.formula rest.formulas
-end
-
 def SimpleAction.meaning (interpretation : Interpretation) (action : SimpleAction) : Prop :=
   action.formula.meaning interpretation
 
@@ -622,11 +695,6 @@ theorem ActionExpressionList.denotations_eq_formulas (interpretation : Interpret
     expressions.denotations interpretation = expressions.formulas.meanings interpretation :=
   (actionExpressionSemantics interpretation).2 expressions
 
-def GroupedAction.formula (action : GroupedAction) : Formula :=
-  match action.actionExpression? with
-  | some expression => expression.formula
-  | none => Formula.grouped action
-
 theorem SimpleAction.formula_withPolarity (action : SimpleAction) :
     (action.withPolarity true).formula = Formula.negate (action.withPolarity false).formula := by
   cases action with
@@ -635,25 +703,6 @@ theorem SimpleAction.formula_withPolarity (action : SimpleAction) :
 
 def Clause.withPolarity (clause : Clause) (negative : Bool) : Clause :=
   { clause with negative }
-
-def ActionComplement.formula : ActionComplement → Formula
-  | .simple action => action.formula
-  | .grouped action => action.formula
-
-def Complement.formula (subject : Person) {operator : Operator} :
-    Complement operator → Formula
-  | Complement.noun phrase => Formula.noun subject phrase
-  | Complement.action reading => reading.formula
-
-def Clause.coreFormula (clause : Clause) : Formula :=
-  let complement := clause.complement.formula clause.subject
-  let modal := Formula.modal clause.operator clause.subject complement
-  let phased := Formula.phase clause.phase modal
-  let timed := Formula.time clause.time phased
-  if clause.result then Formula.result timed else timed
-
-def Clause.formula (clause : Clause) : Formula :=
-  if clause.negative then Formula.negate clause.coreFormula else clause.coreFormula
 
 @[simp] theorem GroupedAction.formula_meaning (interpretation : Interpretation)
     (action : GroupedAction) : action.formula.meaning interpretation = action.denotation interpretation := by
@@ -734,6 +783,83 @@ private def simpleActionFormula (subject : Person) (verb : KnownVerb)
   let timed := Formula.time time phased
   let resulted := if result then Formula.result timed else timed
   if negative then Formula.negate resulted else resulted
+
+private def modalActionClause (subject : Person) (operator : Operator)
+    (negative : Bool := false) : Clause :=
+  ⟨subject, operator, negative, .neutral, .implicit, false,
+    .action (plainAction subject ⟨"ки", by decide⟩) ⟩
+
+private def modalNegativeActionClause (subject : Person) (operator : Operator) : Clause :=
+  ⟨subject, operator, false, .neutral, .implicit, false,
+    .action (plainAction subject ⟨"ки", by decide⟩ true) ⟩
+
+private def modalNounClause (subject : Person) : Clause :=
+  ⟨subject, .desire, false, .neutral, .implicit, false,
+    .noun ⟨[], ⟨"ил", .singular⟩⟩⟩
+
+private def embeddedModalClause (subject : Person) (operator : Operator) (child : Clause) : Clause :=
+  ⟨subject, operator, false, .neutral, .implicit, false,
+    .action (.embedded child.formula (["тэ"] ++ child.render ++ ["эт"]))⟩
+
+private def nestedPermissionClause : Clause := modalActionClause .listener .permission
+
+private def nestedAbilityClause : Clause :=
+  embeddedModalClause .woman .ability nestedPermissionClause
+
+private def nestedDesireClause : Clause :=
+  embeddedModalClause .listener .desire nestedAbilityClause
+
+private def nestedWantWaterClause : Clause :=
+  embeddedModalClause .listener .desire (modalNounClause .woman)
+
+private def nestedDesireWords : List String :=
+  ["а", "ми", "тэ", "о", "лип", "тэ", "а", "тал", "ки", "эт", "эт"]
+
+private def speakerWantsListenerCanGo : Clause :=
+  embeddedModalClause .speaker .desire (modalActionClause .listener .ability)
+
+private def modalPairWords (outer inner : Operator) : List String :=
+  ["а", outer.word, "тэ", "о", inner.word, "ки", "эт"]
+
+private def modalPairClause (outer inner : Operator) : Clause :=
+  embeddedModalClause .listener outer (modalActionClause .woman inner)
+
+private def timedModalPairClause : Clause :=
+  { embeddedModalClause .listener .desire
+      ({ modalActionClause .woman .ability with time := .future }) with time := .past }
+
+private def timedModalPairWords : List String :=
+  ["а", "ми", "ло", "тэ", "о", "лип", "лу", "ки", "эт"]
+
+example : parse nestedDesireWords = some nestedDesireClause := by decide
+
+example : (parse nestedDesireWords).map Clause.render = some nestedDesireWords := by decide
+
+example : readModalComplementFormula nestedDesireWords = some nestedAbilityClause.formula := by decide
+
+example : parse ["и", "ми", "тэ", "а", "лип", "ки", "эт"] =
+    some speakerWantsListenerCanGo := by decide
+
+example : parse ["и", "ми", "тэ", "а", "ли", "лип", "ки", "эт"] =
+    some (embeddedModalClause .speaker .desire
+      ((modalActionClause .listener .ability).withPolarity true)) := by decide
+
+theorem every_modal_operator_pair_nests_with_a_typed_reading (outer inner : Operator) :
+    parse (modalPairWords outer inner) = some (modalPairClause outer inner) := by
+  cases outer <;> cases inner <;> decide
+
+example : parse timedModalPairWords = some timedModalPairClause := by decide
+
+example : parse ["а", "ли", "ми", "тэ", "о", "ли", "лип", "ки", "эт"] =
+    some ((embeddedModalClause .listener .desire
+      ((modalActionClause .woman .ability).withPolarity true)).withPolarity true) := by decide
+
+example : parse ["а", "ми", "тэ", "о", "лип", "ли", "ки", "эт"] =
+    some (embeddedModalClause .listener .desire
+      (modalNegativeActionClause .woman .ability)) := by decide
+
+example : parse ["а", "ми", "тэ", "о", "ми", "ил", "эт"] =
+    some nestedWantWaterClause := by decide
 
 private def flatConnectorWordsFor (connector : Logic.Connector) : List String :=
   ["а", "лип", "тэ", "ву", connector.word, "нум", "эт"]
@@ -889,6 +1015,7 @@ def Complement.meaning (interpretation : Interpretation) (subject : Person)
     cases action with
     | simple simple => exact SimpleAction.meaning interpretation simple
     | grouped grouped => exact grouped.denotation interpretation
+    | embedded formula _ => exact formula.meaning interpretation
 
 def Clause.meaning (interpretation : Interpretation) (clause : Clause) : Prop :=
   clause.formula.meaning interpretation
@@ -916,6 +1043,10 @@ theorem Clause.formula_meaning_expands (interpretation : Interpretation) (clause
                   Complement.meaning, Complement.formula, ActionComplement.formula,
                   SimpleAction.meaning, SimpleAction.formula, SimpleAction.coreFormula]
           | grouped action =>
+              cases result <;> cases negative <;>
+                simp [Clause.meaning, Clause.formula, Clause.coreFormula,
+                  Complement.meaning, Complement.formula, ActionComplement.formula]
+          | embedded formula surface =>
               cases result <;> cases negative <;>
                 simp [Clause.meaning, Clause.formula, Clause.coreFormula,
                   Complement.meaning, Complement.formula, ActionComplement.formula]

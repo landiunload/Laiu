@@ -165,6 +165,9 @@ theorem all_modal_operators_parse_in_questions (operator : Modality.Operator) :
     parse ["а", operator.word, "ки", "эм"] = some (plainModalQuestion operator) := by
   cases operator <;> decide
 
+example : (parseCandidates ["а", "ми", "тэ", "о", "лип", "ки", "эт"]).length = 1 ∧
+    (parse ["а", "ми", "тэ", "о", "лип", "ки", "эт", "эм"]).isSome := by decide
+
 def outerNegationQuestion (operator : Modality.Operator) : Utterance :=
   ⟨.modal ⟨.listener, operator, true, .neutral, .implicit, false,
     .action (simpleAction .listener ⟨"ки", by decide⟩)⟩, .neutral⟩

@@ -1721,6 +1721,31 @@ private def checkDirectives (markdown : String) : IO Unit := do
       s!"«{short}» не сохраняет разбор «{full}» для адресата «{address}»."
   IO.println s!"Проверены примеры побуждений ({rows.length}). Адресат и действие сохраняются."
 
+private def checkNestedModalSpeech : IO Unit := do
+  let operators : List Modality.Operator := [.desire, .ability, .permission, .obligation, .attempt]
+  let mut checked := 0
+  for outer in operators do
+    for inner in operators do
+      let phrase := ["и", outer.word, "тэ", "а", inner.word, "ки", "эт"]
+      let some clause := Modality.parse phrase |
+        throw (IO.userError s!"Не разобрана вложенная модальность «{String.intercalate " " phrase}».")
+      let nestedOperator := match clause.complement with
+        | .action (.embedded formula _) =>
+          match formula with
+          | .time .implicit (.phase .neutral (.modal operator .listener _)) => some operator
+          | _ => none
+        | _ => none
+      let question := phrase ++ [Particles.Question.neutral.word]
+      require (clause.subject == .speaker && clause.operator == outer &&
+        nestedOperator == some inner &&
+        (YesNoQuestions.parseCandidates phrase).length == 1 &&
+        (YesNoQuestions.parse question).isSome)
+        s!"В «{String.intercalate " " phrase}» потерялась область оператора или уникальность вопроса."
+      checkSpeechGroup "Модальность.md" phrase
+      checkSpeechGroup "Модальность.md" question
+      checked := checked + 1
+  IO.println s!"Вложенная модальность: структурно и синтетически проверено {checked} пар операторов."
+
 private def checkNewRoot (root : String) (family : List String)
     (syllables : Nat := 2) (closedSyllables : Nat := 0) : IO Unit := do
   let known := Morphology.reservedForms.eraseDups
@@ -4098,6 +4123,7 @@ def main (args : List String) : IO Unit := do
   checkTimeAnswers connectors
   let modality ← IO.FS.readFile (vault / "Модальность.md")
   checkDirectives modality
+  checkNestedModalSpeech
   checkAttempt modality
   checkPreference modality
   checkNamedPreferences modality

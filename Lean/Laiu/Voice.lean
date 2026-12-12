@@ -59,8 +59,7 @@ theorem passivizing_preserves_roles_and_predicate (clause : Clause) :
 def isParticipant (word : String) : Bool :=
   (Syntax.readPerson word).isSome ||
     (Deixis.read word).any (fun (_, role) => role != .place) ||
-    Morphology.nouns.contains word ||
-    Morphology.nouns.any (fun noun => noun ++ "ам" == word)
+    (Morphology.readNounForm word).isSome
 
 def predicateWords (predicate : Predicate) (passive : Bool) : List String :=
   (if predicate.negative then ["ли"] else []) ++

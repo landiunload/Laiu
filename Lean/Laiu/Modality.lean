@@ -1,4 +1,5 @@
 import Laiu.Preference
+import Laiu.Arguments
 
 namespace Laiu.Modality
 
@@ -40,9 +41,7 @@ structure SimpleAction where
   time : Time
   continuing : Bool
   result : Bool
-  arguments : List String
-  /-- Canonical source form retained solely for lossless rendering. -/
-  surface : Preference.SharedAction
+  arguments : List Argument
   deriving DecidableEq, Repr
 
 def SimpleAction.withPolarity (action : SimpleAction) (negative : Bool) : SimpleAction :=
@@ -58,38 +57,42 @@ private def readSimpleAction (subject : Person) (reading : Preference.SharedActi
     if known : verb ∈ Morphology.verbs then
       let (time, continuing, body) := Repetitions.splitContinuation verb body
       let (result, arguments) := if continuing then (false, body) else takeFlag "ка" body
+      if (readOperator verb).isSome then none
+      let arguments ← readArguments verb time arguments
       some ⟨subject, negative, again, phase, ⟨verb, known⟩, time, continuing,
-        result, arguments, reading⟩
+        result, arguments⟩
     else none
 
-private def renderSharedAction (reading : Preference.SharedAction) : List String :=
-  let body := if reading.subjectWritten then reading.action.words else reading.action.rest
-  if reading.framed then ["тэ"] ++ body ++ ["эт"] else body
-
 def SimpleAction.render (action : SimpleAction) : List String :=
-  renderSharedAction action.surface
+  (if action.negative then ["ли"] else []) ++
+    (if action.again then [Repetitions.againWord] else []) ++ action.phase.words ++
+    [action.verb.word] ++ action.time.words ++ (if action.continuing then [action.verb.word] else []) ++
+    (if action.result then ["ка"] else []) ++ action.arguments.flatMap Argument.words
+
+theorem SimpleAction.render_withPolarity (action : SimpleAction) :
+    (action.withPolarity true).render = "ли" :: (action.withPolarity false).render := by
+  rfl
+
+theorem SimpleAction.polarity_changes_text (action : SimpleAction) :
+    (action.withPolarity true).render ≠ (action.withPolarity false).render := by
+  rw [render_withPolarity]
+  intro eq
+  have := congrArg List.length eq
+  simp at this
 
 structure GroupedAction where
   subject : Person
-  source : Preference.SharedAction
+  subjectWritten : Bool
   frames : Frames.Segment
   deriving DecidableEq, Repr
 
 def GroupedAction.render (action : GroupedAction) : List String :=
-  let body := if action.source.subjectWritten then
-    action.source.action.first :: Frames.render action.frames
-  else Frames.render action.frames
-  if action.source.framed then ["тэ"] ++ body ++ ["эт"] else body
-
-theorem GroupedAction.render_matches_source (action : GroupedAction)
-    (framesRead : Frames.parse action.source.action.rest = some action.frames) :
-    action.render = renderSharedAction action.source := by
-  simp [GroupedAction.render, renderSharedAction, Preference.Action.words,
-    Frames.render_parse framesRead]
+  ["тэ"] ++ (if action.subjectWritten then [action.subject.word] else []) ++
+    Frames.render action.frames ++ ["эт"]
 
 private def readGroupedAction (controller : Person) (reading : Preference.SharedAction) :
     Option GroupedAction :=
-  if !reading.framed && !reading.subjectWritten then none else
+  if !reading.framed then none else
   let subject := if reading.subjectWritten then
       readPerson (Pronouns.normalizeWord reading.action.first)
     else some controller
@@ -98,16 +101,14 @@ private def readGroupedAction (controller : Person) (reading : Preference.Shared
   | some subject =>
     match Frames.parse reading.action.rest with
     | none => none
-    | some frames => some ⟨subject, reading, frames⟩
+    | some frames => some ⟨subject, reading.subjectWritten, frames⟩
 
 theorem simple_and_grouped_readings_are_disjoint (subject : Person)
     (reading : Preference.SharedAction) :
     (readSimpleAction subject reading).isSome → readGroupedAction subject reading = none := by
   by_cases framed : reading.framed
   · simp [readSimpleAction, framed]
-  · by_cases subjectWritten : reading.subjectWritten
-    · simp [readSimpleAction, framed, subjectWritten]
-    · simp [readGroupedAction, framed, subjectWritten]
+  · simp [readGroupedAction, framed]
 
 /-! A recursive semantic form for the modal fragment. It keeps operators and their
     scopes explicit; lexical and modal meanings remain interpretation parameters. -/
@@ -115,7 +116,7 @@ theorem simple_and_grouped_readings_are_disjoint (subject : Person)
 mutual
   inductive Formula where
     | noun (subject : Person) (phrase : Morphology.NounPhrase)
-    | predicate (subject : Person) (verb : KnownVerb) (arguments : List String)
+    | predicate (subject : Person) (verb : KnownVerb) (arguments : List Argument)
     | grouped (action : GroupedAction)
     | negate (scope : Formula)
     | aspect (again continuing : Bool) (scope : Formula)
@@ -132,11 +133,28 @@ mutual
     deriving DecidableEq, Repr
 end
 
-inductive ActionComplement where
-  | simple (action : SimpleAction)
-  | grouped (action : GroupedAction)
-  | embedded (formula : Formula) (surface : List String)
-  deriving DecidableEq, Repr
+mutual
+  inductive ActionComplement where
+    | simple (action : SimpleAction)
+    | grouped (action : GroupedAction)
+    | embedded (child : Clause)
+    deriving DecidableEq, Repr
+
+  inductive Complement : Operator → Type where
+    | noun (phrase : Morphology.NounPhrase) : Complement .desire
+    | action {operator : Operator} (reading : ActionComplement) : Complement operator
+    deriving DecidableEq, Repr
+
+  structure Clause where
+    subject : Person
+    operator : Operator
+    negative : Bool
+    phase : Phase
+    time : Time
+    result : Bool
+    complement : Complement operator
+    deriving DecidableEq, Repr
+end
 
 /-! A typed tree for recognized actions inside a modal frame. Keeping `first` and
     `second` separate makes every coordination node contain at least two members;
@@ -161,13 +179,24 @@ def ActionExpressionList.ofList : List ActionExpression → ActionExpressionList
 def ActionExpressionList.ofSimpleActions (actions : List SimpleAction) : ActionExpressionList :=
   ActionExpressionList.ofList (actions.map ActionExpression.simple)
 
-def ActionComplement.render : ActionComplement → List String
-  | .simple action => action.render
-  | .grouped action => action.render
-  | .embedded _ surface => surface
+mutual
+  def ActionComplement.render : ActionComplement → List String
+    | .simple action => action.render
+    | .grouped action => action.render
+    | .embedded child => ["тэ"] ++ child.render ++ ["эт"]
 
-/-! Parse a modal complement into one disjoint typed action shape. -/
-def readAction (subject : Person) (words : List String) :
+  def Complement.words {operator : Operator} : Complement operator → List String
+    | .noun phrase => phrase.words
+    | .action reading => reading.render
+
+  def Clause.render : Clause → List String
+    | ⟨subject, operator, negative, phase, time, result, complement⟩ =>
+      [subject.word] ++ (if negative then ["ли"] else []) ++ phase.words ++
+        [operator.word] ++ time.words ++ (if result then ["ка"] else []) ++ complement.words
+end
+
+/-! Private structural pass. A group here has no guarantee of a predicate yet. -/
+private def readActionShape (subject : Person) (words : List String) :
     Option ActionComplement := do
   let reading ← Preference.readSharedAction subject words
   match readSimpleAction subject reading with
@@ -175,9 +204,9 @@ def readAction (subject : Person) (words : List String) :
   | none => (readGroupedAction subject reading).map .grouped
 
 /-- Lower a framed complement when its contents have one ordinary predicate reading.
-    Nested or otherwise unsupported contents retain their opaque grouped reading. -/
+    Unsupported contents have no simple reading. -/
 def GroupedAction.simpleAction? (action : GroupedAction) : Option SimpleAction :=
-  match readAction action.subject (Frames.render action.frames) with
+  match readActionShape action.subject (Frames.render action.frames) with
   | some (.simple simple) => some simple
   | _ => none
 
@@ -196,18 +225,17 @@ private def GroupedAction.coordinatedActionParts? (action : GroupedAction) :
   if operands.any List.isEmpty then none
   let firstOperand :: secondOperand :: restOperands := operands | none
   let readSimple (operand : List (List String)) : Option SimpleAction := do
-    match ← readAction action.subject operand.flatten with
+    match ← readActionShape action.subject operand.flatten with
     | .simple simple => pure simple
     | .grouped _ => none
-    | .embedded _ _ => none
+    | .embedded _ => none
   let first ← readSimple firstOperand
   let second ← readSimple secondOperand
   let rest ← restOperands.mapM readSimple
   return (connector, first, second, rest)
 
 /-- Read a flat, same-connector chain inside a modal frame when every operand is
-    itself a recognized simple action. Nested or mixed connector groups remain
-    opaque instead of inheriting meaning from parser order. -/
+    itself a recognized simple action. Nested groups are handled separately. -/
 def GroupedAction.coordinatedActions? (action : GroupedAction) :
     Option (Logic.Connector × List SimpleAction) := do
   let (connector, first, second, rest) ← action.coordinatedActionParts?
@@ -255,7 +283,7 @@ def GroupedAction.nestedExpressionWithFuel : Nat → GroupedAction → Option Ac
       let operands := chunks.splitOn [connector.word]
       if operands.length < 2 || operands.any List.isEmpty then none
       let expressions ← operands.mapM fun operand => do
-        match ← readAction action.subject operand.flatten with
+        match ← readActionShape action.subject operand.flatten with
         | .simple simple => pure (.simple simple)
         | .grouped nested =>
             match nested.simpleAction? with
@@ -264,7 +292,7 @@ def GroupedAction.nestedExpressionWithFuel : Nat → GroupedAction → Option Ac
                 match nested.coordinatedExpression? with
                 | some expression => pure expression
                 | none => nested.nestedExpressionWithFuel fuel
-        | .embedded _ _ => none
+        | .embedded _ => none
       match expressions with
       | first :: second :: rest =>
           some (.coordinate connector first second (ActionExpressionList.ofList rest))
@@ -283,6 +311,31 @@ def GroupedAction.actionExpression? (action : GroupedAction) : Option ActionExpr
       | some expression => some expression
       | none => action.nestedExpression?
 
+/-- Balanced delimiters are only a structural observation. Require a complete
+    interpretation of every operand before exposing the action to the grammar. -/
+def readAction (subject : Person) (words : List String) : Option ActionComplement := do
+  let reading ← readActionShape subject words
+  match reading with
+  | .grouped group => if group.actionExpression?.isSome then some reading else none
+  | .simple _ => some reading
+  | .embedded _ => none
+
+theorem accepted_group_has_expression {subject : Person} {words : List String} {g : GroupedAction}
+    (h : readAction subject words = some (.grouped g)) : ∃ tree, g.actionExpression? = some tree := by
+  unfold readAction at h
+  cases shape : readActionShape subject words with
+  | none => simp [shape] at h
+  | some reading =>
+    cases reading with
+    | simple | embedded => simp [shape] at h
+    | grouped group =>
+      cases lowered : group.actionExpression? with
+      | none => simp [shape, lowered] at h
+      | some tree =>
+        simp [shape, lowered] at h
+        subst g
+        exact ⟨tree, lowered⟩
+
 /-! A test expectation can only be built after separately witnessing parser success. -/
 private def actionExpectation (subject : Person) (words : List String)
     (accepted : (readAction subject words).isSome = true) : ActionComplement :=
@@ -290,36 +343,10 @@ private def actionExpectation (subject : Person) (words : List String)
 
 private def plainAction (subject : Person) (verb : KnownVerb) (negative : Bool := false) :
     ActionComplement :=
-  .simple ⟨subject, negative, false, .neutral, verb, .implicit, false, false, [],
-    ⟨⟨subject.word, (if negative then ["ли"] else []) ++ [verb.word]⟩, false, false⟩⟩
-
-inductive Complement : Operator → Type where
-  | noun (phrase : Morphology.NounPhrase) : Complement .desire
-  | action {operator : Operator} (reading : ActionComplement) : Complement operator
-  deriving DecidableEq, Repr
-
-def Complement.words {operator : Operator} (complement : Complement operator) : List String :=
-  match complement with
-  | Complement.noun phrase => phrase.words
-  | Complement.action reading => reading.render
-
-structure Clause where
-  subject : Person
-  operator : Operator
-  negative : Bool
-  phase : Phase
-  time : Time
-  result : Bool
-  complement : Complement operator
-  deriving DecidableEq, Repr
-
-def Clause.render (clause : Clause) : List String :=
-  [clause.subject.word] ++ (if clause.negative then ["ли"] else []) ++ clause.phase.words ++
-    [clause.operator.word] ++ clause.time.words ++ (if clause.result then ["ка"] else []) ++
-    clause.complement.words
+  .simple ⟨subject, negative, false, .neutral, verb, .implicit, false, false, []⟩
 
 def SimpleAction.coreFormula (action : SimpleAction) : Formula :=
-  let lexical := Formula.predicate action.subject action.verb action.arguments
+  let lexical := Formula.predicate action.subject action.verb (action.arguments.map Argument.semantic)
   let aspect := Formula.aspect action.again action.continuing lexical
   let phased := Formula.phase action.phase aspect
   let timed := Formula.time action.time phased
@@ -345,103 +372,88 @@ def GroupedAction.formula (action : GroupedAction) : Formula :=
   | some expression => expression.formula
   | none => Formula.grouped action
 
-def ActionComplement.formula : ActionComplement → Formula
-  | .simple action => action.formula
-  | .grouped action => action.formula
-  | .embedded formula _ => formula
-
-def Complement.formula (subject : Person) {operator : Operator} :
-    Complement operator → Formula
-  | Complement.noun phrase => Formula.noun subject phrase
-  | Complement.action reading => reading.formula
-
-def Clause.coreFormula (clause : Clause) : Formula :=
-  let complement := clause.complement.formula clause.subject
-  let modal := Formula.modal clause.operator clause.subject complement
-  let phased := Formula.phase clause.phase modal
-  let timed := Formula.time clause.time phased
-  if clause.result then Formula.result timed else timed
-
-def Clause.formula (clause : Clause) : Formula :=
-  if clause.negative then Formula.negate clause.coreFormula else clause.coreFormula
-
-private def readOrdinaryComplement (operator : Operator) (subject : Person) (words : List String) :
-    Option (Complement operator) :=
-  let action := readAction subject words
-  match operator with
-  | .desire =>
-    let noun := Morphology.readNounPhrase words
-    match noun, action with
-    | some phrase, none => some (.noun phrase)
-    | none, some reading => some (.action reading)
-    | _, _ => none
-  | .ability => action.map Complement.action
-  | .permission => action.map Complement.action
-  | .obligation => action.map Complement.action
-  | .attempt => action.map Complement.action
+private def modalCore (subject : Person) (operator : Operator) (phase : Phase)
+    (time : Time) (result : Bool) (body : Formula) : Formula :=
+  let timed := Formula.time time (.phase phase (.modal operator subject body))
+  if result then Formula.result timed else timed
 
 mutual
-  /-- Parse modal clauses with a fuel bound so a complete modal clause may occur
-      inside an explicitly delimited dependent clause. -/
-  def parseFuel : Nat → List String → Option Clause
-    | 0, _ => none
-    | fuel + 1, words => do
-      let subjectWord :: tail := words | none
-      let subject ← readPerson (Pronouns.normalizeWord subjectWord)
-      let (negative, tail) := takeNegation tail
-      let (phase, tail) := takePhase tail
-      let operatorWord :: tail := tail | none
-      let operator ← readOperator operatorWord
-      let (time, tail) := takeTime tail
-      let (result, tail) := takeFlag "ка" tail
-      let complement ← readComplementFuel fuel operator subject tail
-      return ⟨subject, operator, negative, phase, time, result, complement⟩
+  def ActionComplement.formula : ActionComplement → Formula
+    | .simple action => action.formula
+    | .grouped action => action.formula
+    | .embedded child => child.formula
 
-  /-- Read a modal complement. A complete embedded clause is accepted only when
-      the ordinary parser has no structured action reading to compete with it.
-      Opaque grouped forms are refined by the typed clause reading. -/
-  def readComplementFuel : Nat → (operator : Operator) → (subject : Person) →
-      List String → Option (Complement operator)
-    | 0, operator, subject, words => readOrdinaryComplement operator subject words
-    | fuel + 1, operator, subject, words =>
-      let embedded : Option ActionComplement := do
-        let "тэ" :: insideAndClose := words | none
-        if insideAndClose.getLast? != some "эт" then none
-        let inside := insideAndClose.dropLast
-        if inside.isEmpty then none
-        let child ← parseFuel fuel inside
-        return .embedded child.formula (["тэ"] ++ child.render ++ ["эт"])
-      let ordinary := readAction subject words
-      let action := match embedded, ordinary with
-        | some nested, none => some nested
-        | some nested, some (.grouped grouped) =>
-            if grouped.actionExpression?.isSome then some (.grouped grouped) else some nested
-        | some _, some (.simple simple) => some (.simple simple)
-        | some _, some (.embedded _ _) => none
-        | none, some reading => some reading
-        | none, none => none
-      match operator with
-      | .desire =>
-          let noun := Morphology.readNounPhrase words
-          match noun, action with
-          | some phrase, none => some (.noun phrase)
-          | none, some reading => some (.action reading)
-          | _, _ => none
-      | .ability => action.map Complement.action
-      | .permission => action.map Complement.action
-      | .obligation => action.map Complement.action
-      | .attempt => action.map Complement.action
+  def Complement.formula (subject : Person) {operator : Operator} :
+      Complement operator → Formula
+    | .noun phrase => Formula.noun subject phrase
+    | .action reading => reading.formula
+
+  def Clause.formula : Clause → Formula
+    | ⟨subject, operator, negative, phase, time, result, complement⟩ =>
+      let core := modalCore subject operator phase time result (complement.formula subject)
+      if negative then Formula.negate core else core
 end
 
+theorem embedded_preserves_text_and_scope (child : Clause) :
+    (ActionComplement.embedded child).render = ["тэ"] ++ child.render ++ ["эт"] ∧
+    (ActionComplement.embedded child).formula = child.formula := ⟨rfl, rfl⟩
+
+private def nounsFor : (operator : Operator) → List String → List (Complement operator)
+  | .desire, words => (Morphology.nounPhraseCandidates words).map Complement.noun
+  | _, _ => []
+
+/-- Collect all branches before choosing, including every reading of a child.
+    A frame shortens the input, so token count bounds the recursive descent. -/
+def candidatesFuel : Nat → List String → List Clause
+  | 0, _ => []
+  | fuel + 1, words =>
+    let header := Id.run do
+      let subjectWord :: tail := words | return none
+      let some subject := readPerson (Pronouns.normalizeWord subjectWord) | return none
+      let (negative, tail) := takeNegation tail
+      let (phase, tail) := takePhase tail
+      let operatorWord :: tail := tail | return none
+      let some operator := readOperator operatorWord | return none
+      let (time, tail) := takeTime tail
+      let (result, tail) := takeFlag "ка" tail
+      return some (subject, operator, negative, phase, time, result, tail)
+    match header with
+    | none => []
+    | some (subject, operator, negative, phase, time, result, tail) =>
+      let children := match tail with
+        | "тэ" :: rest =>
+          if rest.getLast? == some "эт" then candidatesFuel fuel rest.dropLast else []
+        | _ => []
+      let actions := (readAction subject tail).toList ++ children.map ActionComplement.embedded
+      let options := nounsFor operator tail ++ actions.map (fun a => Complement.action (operator := operator) a)
+      options.map fun c => ⟨subject, operator, negative, phase, time, result, c⟩
+
+def parseCandidates (words : List String) : List Clause :=
+  candidatesFuel (words.length + 1) words
+
 def parse (words : List String) : Option Clause :=
-  parseFuel (words.length + 1) words
+  match parseCandidates words with
+  | [clause] => some clause
+  | _ => none
+
+/-- Only release canonical tokens that recover the entire tree. This also covers
+    hand-built trees with conflicting controller and implicit subject. -/
+def Clause.canonical? (clause : Clause) : Option (List String) :=
+  if parse clause.render = some clause then some clause.render else none
+
+theorem Clause.canonical_recovers_tree_and_formula {clause : Clause} {words : List String}
+    (written : clause.canonical? = some words) :
+    parse words = some clause ∧ (parse words).map Clause.formula = some clause.formula := by
+  simp [canonical?] at written
+  obtain ⟨accepted, rfl⟩ := written
+  exact ⟨accepted, by rw [accepted]; rfl⟩
 
 /-- Denotations for simple and grouped actions. Simple-action negation and the order of aspect,
     phase, time, result, and modal scope are fixed here; the model supplies lexical and modal meanings. -/
 structure Interpretation where
   noun : Person → Morphology.NounPhrase → Prop
   groupedAction : GroupedAction → Prop
-  simplePredicate : Person → KnownVerb → List String → Prop
+  simplePredicate : Person → KnownVerb → List Argument → Prop
   /-- Semantic operators are supplied by a model; the two flags remain typed inputs. -/
   aspect : Bool → Bool → Prop → Prop
   modal : Operator → Person → Prop → Prop
@@ -474,7 +486,7 @@ def connectorMeaning : Logic.Connector → List Prop → Prop
   | .one, values => exactlyOneProposition values
 
 def SimpleAction.denotation (interpretation : Interpretation) (action : SimpleAction) : Prop :=
-  let lexical := interpretation.simplePredicate action.subject action.verb action.arguments
+  let lexical := interpretation.simplePredicate action.subject action.verb (action.arguments.map Argument.semantic)
   let aspect := interpretation.aspect action.again action.continuing lexical
   let phased := interpretation.phase action.phase aspect
   let timed := interpretation.time action.time phased
@@ -643,7 +655,7 @@ theorem SimpleAction.denotation_eq_meaning (interpretation : Interpretation)
     (action : SimpleAction) :
     action.denotation interpretation = action.meaning interpretation := by
   cases action with
-  | mk subject negative again phase verb time continuing result arguments surface =>
+  | mk subject negative again phase verb time continuing result arguments =>
       cases result <;> cases negative <;>
         simp [SimpleAction.denotation, SimpleAction.meaning, SimpleAction.formula,
           SimpleAction.coreFormula, Formula.meaning]
@@ -698,7 +710,7 @@ theorem ActionExpressionList.denotations_eq_formulas (interpretation : Interpret
 theorem SimpleAction.formula_withPolarity (action : SimpleAction) :
     (action.withPolarity true).formula = Formula.negate (action.withPolarity false).formula := by
   cases action with
-  | mk subject negative again phase verb time continuing result arguments surface =>
+  | mk subject negative again phase verb time continuing result arguments =>
       cases result <;> rfl
 
 def Clause.withPolarity (clause : Clause) (negative : Bool) : Clause :=
@@ -730,14 +742,14 @@ theorem Formula.grouped_simple_meaning (interpretation : Interpretation)
 theorem SimpleAction.formula_meaning_expands (interpretation : Interpretation)
     (action : SimpleAction) :
     action.meaning interpretation =
-      (let lexical := interpretation.simplePredicate action.subject action.verb action.arguments
+      (let lexical := interpretation.simplePredicate action.subject action.verb (action.arguments.map Argument.semantic)
        let aspect := interpretation.aspect action.again action.continuing lexical
        let phased := interpretation.phase action.phase aspect
        let timed := interpretation.time action.time phased
        let resulted := if action.result then interpretation.result timed else timed
        if action.negative then ¬ resulted else resulted) := by
   cases action with
-  | mk subject negative again phase verb time continuing result arguments surface =>
+  | mk subject negative again phase verb time continuing result arguments =>
       cases result <;> cases negative <;>
         simp [SimpleAction.meaning, SimpleAction.formula, SimpleAction.coreFormula]
 
@@ -751,16 +763,13 @@ theorem SimpleAction.inner_negation_has_uniform_scope
   rfl
 
 private def parsedInnerNegativeAbility : SimpleAction :=
-  ⟨.listener, true, false, .neutral, ⟨"ки", by decide⟩, .implicit, false, false, [],
-    ⟨⟨"а", ["ли", "ки"]⟩, false, false⟩⟩
+  ⟨.listener, true, false, .neutral, ⟨"ки", by decide⟩, .implicit, false, false, []⟩
 
 private def parsedScopedAction : SimpleAction :=
-  ⟨.listener, true, true, .starts, ⟨"ки", by decide⟩, .future, false, true, [],
-    ⟨⟨"а", ["ли", "ролу", "тиа", "ки", "лу", "ка"]⟩, false, false⟩⟩
+  ⟨.listener, true, true, .starts, ⟨"ки", by decide⟩, .future, false, true, []⟩
 
 private def parsedContinuingAction : SimpleAction :=
-  ⟨.listener, false, false, .neutral, ⟨"ки", by decide⟩, .future, true, false, [],
-    ⟨⟨"а", ["ки", "лу", "ки"]⟩, false, false⟩⟩
+  ⟨.listener, false, false, .neutral, ⟨"ки", by decide⟩, .future, true, false, []⟩
 
 private def nestedSharedAction : Preference.SharedAction :=
   ⟨⟨"а", ["ки", "на", "тэ", "о", "нум", "эт"]⟩, false, true⟩
@@ -799,7 +808,7 @@ private def modalNounClause (subject : Person) : Clause :=
 
 private def embeddedModalClause (subject : Person) (operator : Operator) (child : Clause) : Clause :=
   ⟨subject, operator, false, .neutral, .implicit, false,
-    .action (.embedded child.formula (["тэ"] ++ child.render ++ ["эт"]))⟩
+    .action (.embedded child)⟩
 
 private def nestedPermissionClause : Clause := modalActionClause .listener .permission
 
@@ -1015,7 +1024,7 @@ def Complement.meaning (interpretation : Interpretation) (subject : Person)
     cases action with
     | simple simple => exact SimpleAction.meaning interpretation simple
     | grouped grouped => exact grouped.denotation interpretation
-    | embedded formula _ => exact formula.meaning interpretation
+    | embedded child => exact child.formula.meaning interpretation
 
 def Clause.meaning (interpretation : Interpretation) (clause : Clause) : Prop :=
   clause.formula.meaning interpretation
@@ -1033,22 +1042,22 @@ theorem Clause.formula_meaning_expands (interpretation : Interpretation) (clause
       cases complement with
       | noun phrase =>
           cases result <;> cases negative <;>
-            simp [Clause.meaning, Clause.formula, Clause.coreFormula,
+            simp [Clause.meaning, Clause.formula, modalCore,
               Complement.meaning, Complement.formula]
       | action reading =>
           cases reading with
           | simple action =>
               cases result <;> cases negative <;> cases action.result <;> cases action.negative <;>
-                simp [Clause.meaning, Clause.formula, Clause.coreFormula,
+                simp [Clause.meaning, Clause.formula, modalCore,
                   Complement.meaning, Complement.formula, ActionComplement.formula,
                   SimpleAction.meaning, SimpleAction.formula, SimpleAction.coreFormula]
           | grouped action =>
               cases result <;> cases negative <;>
-                simp [Clause.meaning, Clause.formula, Clause.coreFormula,
+                simp [Clause.meaning, Clause.formula, modalCore,
                   Complement.meaning, Complement.formula, ActionComplement.formula]
-          | embedded formula surface =>
+          | embedded child =>
               cases result <;> cases negative <;>
-                simp [Clause.meaning, Clause.formula, Clause.coreFormula,
+                simp [Clause.meaning, Clause.formula, modalCore,
                   Complement.meaning, Complement.formula, ActionComplement.formula]
 
 theorem outer_negation_has_uniform_scope (interpretation : Interpretation) (clause : Clause) :
@@ -1070,8 +1079,7 @@ private def polarityWitness : Interpretation where
   result := fun proposition => proposition
 
 private def parsedPositiveAbility : SimpleAction :=
-  ⟨.listener, false, false, .neutral, ⟨"ки", by decide⟩, .implicit, false, false, [],
-    ⟨⟨"а", ["ки"]⟩, false, false⟩⟩
+  ⟨.listener, false, false, .neutral, ⟨"ки", by decide⟩, .implicit, false, false, []⟩
 
 private def parsedInnerNegativeClause : Clause :=
   ⟨.listener, .ability, false, .neutral, .implicit, false,
@@ -1095,7 +1103,7 @@ example : parse ["а", "лип", "ли", "ролу", "тиа", "ки", "лу", "
     some parsedScopedClause := by decide
 
 example : ¬ Clause.meaning polarityWitness parsedInnerNegativeClause := by
-  simp [Clause.meaning, Clause.formula, Clause.coreFormula, Complement.formula,
+  simp [Clause.meaning, Clause.formula, modalCore, Complement.formula,
     ActionComplement.formula, SimpleAction.formula, SimpleAction.coreFormula, Formula.meaning,
     parsedInnerNegativeClause, parsedInnerNegativeAbility, polarityWitness]
 
@@ -1147,6 +1155,27 @@ example : parse ["а", "ми", "тэ", "ву", "на", "нум", "эт"] =
       .action (actionExpectation .listener ["тэ", "ву", "на", "нум", "эт"] (by decide))⟩ := by decide
 
 example : parse ["а", "тэ", "ми", "эт", "тил", "лу", "ка", "ки"] = none := by decide
+
+example : (parsedPositiveAbility.withPolarity true).render = ["ли", "ки"] := by decide
+example : (parsedInnerNegativeAbility.withPolarity false).render = ["ки"] := by decide
+example : parsedContinuingAction.render = ["ки", "лу", "ки"] := by decide
+example : parsedScopedAction.render = ["ли", "ролу", "тиа", "ки", "лу", "ка"] := by decide
+
+theorem modal_pair_roundtrip (outer inner : Operator) :
+    (modalPairClause outer inner).canonical? = some (modalPairWords outer inner) := by
+  cases outer <;> cases inner <;> decide
+
+example : (embeddedModalClause .speaker .desire
+    ((modalActionClause .listener .ability).withPolarity true)).canonical? =
+    some ["и", "ми", "тэ", "а", "ли", "лип", "ки", "эт"] := by decide
+
+example : (Clause.mk .listener .ability false .neutral .implicit false
+    (.action (plainAction .woman ⟨"ки", by decide⟩))).canonical? = none := by decide
+
+theorem object_marker_preserves_formula (a : SimpleAction) (value : Participant)
+    (tail : List Argument) :
+    ({ a with arguments := .object value true :: tail } : SimpleAction).formula =
+    ({ a with arguments := .object value false :: tail } : SimpleAction).formula := rfl
 
 def outerNegativeExample (operator : Operator) : Clause :=
   ⟨.listener, operator, true, .neutral, .implicit, false,

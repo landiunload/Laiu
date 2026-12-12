@@ -62,7 +62,7 @@ private def readAfterNegations (count : Nat) : List String → Option ArgumentRe
     match readQuantity first with
     | some quantity =>
       let noun :: tail := rest | none
-      if Morphology.nouns.contains noun then
+      if (Morphology.readNounForm noun).any (·.number == .singular) then
         some ⟨.quantified quantity noun (count % 2 != 0), List.replicate count "ли" ++ [first, noun], tail⟩
       else none
     | none =>

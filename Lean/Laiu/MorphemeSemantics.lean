@@ -64,6 +64,8 @@ def Operator.apply (operator : Operator) (base : AnyMeaning) : Option AnyMeaning
       some ⟨.adverb, .mannerFromAdjective (.adjectiveRoot word)⟩
   | .manner, ⟨.relational, .relationalRoot word⟩ =>
       some ⟨.adverb, .mannerFromRelation (.relationalRoot word)⟩
+  | .plural, ⟨.noun, .plural _⟩ => none
+  | .superlative, ⟨.adjective, .superlative _⟩ => none
   | .plural, ⟨.noun, meaning⟩ => some ⟨.noun, .plural meaning⟩
   | .superlative, ⟨.adjective, meaning⟩ => some ⟨.adjective, .superlative meaning⟩
   | .affectionate, ⟨.noun, meaning⟩ => some ⟨.vocative, .affectionateAddress meaning⟩
@@ -100,19 +102,19 @@ def deriveFromRoot (base : String) (operator : Operator) : Option (String × Any
     Their semantic trees are computed by applying the same operators used by the rest of
     the model; the table supplies only the canonical base/operator analysis. -/
 def sharedAnalysisSpecs : List (String × Operator) :=
-  [("ки", .stateProcess), ("ра", .stateProcess), ("ми", .stateProcess),
-   ("ви", .manner), ("наа", .manner)]
+  (sharedNounOrigins.filterMap fun (base, suffix) =>
+    (Operator.fromSuffix suffix).map (base, ·)) ++ [("ви", .manner), ("наа", .manner)]
 
 def sharedSemanticAliases : List (String × AnyMeaning) :=
   sharedAnalysisSpecs.filterMap fun (base, operator) => deriveFromRoot base operator
 
-def meaningOfLexeme (form : String) : Option AnyMeaning :=
+private def dictionaryMeaning (form : String) : Option AnyMeaning :=
   match sharedSemanticAliases.find? (fun entry => entry.1 == form) with
   | some entry => some entry.2
   | none => lexicalRootMeaning form
 
-def derive (base : String) (operator : Operator) : Option (String × AnyMeaning) := do
-  let meaning ← meaningOfLexeme base
+private def deriveEntry (base : String) (operator : Operator) : Option (String × AnyMeaning) := do
+  let meaning ← dictionaryMeaning base
   let derived ← operator.apply meaning
   return (operator.form base, derived)
 
@@ -120,7 +122,7 @@ def operatorsForVerbForms : List Operator :=
   Morphology.verbNounSuffixes.filterMap Operator.fromSuffix
 
 def deriveAll (bases : List String) (operators : List Operator) : List (String × AnyMeaning) :=
-  bases.flatMap fun base => operators.filterMap (derive base)
+  bases.flatMap fun base => operators.filterMap (deriveEntry base)
 
 def generatedMeaningForms : List (String × AnyMeaning) :=
   deriveAll Morphology.verbs operatorsForVerbForms ++
@@ -135,15 +137,46 @@ def appendPlural (entry : String × AnyMeaning) : Option (String × AnyMeaning) 
 def twoSuffixMeaningForms : List (String × AnyMeaning) :=
   (Morphology.verbs.flatMap fun base =>
     operatorsForVerbForms.filterMap fun operator =>
-      (derive base operator).bind appendPlural) ++
+      (deriveEntry base operator).bind appendPlural) ++
     (Morphology.adjectives.filterMap fun base =>
-      (derive base .quality).bind appendPlural)
+      (deriveEntry base .quality).bind appendPlural)
 
 def affectionateMeaningForms : List (String × AnyMeaning) :=
-  Morphology.nouns.filterMap fun base => derive base .affectionate
+  Morphology.nouns.filterMap fun base => deriveEntry base .affectionate
+
+def nounMeaning (analysis : NounAnalysis) : Option AnyMeaning := do
+  let root ← lexicalRootMeaning analysis.root
+  let stem ← match analysis.suffix with
+    | none => some root
+    | some suffix => do (← Operator.fromSuffix suffix).apply root
+  if analysis.number == .plural then Operator.plural.apply stem else some stem
+
+/-- Only legal chains are enumerated. Multiplicity is preserved up to the
+    final choice, including collisions between a nickname and a noun. -/
+def analyses (form : String) : List AnyMeaning :=
+  let nominals := (nounAnalyses form).filterMap nounMeaning
+  let roots := (lexicalRootMeaning form).toList.filter (·.1 != .noun)
+  let other := (deriveAll adjectives [.manner, .superlative] ++
+    deriveAll relationalAdverbBases [.manner] ++ affectionateMeaningForms).filterMap
+      fun (word, meaning) => if word == form then some meaning else none
+  nominals ++ roots ++ other
+
+def meaningOfLexeme (form : String) : Option AnyMeaning :=
+  match analyses form with
+  | [reading] => some reading
+  | _ => none
+
+/-- Require the reverse analysis to recover the exact tree, not just the spelling. -/
+def derive (base : String) (operator : Operator) : Option (String × AnyMeaning) := do
+  let meaning ← meaningOfLexeme base
+  let derived ← operator.apply meaning
+  let word := operator.form base
+  if meaningOfLexeme word = some derived then some (word, derived) else none
 
 def meaningOfSurface (surface : String) (forms : List (String × AnyMeaning)) : Option AnyMeaning :=
-  (forms.find? (fun entry => entry.1 == surface)).map Prod.snd
+  match forms.filter (fun entry => entry.1 == surface) with
+  | [entry] => some entry.2
+  | _ => none
 
 structure Algebra where
   denotation : PartOfSpeech → Type
@@ -213,13 +246,17 @@ theorem two_suffix_meaning_forms_cover_every_productive_form :
 theorem affectionate_meaning_forms_cover_every_nickname :
     affectionateMeaningForms.map Prod.fst = Morphology.affectionateForms := by decide
 
+private def bothPluralPaths (word root : String) : Prop :=
+  let expected : AnyMeaning := ⟨.noun, .plural (.stateProcess (.verbRoot root))⟩
+  meaningOfSurface word generatedMeaningForms = some expected ∧
+    meaningOfSurface word twoSuffixMeaningForms = some expected ∧
+    meaningOfLexeme word = some expected
+
 theorem shared_plural_paths_have_the_same_composed_meaning :
-    meaningOfSurface "кириам" generatedMeaningForms =
-        meaningOfSurface "кириам" twoSuffixMeaningForms ∧
-      meaningOfSurface "рариам" generatedMeaningForms =
-        meaningOfSurface "рариам" twoSuffixMeaningForms ∧
-      meaningOfSurface "мириам" generatedMeaningForms =
-        meaningOfSurface "мириам" twoSuffixMeaningForms := by decide
+    bothPluralPaths "кириам" "ки" ∧ bothPluralPaths "рариам" "ра" ∧
+    bothPluralPaths "мириам" "ми" := by
+  unfold bothPluralPaths
+  decide +kernel
 
 example : derive "ки" .stateProcess =
     some ("кири", ⟨.noun, .stateProcess (.verbRoot "ки")⟩) := by decide
@@ -237,5 +274,13 @@ example : derive "ну" .affectionate =
     some ("нулун", ⟨.vocative, .affectionateAddress (.nounRoot "ну")⟩) := by decide
 
 example : derive "ну" .agent = none := by decide
+
+example : derive "ки" .agent = some ("киур", ⟨.noun, .agent (.verbRoot "ки")⟩) := by decide
+example : derive "киур" .plural =
+    some ("киурам", ⟨.noun, .plural (.agent (.verbRoot "ки"))⟩) := by decide
+example : meaningOfLexeme "киэвэ" = some ⟨.noun, .role (.verbRoot "ки")⟩ := by decide
+example : derive "киурам" .plural = none := by decide
+example : derive "киур" .affectionate = none := by decide
+example : meaningOfLexeme "киурамам" = none := by decide
 
 end Laiu.MorphemeSemantics

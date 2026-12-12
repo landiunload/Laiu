@@ -12,10 +12,10 @@ private def movementVerb : Travel → Modality.KnownVerb
   | .move => ⟨"ру", by decide⟩
 
 /-- Lower one parsed movement clause to the shared formula tree.
-    Spatial tokens remain opaque predicate arguments until role denotations exist. -/
+    Movement and modal predicates share the same spatial roles. -/
 def phraseFormula (phrase : Syntax.Phrase) : Modality.Formula :=
   let lexical := Modality.Formula.predicate phrase.person (movementVerb phrase.travel)
-    (Syntax.spatialWords phrase.spatial)
+    (Modality.spatialArguments phrase.spatial)
   let phased := Modality.Formula.phase phrase.phase lexical
   let timed := Modality.Formula.time phrase.time phased
   let resulted := if phrase.result then Modality.Formula.result timed else timed
@@ -25,7 +25,7 @@ theorem phraseFormula_meaning (interpretation : Modality.Interpretation)
     (phrase : Syntax.Phrase) :
     (phraseFormula phrase).meaning interpretation =
       (let lexical := interpretation.simplePredicate phrase.person (movementVerb phrase.travel)
-        (Syntax.spatialWords phrase.spatial)
+        (Modality.spatialArguments phrase.spatial)
        let phased := interpretation.phase phrase.phase lexical
        let timed := interpretation.time phrase.time phased
        let resulted := if phrase.result then interpretation.result timed else timed

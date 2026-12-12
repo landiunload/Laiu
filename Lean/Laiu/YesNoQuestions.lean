@@ -22,19 +22,18 @@ def Possession.render (reading : Possession) : List String :=
   [reading.owner.word] ++ (if reading.negative then ["ли"] else []) ++ reading.phase.words ++
     ["сум"] ++ reading.time.words ++ (if reading.result then ["ка"] else []) ++ reading.item.words
 
-private def readNounPhrase := Morphology.readNounPhrase
-
-private def readPossession : List String → Option Possession
-  | subject :: tail => do
+private def possessionCandidates (words : List String) : List Possession :=
+  let header : Option (Person × Bool × Phase × Time × Bool × List String) := do
+    let subject :: tail := words | none
     let owner ← readPerson (Pronouns.normalizeWord subject)
     let (negative, tail) := takeNegation tail
     let (phase, tail) := takePhase tail
     let "сум" :: tail := tail | none
     let (time, tail) := takeTime tail
     let (result, tail) := takeFlag "ка" tail
-    let item ← readNounPhrase tail
-    some ⟨owner, negative, phase, time, result, item⟩
-  | [] => none
+    return (owner, negative, phase, time, result, tail)
+  header.toList.flatMap fun (owner, negative, phase, time, result, tail) =>
+    (Morphology.nounPhraseCandidates tail).map fun item => ⟨owner, negative, phase, time, result, item⟩
 
 inductive Predicate where
   | event (clause : Dialogue.Clause)
@@ -47,10 +46,18 @@ def Predicate.render : Predicate → List String
   | .possession reading => reading.render
   | .modal reading => reading.render
 
+def eventCandidates (words : List String) : List Dialogue.Clause :=
+  (Quantifiers.readArgument words).toList.flatMap (Dialogue.Clause.parseCandidates words)
+
 def parseCandidates (words : List String) : List Predicate :=
-  (Dialogue.Clause.parse words).toList.map .event ++
-    (readPossession words).toList.map .possession ++
-    (Modality.parse words).toList.map .modal
+  (eventCandidates words).map .event ++
+    (possessionCandidates words).map .possession ++
+    (Modality.parseCandidates words).map .modal
+
+theorem candidate_count (words : List String) :
+    (parseCandidates words).length = (eventCandidates words).length +
+      (possessionCandidates words).length + (Modality.parseCandidates words).length := by
+  simp [parseCandidates, Nat.add_assoc]
 
 /-- A question has a reading only when exactly one complete clause parser accepts it. -/
 private def readPredicate (words : List String) : Option Predicate :=
@@ -94,20 +101,80 @@ theorem parse_returns_one_candidate {tokens : List String} {utterance : Utteranc
         | cons next rest =>
           simp [parse, last, readPredicate, candidates] at accepted
 
+inductive Result where
+  | invalid
+  | unsupported
+  | unique (value : Utterance)
+  | ambiguous (first second : Utterance) (rest : List Utterance)
+  deriving DecidableEq, Repr
+
+/-- Recognized outside the strict question fragment. A repeated modal may
+    need the goal of the action from context. A passive has a voice analysis. -/
+private def needsContext (body : List String) : Bool :=
+  (Voice.parse body).isSome || match body with
+  | [subject, verb, repeated] =>
+    (readPerson (Pronouns.normalizeWord subject)).isSome && verb == repeated &&
+      (Modality.readOperator verb).isSome
+  | [subject, verb, "тэ", inner, "эт"] =>
+    (readPerson (Pronouns.normalizeWord subject)).isSome &&
+      verb == "ми" && inner == verb
+  | _ => false
+
+def diagnose (tokens : List String) : Result :=
+  match tokens.getLast?.bind Particles.readQuestion with
+  | none => .invalid
+  | some question =>
+    match (parseCandidates tokens.dropLast).map (fun p => Utterance.mk p question) with
+    | [] => if needsContext tokens.dropLast then .unsupported else .invalid
+    | [reading] => .unique reading
+    | first :: second :: rest => .ambiguous first second rest
+
+def canRestore (tokens : List String) : Bool :=
+  (parseCandidates tokens.dropLast).isEmpty && !needsContext tokens.dropLast
+
 def parseAddressed (active : Option Directives.Addressee) (tokens : List String) : Option Utterance :=
   match parse tokens with
   | some utterance => some utterance
   | none =>
-    if active == some .one && (tokens.getLast?.bind Particles.readQuestion).isSome then
+    if active == some .one && canRestore tokens && (tokens.getLast?.bind Particles.readQuestion).isSome then
       parse ("а" :: tokens)
     else none
 
+theorem ambiguity_blocks_restoration (active : Option Directives.Addressee)
+    (tokens : List String) (many : 2 ≤ (parseCandidates tokens.dropLast).length) :
+    parseAddressed active tokens = none := by
+  have rejected : parse tokens = none := by
+    cases h : parse tokens with
+    | none => rfl
+    | some u =>
+      rw [parse_returns_one_candidate h] at many
+      simp at many
+  have blocked : canRestore tokens = false := by
+    cases h : parseCandidates tokens.dropLast with
+    | nil => simp [h] at many
+    | cons => simp [canRestore, h]
+  simp [parseAddressed, rejected, blocked]
+
+theorem nested_ambiguity_blocks_restoration (active : Option Directives.Addressee)
+    (tokens : List String)
+    (many : 2 ≤ (eventCandidates tokens.dropLast).length ∨
+      2 ≤ (possessionCandidates tokens.dropLast).length ∨
+      2 ≤ (Modality.parseCandidates tokens.dropLast).length) :
+    parseAddressed active tokens = none := by
+  apply ambiguity_blocks_restoration
+  rw [candidate_count]
+  omega
+
 private theorem addressed_short_parse (tokens : List String) {utterance : Utterance}
-    (noReading : parse tokens = none)
+    (noReading : canRestore tokens = true)
     (question : (tokens.getLast?.bind Particles.readQuestion).isSome = true)
     (readable : parse ("а" :: tokens) = some utterance) :
     parseAddressed (some .one) tokens = some utterance := by
-  simp [parseAddressed, noReading, question, readable]
+  have rejected : parse tokens = none := by
+    cases h : parse tokens with
+    | none => rfl
+    | some u => simp [canRestore, parse_returns_one_candidate h] at noReading
+  simp [parseAddressed, rejected, noReading, question, readable]
 
 private theorem addressed_keeps_success (active : Directives.Addressee) (tokens : List String)
     {utterance : Utterance} (readable : parse tokens = some utterance) :
@@ -119,15 +186,14 @@ def renderAddressed (active : Option Directives.Addressee) (utterance : Utteranc
   let full := utterance.render
   let shortened := utterance.predicate.render.tail ++ [utterance.question.word]
   if active == some .one && utterance.predicate.render.head? == some "а" &&
-      (parse shortened).isNone then shortened else full
+      canRestore shortened then shortened else full
 
 private def goQuestion (person : Person) : Utterance :=
   ⟨.event (.movement ⟨person, false, .neutral, .go, .implicit, false, none⟩), .neutral⟩
 
 private def simpleAction (subject : Person) (verb : Modality.KnownVerb)
     (negative : Bool := false) : Modality.ActionComplement :=
-  .simple ⟨subject, negative, false, .neutral, verb, .implicit, false, false, [],
-    ⟨⟨subject.word, (if negative then ["ли"] else []) ++ [verb.word]⟩, false, false⟩⟩
+  .simple ⟨subject, negative, false, .neutral, verb, .implicit, false, false, []⟩
 
 private def actionFromWords (subject : Person) (words : List String)
     (accepted : (Modality.readAction subject words).isSome = true) : Modality.ActionComplement :=
@@ -250,7 +316,7 @@ example : parse ["а", "ми", "тэ", "о", "нум", "эт", "эм"] =
     some listenerWantsOtherPersonToEat := by decide
 
 example : actionFromWords .listener ["тэ", "о", "нум", "эт"] (by decide) =
-    .grouped ⟨.woman, ⟨⟨"о", ["нум"]⟩, true, true⟩,
+    .grouped ⟨.woman, true,
       (Frames.parse ["нум"]).getD .empty⟩ := by decide
 
 example : (parse ["а", "ми", "тэ", "а", "ву", "на", "нум", "эт", "эм"]).map
@@ -310,14 +376,14 @@ example : parseAddressed (some .polite) ["ки", "эм"] = none := by decide
 
 theorem addressed_question_saves_one (active : Directives.Addressee) (utterance : Utterance)
     (single : active = .one) (listener : utterance.predicate.render.head? = some "а")
-    (unambiguous : parse
-      (utterance.predicate.render.tail ++ [utterance.question.word]) = none) :
+    (unambiguous : canRestore
+      (utterance.predicate.render.tail ++ [utterance.question.word]) = true) :
     (renderAddressed (some active) utterance).length + 1 = utterance.render.length := by
   cases written : utterance.predicate.render with
   | nil => simp [written] at listener
   | cons first rest =>
     have firstIsListener : first = "а" := by simpa [written] using listener
-    have unambiguousRest : parse (rest ++ [utterance.question.word]) = none := by
+    have unambiguousRest : canRestore (rest ++ [utterance.question.word]) = true := by
       simpa [written] using unambiguous
     subst first
     simp [renderAddressed, single, Utterance.render, written, unambiguousRest] <;> omega
@@ -336,8 +402,8 @@ theorem addressed_render_roundtrip (active : Directives.Addressee) (utterance : 
     | cons first rest =>
       by_cases listener : first = "а"
       · subst first
-        cases shortRead : parse (rest ++ [utterance.question.word]) with
-        | none =>
+        cases shortRead : canRestore (rest ++ [utterance.question.word]) with
+        | true =>
           have shortened : renderAddressed (some .one) utterance =
               rest ++ [utterance.question.word] := by
             simp [renderAddressed, written, shortRead]
@@ -351,7 +417,7 @@ theorem addressed_render_roundtrip (active : Directives.Addressee) (utterance : 
             exact readable
           rw [shortened]
           exact addressed_short_parse _ shortRead question explicitRead
-        | some parsed =>
+        | false =>
           have kept : renderAddressed (some .one) utterance = utterance.render := by
             simp [renderAddressed, Utterance.render, written, shortRead]
           rw [kept]
@@ -360,5 +426,26 @@ theorem addressed_render_roundtrip (active : Directives.Addressee) (utterance : 
           simp [renderAddressed, Utterance.render, written, listener]
         rw [kept]
         exact addressed_keeps_success .one _ readable
+
+example : diagnose ["а", "ми", "тэ", "нум", "ла", "эт", "эм"] = .invalid := by decide
+example : diagnose ["а", "ми", "тэ", "о", "эт", "эм"] = .invalid := by decide
+example : diagnose ["а", "ми", "тэ", "нум", "куа", "эт", "эм"] = .invalid := by decide
+example : diagnose ["а", "ми", "тэ", "нум", "на", "эт", "эм"] = .invalid := by decide
+example : diagnose ["а", "сэ", "пи", "эм"] = .unsupported := by decide
+example : diagnose ["а", "лип", "лип", "эм"] = .unsupported := by decide
+example : diagnose ["и", "ми", "тэ", "ми", "эт", "эм"] = .unsupported := by decide
+example : parse ["а", "ми", "нум", "ил", "ил", "эм"] = none := by decide
+example : parse ["а", "лип", "ки", "куа", "эм"] = none := by decide
+example : parse ["а", "ми", "киур", "эм"] =
+    some ⟨.modal ⟨.listener, .desire, false, .neutral, .implicit, false,
+      .noun ⟨[], ⟨"киур", .singular⟩⟩⟩, .neutral⟩ := by decide
+example : parse ["а", "ми", "киурам", "эм"] =
+    some ⟨.modal ⟨.listener, .desire, false, .neutral, .implicit, false,
+      .noun ⟨[], ⟨"киур", .plural⟩⟩⟩, .neutral⟩ := by decide +kernel
+example : parse ["а", "сум", "киур", "эм"] =
+    some ⟨.possession ⟨.listener, false, .neutral, .implicit, false,
+      ⟨[], ⟨"киур", .singular⟩⟩⟩, .neutral⟩ := by decide
+example : parse ["а", "сум", "нулун", "эм"] = none := by decide
+example : parse ["а", "ми", "киурамам", "эм"] = none := by decide
 
 end Laiu.YesNoQuestions

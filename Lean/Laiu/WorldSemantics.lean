@@ -16,7 +16,7 @@ structure Interpretation where
   World : Type u
   noun : Person → Morphology.NounPhrase → World → Prop
   groupedAction : GroupedAction → World → Prop
-  simplePredicate : Person → KnownVerb → List String → World → Prop
+  simplePredicate : Person → KnownVerb → List Argument → World → Prop
   aspect : Bool → Bool → (World → Prop) → World → Prop
   modal : Operator → Person → (World → Prop) → World → Prop
   phase : Phase → (World → Prop) → World → Prop
@@ -27,7 +27,7 @@ structure Interpretation where
 def simpleActionDenotationAt (model : Interpretation) (action : SimpleAction)
     (world : model.World) : Prop :=
   let lexical : model.World → Prop := fun next =>
-    model.simplePredicate action.subject action.verb action.arguments next
+    model.simplePredicate action.subject action.verb (action.arguments.map Argument.semantic) next
   let aspect := model.aspect action.again action.continuing lexical
   let phased := model.phase action.phase aspect
   let timed := model.time action.time phased
@@ -480,5 +480,56 @@ theorem nested_modal_actions_keep_local_features :
   simp [formulaMeaningAt, formulaListMeaningsAt, nestedActionWitness, nestedScopedExpectedFormula,
     nestedSimpleFormula, Modality.connectorMeaning, Modality.allPropositions,
     Modality.anyProposition]
+
+/-- A family of interpretations for the neutral operators. The input world
+    already carries the time supplied by the surrounding context. -/
+def contextual (model : Interpretation) : Interpretation :=
+  { model with
+    aspect := fun again continuing p w =>
+      if again || continuing then model.aspect again continuing p w else p w
+    phase := fun phase p w => if phase == .neutral then p w else model.phase phase p w
+    time := fun time p w => if time == .implicit then p w else model.time time p w }
+
+theorem neutral_features_preserve_scope (model : Interpretation) (scope : Formula)
+    (world : model.World) :
+    formulaMeaningAt (contextual model)
+      (.time .implicit (.phase .neutral (.aspect false false scope))) world =
+    formulaMeaningAt (contextual model) scope world := by
+  simp [formulaMeaningAt, contextual]
+
+/-- Effort occurs at the evaluation world. Its intended outcome can be
+    satisfied in another world, independently of actual success. -/
+structure AttemptModel (World : Type u) where
+  effort : Person → World → Prop
+  intended : Person → World → World → Prop
+
+def AttemptModel.holds {W : Type u} (m : AttemptModel W) (actor : Person)
+    (goal : W → Prop) (world : W) : Prop :=
+  m.effort actor world ∧ ∃ target, m.intended actor world target ∧ goal target
+
+def withAttempts (model : Interpretation) (m : AttemptModel model.World) : Interpretation :=
+  { model with modal := fun op actor goal world =>
+      match op with
+      | .attempt => m.holds actor goal world
+      | other => model.modal other actor goal world }
+
+theorem attempt_requires_effort (model : Interpretation) (m : AttemptModel model.World)
+    (actor : Person) (goal : Formula) (world : model.World)
+    (h : formulaMeaningAt (withAttempts model m) (.modal .attempt actor goal) world) :
+    m.effort actor world := by
+  simp only [formulaMeaningAt, withAttempts, AttemptModel.holds] at h
+  exact h.1
+
+private def effortWitness : AttemptModel Bool where
+  effort := fun _ now => now = false
+  intended := fun _ _ target => target = true
+
+/-- The same positive goal is false at the actual world. -/
+theorem attempt_without_success :
+    let model := withAttempts scopeWitness effortWitness
+    formulaMeaningAt model (.modal .attempt .listener baseAction) false ∧
+      ¬ formulaMeaningAt model baseAction false := by
+  simp [formulaMeaningAt, withAttempts, scopeWitness, effortWitness,
+    AttemptModel.holds, baseAction]
 
 end Laiu.WorldSemantics

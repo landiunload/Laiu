@@ -1721,6 +1721,114 @@ private def checkDirectives (markdown : String) : IO Unit := do
       s!"«{short}» не сохраняет разбор «{full}» для адресата «{address}»."
   IO.println s!"Проверены примеры побуждений ({rows.length}). Адресат и действие сохраняются."
 
+open MorphemeSemantics in
+private def checkProductiveReadings : IO Unit := do
+  let generated := generatedMeaningForms ++ twoSuffixMeaningForms ++ affectionateMeaningForms
+  for (word, expected) in generated do
+    require (decide (analyses word = [expected]))
+      s!"«{word}» не восстанавливает единственное исходное дерево морфем."
+  let nouns := (Morphology.nouns ++ (generated.filterMap fun (word, expected) =>
+    if expected.1 == .noun then some word else none)).eraseDups
+  for word in nouns do
+    let some noun := Morphology.readNounForm word |
+      throw (IO.userError s!"Не разобрано имя «{word}».")
+    require (noun.word == word && Voice.isParticipant word)
+      s!"Не восстановлен участник «{word}»."
+    let phrase : Morphology.NounPhrase := ⟨[], noun⟩
+    let want : YesNoQuestions.Predicate := .modal
+      ⟨.listener, .desire, false, .neutral, .implicit, false, .noun phrase⟩
+    let haveItem : YesNoQuestions.Predicate := .possession
+      ⟨.listener, false, .neutral, .implicit, false, phrase⟩
+    for (verb, expected) in [("ми", want), ("сум", haveItem)] do
+      let question := ["а", verb, word, "эм"]
+      require (YesNoQuestions.diagnose question == .unique ⟨expected, .neutral⟩)
+        s!"Неоднозначная или потерянная форма «{String.intercalate " " question}»."
+  IO.println s!"Словообразование: {generated.length} путей, {nouns.length} разных имён в двух вопросах."
+  -- Search only pairs that can actually join into a noun, then check both parses.
+  require (nouns == ModalSpeech.nouns) "Списки имён для пробы не совпадают."
+  let mut vowelOnly := 0
+  let mut exact := 0
+  let mut reduced := 0
+  let mut needsFrame := 0
+  let mut witness := false
+  let profiles := nouns.map fun n => (n, Phonology.withoutSoundLength n)
+  for verb in Morphology.verbs do
+    for obj in nouns do
+      let joined := verb ++ obj
+      let sound := Phonology.withoutSoundLength joined
+      for (noun, profile) in profiles do
+        if sound != profile then continue
+        let bare := ["а", "ми", verb, obj]
+        let some action := Modality.parse bare | continue
+        let some item := Modality.parse ["а", "ми", noun] |
+          throw (IO.userError s!"Не разобрано желание «{noun}».")
+        let .action (.simple simple) := action.complement |
+          throw (IO.userError s!"Ожидалось действие «{bare}».")
+        let some proposed := ModalSpeech.suggest simple |
+          throw (IO.userError s!"Нет различимого чтения «{bare}».")
+        let clear := ["а", "ми", verb, Voice.patientMarker, obj]
+        let some marked := Modality.parse clear |
+          throw (IO.userError s!"Не разобран вариант с явным дополнением «{clear}».")
+        require (action.formula != item.formula && marked.formula == action.formula &&
+          marked.canonical? == some clear)
+          s!"Изменилась формула при добавлении маркера в «{bare}»."
+        let collision := fun words => profiles.find? fun entry =>
+          entry.2 == Phonology.withoutSoundLength (String.join words)
+        if let some other := collision [verb, Voice.patientMarker, obj] then
+          let body := ["тэ", verb, obj, "эт"]
+          let some framed := Modality.parse (["а", "ми"] ++ body) |
+            throw (IO.userError s!"Не разобрана рамка «{body}».")
+          require (framed.formula == action.formula && (collision body).isNone && proposed == body)
+            s!"Рамка не устраняет столкновение «{bare}» с «{noun}»."
+          IO.println s!"Требуется рамка: {verb} {obj} / {noun}, с ас / {other.1}."
+          needsFrame := needsFrame + 1
+        else
+          require (proposed == [verb, Voice.patientMarker, obj]) s!"Лишняя рамка «{bare}»."
+        if Phonology.withoutVowelLength joined == Phonology.withoutVowelLength noun then
+          vowelOnly := vowelOnly + 1
+        if noun == joined then exact := exact + 1
+        if verb == "пи" && obj == "ур" && noun == "пиур" then witness := true
+        reduced := reduced + 1
+  require witness "Пропущено совпадение «пиур» / «пи ур»."
+  IO.println s!"Желание имени или действия: {exact} совпадений без границ, {vowelOnly} без долготы гласных, {reduced} без любой долготы, из них {needsFrame} требуют рамки."
+
+private def checkModalRoundtrips : IO Unit := do
+  let operators : List Modality.Operator := [.desire, .ability, .permission, .obligation, .attempt]
+  for phrase in ["а ми му ил куа киур эм", "а ми му ил куа киурам эм", "а ми пиур эм",
+      "а ми пи ас ур эм", "а ми пи ур эм", "а ми та саам эм", "а ми тэ та саам эт эм"] do
+    let words := phrase.splitOn " "
+    let .unique question := YesNoQuestions.diagnose words |
+      throw (IO.userError s!"Нет единственного чтения «{phrase}».")
+    require (question.render == words) s!"Изменилась запись «{phrase}»."
+    checkSpeechGroup "Вопрос о действии или имени" words
+  let mut count := 0
+  for operator in operators do
+    for outer in [[], ["ли"]] do
+      for inner in [[], ["ли"]] do
+        for phase in [[], ["тиа"], ["нэо"]] do
+          for time in [[], ["ло"], ["лэ"], ["лу"]] do
+            for (verb, tail) in [("ки", ["куа", "тив"]), ("му", ["ил", "куа", "а"]),
+                ("кэ", ["ил", "эн", "а"]), ("пи", ["киурам"]), ("нум", ["ил"])] do
+              for aspect in [[], ["ка"], [verb]] do
+                let body := inner ++ phase ++ [verb] ++ time ++ aspect ++ tail
+                let words := ["и"] ++ outer ++ [operator.word] ++ body
+                let some clause := Modality.parse words |
+                  throw (IO.userError s!"Нет разбора «{words}».")
+                require (clause.canonical? == some words && clause.negative == !outer.isEmpty &&
+                  clause.operator == operator) s!"Изменение модальной фразы «{words}»."
+                let framed := ["и"] ++ outer ++ [operator.word, "тэ", "и"] ++ body ++ ["эт"]
+                let some other := Modality.parse framed |
+                  throw (IO.userError s!"Нет разбора рамки «{framed}».")
+                require (other.canonical? == some framed && other.formula == clause.formula)
+                  s!"Рамка изменила формулу «{words}»."
+                count := count + 1
+    for tail in [["нум", "ла"], ["о"], ["нум", "куа"], ["нум", "на"], ["му", "ил", "эн"],
+        ["ки", "куа", "тив", "куа", "там"], ["нум", "ил", "ил"]] do
+      for body in [tail, ["тэ"] ++ tail ++ ["эт"], ["тэ", "о", "ми", "тэ"] ++ tail ++ ["эт", "эт"]] do
+        let words := ["а", operator.word] ++ body
+        require (YesNoQuestions.parseCandidates words).isEmpty s!"Ложное принятие «{words}»."
+  IO.println s!"Модальность: {count} пар с общей и явной ролью, 105 отрицательных проб."
+
 private def checkNestedModalSpeech : IO Unit := do
   let operators : List Modality.Operator := [.desire, .ability, .permission, .obligation, .attempt]
   let mut checked := 0
@@ -1730,8 +1838,8 @@ private def checkNestedModalSpeech : IO Unit := do
       let some clause := Modality.parse phrase |
         throw (IO.userError s!"Не разобрана вложенная модальность «{String.intercalate " " phrase}».")
       let nestedOperator := match clause.complement with
-        | .action (.embedded formula _) =>
-          match formula with
+        | .action (.embedded child) =>
+          match child.formula with
           | .time .implicit (.phase .neutral (.modal operator .listener _)) => some operator
           | _ => none
         | _ => none
@@ -4059,6 +4167,8 @@ def main (args : List String) : IO Unit := do
   let tableCount ← checkMarkdownTables vault
   IO.println s!"Markdown: {tableCount} таблиц пройдены проверку структуры всех строк."
   checkDictionary (← IO.FS.readFile (vault / "Лексика.md"))
+  checkProductiveReadings
+  checkModalRoundtrips
   let grammar ← IO.FS.readFile (vault / "Грамматика.md")
   checkDeixis grammar
   checkClearPronouns grammar

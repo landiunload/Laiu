@@ -11,6 +11,7 @@ import Laiu.Frames
 import Laiu.Lexicon
 import Laiu.Logic
 import Laiu.Modality
+import Laiu.ModalSpeech
 import Laiu.Morphology
 import Laiu.MorphemeSemantics
 import Laiu.Numbers

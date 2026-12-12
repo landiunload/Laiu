@@ -49,9 +49,40 @@ def NounForm.word (form : NounForm) : String :=
 def nounForms : List NounForm :=
   nouns.map (fun stem => ⟨stem, .singular⟩) ++ nouns.map (fun stem => ⟨stem, .plural⟩)
 
+/-- The suffix and its root are recovered before choosing a reading. A lexical
+    entry with a documented productive origin contributes just that analysis. -/
+structure NounAnalysis where
+  root : String
+  suffix : Option String
+  number : NounNumber
+  deriving DecidableEq, Repr
+
+def NounAnalysis.form (a : NounAnalysis) : NounForm :=
+  ⟨a.root ++ a.suffix.getD "", a.number⟩
+
+def sharedNounOrigins : List (String × String) :=
+  [("ки", stateProcessSuffix), ("ра", stateProcessSuffix), ("ми", stateProcessSuffix)]
+
+private def singularAnalyses (stem : String) : List NounAnalysis :=
+  let derived := (verbNounSuffixes ++ [qualitySuffix]).filterMap fun suffix => do
+    let reversed ← suffix.toList.reverse.isPrefixOf? stem.toList.reverse
+    let base := String.ofList reversed.reverse
+    let roots := if suffix == qualitySuffix then adjectives else verbs
+    if roots.contains base then some (NounAnalysis.mk base (some suffix) .singular) else none
+  let shared := derived.any fun a => sharedNounOrigins.contains (a.root, a.suffix.getD "")
+  if nouns.contains stem && !shared then ⟨stem, none, .singular⟩ :: derived else derived
+
+def nounAnalyses (word : String) : List NounAnalysis :=
+  let singular := singularAnalyses word
+  if let some reversed := pluralSuffix.toList.reverse.isPrefixOf? word.toList.reverse then
+    singular ++ (singularAnalyses (String.ofList reversed.reverse)).map
+      (fun a => { a with number := .plural })
+  else singular
+
 def readNounForm (word : String) : Option NounForm :=
-  if nouns.contains word then some ⟨word, .singular⟩ else
-    (nouns.find? (fun stem => stem ++ pluralSuffix == word)).map fun stem => ⟨stem, .plural⟩
+  match nounAnalyses word with
+  | [a] => some a.form
+  | _ => none
 
 structure NounPhrase where
   adjectives : List String
@@ -61,12 +92,17 @@ structure NounPhrase where
 def NounPhrase.words (phrase : NounPhrase) : List String :=
   phrase.adjectives ++ [phrase.noun.word]
 
-def readNounPhrase (words : List String) : Option NounPhrase := do
-  let nounWord ← words.getLast?
-  let noun ← readNounForm nounWord
+def nounPhraseCandidates (words : List String) : List NounPhrase :=
   let modifiers := words.dropLast
-  if modifiers.all (fun modifier => Laiu.Morphology.adjectives.contains modifier) then
-    some ⟨modifiers, noun⟩ else none
+  if modifiers.all Laiu.Morphology.adjectives.contains then
+    words.getLast?.toList.flatMap fun word =>
+      (nounAnalyses word).map fun analysis => ⟨modifiers, analysis.form⟩
+  else []
+
+def readNounPhrase (words : List String) : Option NounPhrase :=
+  match nounPhraseCandidates words with
+  | [phrase] => some phrase
+  | _ => none
 
 example : readNounPhrase ["ил"] = some ⟨[], ⟨"ил", .singular⟩⟩ := by decide
 example : readNounPhrase ["ви", "там"] = some ⟨["ви"], ⟨"там", .singular⟩⟩ := by decide

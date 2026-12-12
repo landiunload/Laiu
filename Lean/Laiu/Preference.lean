@@ -165,7 +165,7 @@ private def squashOperandNegation (words : List String) : List String :=
   match words with
   | subject :: tail =>
     if (Syntax.readPerson (Pronouns.normalizeWord subject)).isSome ||
-        Morphology.nouns.contains subject then
+        (Morphology.readNounForm subject).isSome then
       subject :: squashPredicateNegation tail
     else squashPredicateNegation words
   | [] => []

@@ -1929,7 +1929,8 @@ private def checkNestedModalSpeech : IO Unit := do
   IO.println s!"Вложенная модальность: структурно и синтетически проверено {checked} пар операторов."
 
 private def checkNewRoot (root : String) (family : List String)
-    (syllables : Nat := 2) (closedSyllables : Nat := 0) : IO Unit := do
+    (syllables : Nat := 2) (closedSyllables : Nat := 0)
+    (expectedSplits : List (String × String) := []) : IO Unit := do
   let known := Morphology.reservedForms.eraseDups
   require (family.contains root && family.all known.contains && Phonology.syllableCount root == syllables &&
     Phonology.closedSyllableCount root == closedSyllables)
@@ -1940,10 +1941,13 @@ private def checkNewRoot (root : String) (family : List String)
       s!"«{form}» совпадает с прежней формой без долготы."
   let rootProfile := Phonology.withoutSoundLength root
   let shortProfiles := oldProfiles.filter (fun form => form.length ≤ rootProfile.length)
-  require (!(shortProfiles.any fun left =>
-    shortProfiles.any fun right => Phonology.withoutSoundLength (left ++ right) == rootProfile))
-    s!"«{root}» совпадает с сочетанием двух прежних форм без долготы и границы слов."
-  IO.println s!"{root}: {family.length} форм без совпадений с остальным словарём. Основное слово различимо с двумя словами подряд."
+  let splits := (shortProfiles.eraseDups.flatMap fun left =>
+    shortProfiles.eraseDups.filterMap fun right =>
+      if Phonology.withoutSoundLength (left ++ right) == rootProfile then
+        some (left, right) else none)
+  require (splits.length == expectedSplits.length && splits.all expectedSplits.contains)
+    s!"«{root}»: изменились двухсловные совпадения без долготы и границы слов: {repr splits}."
+  IO.println s!"{root}: {family.length} форм без однословных совпадений; двухсловные профили: {repr splits}."
 
 private def profileSplits (profile : String) : List (String × String) :=
   let sounds := profile.toList
@@ -2144,7 +2148,9 @@ private def checkRepetitionProfiles : IO Unit := do
 
 private def checkRecurrence (adverbs modality : String) : IO Unit := do
   let root := Repetitions.againWord
-  checkNewRoot root [root]
+  -- The approved root ро creates two lexical splits. Keep them explicit;
+  -- checkNamedPreferences still requires disjoint complete predicate profiles.
+  checkNewRoot root [root] (expectedSplits := [("ро", "лу"), ("ро", "олу")])
   let movementExamples ← strictTableValues (sectionLines adverbs "### Снова и всё ещё") 2 fun row => do
     let [written, _] := row | none
     codeWord written

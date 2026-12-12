@@ -7,6 +7,7 @@ the repository and does not estimate pronunciation or semantic equivalence.
 from __future__ import annotations
 
 import argparse
+from decimal import Decimal, ROUND_HALF_UP
 import hashlib
 import json
 import math
@@ -20,6 +21,7 @@ from check_pud_lock import canonicalize_newlines
 ROOT = Path(__file__).resolve().parents[1]
 LOCK = ROOT / "Корпус" / "pud-r2.19.lock.json"
 DEFAULT_SNAPSHOT = ROOT / "Корпус" / "pud-baseline.json"
+LANGUAGE_ORDER = ("en", "ru", "zh", "it", "fr", "ja")
 METRICS = (
     "ud_tokens_excluding_punctuation",
     "orthographic_codepoints_nonspace",
@@ -110,6 +112,15 @@ def percentile(values: list[float], quantile: float) -> float:
 
 def rounded(value: float) -> float:
     return round(value, 4)
+
+
+def display_number(value: float) -> str:
+    return f"{value:.2f}".rstrip("0").rstrip(".").replace(".", ",")
+
+
+def display_percent(value: float) -> str:
+    percent = (Decimal(str(value)) * 100).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
+    return f"{percent:.1f}".replace(".", ",") + "%"
 
 
 def metric_summary(values: list[int], reference: list[int]) -> dict[str, float]:
@@ -223,15 +234,20 @@ def render_markdown(report: dict) -> str:
         "ja": "Японский",
     }
     lines = [
-        "| Язык | Токены UD без пунктуации, среднее / медиана | Видимые кодовые точки Unicode, среднее / медиана |",
-        "| --- | ---: | ---: |",
+        "| Язык | Токены UD без пунктуации, среднее / медиана | "
+        "Видимые кодовые точки Unicode, среднее / медиана | "
+        "Медиана парного отношения кодовых точек к английскому |",
+        "| --- | ---: | ---: | ---: |",
     ]
-    for code, language in report["languages"].items():
+    for code in LANGUAGE_ORDER:
+        language = report["languages"][code]
         token = language["metrics"]["ud_tokens_excluding_punctuation"]
         chars = language["metrics"]["orthographic_codepoints_nonspace"]
         lines.append(
-            f"| {language_labels[code]} | {token['mean']:.2f} / {token['median']:.2f} "
-            f"| {chars['mean']:.2f} / {chars['median']:.2f} |"
+            f"| {language_labels[code]} | {display_number(token['mean'])} / "
+            f"{display_number(token['median'])} | {display_number(chars['mean'])} / "
+            f"{display_number(chars['median'])} "
+            f"| {display_percent(chars['median_paired_ratio_to_english'])} |"
         )
     return "\n".join(lines)
 

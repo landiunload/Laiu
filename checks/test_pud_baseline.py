@@ -1,6 +1,11 @@
+import json
+from pathlib import Path
 from unittest import TestCase
 
-from report_pud_baseline import parse_conllu, percentile
+from report_pud_baseline import DEFAULT_SNAPSHOT, parse_conllu, percentile, render_markdown
+
+
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def row(token_id, form, upos):
@@ -37,3 +42,12 @@ class PUDBaselineTests(TestCase):
 
     def test_percentile_interpolates_deterministically(self):
         self.assertEqual(percentile([0, 10, 20, 30], 0.25), 7.5)
+
+    def test_published_table_matches_aggregate_snapshot(self):
+        report = json.loads(DEFAULT_SNAPSHOT.read_text(encoding="utf-8"))
+        table = render_markdown(report)
+        documentation = (ROOT / "Корпус" / "Бенчмарк PUD.md").read_text(encoding="utf-8")
+        header = "| Язык | Токены UD без пунктуации, среднее / медиана |"
+        start = documentation.index(header)
+        end = documentation.index("\n\n", start)
+        self.assertEqual(documentation[start:end], table)

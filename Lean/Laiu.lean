@@ -11,6 +11,7 @@ import Laiu.Dialogue
 import Laiu.Directives
 import Laiu.EmotionalContent
 import Laiu.Frames
+import Laiu.FlatSpeech
 import Laiu.Lexicon
 import Laiu.Logic
 import Laiu.Modality

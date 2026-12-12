@@ -108,20 +108,25 @@ def readQuestionedActionAddressed (active : Option Directives.Addressee)
     | _, _ => none
 
 example : (readQuestionedAction [] ["а", "ки", "эм"]).isSome = true := by decide
-example : readQuestionedActionAddressed (some .one) [] ["ки", "эм"] =
-    readQuestionedAction [] ["а", "ки", "эм"] := by decide
+example : (readQuestionedActionAddressed (some .one) [] ["ки", "эм"]).isSome = true ∧
+    readQuestionedActionAddressed (some .one) [] ["ки", "эм"] =
+      readQuestionedAction [] ["а", "ки", "эм"] := by decide
 example : (readQuestionedActionAddressed (some .one) [] ["ки", "эм"]).isSome = true := by decide
-example : readQuestionedActionAddressed (some .one) [] ["ли", "ки", "эм"] =
-    readQuestionedAction [] ["а", "ли", "ки", "эм"] := by decide
-example : readQuestionedActionAddressed (some .one) [] ["лулу", "ки", "эм"] =
-    readQuestionedAction [] ["лулу", "а", "ки", "эм"] := by decide
-example : readQuestionedActionAddressed (some .one) [] ["ки", "лулу", "эм"] =
-    readQuestionedAction [] ["а", "ки", "лулу", "эм"] := by decide
+example : (readQuestionedActionAddressed (some .one) [] ["ли", "ки", "эм"]).isSome = true ∧
+    readQuestionedActionAddressed (some .one) [] ["ли", "ки", "эм"] =
+      readQuestionedAction [] ["а", "ли", "ки", "эм"] := by decide
+example : (readQuestionedActionAddressed (some .one) [] ["лулу", "ки", "эм"]).isSome = true ∧
+    readQuestionedActionAddressed (some .one) [] ["лулу", "ки", "эм"] =
+      readQuestionedAction [] ["лулу", "а", "ки", "эм"] := by decide
+example : (readQuestionedActionAddressed (some .one) [] ["ки", "лулу", "эм"]).isSome = true ∧
+    readQuestionedActionAddressed (some .one) [] ["ки", "лулу", "эм"] =
+      readQuestionedAction [] ["а", "ки", "лулу", "эм"] := by decide
 example : readQuestionedActionAddressed (some .group) [] ["ки", "эм"] = none := by decide
 example : readQuestionedActionAddressed (some .polite) [] ["ки", "эм"] = none := by decide
 example : (readQuestionedActionAddressed (some .group) [] ["аа", "ки", "эм"]).isSome = true := by decide
-example : readQuestionedActionAddressed (some .one) [] ["у", "ки", "эм"] =
-    readQuestionedAction [] ["у", "ки", "эм"] := by decide
+example : (readQuestionedActionAddressed (some .one) [] ["у", "ки", "эм"]).isSome = true ∧
+    readQuestionedActionAddressed (some .one) [] ["у", "ки", "эм"] =
+      readQuestionedAction [] ["у", "ки", "эм"] := by decide
 
 structure Agreement where
   action : QuestionedAction

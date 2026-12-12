@@ -173,8 +173,9 @@ example : recover (readQuestion ["эмбо", "а", "ри"]) ["ин", "тив"] =
     some ["и", "ри", "ин", "тив"] := by decide
 example : recover (readQuestion ["эмкуа", "а", "ки", "лу"]) ["куа", "тив"] =
     some ["и", "ки", "лу", "куа", "тив"] := by decide
-example : readQuestion ["эмкуа", "ки", "лу"] (some .one) =
-    readQuestion ["эмкуа", "а", "ки", "лу"] := by decide
+example : (readQuestion ["эмкуа", "ки", "лу"] (some .one)).isSome = true ∧
+    readQuestion ["эмкуа", "ки", "лу"] (some .one) =
+      readQuestion ["эмкуа", "а", "ки", "лу"] := by decide
 example : readQuestion ["эмбо", "ри"] = none := by decide
 example : recover (readQuestion ["эмэн", "а", "ки"]) ["эн", "тив"] =
     some ["и", "ки", "эн", "тив"] := by decide

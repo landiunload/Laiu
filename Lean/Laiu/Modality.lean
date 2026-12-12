@@ -201,22 +201,209 @@ structure Interpretation where
   time : Time → Prop → Prop
   result : Prop → Prop
 
+/-! A recursive semantic form for the modal fragment.  It keeps operators and their
+    scopes explicit; it does not pretend that the current token-only frame leaves
+    already have lexical denotations. -/
+
+def noTrueProposition : List Prop → Prop
+  | [] => True
+  | proposition :: rest => ¬ proposition ∧ noTrueProposition rest
+
+def exactlyOneProposition : List Prop → Prop
+  | [] => False
+  | proposition :: rest =>
+      (proposition ∧ noTrueProposition rest) ∨
+      (¬ proposition ∧ exactlyOneProposition rest)
+
+def allPropositions : List Prop → Prop
+  | [] => True
+  | proposition :: rest => proposition ∧ allPropositions rest
+
+def anyProposition : List Prop → Prop
+  | [] => False
+  | proposition :: rest => proposition ∨ anyProposition rest
+
+def connectorMeaning : Logic.Connector → List Prop → Prop
+  | .all, values => allPropositions values
+  | .any, values => anyProposition values
+  | .one, values => exactlyOneProposition values
+
+mutual
+  inductive Formula where
+    | noun (subject : Person) (phrase : Morphology.NounPhrase)
+    | predicate (subject : Person) (verb : KnownVerb) (arguments : List String)
+    | grouped (action : GroupedAction)
+    | negate (scope : Formula)
+    | aspect (again continuing : Bool) (scope : Formula)
+    | phase (value : Phase) (scope : Formula)
+    | time (value : Time) (scope : Formula)
+    | result (scope : Formula)
+    | modal (operator : Operator) (subject : Person) (scope : Formula)
+    | coordinate (connector : Logic.Connector) (first : Formula) (rest : FormulaList)
+    deriving DecidableEq, Repr
+
+  inductive FormulaList where
+    | nil
+    | cons (first : Formula) (rest : FormulaList)
+    deriving DecidableEq, Repr
+end
+
+def FormulaList.ofList : List Formula → FormulaList
+  | [] => .nil
+  | first :: rest => .cons first (FormulaList.ofList rest)
+
+mutual
+  def Formula.meaning (interpretation : Interpretation) : Formula → Prop
+    | .noun subject phrase => interpretation.noun subject phrase
+    | .predicate subject verb arguments =>
+        interpretation.simplePredicate subject verb arguments
+    | .grouped action => interpretation.groupedAction action
+    | .negate scope => ¬ scope.meaning interpretation
+    | .aspect again continuing scope =>
+        interpretation.aspect again continuing (scope.meaning interpretation)
+    | .phase phase scope => interpretation.phase phase (scope.meaning interpretation)
+    | .time time scope => interpretation.time time (scope.meaning interpretation)
+    | .result scope => interpretation.result (scope.meaning interpretation)
+    | .modal operator subject scope =>
+        interpretation.modal operator subject (scope.meaning interpretation)
+    | .coordinate connector first rest =>
+        connectorMeaning connector (first.meaning interpretation :: rest.meanings interpretation)
+
+  def FormulaList.meanings (interpretation : Interpretation) : FormulaList → List Prop
+    | .nil => []
+    | .cons first rest => first.meaning interpretation :: rest.meanings interpretation
+end
+
+attribute [simp] Formula.meaning.eq_1 Formula.meaning.eq_2 Formula.meaning.eq_3
+  Formula.meaning.eq_4 Formula.meaning.eq_5 Formula.meaning.eq_6 Formula.meaning.eq_7
+  Formula.meaning.eq_8 Formula.meaning.eq_9 Formula.meaning.eq_10
+  FormulaList.meanings.eq_1 FormulaList.meanings.eq_2
+
+theorem FormulaList.meanings_ofList (interpretation : Interpretation) (formulas : List Formula) :
+    (FormulaList.ofList formulas).meanings interpretation =
+      formulas.map (fun formula => formula.meaning interpretation) := by
+  induction formulas with
+  | nil => rfl
+  | cons first rest ih => simp [FormulaList.ofList, FormulaList.meanings, ih]
+
+private def boolMeaning : Bool → Prop
+  | true => True
+  | false => False
+
+theorem noTrueProposition_boolean (values : List Bool) :
+    noTrueProposition (values.map boolMeaning) ↔ Logic.noneChosen values = true := by
+  induction values with
+  | nil => simp [noTrueProposition, Logic.noneChosen]
+  | cons value rest ih =>
+      cases value <;>
+        simp [noTrueProposition, boolMeaning, Logic.noneChosen, ih]
+
+theorem exactlyOneProposition_boolean (values : List Bool) :
+    exactlyOneProposition (values.map boolMeaning) ↔ Logic.exactlyOne values = true := by
+  induction values with
+  | nil => simp [exactlyOneProposition, Logic.exactlyOne]
+  | cons value rest ih =>
+      cases value with
+      | false => simpa [exactlyOneProposition, boolMeaning, Logic.exactlyOne] using ih
+      | true =>
+          simpa [exactlyOneProposition, boolMeaning, Logic.exactlyOne] using
+            noTrueProposition_boolean rest
+
+theorem allPropositions_boolean (values : List Bool) :
+    allPropositions (values.map boolMeaning) ↔ values.all id = true := by
+  induction values with
+  | nil => simp [allPropositions]
+  | cons value rest ih => cases value <;> simp [allPropositions, boolMeaning, ih]
+
+theorem anyProposition_boolean (values : List Bool) :
+    anyProposition (values.map boolMeaning) ↔ values.any id = true := by
+  induction values with
+  | nil => simp [anyProposition]
+  | cons value rest ih => cases value <;> simp [anyProposition, boolMeaning, ih]
+
+theorem connectorMeaning_boolean (connector : Logic.Connector) (values : List Bool) :
+    connectorMeaning connector (values.map boolMeaning) ↔ connector.eval values = true := by
+  cases connector with
+  | all => exact allPropositions_boolean values
+  | any => exact anyProposition_boolean values
+  | one => exact exactlyOneProposition_boolean values
+
+theorem Formula.coordinate_meaning_ofList (interpretation : Interpretation)
+    (connector : Logic.Connector) (first : Formula) (rest : List Formula) :
+    (Formula.coordinate connector first (FormulaList.ofList rest)).meaning interpretation =
+      connectorMeaning connector
+        (first.meaning interpretation :: rest.map (fun formula => formula.meaning interpretation)) := by
+  simp [Formula.meaning, FormulaList.meanings_ofList]
+
+def SimpleAction.coreFormula (action : SimpleAction) : Formula :=
+  let lexical := Formula.predicate action.subject action.verb action.arguments
+  let aspect := Formula.aspect action.again action.continuing lexical
+  let phased := Formula.phase action.phase aspect
+  let timed := Formula.time action.time phased
+  if action.result then Formula.result timed else timed
+
+def SimpleAction.formula (action : SimpleAction) : Formula :=
+  if action.negative then Formula.negate action.coreFormula else action.coreFormula
+
+theorem SimpleAction.formula_withPolarity (action : SimpleAction) :
+    (action.withPolarity true).formula = Formula.negate (action.withPolarity false).formula := by
+  cases action with
+  | mk subject negative again phase verb time continuing result arguments surface =>
+      cases result <;> rfl
+
+def Clause.withPolarity (clause : Clause) (negative : Bool) : Clause :=
+  { clause with negative }
+
+def ActionComplement.formula : ActionComplement → Formula
+  | .simple action => action.formula
+  | .grouped action => Formula.grouped action
+
+def Complement.formula (subject : Person) {operator : Operator} :
+    Complement operator → Formula
+  | Complement.noun phrase => Formula.noun subject phrase
+  | Complement.action reading => reading.formula
+
+def Clause.coreFormula (clause : Clause) : Formula :=
+  let complement := clause.complement.formula clause.subject
+  let modal := Formula.modal clause.operator clause.subject complement
+  let phased := Formula.phase clause.phase modal
+  let timed := Formula.time clause.time phased
+  if clause.result then Formula.result timed else timed
+
+def Clause.formula (clause : Clause) : Formula :=
+  if clause.negative then Formula.negate clause.coreFormula else clause.coreFormula
+
+theorem Clause.formula_withPolarity (clause : Clause) :
+    (clause.withPolarity true).formula = Formula.negate (clause.withPolarity false).formula := by
+  cases clause with
+  | mk subject operator negative phase time result complement =>
+      cases result <;> rfl
+
 def SimpleAction.meaning (interpretation : Interpretation) (action : SimpleAction) : Prop :=
-  let lexical := interpretation.simplePredicate action.subject action.verb action.arguments
-  let aspect := interpretation.aspect action.again action.continuing lexical
-  let phased := interpretation.phase action.phase aspect
-  let timed := interpretation.time action.time phased
-  let resulted := if action.result then interpretation.result timed else timed
-  if action.negative then ¬ resulted else resulted
+  action.formula.meaning interpretation
+
+theorem SimpleAction.formula_meaning_expands (interpretation : Interpretation)
+    (action : SimpleAction) :
+    action.meaning interpretation =
+      (let lexical := interpretation.simplePredicate action.subject action.verb action.arguments
+       let aspect := interpretation.aspect action.again action.continuing lexical
+       let phased := interpretation.phase action.phase aspect
+       let timed := interpretation.time action.time phased
+       let resulted := if action.result then interpretation.result timed else timed
+       if action.negative then ¬ resulted else resulted) := by
+  cases action with
+  | mk subject negative again phase verb time continuing result arguments surface =>
+      cases result <;> cases negative <;>
+        simp [SimpleAction.meaning, SimpleAction.formula, SimpleAction.coreFormula]
 
 theorem SimpleAction.inner_negation_has_uniform_scope
     (interpretation : Interpretation) (action : SimpleAction) :
     (action.withPolarity true).meaning interpretation ↔
       ¬ (action.withPolarity false).meaning interpretation := by
-  cases action with
-  | mk subject negative again phase verb time continuing result arguments surface =>
-    cases negative <;> cases result <;>
-      simp [SimpleAction.meaning, SimpleAction.withPolarity]
+  change Formula.meaning interpretation (action.withPolarity true).formula ↔
+    ¬ Formula.meaning interpretation (action.withPolarity false).formula
+  rw [SimpleAction.formula_withPolarity]
+  rfl
 
 private def parsedInnerNegativeAbility : SimpleAction :=
   ⟨.listener, true, false, .neutral, ⟨"ки", by decide⟩, .implicit, false, false, [],
@@ -272,23 +459,42 @@ def Complement.meaning (interpretation : Interpretation) (subject : Person)
     | grouped grouped => exact interpretation.groupedAction grouped
 
 def Clause.meaning (interpretation : Interpretation) (clause : Clause) : Prop :=
-  let complement := clause.complement.meaning interpretation clause.subject
-  let modal := interpretation.modal clause.operator clause.subject complement
-  let phased := interpretation.phase clause.phase modal
-  let timed := interpretation.time clause.time phased
-  let resulted := if clause.result then interpretation.result timed else timed
-  if clause.negative then ¬ resulted else resulted
+  clause.formula.meaning interpretation
 
-def Clause.withPolarity (clause : Clause) (negative : Bool) : Clause :=
-  { clause with negative }
+theorem Clause.formula_meaning_expands (interpretation : Interpretation) (clause : Clause) :
+    clause.meaning interpretation =
+      (let complement := clause.complement.meaning interpretation clause.subject
+       let modal := interpretation.modal clause.operator clause.subject complement
+       let phased := interpretation.phase clause.phase modal
+       let timed := interpretation.time clause.time phased
+       let resulted := if clause.result then interpretation.result timed else timed
+       if clause.negative then ¬ resulted else resulted) := by
+  cases clause with
+  | mk subject operator negative phase time result complement =>
+      cases complement with
+      | noun phrase =>
+          cases result <;> cases negative <;>
+            simp [Clause.meaning, Clause.formula, Clause.coreFormula,
+              Complement.meaning, Complement.formula]
+      | action reading =>
+          cases reading with
+          | simple action =>
+              cases result <;> cases negative <;> cases action.result <;> cases action.negative <;>
+                simp [Clause.meaning, Clause.formula, Clause.coreFormula,
+                  Complement.meaning, Complement.formula, ActionComplement.formula,
+                  SimpleAction.meaning, SimpleAction.formula, SimpleAction.coreFormula]
+          | grouped action =>
+              cases result <;> cases negative <;>
+                simp [Clause.meaning, Clause.formula, Clause.coreFormula,
+                  Complement.meaning, Complement.formula, ActionComplement.formula]
 
 theorem outer_negation_has_uniform_scope (interpretation : Interpretation) (clause : Clause) :
     (clause.withPolarity true).meaning interpretation ↔
       ¬ (clause.withPolarity false).meaning interpretation := by
-  cases clause with
-  | mk subject operator negative phase time result complement =>
-    cases negative <;> cases result <;>
-      simp [Clause.meaning, Clause.withPolarity]
+  change Formula.meaning interpretation (clause.withPolarity true).formula ↔
+    ¬ Formula.meaning interpretation (clause.withPolarity false).formula
+  rw [Clause.formula_withPolarity]
+  rfl
 
 private def polarityWitness : Interpretation where
   noun := fun _ _ => True
@@ -317,7 +523,8 @@ example : SimpleAction.meaning polarityWitness parsedPositiveAbility := by
   trivial
 
 example : ¬ SimpleAction.meaning polarityWitness parsedInnerNegativeAbility := by
-  simp [SimpleAction.meaning, polarityWitness, parsedInnerNegativeAbility]
+  simp [SimpleAction.meaning, SimpleAction.formula, SimpleAction.coreFormula,
+    Formula.meaning, polarityWitness, parsedInnerNegativeAbility]
 
 example : parse ["а", "лип", "ли", "ки"] = some parsedInnerNegativeClause := by decide
 
@@ -325,7 +532,8 @@ example : parse ["а", "лип", "ли", "ролу", "тиа", "ки", "лу", "
     some parsedScopedClause := by decide
 
 example : ¬ Clause.meaning polarityWitness parsedInnerNegativeClause := by
-  simp [Clause.meaning, Complement.meaning, SimpleAction.meaning,
+  simp [Clause.meaning, Clause.formula, Clause.coreFormula, Complement.formula,
+    ActionComplement.formula, SimpleAction.formula, SimpleAction.coreFormula, Formula.meaning,
     parsedInnerNegativeClause, parsedInnerNegativeAbility, polarityWitness]
 
 example : parse ["у", "ми", "ил"] =

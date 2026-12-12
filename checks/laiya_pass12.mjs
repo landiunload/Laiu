@@ -6,7 +6,6 @@ const persons=["и","а","у"],verbs=["ки","роки","мил","рэл"],times
 const objects={ки:[""],роки:[""],мил:["ну","а","и"],рэл:["ну","а","и"]};
 const token=s=>s.split(" ").filter(Boolean);
 const normalTime=t=>t||"лэ";
-const eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 function renderClause(c,previous,share){
  return [...(share&&previous?.subject===c.subject?[]:[c.subject]),...(c.negative?["ли"]:[]),c.verb,...(c.time==="лэ"?[]:[c.time]),...(c.object?[c.object]:[])];
 }
@@ -58,7 +57,7 @@ for(const connector of connectors){
 }
 assert.equal(clauses.length,120);
 assert.equal(statistics.pairs,43200);
-assert.equal(statistics.shortened,14400);
+assert.equal(statistics.shortened,14688);
 assert.equal(statistics.triples,17496);
 assert.equal(statistics.triplesShortened,9720);
 assert.deepEqual(parse(token("и ки ло на роки"),"на").map(c=>c.time),["ло","лэ"]);

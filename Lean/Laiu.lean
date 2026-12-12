@@ -3,6 +3,7 @@ import Laiu.Attempt
 import Laiu.Attribution
 import Laiu.Coordination
 import Laiu.ConditionalReplies
+import Laiu.Compositional
 import Laiu.Deixis
 import Laiu.Dialogue
 import Laiu.Directives

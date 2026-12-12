@@ -5,18 +5,26 @@ namespace Laiu.Coordination
 open Logic (Connector)
 open Syntax
 
-/-- A nonempty chain of movement clauses linked at one level by the same connector. -/
+/-- At least two movement clauses linked at one level by the same connector. -/
 structure Chain where
   first : Phrase
+  second : Phrase
   rest : List Phrase
   deriving DecidableEq, Repr
 
+def Chain.phrases (chain : Chain) : List Phrase :=
+  chain.first :: chain.second :: chain.rest
+
+theorem Chain.phrases_length_at_least_two (chain : Chain) :
+    2 ≤ chain.phrases.length := by
+  simp [Chain.phrases]
+
 def renderFull (connector : Connector) (chain : Chain) : List String :=
-  [connector.word].intercalate ((chain.first :: chain.rest).map Syntax.render)
+  [connector.word].intercalate (chain.phrases.map Syntax.render)
 
 private def parseFull (connector : Connector) (words : List String) : Option Chain := do
-  let first :: rest := words.splitOn connector.word | none
-  return ⟨← Syntax.parse first, ← rest.mapM Syntax.parse⟩
+  let first :: second :: rest := words.splitOn connector.word | none
+  return ⟨← Syntax.parse first, ← Syntax.parse second, ← rest.mapM Syntax.parse⟩
 
 private def parseRest (previous : Phrase) : List (List String) → Option (List Phrase)
   | [] => some []
@@ -29,7 +37,9 @@ private def parseShared (connector : Connector) : List String → Option Chain
     if words.getLast? != some "эт" then none else
       let first :: next :: rest := words.dropLast.splitOn connector.word | none
       let clause ← Syntax.parse (subject :: first)
-      return ⟨clause, ← parseRest clause (next :: rest)⟩
+      let clauses ← parseRest clause (next :: rest)
+      let second :: rest := clauses | none
+      return ⟨clause, second, rest⟩
   | _ => none
 
 def parse (connector : Connector) (words : List String) : Option Chain :=
@@ -42,7 +52,8 @@ private def renderRest (connector : Connector) (previous : Phrase) : List Phrase
       renderRest connector clause rest
 
 def renderShared (connector : Connector) (chain : Chain) : List String :=
-  let actions := (Syntax.render chain.first).tail :: renderRest connector chain.first chain.rest
+  let actions := (Syntax.render chain.first).tail ::
+    renderRest connector chain.first (chain.second :: chain.rest)
   [chain.first.person.word, "тэ"] ++ [connector.word].intercalate actions ++ ["эт"]
 
 private theorem separator_absent (connector : Connector) (clause : Phrase) :
@@ -63,8 +74,8 @@ private theorem separator_absent (connector : Connector) (clause : Phrase) :
 
 private theorem parse_full_round_trip (connector : Connector) (chain : Chain) :
     parseFull connector (renderFull connector chain) = some chain := by
-  rcases chain with ⟨first, rest⟩
-  have noSeparator : ∀ segment ∈ (first :: rest).map Syntax.render, connector.word ∉ segment := by
+  rcases chain with ⟨first, second, rest⟩
+  have noSeparator : ∀ segment ∈ (first :: second :: rest).map Syntax.render, connector.word ∉ segment := by
     intro segment membership
     obtain ⟨clause, _, rfl⟩ := List.mem_map.mp membership
     exact separator_absent connector clause
@@ -73,7 +84,7 @@ private theorem parse_full_round_trip (connector : Connector) (chain : Chain) :
     induction clauses with
     | nil => rfl
     | cons clause rest ih => simp [Syntax.parse_render, ih]
-  unfold parseFull renderFull
+  unfold parseFull renderFull Chain.phrases
   rw [List.splitOn_intercalate connector.word noSeparator (by simp)]
   simp [Syntax.parse_render, readFullRest]
 
@@ -115,25 +126,28 @@ theorem compact_no_longer (connector : Connector) (chain : Chain) :
 
 theorem compact_preserves_truth (connector : Connector) (truth : Phrase → Bool) (chain : Chain) :
     (parse connector (compact connector chain)).map
-      (fun decoded => connector.eval ((decoded.first :: decoded.rest).map truth)) =
-    some (connector.eval ((chain.first :: chain.rest).map truth)) := by
+      (fun decoded => connector.eval (decoded.phrases.map truth)) =
+    some (connector.eval (chain.phrases.map truth)) := by
   rw [parse_compact]
   rfl
 
 example : parse .all ["а", "тэ", "ки", "лу", "на", "роки", "эт"] = some ⟨
     ⟨.listener, false, .neutral, .go, .future, false, none⟩,
-    [⟨.listener, false, .neutral, .returnTo, .future, false, none⟩]⟩ ∧
+    ⟨.listener, false, .neutral, .returnTo, .future, false, none⟩,
+    []⟩ ∧
     parse .all ["а", "ки", "лу", "на", "а", "роки", "лу"] = some ⟨
     ⟨.listener, false, .neutral, .go, .future, false, none⟩,
-    [⟨.listener, false, .neutral, .returnTo, .future, false, none⟩]⟩ := by decide
+    ⟨.listener, false, .neutral, .returnTo, .future, false, none⟩,
+    []⟩ := by decide
 example : parse .all ["и", "тэ", "ки", "ло", "на", "роки", "лу", "на", "ру", "эт"] = some ⟨
     ⟨.speaker, false, .neutral, .go, .past, false, none⟩,
-    [⟨.speaker, false, .neutral, .returnTo, .future, false, none⟩,
-     ⟨.speaker, false, .neutral, .move, .future, false, none⟩]⟩ ∧
+    ⟨.speaker, false, .neutral, .returnTo, .future, false, none⟩,
+    [⟨.speaker, false, .neutral, .move, .future, false, none⟩]⟩ ∧
     parse .all ["и", "ки", "ло", "на", "и", "роки", "лу", "на", "и", "ру", "лу"] = some ⟨
     ⟨.speaker, false, .neutral, .go, .past, false, none⟩,
-    [⟨.speaker, false, .neutral, .returnTo, .future, false, none⟩,
-     ⟨.speaker, false, .neutral, .move, .future, false, none⟩]⟩ := by decide
+    ⟨.speaker, false, .neutral, .returnTo, .future, false, none⟩,
+    [⟨.speaker, false, .neutral, .move, .future, false, none⟩]⟩ := by decide
+example : parse .all ["а", "ки"] = none := by decide
 example : parse .any ["а", "тэ", "ки", "лу", "эу", "о", "роки", "эт"] = none := by decide
 example : parse .one ["а", "тэ", "ки", "лу", "эла", "роки", "на", "ру", "эт"] = none := by decide
 example : parse .all ["а", "тэ", "ки", "лу", "на", "роки"] = none := by decide

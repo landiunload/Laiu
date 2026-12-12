@@ -1357,7 +1357,7 @@ private def checkCoordinationProfiles : IO Unit := do
       for connector in connectors do
         let mut profiles : Std.HashMap String Syntax.Phrase := {}
         for ending in endings do
-          let chain : Coordination.Chain := ⟨first, [middle, ending]⟩
+          let chain : Coordination.Chain := ⟨first, middle, [ending]⟩
           let full := Coordination.renderFull connector chain
           let short := Coordination.compact connector chain
           require (Coordination.parse connector short == some chain &&

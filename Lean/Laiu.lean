@@ -10,6 +10,7 @@ import Laiu.Deixis
 import Laiu.Dialogue
 import Laiu.Directives
 import Laiu.EmotionalContent
+import Laiu.EmotionalReplies
 import Laiu.Frames
 import Laiu.FlatSpeech
 import Laiu.Lexicon

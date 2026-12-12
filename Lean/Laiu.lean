@@ -9,6 +9,7 @@ import Laiu.Directives
 import Laiu.Frames
 import Laiu.Lexicon
 import Laiu.Logic
+import Laiu.Modality
 import Laiu.Morphology
 import Laiu.Numbers
 import Laiu.NumberWords

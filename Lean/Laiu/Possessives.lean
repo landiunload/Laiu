@@ -116,8 +116,14 @@ theorem short_group_saves_one_word (group : Group) (person : Person) (known : gr
     (renderGroup true group).length + 1 = (renderGroup false group).length := by
   simp [renderGroup, renderFull, renderShort, known] <;> omega
 
-example : parseGroup ["там", "си", "ир", "сула"] = parseGroup ["там", "си", "ир", "си", "а"] := by decide
-example : parseGroup ["вим", "сули"] ≠ parseGroup ["вим", "сулии"] := by decide
+example : parseGroup ["там", "си", "ир", "сула"] =
+    some ⟨⟨"там", by decide⟩, [⟨"ир", by decide⟩], some .listener⟩ ∧
+    parseGroup ["там", "си", "ир", "си", "а"] =
+      some ⟨⟨"там", by decide⟩, [⟨"ир", by decide⟩], some .listener⟩ := by decide
+example : parseGroup ["вим", "сули"] =
+    some ⟨⟨"вим", by decide⟩, [], some .speaker⟩ ∧
+    parseGroup ["вим", "сулии"] =
+      some ⟨⟨"вим", by decide⟩, [], some .we⟩ := by decide
 example : parseGroup ["там", "сула", "суло"] = none := by decide
 example : parseGroup ["там", "си", "суло"] = none := by decide
 

@@ -55,7 +55,13 @@ theorem marked_forms_have_two_open_syllables (person : Person) :
 
 example : normalize ["амэ", "ки", "лу"] = ["аа", "ки", "лу"] := by decide
 example : normalize ["авэ", "мо", "ки"] = ["ааа", "мо", "ки"] := by decide
-example : Possessives.parseGroup ["тив", "сулимэ"] = Possessives.parseGroup ["тив", "сулии"] := by decide
-example : Possessives.parseGroup ["тив", "си", "имэ"] = Possessives.parseGroup ["тив", "си", "ии"] := by decide
+example : Possessives.parseGroup ["тив", "сулимэ"] =
+    some ⟨⟨"тив", by decide⟩, [], some .we⟩ ∧
+    Possessives.parseGroup ["тив", "сулии"] =
+      some ⟨⟨"тив", by decide⟩, [], some .we⟩ := by decide
+example : Possessives.parseGroup ["тив", "си", "имэ"] =
+    some ⟨⟨"тив", by decide⟩, [], some .we⟩ ∧
+    Possessives.parseGroup ["тив", "си", "ии"] =
+      some ⟨⟨"тив", by decide⟩, [], some .we⟩ := by decide
 
 end Laiu.Pronouns

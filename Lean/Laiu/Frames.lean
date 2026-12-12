@@ -6,11 +6,24 @@ structure Word where
   token : String
   ordinary : token ≠ "тэ" ∧ token ≠ "эт"
 
+instance : DecidableEq Word := fun left right =>
+  if tokenEq : left.token = right.token then
+    isTrue (by
+      cases left
+      cases right
+      simp_all)
+  else
+    isFalse (fun equal => tokenEq (congrArg Word.token equal))
+
+instance : Repr Word where
+  reprPrec word _ := repr word.token
+
 /-- A sequence of tokens or nested frames. This records boundaries, independent of grammatical roles. -/
 inductive Segment where
   | empty
   | word (value : Word) (rest : Segment)
   | frame (inside rest : Segment)
+  deriving DecidableEq, Repr
 
 def render : Segment → List String
   | .empty => []

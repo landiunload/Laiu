@@ -222,7 +222,10 @@ example : (parse ["а", "сэ", "пи", "рэн", "и", "эн", "там"]).map C
 example : (parse ["а", "сэ", "пи", "эн", "там"]).map Clause.reading =
     some ⟨none, "а", ⟨.see, false, .neutral, .implicit, false, some (.source, .house)⟩⟩ := by decide
 example : parse ["а", "сэ", "пи", "и"] = none := by decide
-example : parse ["у", "пи", "ас", "э", "эн", "там"] = parse ["у", "пи", "э", "эн", "там"] := by decide
+example : parse ["у", "пи", "ас", "э", "эн", "там"] =
+    some (.active "у" "э" ⟨.see, false, .neutral, .implicit, false, some (.source, .house)⟩) ∧
+    parse ["у", "пи", "э", "эн", "там"] =
+      some (.active "у" "э" ⟨.see, false, .neutral, .implicit, false, some (.source, .house)⟩) := by decide
 example : (parse ["у", "пи", "лу", "у", "ин", "тив"]).map renderConversational =
     some ["у", "пи", "лу", "ас", "у", "ин", "тив"] := by decide
 example : (parse ["у", "пи", "лу", "и", "ин", "тив"]).map renderConversational =

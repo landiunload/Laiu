@@ -45,10 +45,11 @@ private def isSinglePredicate (words : List String) : Bool :=
     let (_, continuing, afterRepeat) := Repetitions.splitContinuation verb rest
     let tail := if continuing then afterRepeat else (Syntax.takeFlag "ка" afterRepeat).2
     let predicateWords := ["тэ", "эт", "им", "ним", "мо", "ли", "тиа", "нэо", "ло", "лэ", "лу", "ка",
-      Repetitions.againWord]
+      Repetitions.againWord, Particles.Answer.word .confirm]
     Morphology.verbs.contains verb && tail.all fun word =>
       !Morphology.verbs.contains word && !predicateWords.contains word &&
-        (Particles.readQuestion word).isNone && Morphology.reservedForms.contains word
+        (Particles.readQuestion word).isNone && (Particles.readCourtesy word).isNone &&
+        Morphology.reservedForms.contains word
   | [] => false
 
 /-- A longer verb can sound like a shorter verb followed by another valid word,
@@ -202,6 +203,31 @@ def parse (reference : Option Action) : List String → Option (Addressee × Act
       some (address, ⟨address.person.word, Syntax.squashNegation predicate⟩)
     else none
   | _ => none
+
+/-- Action content decoded after a modal verb whose controller is already known. -/
+structure SharedAction where
+  action : Action
+  subjectWritten : Bool
+  framed : Bool
+  deriving DecidableEq, Repr
+
+/-- Read the action governed by a modal verb when its subject is already known.
+    Record whether an inner subject and a frame were explicitly written. -/
+def readSharedAction (subject : Syntax.Person) (words : List String) : Option SharedAction := do
+  match words with
+  | "тэ" :: written =>
+    if written.getLast? != some "эт" then none else
+      let body ← normalizeFrame written.dropLast
+      let first :: rest := body | none
+      if startsSharedAction body then
+        some ⟨⟨subject.word, body⟩, false, true⟩
+      else
+        some ⟨⟨first, rest⟩, true, true⟩
+  | predicate@(_ :: _) =>
+    if (predicateBody predicate).head? != some "ми" && isSinglePredicate predicate then
+      some ⟨⟨subject.word, Syntax.squashNegation predicate⟩, false, false⟩
+    else none
+  | [] => none
 
 /-- Before an э-initial boundary, a lexical stem ending in л can sound
     like a shorter verb with the present marker лэ. -/

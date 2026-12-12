@@ -22,6 +22,54 @@ def activityRoleSuffix : String := "эвэ"
 
 private def pluralSuffix : String := "ам"
 
+inductive NounNumber where
+  | singular | plural
+  deriving DecidableEq, Repr
+
+structure NounForm where
+  stem : String
+  number : NounNumber
+  deriving DecidableEq, Repr
+
+def NounForm.word (form : NounForm) : String :=
+  form.stem ++ (if form.number == .plural then pluralSuffix else "")
+
+def nounForms : List NounForm :=
+  nouns.map (fun stem => ⟨stem, .singular⟩) ++ nouns.map (fun stem => ⟨stem, .plural⟩)
+
+def readNounForm (word : String) : Option NounForm :=
+  if nouns.contains word then some ⟨word, .singular⟩ else
+    (nouns.find? (fun stem => stem ++ pluralSuffix == word)).map fun stem => ⟨stem, .plural⟩
+
+structure NounPhrase where
+  adjectives : List String
+  noun : NounForm
+  deriving DecidableEq, Repr
+
+def NounPhrase.words (phrase : NounPhrase) : List String :=
+  phrase.adjectives ++ [phrase.noun.word]
+
+def readNounPhrase (words : List String) : Option NounPhrase := do
+  let nounWord ← words.getLast?
+  let noun ← readNounForm nounWord
+  let modifiers := words.dropLast
+  if modifiers.all (fun modifier => Laiu.Morphology.adjectives.contains modifier) then
+    some ⟨modifiers, noun⟩ else none
+
+example : readNounPhrase ["ил"] = some ⟨[], ⟨"ил", .singular⟩⟩ := by decide
+example : readNounPhrase ["ви", "там"] = some ⟨["ви"], ⟨"там", .singular⟩⟩ := by decide
+example : readNounPhrase ["тамам"] = some ⟨[], ⟨"там", .plural⟩⟩ := by decide
+
+theorem noun_forms_roundtrip :
+    nounForms.all (fun form => readNounForm form.word == some form) = true := by decide
+
+theorem noun_forms_are_unambiguous :
+    (nounForms.map NounForm.word).Nodup := by decide
+
+theorem noun_plural_forms_avoid_other_lexical_classes :
+    (nouns.map (fun noun => noun ++ pluralSuffix)).all fun plural =>
+      !verbs.contains plural && !adjectives.contains plural && !digits.contains plural := by decide
+
 private def verbNounSuffixes : List String := ["ри", "ур", "ас", "ив", "ум", activityRoleSuffix]
 
 def attach (base suffix : String) : String := base ++ suffix

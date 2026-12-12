@@ -3,20 +3,39 @@ import Laiu
 open Laiu
 open Laiu.Phonology (sharedVowelBoundaries)
 
+private partial def splitTableCells : List Char → Bool → Bool → List Char → List String
+  | [], _, _, current => [String.ofList current.reverse]
+  | '`' :: rest, inCode, inWiki, current =>
+      splitTableCells rest (!inCode) inWiki ('`' :: current)
+  | '[' :: '[' :: rest, false, false, current =>
+      splitTableCells rest false true (['[', '['] ++ current)
+  | ']' :: ']' :: rest, inCode, true, current =>
+      splitTableCells rest inCode false ([']', ']'] ++ current)
+  | '|' :: rest, false, false, current =>
+      String.ofList current.reverse :: splitTableCells rest false false []
+  | sound :: rest, inCode, inWiki, current =>
+      splitTableCells rest inCode inWiki (sound :: current)
+
 private def cells (line : String) : List String :=
-  (line.splitOn "|").drop 1 |>.dropLast |>.map (fun cell => cell.trimAscii.toString)
+  let trimmed := line.trimAscii.toString
+  if !(trimmed.startsWith "|") || !(trimmed.endsWith "|") then [] else
+    let segments := splitTableCells trimmed.toList false false []
+    (segments.drop 1).dropLast |>.map (fun cell => cell.trimAscii.toString)
 
 private def sectionLines (markdown heading : String) : List String :=
   ((markdown.splitOn "\n").dropWhile (fun line => line.trimAscii.toString != heading)).tail
     |>.takeWhile (!·.startsWith "#")
+
+private def tableAfterHeader (lines : List String) (header : String) : List String :=
+  lines.dropWhile (fun line => line.trimAscii.toString != header)
 
 private def codeWord (cell : String) : Option String :=
   match cell.splitOn "`" with
   | ["", word, ""] => some word
   | _ => none
 
-private def dictionaryRow (line : String) : Option (String × String) := do
-  let first :: second :: _ := cells line | none
+private def dictionaryRow (row : List String) : Option (String × String) := do
+  let first :: second :: _ := row | none
   if let some digit := first.toNat? then
     return (← codeWord second, s!"число {digit}")
   else
@@ -24,6 +43,111 @@ private def dictionaryRow (line : String) : Option (String × String) := do
 
 private def require (holds : Bool) (message : String) : IO Unit :=
   unless holds do throw (IO.userError message)
+
+/-- Read the first Markdown table in a focused section and reject malformed rows. -/
+private def strictTableRows (lines : List String) (columns : Nat) : IO (List (List String)) := do
+  let block := (lines.dropWhile (fun line =>
+    !(line.trimAscii.toString.startsWith "|") )).takeWhile (fun line =>
+      !line.trimAscii.toString.isEmpty)
+  let header :: divider :: data := block |
+    throw (IO.userError "Не найдена полная таблица с заголовком, разделителем и строками.")
+  let dividerCells := cells divider
+  require ((cells header).length == columns && divider.trimAscii.toString.startsWith "|" &&
+    divider.trimAscii.toString.endsWith "|" && dividerCells.length == columns &&
+    dividerCells.all (fun cell => cell.toList.any (· == '-') &&
+      cell.toList.all (fun sound => sound == '-' || sound == ':')))
+    "Заголовок или разделитель таблицы имеет неверное число столбцов."
+  let mut rows := []
+  for line in data do
+    let row := cells line
+    let line := line.trimAscii.toString
+    require (line.startsWith "|" && line.endsWith "|" && row.length == columns)
+      s!"Неверная строка таблицы: {line}"
+    rows := rows ++ [row]
+  return rows
+
+private def strictTableByHeader (lines : List String) (header : List String) : IO (List (List String)) := do
+  let table := lines.dropWhile (fun line => cells line != header)
+  strictTableRows table header.length
+
+private def strictTableValues {α : Type} (lines : List String) (columns : Nat)
+    (decode : List String → Option α) : IO (List α) := do
+  let rawRows ← strictTableRows lines columns
+  let mut values := []
+  for row in rawRows do
+    match decode row with
+    | some value => values := values ++ [value]
+    | none => throw (IO.userError s!"Не удалось распознать строку таблицы: {repr row}")
+  return values
+
+private def validDividerCell (cell : String) : Bool :=
+  cell.toList.any (· == '-') && cell.toList.all (fun sound => sound == '-' || sound == ':')
+
+private def tableStart (header divider : String) : Bool :=
+  let header := header.trimAscii.toString
+  let divider := divider.trimAscii.toString
+  header.startsWith "|" && header.endsWith "|" &&
+    divider.startsWith "|" && divider.endsWith "|" &&
+    let columns := (cells header).length
+    columns > 0 && (cells divider).length == columns && (cells divider).all validDividerCell
+
+/-- Validate the shape of every Markdown pipe table, including tables not used by a
+    specialized linguistic check. Fenced code blocks are examples, not tables. -/
+private def checkMarkdownTables (vault : System.FilePath) : IO Nat := do
+  let paths ← vault.walkDir fun path => do
+    let spelling := path.toString
+    pure !(spelling.contains "\\.git\\" || spelling.contains "/.git/" ||
+      spelling.contains "\\.obsidian\\" || spelling.contains "/.obsidian/" ||
+      spelling.contains "\\.lake\\" || spelling.contains "/.lake/")
+  let markdown := paths.filter (fun path => path.toString.endsWith ".md")
+  let mut tableCount := 0
+  for path in markdown do
+    let content ← IO.FS.readFile path
+    let mut remaining := content.splitOn "\n"
+    let mut fenced := false
+    while !remaining.isEmpty do
+      let line := remaining.head!
+      let tail := remaining.tail
+      if (line.trimAscii.toString).startsWith "```" then
+        fenced := !fenced
+        remaining := tail
+      else if !fenced && (tail.head?).any (tableStart line) then
+        let expected := (cells line).length
+        let mut rows := tail.tail
+        while !rows.isEmpty && !(rows.head!.trimAscii.toString.isEmpty) do
+          let row := rows.head!.trimAscii.toString
+          require (row.startsWith "|" && row.endsWith "|" && (cells row).length == expected)
+            s!"{path}: строка таблицы содержит неверное число ячеек: {row}"
+          rows := rows.tail
+        tableCount := tableCount + 1
+        remaining := rows
+      else
+        remaining := tail
+  return tableCount
+
+private def markdownTableRows (markdown : String) : IO (List (List String)) := do
+  let mut remaining := markdown.splitOn "\n"
+  let mut fenced := false
+  let mut dataRows := []
+  while !remaining.isEmpty do
+    let line := remaining.head!
+    let tail := remaining.tail
+    if (line.trimAscii.toString).startsWith "```" then
+      fenced := !fenced
+      remaining := tail
+    else if !fenced && (tail.head?).any (tableStart line) then
+      let columns := (cells line).length
+      let mut table := tail.tail
+      while !table.isEmpty && !(table.head!.trimAscii.toString.isEmpty) do
+        let row := table.head!.trimAscii.toString
+        require (row.startsWith "|" && row.endsWith "|" && (cells row).length == columns)
+          s!"Неверная строка таблицы: {row}"
+        dataRows := dataRows ++ [cells row]
+        table := table.tail
+      remaining := table
+    else
+      remaining := tail
+  return dataRows
 
 /-- Two parses are equivalent only when both sides contain a successful reading. -/
 private def sameSuccessfulParse {α : Type} [BEq α] (left right : Option α) : Bool :=
@@ -33,7 +157,11 @@ private def sameSuccessfulParse {α : Type} [BEq α] (left right : Option α) : 
 #guard sameSuccessfulParse (some 1) (some 1)
 
 private def checkDictionary (markdown : String) : IO Unit := do
-  let entries := (markdown.splitOn "\n").filterMap dictionaryRow
+  let rows ← markdownTableRows markdown
+  let entries ← rows.mapM fun row =>
+    match dictionaryRow row with
+    | some entry => pure entry
+    | none => throw (IO.userError s!"Не удалось распознать строку словаря: {repr row}")
   if entries != Lexicon.entries then
     let mismatch := (List.zip entries Lexicon.entries).find? (fun (left, right) => left != right)
     throw (IO.userError s!"Лексика.md: {entries.length} строк, в Lean {Lexicon.entries.length}. Первое расхождение: {repr mismatch}")
@@ -61,11 +189,17 @@ private def formatBoundaries (boundaries : List (String × String)) : String :=
 #guard (sharedVowelBoundaries ["лэлэ", "а", "ки", "эм"]).isEmpty
 
 private def checkNumerals (markdown : String) : IO Unit := do
-  let rows := (markdown.splitOn "\n").filterMap fun line => do
-    let first :: spelling :: _ := cells line | none
+  let decode (row : List String) : Option (Nat × String) := do
+    let [first, spelling, _] := row | none
     let number ← (first.replace " " "").toNat?
     return (number, ← codeWord spelling)
-  require (!rows.isEmpty) "В Числа.md не найдены примеры с числовыми значениями."
+  let ordinary ← strictTableValues (sectionLines markdown "## От нуля до миллионов") 3 decode
+  let large ← strictTableValues (sectionLines markdown "## Числа от десяти миллионов") 2 fun row => do
+    let [first, spelling] := row | none
+    let number ← (first.replace " " "").toNat?
+    return (number, ← codeWord spelling)
+  let rows := ordinary ++ large
+  require (ordinary.length == 6 && large.length == 3) "Нужны шесть обычных и три больших примера чисел."
   for (value, spelling) in rows do
     let written := tokens spelling
     require (NumberWords.parse written == some value && NumberWords.spell value == written)
@@ -109,11 +243,15 @@ private def checkSoundResemblances (vault : System.FilePath) : IO Unit := do
 
 private def checkFrameExamples (markdown : String) : IO Unit := do
   let examples := (markdown.splitOn "\n").flatMap (fun line => codeSpans (line.splitOn "`"))
-  let framed := examples.filterMap fun exampleText =>
+  let mut framed : List (String × List String) := []
+  for exampleText in examples do
     let phrase := spokenTokens exampleText
-    if phrase.length > 1 && (phrase.contains "тэ" || phrase.contains "эт") && !phrase.contains "…" then
-      some (exampleText, phrase)
-    else none
+    if phrase.length > 1 && (phrase.contains "тэ" || phrase.contains "эт") then
+      if phrase.contains "…" then
+        require (phrase == ["тэ", "…", "эт"])
+          s!"Неожиданный пропуск внутри примера рамки «{exampleText}»: оставь только точную схему `тэ … эт` или запиши полную фразу."
+      else
+        framed := framed ++ [(exampleText, phrase)]
   require (!framed.isEmpty) "В проверке синтаксиса не найдены фразы с рамками."
   for (sample, phrase) in framed do
     require (Frames.balances phrase) s!"Разорванная рамка тэ … эт: «{sample}»."
@@ -122,10 +260,10 @@ private def checkFrameExamples (markdown : String) : IO Unit := do
 private def checkAttribution (markdown : String) : IO Unit := do
   let examples := (markdown.splitOn "\n").dropWhile (fun line =>
     line.trimAscii.toString != "### Откуда известна новость")
-  let rows := examples.tail.takeWhile (!·.startsWith "#") |>.filterMap fun line => do
-    let [exampleText, sourceText, stance, content] := cells line | none
+  let rows ← strictTableValues examples.tail 4 fun row => do
+    let [exampleText, sourceText, stance, content] := row | none
     return (← codeWord exampleText, sourceText, stance, ← codeWord content)
-  require (!rows.isEmpty) "Не найдены примеры источника сведений."
+  require (rows.length == 8) "Нужны все восемь примеров источника сведений."
   for (exampleText, sourceText, stance, content) in rows do
     let written := tokens (exampleText.replace "," " , ")
     let some claim := Attribution.parse written |
@@ -160,10 +298,10 @@ private def readIpa (cell : String) : Option (List Char) := do
 private def checkPronunciation (markdown : String) : IO Unit := do
   let sectionLines := (markdown.splitOn "\n").dropWhile (fun line =>
     line.trimAscii.toString != "### Варианты произношения")
-  let rows := sectionLines.tail.takeWhile (!·.startsWith "#") |>.filterMap fun line => do
-    let [written, first, second] := cells line | none
+  let rows ← strictTableValues sectionLines.tail 3 fun row => do
+    let [written, first, second] := row | none
     return (← codeWord written, ← readIpa first, ← readIpa second)
-  require (!rows.isEmpty) "В фонологии не найдены примеры вариантов произношения."
+  require (rows.length == 4) "Нужны все четыре варианта произношения из фонологии."
   let known := Morphology.reservedForms.eraseDups
   for (written, first, second) in rows do
     require (known.contains written && first != second &&
@@ -181,10 +319,10 @@ private def checkPronunciation (markdown : String) : IO Unit := do
 private def checkListeningExamples (markdown : String) : IO Unit := do
   let sectionLines := (markdown.splitOn "\n").dropWhile (fun line =>
     line.trimAscii.toString != "## Проверка звучания")
-  let rows := (sectionLines.tail.takeWhile (!·.startsWith "## ")).filterMap fun line => do
-    let [left, right, expected] := cells line | none
+  let rows ← strictTableValues sectionLines.tail 3 fun row => do
+    let [left, right, expected] := row | none
     return (← codeWord left, ← codeWord right, expected)
-  require (!rows.isEmpty) "В фонологии не найдены пары для проверки звучания."
+  require (rows.length == 18) "Нужны все восемнадцать пар для проверки звучания."
   let known := Morphology.reservedForms
   for (left, right, expected) in rows do
     let first := tokens left
@@ -230,20 +368,18 @@ private def dialogueReading (text : String) : Option String := do
       | _, _ => none
   | _ => none
 
-private def recognitionRows (markdown heading : String) : List (String × String × String) :=
-  let recognition := (markdown.splitOn "\n").dropWhile (·.trimAscii.toString != heading)
-  recognition.tail.takeWhile (!·.startsWith "#") |>.filterMap fun line => do
-    let [first, _, second, _, expected] := cells line | none
+private def recognitionRows (markdown heading : String) : IO (List (String × String × String)) :=
+  strictTableValues (sectionLines markdown heading) 5 fun row => do
+    let [first, _, second, _, expected] := row | none
     return (← codeWord first, ← codeWord second, expected)
 
-private def listeningRatingRows (markdown heading : String) : List (String × String × String) :=
-  let rating := (markdown.splitOn "\n").dropWhile (·.trimAscii.toString != heading)
-  rating.tail.takeWhile (!·.startsWith "#") |>.filterMap fun line => do
-    let [code, _, first, second] := cells line | none
+private def listeningRatingRows (markdown heading : String) : IO (List (String × String × String)) :=
+  strictTableValues (sectionLines markdown heading) 4 fun row => do
+    let [code, _, first, second] := row | none
     return (code, ← codeWord first, ← codeWord second)
 
 private def checkDialogueListening (markdown : String) : IO Unit := do
-  let readings := recognitionRows markdown "### Разборчивость реплик"
+  let readings ← recognitionRows markdown "### Разборчивость реплик"
   let expected := [("исполнитель", "предмет"), ("предмет", "получатель"),
     ("исполнитель", "получатель"), ("прошлое", "будущее"),
     ("новый исполнитель", "новый получатель"), ("утверждение", "отрицание"),
@@ -254,7 +390,7 @@ private def checkDialogueListening (markdown : String) : IO Unit := do
     require (dialogueReading first == some left && dialogueReading second == some right &&
       difference == "сохраняется" && profile first != profile second)
       s!"Разговорная проба «{first} / {second}» меняет смысл или сливается."
-  let pairs := listeningRatingRows markdown "### Мягкость разговорных реплик"
+  let pairs ← listeningRatingRows markdown "### Мягкость разговорных реплик"
   require (pairs.map (fun (code, _, _) => code) == ["actor", "recipient", "repeat", "offer"])
     "Для оценки нужны добавления участников, вопрос о повторе и приглашение."
   for (code, short, full) in pairs do
@@ -285,8 +421,8 @@ private def checkDialogueListening (markdown : String) : IO Unit := do
   IO.println s!"Разговорная проба: {readings.length} пар на разборчивость и {pairs.length} равнозначных пар для оценки."
 
 private def checkInvitationListening (markdown : String) : IO Unit := do
-  let readings := recognitionRows markdown "### Разборчивость приглашений"
-  let ratings := listeningRatingRows markdown "### Мягкость приглашений"
+  let readings ← recognitionRows markdown "### Разборчивость приглашений"
+  let ratings ← listeningRatingRows markdown "### Мягкость приглашений"
   let expected : List (TemporalAdverbs.Adverb × TemporalAdverbs.Adverb) :=
     [(.brieflyAt .soon, .briefly), (.brieflyAt .soon, .at .soon)]
   let walk : Dialogue.Clause := .movement ⟨.inclusive, false, .neutral, .go, .future, false, none⟩
@@ -324,8 +460,8 @@ private def checkInvitationListening (markdown : String) : IO Unit := do
   IO.println s!"Приглашения на слух: пар на разборчивость — {readings.length}, равнозначных пар для оценки — {ratings.length}."
 
 private def checkConditionListening (markdown : String) : IO Unit := do
-  let readings := recognitionRows markdown "### Разборчивость условий"
-  let ratings := listeningRatingRows markdown "### Мягкость условий"
+  let readings ← recognitionRows markdown "### Разборчивость условий"
+  let ratings ← listeningRatingRows markdown "### Мягкость условий"
   let action (ending : List String) : Preference.Action := ⟨"а", ["ки", "на"] ++ ending⟩
   let love := action ["мил"]
   let wantNow := action ["ми", "лэ"]
@@ -358,8 +494,8 @@ private def checkConditionListening (markdown : String) : IO Unit := do
   IO.println s!"Проба условий: пар на разборчивость — {readings.length}, равнозначных пар для оценки — {ratings.length}."
 
 private def checkModalTimeListening (markdown : String) : IO Unit := do
-  let readings := recognitionRows markdown "### Разборчивость времени в условиях"
-  let ratings := listeningRatingRows markdown "### Мягкость условий со временем"
+  let readings ← recognitionRows markdown "### Разборчивость времени в условиях"
+  let ratings ← listeningRatingRows markdown "### Мягкость условий со временем"
   let firstNow : Preference.Action := ⟨"а", ["ву", "лэ", "на", "нум", "лу"]⟩
   let secondNow : Preference.Action := ⟨"а", ["ву", "лу", "на", "нум", "лэ"]⟩
   let nested : Preference.Action := ⟨"а", ["ки", "на", "тэ", "но", "эу", "мил", "лэ", "эт"]⟩
@@ -397,8 +533,8 @@ private def checkModalTimeListening (markdown : String) : IO Unit := do
   IO.println "Время в условиях на слух: 2 пары на разборчивость, 3 пары с одним смыслом."
 
 private def checkGroupTimeListening (markdown : String) : IO Unit := do
-  let readings := recognitionRows markdown "### Разборчивость общего времени"
-  let ratings := listeningRatingRows markdown "### Мягкость общего времени"
+  let readings ← recognitionRows markdown "### Разборчивость общего времени"
+  let ratings ← listeningRatingRows markdown "### Мягкость общего времени"
   let action (rest : String) : Preference.Action := ⟨"а", spokenTokens rest⟩
   let choice := action "ки на тэ ву эу нум ил эт лу"
   let series := action "ки на ву лу на нум лу ил на но лу на роки лу"
@@ -428,8 +564,8 @@ private def checkGroupTimeListening (markdown : String) : IO Unit := do
   IO.println "Общее время на слух: 2 пары на разборчивость, 3 пары с одним смыслом."
 
 private def checkQuantifierListening (markdown : String) : IO Unit := do
-  let readings := recognitionRows markdown "### Разборчивость кванторов"
-  let ratings := listeningRatingRows markdown "### Мягкость кванторов"
+  let readings ← recognitionRows markdown "### Разборчивость кванторов"
+  let ratings ← listeningRatingRows markdown "### Мягкость кванторов"
   let all := Quantifiers.Argument.quantified (.participation .all) "ир" false
   let tree := Quantifiers.Argument.named "ти"
   let house := Quantifiers.Argument.named "там"
@@ -484,8 +620,8 @@ private def checkQuantifierListening (markdown : String) : IO Unit := do
   IO.println "Кванторы на слух: 3 пары на разборчивость, 3 пары с одним смыслом, 12 реплик для записи."
 
 private def checkAffectionListening (markdown : String) : IO Unit := do
-  let readings := recognitionRows markdown "### Разборчивость ласковых обращений"
-  let ratings := listeningRatingRows markdown "### Мягкость ласковых обращений"
+  let readings ← recognitionRows markdown "### Разборчивость ласковых обращений"
+  let ratings ← listeningRatingRows markdown "### Мягкость ласковых обращений"
   let expected := [
     ("ну", "вим", ["мо", "но"]),
     ("ар", "ари", ["ила", "мо", "ки"]),
@@ -525,8 +661,8 @@ private def checkAffectionListening (markdown : String) : IO Unit := do
 
 private def checkSoundRatings (markdown : String) : IO Unit := do
   let sectionLines := (markdown.splitOn "\n").dropWhile (fun line => line.trimAscii.toString != "### Оценка звучания")
-  let rows := (sectionLines.tail.takeWhile (!·.startsWith ">")).filterMap fun line => do
-    let [code, _, first, second] := cells line | none
+  let rows ← strictTableValues sectionLines.tail 4 fun row => do
+    let [code, _, first, second] := row | none
     return (code, ← codeWord first, ← codeWord second)
   require (rows.map (fun (code, _, _) => code) == ["order", "voice", "object", "invitation"])
     "Нужны четыре пары для оценки звучания."
@@ -558,10 +694,10 @@ private def checkSoundRatings (markdown : String) : IO Unit := do
   IO.println s!"Звучание: {rows.length} пары для оценки сверены с грамматическими моделями."
 
 private def checkSpatialAnswers (markdown : String) : IO Unit := do
-  let rows (heading : String) := (sectionLines markdown heading).filterMap fun line => do
-    let [question, full, short] := cells line | none
+  let rows (heading : String) := strictTableValues (sectionLines markdown heading) 3 fun row => do
+    let [question, full, short] := row | none
     return (← codeWord question, ← codeWord full, ← codeWord short)
-  let direct := rows "### Краткие ответы о месте"
+  let direct ← rows "### Краткие ответы о месте"
   require (direct.length == 4) "Нужны четыре примера краткого ответа о месте."
   for (question, full, short) in direct do
     let context := SpatialAnswers.readQuestion (spokenTokens question)
@@ -571,7 +707,7 @@ private def checkSpatialAnswers (markdown : String) : IO Unit := do
       s!"Ответ «{short}» на «{question}» не даёт полной реплики «{full}»."
     require (SpatialAnswers.compact context fullWords == shortWords && shortWords.length == 1)
       s!"Сокращение «{full}» до «{short}» не подтверждено."
-  let several := rows "### Если открыты два вопроса о месте"
+  let several ← rows "### Если открыты два вопроса о месте"
   require (several.map (fun (_, _, reply) => (tokens reply).length) == [2, 5, 1])
     "В примерах конкурирующих вопросов нужны ответ с предлогом, полная реплика и одно слово."
   for (questions, full, reply) in several do
@@ -631,11 +767,14 @@ private def checkSpatialReplyProfiles : IO Unit := do
   IO.println s!"Два вопроса о месте: {bareCount} ответов в одно слово, {markedCount} с предлогом, {fullCount} полных."
 
 private def checkTransferAnswers (markdown : String) : IO Unit := do
-  let rows := ["### Короткие ответы о передаче", "#### Когда в вопросе есть бэло"].flatMap fun heading =>
-    let sectionLines := (markdown.splitOn "\n").dropWhile (·.trimAscii.toString != heading)
-    (sectionLines.tail.takeWhile (!·.startsWith "#")).filterMap fun line => do
-      let question :: full :: short :: _ := cells line | none
-      return (← codeWord question, ← codeWord full, ← codeWord short)
+  let decode (row : List String) : Option (String × String × String) := do
+    let question :: full :: short :: _ := row | none
+    return (← codeWord question, ← codeWord full, ← codeWord short)
+  let first ← strictTableValues (sectionLines markdown "### Короткие ответы о передаче") 4 decode
+  let second ← strictTableValues (sectionLines markdown "#### Когда в вопросе есть бэло") 3 fun row => do
+    let [question, full, short] := row | none
+    return (← codeWord question, ← codeWord full, ← codeWord short)
+  let rows := first ++ second
   require (rows.length == 13) "В передаче нужны примеры с повтором и ограничением."
   let mut removed := 0
   for (question, full, short) in rows do
@@ -741,10 +880,10 @@ private def checkRecurringTransferAnswers : IO Unit := do
 private def checkTimeAnswers (markdown : String) : IO Unit := do
   let sectionLines := (markdown.splitOn "\n").dropWhile (fun line =>
     line.trimAscii.toString != "#### Краткий ответ на «когда?»")
-  let rows := (sectionLines.tail.takeWhile (!·.startsWith "#")).filterMap fun line => do
-    let [question, full, short, _] := cells line | none
+  let rows ← strictTableValues sectionLines.tail 4 fun row => do
+    let [question, full, short, _] := row | none
     return (← codeWord question, ← codeWord full, ← codeWord short)
-  require (!rows.isEmpty) "Не найдены краткие ответы на «когда?»."
+  require (rows.length == 3) "Нужны все три кратких ответа на «когда?»."
   let mut removed := 0
   let junctions := fun words => (Phonology.sharedVowelBoundaries words).length
   for (question, full, short) in rows do
@@ -761,10 +900,10 @@ private def checkTimeAnswers (markdown : String) : IO Unit := do
 private def checkPolarityAnswers (markdown : String) : IO Unit := do
   let sectionLines := (markdown.splitOn "\n").dropWhile (fun line =>
     line.trimAscii.toString != "### Короткие ответы")
-  let rows := (sectionLines.tail.takeWhile (!·.startsWith "#")).filterMap fun line => do
-    let [question, short, full, _] := cells line | none
+  let rows ← strictTableValues sectionLines.tail 4 fun row => do
+    let [question, short, full, _] := row | none
     return (← codeWord question, ← codeWord short, ← codeWord full)
-  require (!rows.isEmpty) "Не найдены примеры ответов ла и ли."
+  require (rows.length == 5) "Нужны все пять примеров ответов ла и ли."
   for (question, short, full) in rows do
     let context := PolarityAnswers.readContext (spokenTokens question)
     let fullWords := tokens full
@@ -779,10 +918,10 @@ private def checkPolarityAnswers (markdown : String) : IO Unit := do
 private def checkReplyCorrections (markdown : String) : IO Unit := do
   let sectionLines := (markdown.splitOn "\n").dropWhile (fun line =>
     line.trimAscii.toString != "### Поправка в ответе")
-  let rows := sectionLines.tail.takeWhile (!·.startsWith "#") |>.filterMap fun line => do
-    let [question, reply, full, _] := cells line | none
+  let rows ← strictTableValues sectionLines.tail 4 fun row => do
+    let [question, reply, full, _] := row | none
     return (← codeWord question, ← codeWord reply, ← codeWord full)
-  require (!rows.isEmpty) "Не найдены примеры поправок к общему вопросу."
+  require (rows.length == 7) "Нужны все семь примеров поправок к общему вопросу."
   for (question, reply, full) in rows do
     let context := PolarityAnswers.readContext (spokenTokens question)
     let some clause := Syntax.parse (tokens full) |
@@ -797,10 +936,10 @@ private def checkReplyCorrections (markdown : String) : IO Unit := do
 private def checkShortQuestions (markdown : String) : IO Unit := do
   let sectionLines := (markdown.splitOn "\n").dropWhile (fun line =>
     line.trimAscii.toString != "### Когда в вопросе можно опустить а")
-  let rows := (sectionLines.tail.takeWhile (!·.startsWith "#")).filterMap fun line => do
-    let [full, short, answer, expanded] := cells line | none
+  let rows ← strictTableValues sectionLines.tail 4 fun row => do
+    let [full, short, answer, expanded] := row | none
     return (← codeWord full, ← codeWord short, ← codeWord answer, ← codeWord expanded)
-  require (!rows.isEmpty) "Не найдены примеры вопросов со скрытым адресатом."
+  require (rows.length == 4) "Нужны все четыре примера вопросов со скрытым адресатом."
   let mut removed := 0
   let junctions := fun words => (Phonology.sharedVowelBoundaries words).length
   for (full, short, answer, expanded) in rows do
@@ -829,10 +968,17 @@ private def checkShortQuestions (markdown : String) : IO Unit := do
   IO.println s!"Проверено коротких вопросов — {rows.length}, убрано стыков — {removed}."
 
 private def checkAddressedYesNoQuestions (markdown : String) : IO Unit := do
-  let rows := (sectionLines markdown "### Вопрос да или нет без местоимения").filterMap fun line => do
-    let [full, short, _, audience] := cells line | none
-    return (← codeWord full, ← codeWord short, audience)
-  require (!rows.isEmpty) "Не найдены примеры коротких вопросов да или нет."
+  let table := sectionLines markdown "### Вопрос да или нет без местоимения"
+  let tableRows ← strictTableRows table 4
+  require (tableRows.length == 7) "Таблица вопросов да или нет должна содержать семь проверяемых строк."
+  let rows ← tableRows.mapM fun row => do
+    let [full, short, _, audience] := row |
+      throw (IO.userError "Строка вопроса да или нет должна содержать четыре столбца.")
+    let some full := codeWord full |
+      throw (IO.userError s!"Полный вопрос не записан отдельным кодовым выражением: {full}")
+    let some short := codeWord short |
+      throw (IO.userError s!"Короткий вопрос не записан отдельным кодовым выражением: {short}")
+    return (full, short, audience)
   let mut matchingReads := 0
   for (full, short, audience) in rows do
     let active : Laiu.Directives.Addressee ← match audience with
@@ -846,19 +992,29 @@ private def checkAddressedYesNoQuestions (markdown : String) : IO Unit := do
     let sameForm := if elision then fullWords == "а" :: shortWords else fullWords == shortWords
     let fullReading := Laiu.YesNoQuestions.parse fullWords
     let shortReading := Laiu.YesNoQuestions.parseAddressed (some active) shortWords
-    if fullReading.isSome && shortReading.isSome then matchingReads := matchingReads + 1
+    if sameSuccessfulParse fullReading shortReading then matchingReads := matchingReads + 1
     require (sameForm && fullWords.getLast? == shortWords.getLast? &&
       (fullWords.getLast?.bind Laiu.Particles.readQuestion).isSome && fullReading.isSome &&
       shortReading == fullReading && (if elision then shortWords.length + 1 == fullWords.length else shortWords == fullWords))
       s!"Сокращение «{short}» должно сохранять вопрос «{full}» и убирать только местоимение одного собеседника."
+    if let some reading := fullReading then
+      require (Laiu.YesNoQuestions.renderAddressed (some active) reading == shortWords)
+        s!"Краткая форма «{short}» не воспроизводится из разобранного значения полного вопроса."
     checkSpeechGroup "Вопросительные слова.md" shortWords
   IO.println s!"Вопросы да или нет: обе формы успешно разобраны и их типизированные структуры совпали в {matchingReads} случаях; короткое звучание проверено отдельно."
 
 private def checkTemporalAdverbs (markdown : String) : IO Unit := do
-  let rows := (markdown.splitOn "\n").filterMap fun line => do
-    let [last, first, counts, preferred] := cells line | none
-    return (← codeWord last, ← codeWord first, counts, preferred)
-  require (!rows.isEmpty) "Не найдены примеры порядка наречий времени."
+  let table := sectionLines markdown "### Где поставить время в устной речи"
+  let tableRows ← strictTableRows table 4
+  require (tableRows.length == 10) "В таблице порядка времени ожидаются десять проверяемых строк."
+  let rows ← tableRows.mapM fun row => do
+    let [last, first, counts, preferred] := row |
+      throw (IO.userError "Строка порядка времени должна содержать четыре столбца.")
+    let some last := codeWord last |
+      throw (IO.userError s!"Форма времени не записана отдельным кодовым выражением: {last}")
+    let some first := codeWord first |
+      throw (IO.userError s!"Форма времени не записана отдельным кодовым выражением: {first}")
+    return (last, first, counts, preferred)
   for (last, first, counts, preferred) in rows do
     let atEnd := spokenTokens last
     let atStart := spokenTokens first
@@ -880,10 +1036,10 @@ private def checkTemporalAdverbs (markdown : String) : IO Unit := do
 private def checkBriefDuration (markdown : String) : IO Unit := do
   let sectionLines := (markdown.splitOn "\n").dropWhile (fun line =>
     line.trimAscii.toString != "## Короткая длительность")
-  let rows := sectionLines.tail.takeWhile (!·.startsWith "#") |>.filterMap fun line => do
-    let [bare, full, _] := cells line | none
+  let rows ← strictTableValues sectionLines.tail 3 fun row => do
+    let [bare, full, _] := row | none
     return (← codeWord bare, ← codeWord full)
-  require (!rows.isEmpty) "Не найдены примеры короткой длительности."
+  require (rows.length == 3) "Нужны все три примера короткой длительности."
   for (bare, full) in rows do
     let bareWords := spokenTokens bare
     let fullWords := spokenTokens full
@@ -900,10 +1056,10 @@ private def checkTimeCompaction (markdown : String) : IO Unit := do
   let sectionLines := (markdown.splitOn "\n").dropWhile (fun line =>
     line.trimAscii.toString != "### Когда частицу можно опустить")
   let body := sectionLines.tail.takeWhile (!·.startsWith "#")
-  let rows := body.filterMap fun line => do
-    let [original, short, time] := cells line | none
+  let rows ← strictTableValues body 3 fun row => do
+    let [original, short, time] := row | none
     return (← codeWord original, ← codeWord short, time)
-  require (!rows.isEmpty) "Не найдены примеры сокращения частиц времени."
+  require (rows.length == 4) "Нужны все четыре примера сокращения частиц времени."
   for (original, short, time) in rows do
     let fullWords := spokenTokens original
     let some utterance := TemporalAdverbs.parse fullWords |
@@ -929,8 +1085,8 @@ private def checkTimeCompaction (markdown : String) : IO Unit := do
 private def checkNearTimeExamples (markdown : String) : IO Unit := do
   let sectionLines := (markdown.splitOn "\n").dropWhile (fun line =>
     line.trimAscii.toString != "### Близкое время в начале и в конце")
-  let rows := (sectionLines.tail.takeWhile (!·.startsWith "#")).filterMap fun line => do
-    let [bare, final, initial] := cells line | none
+  let rows ← strictTableValues sectionLines.tail 3 fun row => do
+    let [bare, final, initial] := row | none
     return (← codeWord bare, ← codeWord final, ← codeWord initial)
   let topics : List TemporalAdverbs.Adverb := [.at .soon, .at .recently]
   require (rows.length == topics.length) "Нужны тройки со «скоро» и «недавно»."
@@ -963,8 +1119,8 @@ private def personalPronouns : List Syntax.Person := Syntax.Person.all
 private def checkClearPronouns (markdown : String) : IO Unit := do
   let lines := (markdown.splitOn "\n").dropWhile fun line =>
     line.trimAscii.toString != "### Число и обращение без долготы"
-  let rows := lines.tail.takeWhile (!·.startsWith "#") |>.filterMap fun line => do
-    let [standard, explicit, _] := cells line | none
+  let rows ← strictTableValues lines.tail 3 fun row => do
+    let [standard, explicit, _] := row | none
     return (← codeWord standard, ← codeWord explicit)
   let expected := personalPronouns.filterMap fun person =>
     if person.clearWord == person.word then none else some (person.word, person.clearWord)
@@ -1009,10 +1165,10 @@ private def checkClearPronouns (markdown : String) : IO Unit := do
 private def checkPossessives (markdown : String) : IO Unit := do
   let lines := (markdown.splitOn "\n").dropWhile fun line =>
     line.trimAscii.toString != "### Короткие формы с местоимениями"
-  let rows := lines.tail.takeWhile (!·.startsWith "#") |>.filterMap fun line => do
-    let [full, short, _] := cells line | none
+  let rows ← strictTableValues lines.tail 3 fun row => do
+    let [full, short, _] := row | none
     return (← codeWord full, ← codeWord short)
-  require (!rows.isEmpty) "Не найдены примеры короткой принадлежности."
+  require (rows.length == 7) "Нужны все семь примеров короткой принадлежности."
   for (full, short) in rows do
     let some group := Possessives.parseGroup (tokens full) |
       throw (IO.userError s!"Не удалось разобрать группу «{full}».")
@@ -1253,8 +1409,8 @@ private def checkNearTimeProfiles : IO Unit := do
 
 private def checkTimedDuration (markdown : String) : IO Unit := do
   let sectionLines := (markdown.splitOn "\n").dropWhile (·.trimAscii.toString != "### Когда и ненадолго")
-  let rows := sectionLines.tail.takeWhile (!·.startsWith "#") |>.filterMap fun line => do
-    let [full, short, _] := cells line | none
+  let rows ← strictTableValues sectionLines.tail 3 fun row => do
+    let [full, short, _] := row | none
     return (← codeWord full, ← codeWord short)
   require (rows.length == 5) "Нужны пять примеров длительности с указанием времени."
   for (full, short) in rows do
@@ -1320,10 +1476,15 @@ private def checkTimedDuration (markdown : String) : IO Unit := do
   IO.println s!"Время и длительность: {checked} форм, сокращено — {shortened}, сохранена частица для стыка — {keptForSpeech}, отклонено противоречий — {conflicts}."
 
 private def checkVoiceExamples (markdown : String) : IO Unit := do
-  let rows := (markdown.splitOn "\n").filterMap fun line => do
-    let [active, passive, anonymous] := (cells line).map (fun cell => (cell.splitOn "`")[1]?) | none
-    return (← active, ← passive, ← anonymous)
-  require (!rows.isEmpty) "В заметке о залогах нет примеров с тремя вариантами."
+  let sectionLines := (markdown.splitOn "\n").dropWhile (fun line =>
+    line.trimAscii.toString != "## Пассивный залог")
+  let rows ← strictTableValues sectionLines.tail 3 fun row => do
+    let [activeCell, passiveCell, anonymousCell] := row | none
+    let [active] := codeSpans (activeCell.splitOn "`") | none
+    let [passive] := codeSpans (passiveCell.splitOn "`") | none
+    let [anonymous] := codeSpans (anonymousCell.splitOn "`") | none
+    return (active, passive, anonymous)
+  require (rows.length == 3) "Нужны все три примера залога в таблице пассива."
   for (active, passive, anonymous) in rows do
     let some (.active agent patient predicate) := Voice.parse (spokenTokens active) |
       throw (IO.userError s!"Не удалось разобрать актив «{active}».")
@@ -1336,10 +1497,10 @@ private def checkVoiceExamples (markdown : String) : IO Unit := do
 private def checkVoiceTense (markdown : String) : IO Unit := do
   let sectionLines := (markdown.splitOn "\n").dropWhile (fun line =>
     line.trimAscii.toString != "### Люблю или любил")
-  let rows := (sectionLines.tail.takeWhile (!·.startsWith "#")).filterMap fun line => do
-    let [present, past, markedPresent, markedPast] := cells line | none
+  let rows ← strictTableValues sectionLines.tail 4 fun row => do
+    let [present, past, markedPresent, markedPast] := row | none
     return (← codeWord present, ← codeWord past, ← codeWord markedPresent, ← codeWord markedPast)
-  require (!rows.isEmpty) "Не найдены пары настоящего и прошлого при слиянии согласных."
+  require (rows.length == 1) "Нужна единственная пара настоящего и прошлого при слиянии согласных."
   for (present, past, markedPresent, markedPast) in rows do
     let now := spokenTokens present
     let before := spokenTokens past
@@ -1468,8 +1629,8 @@ private def checkDeixis (markdown : String) : IO Unit := do
 private def checkConditionals (markdown : String) : IO Unit := do
   let sectionLines := (markdown.splitOn "\n").dropWhile (fun line =>
     line.trimAscii.toString != "### Условная связь")
-  let rows := (sectionLines.tail.takeWhile (!·.startsWith "#")).filterMap fun line => do
-    let [connector, kind, exampleText, _] := cells line | none
+  let rows ← strictTableValues sectionLines.tail 4 fun row => do
+    let [connector, kind, exampleText, _] := row | none
     return (← codeWord connector, kind, ← codeWord exampleText)
   let [(plain, _, first), (irrealis, _, second)] := rows |
     throw (IO.userError "Нужны две сопоставимые реплики с условием.")
@@ -1496,6 +1657,10 @@ private def checkConditionals (markdown : String) : IO Unit := do
   IO.println "Условные союзы: реплики сверены с моделью и словарём."
 
 private def checkChoices (markdown : String) : IO Unit := do
+  let sectionLines := (markdown.splitOn "\n").dropWhile (fun line =>
+    line.trimAscii.toString != "### Сколько вариантов подходит")
+  let table ← strictTableRows sectionLines.tail 3
+  require (table.length == 3) "Таблица выбора должна содержать все три контрольных случая."
   let rows := (markdown.splitOn "\n").map cells
   let inclusive := Logic.Connector.any
   let exclusive := Logic.Connector.one
@@ -1504,9 +1669,12 @@ private def checkChoices (markdown : String) : IO Unit := do
     "Заголовок таблицы выбора расходится с союзами в Lean."
   for connector in [inclusive, exclusive] do
     checkDistinctWordSound connector.word
-  let observations := rows.filterMap fun row => do
-    let [count, anyResult, oneResult] := row | none
-    return (← count.toNat?, anyResult, oneResult)
+  let observations ← table.mapM fun row => do
+    let [count, anyResult, oneResult] := row |
+      throw (IO.userError "В таблице выбора ожидаются три столбца.")
+    let some count := count.toNat? |
+      throw (IO.userError s!"Не распознано количество в таблице выбора: {count}")
+    pure (count, anyResult, oneResult)
   require (observations.map (fun (count, _, _) => count) == [0, 1, 2])
     "В таблице выбора должны быть случаи с нулём, одним и двумя посещёнными местами."
   for (count, anyResult, oneResult) in observations do
@@ -1519,10 +1687,10 @@ private def checkChoices (markdown : String) : IO Unit := do
 private def checkCoordination (markdown : String) : IO Unit := do
   let lines := (markdown.splitOn "\n").dropWhile fun line =>
     line.trimAscii.toString != "### Несколько действий одного участника"
-  let rows := lines.tail.takeWhile (!·.startsWith "#") |>.filterMap fun line => do
-    let [full, short, _] := cells line | none
+  let rows ← strictTableValues lines.tail 3 fun row => do
+    let [full, short, _] := row | none
     return (← codeWord full, ← codeWord short)
-  require (!rows.isEmpty) "Не найдены примеры с общим подлежащим."
+  require (rows.length == 5) "Нужны все пять примеров с общим подлежащим."
   for (full, short) in rows do
     let words := tokens full
     let some connector := words.findSome? Logic.readConnector |
@@ -1538,10 +1706,10 @@ private def checkCoordination (markdown : String) : IO Unit := do
 
 private def checkDirectives (markdown : String) : IO Unit := do
   let sectionLines := (markdown.splitOn "\n").dropWhile (·.trimAscii.toString != "## Побуждение")
-  let rows := sectionLines.tail.takeWhile (!·.startsWith "#") |>.filterMap fun line => do
-    let [address, full, short] := cells line | none
+  let rows ← strictTableValues sectionLines.tail 3 fun row => do
+    let [address, full, short] := row | none
     return (← codeWord address, ← codeWord full, ← codeWord short)
-  require (!rows.isEmpty) "В модальности не найдены примеры кратких побуждений."
+  require (rows.length == 3) "Нужны все три примера кратких побуждений."
   for (address, full, short) in rows do
     let some addressee := Directives.readAddressee address |
       throw (IO.userError s!"Неизвестный адресат «{address}».")
@@ -1595,8 +1763,8 @@ private def checkRestrictions (grammar : String) : IO Unit := do
   let sectionLines := (grammar.splitOn "\n").dropWhile (fun line =>
     line.trimAscii.toString != "### Только одна группа")
   let lines := sectionLines.tail.takeWhile (!·.startsWith "#")
-  let rows := lines.filterMap fun line => do
-    let [exampleText, expected, _] := cells line | none
+  let rows ← strictTableValues sectionLines.tail 3 fun row => do
+    let [exampleText, expected, _] := row | none
     return (← codeWord exampleText, expected)
   require (rows.map Prod.snd == ["исполнитель", "предмет", "получатель", "источник", "действие", "исполнитель"])
     "В таблице бэло должны быть все области действия и пример с отрицанием."
@@ -1609,10 +1777,11 @@ private def checkRestrictions (grammar : String) : IO Unit := do
       Restriction.render reading == some words)
       s!"«{exampleText}» меняет область действия, отрицание или порядок слов."
     checkSpeechGroup "Фразы с бэло" words
-  let questions := lines.flatMap (fun line => codeSpans (line.splitOn "`")) |>.filterMap fun text =>
-    let words := spokenTokens text
-    if words.getLast? == some "эм" && words.contains marker then some words else none
-  let [question] := questions | throw (IO.userError "Нужен один вопрос с бэло в примерах.")
+  let questions := lines.flatMap (fun line => codeSpans (line.splitOn "`"))
+    |>.filter (fun text => text.contains '?' && (spokenTokens text).contains marker)
+  let [questionText] := questions | throw (IO.userError "Нужен один вопрос с бэло в примерах.")
+  let question := spokenTokens questionText
+  require (question.getLast? == some "эм") "Вопрос с бэло должен заканчиваться на эм."
   let read := Restriction.parse question.dropLast
   require (read.bind Restriction.Reading.scope == some .item)
     "В вопросе-предложении бэло должно ограничивать предмет."
@@ -1666,12 +1835,12 @@ private def checkAffection (grammar : String) : IO Unit := do
   checkNewRoot eye [eye, Morphology.attach eye "ам", Morphology.affectionateForm eye]
     (syllables := 1) (closedSyllables := 0)
   let nicknameLines := sectionLines grammar "### Ласковые прозвища"
-  let rows := nicknameLines.filterMap fun line => do
-    let [base, address, syllables] := cells line | none
+  let rows ← strictTableValues nicknameLines 3 fun row => do
+    let [base, address, syllables] := row | none
     let noun ← (tokens base).head?.bind codeWord
     let nickname ← (tokens address).head?.bind codeWord
     return (noun, nickname, syllables)
-  require (rows.length >= 6 && (rows.map (·.1)).eraseDups.length == rows.length)
+  require (rows.length == 8 && (rows.map (·.1)).eraseDups.length == rows.length)
     "В справочнике должны быть разные примеры ласковых прозвищ."
   for (noun, nickname, syllables) in rows do
     require (Morphology.readAffectionateAddress [nickname] == some noun &&
@@ -1679,10 +1848,14 @@ private def checkAffection (grammar : String) : IO Unit := do
         (syllables.splitOn "·").length == Phonology.syllableCount nickname)
       s!"Неверная основа или число слогов у «{nickname}»."
   let phrases := nicknameLines.flatMap (fun line => codeSpans (line.splitOn "`"))
-  let addressed := phrases.filterMap fun phrase => do
-    let [address, message] := (speechGroups phrase).filter (!·.isEmpty) | none
-    let noun ← Morphology.readAffectionateAddress address
-    return (noun, message)
+    |>.filter (·.contains ',')
+  require (phrases.length == 3) "В блоке ласковых реплик должны быть три фразы."
+  let addressed ← phrases.mapM fun phrase => do
+    let [address, message] := (speechGroups phrase).filter (!·.isEmpty) |
+      throw (IO.userError s!"Неверно разделены ласковое обращение и реплика «{phrase}».")
+    let some noun := Morphology.readAffectionateAddress address |
+      throw (IO.userError s!"Не разобрано ласковое обращение «{String.intercalate " " address}».")
+    pure (noun, message)
   require (addressed == [("ну", ["и", "мил", "а"]), ("вим", ["мо", "но"]),
       ("ари", ["ила", "мо", "ки"])])
     "Изменились прозвища или содержание ласковых реплик."
@@ -1704,22 +1877,21 @@ private def checkRepetitions (numbers modality questions : String) : IO Unit := 
   for form in family do
     require (!(matchesWords earlier (wordProfile form) 1 || matchesWords earlier (wordProfile form) 2))
       s!"Счёт «{form}» совпадает с прежней формой или сочетанием двух слов."
-  let examples := (numbers.splitOn "\n").filterMap fun line => do
-    let [first, quantity] := cells line | none
+  let examples ← strictTableValues (sectionLines numbers "## Сколько раз") 2 fun row => do
+    let [first, quantity] := row | none
     let text ← codeWord first
-    if text.endsWith Morphology.repetitionSuffix then
-      return (tokens text, ← (quantity.replace " " "").toNat?)
-    else none
+    return (tokens text, ← (quantity.replace " " "").toNat?)
   require (examples.length == 5 && examples.all (fun (parts, number) =>
       Repetitions.parse parts == some number && Repetitions.spell number == parts))
     "Таблица числа повторений расходится с Lean."
-  let countedAttempts := (modality.splitOn "\n").filterMap fun line => do
-    let [first, _] := cells line | none
-    let phrase ← codeWord first
+  let attemptExamples ← strictTableValues (sectionLines modality "### Сколько было попыток") 2 fun row => do
+    let [first, _] := row | none
+    codeWord first
+  let countedAttempts ← attemptExamples.mapM fun phrase => do
     let parts := tokens phrase
-    if parts.contains Attempt.word && parts.any (·.endsWith Morphology.repetitionSuffix) then
-      (Repetitions.parseAttempt parts).map (fun reading => (reading.attempts, reading.targetOccurrences))
-    else none
+    let some reading := Repetitions.parseAttempt parts |
+      throw (IO.userError s!"Не разобран пример счёта попыток «{phrase}».")
+    pure (reading.attempts, reading.targetOccurrences)
   require (countedAttempts == [(some 2, none), (none, some 1), (some 2, some 1)])
     "Примеры счёта попыток меняют область действия."
   let question := (questions.splitOn "\n").flatMap (fun line => codeSpans (line.splitOn "`")) |>.find?
@@ -1755,23 +1927,24 @@ private def checkRepetitionProfiles : IO Unit := do
 private def checkRecurrence (adverbs modality : String) : IO Unit := do
   let root := Repetitions.againWord
   checkNewRoot root [root]
-  let rows := (adverbs.splitOn "\n").filterMap fun line => do
-    let [written, _] := cells line | none
-    let phrase ← codeWord written
-    if (tokens phrase).contains root then
-      (Repetitions.parseModifiedMovement (tokens phrase)).map fun (movement, modifiers) =>
-        (movement.time, movement.negative, modifiers.again)
-    else none
+  let movementExamples ← strictTableValues (sectionLines adverbs "### Снова и всё ещё") 2 fun row => do
+    let [written, _] := row | none
+    codeWord written
+  let movementRows := movementExamples.filter (fun phrase => (tokens phrase).contains root)
+  let rows ← movementRows.mapM fun phrase => do
+    let some (movement, modifiers) := Repetitions.parseModifiedMovement (tokens phrase) |
+      throw (IO.userError s!"Не разобран пример повторного действия «{phrase}».")
+    pure (movement.time, movement.negative, modifiers.again)
   require (rows == [(.past, false, true), (.future, false, true), (.future, true, true)] &&
       adverbs.contains "`и ки ки`")
     "В примерах со словом «снова» перепутаны время, отрицание или продолжение."
-  let attempts := (modality.splitOn "\n").filterMap fun line => do
-    let [written, _] := cells line | none
-    let phrase ← codeWord written
-    if (tokens phrase).contains root then
-      (Repetitions.parseModifiedAttempt (tokens phrase)).map fun reading =>
-        (reading.attempts.again, reading.target.again, reading.clause.target.person)
-    else none
+  let attemptExamples ← strictTableValues (sectionLines modality "### Ещё одна попытка") 2 fun row => do
+    let [written, _] := row | none
+    codeWord written
+  let attempts ← attemptExamples.mapM fun phrase => do
+    let some reading := Repetitions.parseModifiedAttempt (tokens phrase) |
+      throw (IO.userError s!"Не разобран пример повторной попытки «{phrase}».")
+    pure (reading.attempts.again, reading.target.again, reading.clause.target.person)
   require (attempts == [(true, false, .speaker), (false, true, .speaker), (false, true, .listener)])
     "Область действия «снова» в примерах попытки расходится с разбором."
   let invitation := (modality.splitOn "\n").flatMap (fun line => codeSpans (line.splitOn "`")) |>.find?
@@ -1823,8 +1996,8 @@ private def checkRecurrenceProfiles : IO Unit := do
 private def checkRepeatQuestions (markdown : String) : IO Unit := do
   let sectionLines := (markdown.splitOn "\n").dropWhile (fun line =>
     line.trimAscii.toString != "### Ещё раз")
-  let rows := (sectionLines.tail.takeWhile (!·.startsWith "#")).filterMap fun line => do
-    let [action, short, full] := cells line | none
+  let rows ← strictTableValues sectionLines.tail 3 fun row => do
+    let [action, short, full] := row | none
     return (← codeWord action, ← codeWord short, ← codeWord full)
   require (rows.length == 8) "В разделе «Ещё раз» нужны вопросы о движении и передаче."
   let mut saved := 0
@@ -1875,11 +2048,10 @@ private def checkRepeatQuestionProfiles : IO Unit := do
       RepeatQuestions.full (.movement other)) "В вопросе с другим исполнителем пропущено подлежащее."
 
 private def checkQuantifiedRepeatQuestions (markdown : String) : IO Unit := do
-  let rows := (markdown.splitOn "\n").dropWhile (·.trimAscii.toString != "#### Повтор с квантором")
-    |>.tail.takeWhile (!·.startsWith "#")
-    |>.filterMap fun line => do
-      let [reference, short, full] := cells line | none
-      return (← codeWord reference, ← codeWord short, ← codeWord full)
+  let sectionLines := (markdown.splitOn "\n").dropWhile (·.trimAscii.toString != "#### Повтор с квантором")
+  let rows ← strictTableValues sectionLines.tail 3 fun row => do
+    let [reference, short, full] := row | none
+    return (← codeWord reference, ← codeWord short, ← codeWord full)
   require (rows.length == 5) "Нужно пять примеров повторных вопросов с кванторами."
   for (reference, short, full) in rows do
     let some before@(.quantified _) := Dialogue.Clause.parse (tokens reference) |
@@ -1957,11 +2129,10 @@ private def checkQuantifiedRepeatQuestions (markdown : String) : IO Unit := do
   IO.println s!"Повтор с кванторами: {rows.length} примеров, {checked} сокращений, убрано слов — {saved}."
 
 private def checkContinuingQuestions (markdown : String) : IO Unit := do
-  let rows := (markdown.splitOn "\n").dropWhile (·.trimAscii.toString != "### Всё ещё?")
-    |>.tail.takeWhile (!·.startsWith "#")
-    |>.filterMap fun line => do
-      let [reference, short, full] := cells line | none
-      return (← codeWord reference, ← codeWord short, ← codeWord full)
+  let sectionLines := (markdown.splitOn "\n").dropWhile (·.trimAscii.toString != "### Всё ещё?")
+  let rows ← strictTableValues sectionLines.tail 3 fun row => do
+    let [reference, short, full] := row | none
+    return (← codeWord reference, ← codeWord short, ← codeWord full)
   require (rows.length == 6) "Нужно шесть примеров короткого вопроса о продолжении."
   for (reference, short, full) in rows do
     let some before := Dialogue.Clause.parse (tokens reference) |
@@ -2047,11 +2218,10 @@ private def checkContinuingQuestions (markdown : String) : IO Unit := do
   IO.println s!"Вопросы о продолжении: {rows.length} примеров и {checked} форм, сокращено — {shortened}, уточнения сохранены в {retainedCount}, убрано слов — {saved}."
 
 private def checkSeveralActions (markdown : String) : IO Unit := do
-  let rows := (markdown.splitOn "\n").dropWhile (·.trimAscii.toString != "#### Несколько действий в разговоре")
-    |>.tail.takeWhile (!·.startsWith "#")
-    |>.filterMap fun line => do
-      let [context, short, full] := cells line | none
-      return (← codeWord context, ← codeWord short, ← codeWord full)
+  let sectionLines := (markdown.splitOn "\n").dropWhile (·.trimAscii.toString != "#### Несколько действий в разговоре")
+  let rows ← strictTableValues sectionLines.tail 3 fun row => do
+    let [context, short, full] := row | none
+    return (← codeWord context, ← codeWord short, ← codeWord full)
   let read (words : List String) : IO Dialogue.Clause :=
     match Dialogue.Clause.parse words with
     | some clause => pure clause
@@ -2126,8 +2296,8 @@ private def checkSeveralActions (markdown : String) : IO Unit := do
 private def checkAdditionReplies (markdown : String) : IO Unit := do
   let sectionLines := (markdown.splitOn "\n").dropWhile (fun line =>
     line.trimAscii.toString != "### Я тоже")
-  let rows := sectionLines.tail.takeWhile (!·.startsWith "#") |>.filterMap fun line => do
-    let [reference, reply, full] := cells line | none
+  let rows ← strictTableValues sectionLines.tail 3 fun row => do
+    let [reference, reply, full] := row | none
     return (← codeWord reference, ← codeWord reply, ← codeWord full)
   require (rows.length == 7) "В разделе «Я тоже» нужны семь примеров."
   let mut saved := 0
@@ -2277,13 +2447,13 @@ private def checkActivityRoles (markdown : String) : IO Unit := do
   let shorter := "" :: (alphabet.map String.singleton ++ alphabet.flatMap fun first =>
     alphabet.map fun second => String.ofList [first, second])
   require (!shorter.any fits) "Для ролей в действующем словаре найдено более короткое окончание."
-  let examples := (markdown.splitOn "\n").filterMap fun line => do
-    let [_, _, _] := cells line | none
-    let [verb, agent, role] := codeSpans (line.splitOn "`") | none
-    if role.endsWith Morphology.activityRoleSuffix && (Morphology.verbs.contains verb) then
-      some (verb, agent, role)
-    else none
-  require (!examples.isEmpty && examples.all (fun (verb, agent, role) =>
+  let examples ← strictTableValues (sectionLines markdown "## Суффикс -эвэ (роль)") 3 fun row => do
+    let [action, agent, role] := row | none
+    let [verb] := codeSpans (action.splitOn "`") | none
+    let [agent] := codeSpans (agent.splitOn "`") | none
+    let [role] := codeSpans (role.splitOn "`") | none
+    return (verb, agent, role)
+  require (examples.length == 4 && examples.all (fun (verb, agent, role) =>
     agent == verb ++ "ур" && Morphology.readActivityRole role == some ⟨verb, false⟩))
     "Таблица ролей в разделе словообразования расходится с Lean."
   let legacy := Morphology.verbs.map (Morphology.attach · "урри")
@@ -2298,13 +2468,14 @@ private def checkAttempt (markdown : String) : IO Unit := do
   let family := Morphology.basicReservedForms.filter (·.startsWith root) |>.eraseDups
   require (family.length == 13) "В словаре не совпадают производные глагола попытки."
   checkNewRoot root family
-  let rows := (markdown.splitOn "\n").filterMap fun line => do
-    let [fullCell, shortCell, _] := cells line | none
+  let attemptSection := sectionLines markdown "## Попытка"
+  let attemptTable := tableAfterHeader attemptSection "| Полная запись | Краткая запись | Значение |"
+  let rows ← strictTableValues attemptTable 3 fun row => do
+    let [fullCell, shortCell, _] := row | none
     let full ← codeWord fullCell
-    if (tokens full).contains root && (tokens full).contains "тэ" then
-      return (full, codeWord shortCell)
-    else none
-  require (rows.any (·.2.isNone) && rows.any (·.2.isSome)) "Не найдены оба типа записей попытки."
+    return (full, codeWord shortCell)
+  require (rows.length == 8 && rows.filter (·.2.isNone) ==
+    [("и мэру тэ а ки лу эт", none)]) "В таблице попытки должны быть семь сокращений и одна рамка с другим исполнителем."
   let mut saved := 0
   for (full, shortened) in rows do
     let expanded := tokens full
@@ -2319,18 +2490,18 @@ private def checkAttempt (markdown : String) : IO Unit := do
       checkSpeechGroup "Модальность.md" words
       saved := saved + (expanded.length - words.length)
     | none =>
-      require (clause.head.person != clause.target.person && (Attempt.compact clause).contains "тэ" &&
+      require (full == "и мэру тэ а ки лу эт" && clause.head.person != clause.target.person && (Attempt.compact clause).contains "тэ" &&
         Attempt.parse (expanded.filter (!["тэ", "эт"].contains ·)) == none)
         s!"«{full}» допускает смену исполнителя без рамки."
   IO.println s!"Попытка в справочнике: {rows.length} примеров, сэкономлено {saved} слов."
 
 private def checkPreference (markdown : String) : IO Unit := do
   let sectionLines := (markdown.splitOn "\n").dropWhile (·.trimAscii.toString != "### Если хочешь")
-  let rows := sectionLines.tail.takeWhile (!·.startsWith "#") |>.filterMap fun line => do
-    let [proposal, short, full] := codeSpans (line.splitOn "`") | none
-    if !(short.startsWith "им " && full.startsWith "им ") then none
-    else some (proposal, short, full)
-  require (!rows.isEmpty) "В модальности не найдены примеры «если хочешь»."
+  let rows ← strictTableValues sectionLines.tail 3 fun row => do
+    let [proposalCell, shortCell, fullCell] := row | none
+    let [full] := codeSpans (fullCell.splitOn "`") | none
+    return (← codeWord proposalCell, ← codeWord shortCell, full)
+  require (rows.length == 4) "Нужны четыре примера краткого условия «если хочешь»."
   let mut totalSaved := 0
   for (proposal, short, full) in rows do
     let first :: rest := tokens proposal |
@@ -2355,8 +2526,8 @@ private def checkPreference (markdown : String) : IO Unit := do
 
 private def checkNamedPreferences (markdown : String) : IO Unit := do
   let sectionLines := (markdown.splitOn "\n").dropWhile (·.trimAscii.toString != "#### Одно названное действие")
-  let rows := sectionLines.tail.takeWhile (!·.startsWith "#") |>.filterMap fun line => do
-    let [short, full, _] := cells line | none
+  let rows ← strictTableValues sectionLines.tail 3 fun row => do
+    let [short, full, _] := row | none
     return (← codeWord short, ← codeWord full)
   require (rows.length == 4) "Нужны четыре примера с одним названным действием."
   let offered : Preference.Action := ⟨"и", ["му", "лу", "ил", "куа", "а"]⟩
@@ -2446,8 +2617,8 @@ private def checkNamedPreferences (markdown : String) : IO Unit := do
 
 private def checkContinuingPreferenceExamples (markdown : String) : IO Unit := do
   let sectionLines := (markdown.splitOn "\n").dropWhile (·.trimAscii.toString != "##### Продолжение действия")
-  let rows := sectionLines.tail.takeWhile (!·.startsWith "#") |>.filterMap fun line => do
-    let [short, full, _] := cells line | none
+  let rows ← strictTableValues sectionLines.tail 3 fun row => do
+    let [short, full, _] := row | none
     return (← codeWord short, ← codeWord full)
   require (rows.length == 4) "Нужны четыре примера продолжения действия в условии."
   for (short, full) in rows do
@@ -2481,8 +2652,8 @@ private def checkContinuingPreferenceExamples (markdown : String) : IO Unit := d
 
 private def checkSharedPreferenceFrames (markdown : String) : IO Unit := do
   let sectionLines := (markdown.splitOn "\n").dropWhile (·.trimAscii.toString != "#### Рамка с общим подлежащим")
-  let rows := sectionLines.tail.takeWhile (!·.startsWith "#") |>.filterMap fun line => do
-    let [short, full, _] := cells line | none
+  let rows ← strictTableValues sectionLines.tail 3 fun row => do
+    let [short, full, _] := row | none
     return (← codeWord short, ← codeWord full)
   require (rows.length == 4) "Нужны четыре примера рамки с общим подлежащим."
   for (short, full) in rows do
@@ -2497,8 +2668,8 @@ private def checkSharedPreferenceFrames (markdown : String) : IO Unit := do
     checkSpeechGroup "Модальность.md" shortWords
 
   let markedLines := sectionLines.dropWhile (·.trimAscii.toString != "##### Как выделить одно действие")
-  let markedRows := markedLines.tail.takeWhile (!·.startsWith "#") |>.filterMap fun line => do
-    let [selected, full, _] := cells line | none
+  let markedRows ← strictTableValues markedLines.tail 3 fun row => do
+    let [selected, full, _] := row | none
     return (← codeWord selected, ← codeWord full)
   require (markedRows.length == 3) "Нужны три примера выделения одного действия."
   for (selected, full) in markedRows do
@@ -2579,8 +2750,8 @@ private def checkSharedPreferenceFrames (markdown : String) : IO Unit := do
 
 private def checkModalTime (markdown : String) : IO Unit := do
   let sectionLines := (markdown.splitOn "\n").dropWhile (·.trimAscii.toString != "##### Когда можно не повторять время")
-  let rows := sectionLines.tail.takeWhile (!·.startsWith "#") |>.filterMap fun line => do
-    let [full, shorter, _] := cells line | none
+  let rows ← strictTableValues sectionLines.tail 3 fun row => do
+    let [full, shorter, _] := row | none
     return (← codeWord full, ← codeWord shorter)
   require (rows.length == 4) "Нужны четыре примера опущенного времени внутри условия."
   for (full, shorter) in rows do
@@ -2616,8 +2787,8 @@ private def checkModalTime (markdown : String) : IO Unit := do
 
 private def checkScopedModalTime (markdown : String) : IO Unit := do
   let sectionLines := (markdown.splitOn "\n").dropWhile (·.trimAscii.toString != "##### Время всей группы")
-  let rows := sectionLines.tail.takeWhile (!·.startsWith "#") |>.filterMap fun line => do
-    let [full, short, _] := cells line | none
+  let rows ← strictTableValues sectionLines.tail 3 fun row => do
+    let [full, short, _] := row | none
     return (← codeWord full, ← codeWord short)
   require (rows.length == 3) "Нужны три примера времени всей группы."
   for (full, short) in rows do
@@ -2681,8 +2852,8 @@ private def checkScopedModalTime (markdown : String) : IO Unit := do
 
 private def checkCommonGroupTime (markdown : String) : IO Unit := do
   let sectionLines := (markdown.splitOn "\n").dropWhile (·.trimAscii.toString != "##### Одна частица на несколько действий")
-  let rows := sectionLines.tail.takeWhile (!·.startsWith "#") |>.filterMap fun line => do
-    let [full, short, _] := cells line | none
+  let rows ← strictTableValues sectionLines.tail 3 fun row => do
+    let [full, short, _] := row | none
     return (← codeWord full, ← codeWord short)
   require (rows.length == 3) "Нужны три примера общей частицы времени."
   for (full, short) in rows do
@@ -2757,8 +2928,8 @@ private def checkCommonGroupTime (markdown : String) : IO Unit := do
 
 private def checkLongTimeRuns (markdown : String) : IO Unit := do
   let sectionLines := (markdown.splitOn "\n").dropWhile (·.trimAscii.toString != "##### Когда выгодна новая рамка")
-  let rows := sectionLines.tail.takeWhile (!·.startsWith "#") |>.filterMap fun line => do
-    let [full, short, _] := cells line | none
+  let rows ← strictTableValues sectionLines.tail 3 fun row => do
+    let [full, short, _] := row | none
     return (← codeWord full, ← codeWord short)
   require (rows.length == 2) "Нужны примеры длинных рядов с на и эу."
   for (full, short) in rows do
@@ -2857,8 +3028,8 @@ private def checkSelectiveModalTime : IO Unit := do
 
 private def checkHomogeneousPreferenceExamples (markdown : String) : IO Unit := do
   let sectionLines := (markdown.splitOn "\n").dropWhile (·.trimAscii.toString != "##### Когда можно снять вложенную рамку")
-  let rows := sectionLines.tail.takeWhile (!·.startsWith "#") |>.filterMap fun line => do
-    let [short, full, _] := cells line | none
+  let rows ← strictTableValues sectionLines.tail 3 fun row => do
+    let [short, full, _] := row | none
     return (← codeWord short, ← codeWord full)
   require (rows.length == 2) "Нужны примеры объединения рядов с на и эу."
   for (short, full) in rows do
@@ -2888,8 +3059,8 @@ private def checkHomogeneousPreferenceExamples (markdown : String) : IO Unit := 
 
 private def checkSinglePreferenceScopes (markdown : String) : IO Unit := do
   let sectionLines := (markdown.splitOn "\n").dropWhile (·.trimAscii.toString != "##### Одна рамка вокруг одной группы")
-  let rows := sectionLines.tail.takeWhile (!·.startsWith "#") |>.filterMap fun line => do
-    let [short, full, _] := cells line | none
+  let rows ← strictTableValues sectionLines.tail 3 fun row => do
+    let [short, full, _] := row | none
     return (← codeWord short, ← codeWord full)
   require (rows.length == 3) "Нужны примеры повторной рамки вокруг действия, выбора и части ряда."
   for (short, full) in rows do
@@ -2961,8 +3132,8 @@ private def checkSinglePreferenceScopes (markdown : String) : IO Unit := do
 
 private def checkTimedPreferenceOperands (markdown : String) : IO Unit := do
   let sectionLines := (markdown.splitOn "\n").dropWhile (·.trimAscii.toString != "##### Время действия с дополнением")
-  let rows := sectionLines.tail.takeWhile (!·.startsWith "#") |>.filterMap fun line => do
-    let [short, full, _] := cells line | none
+  let rows ← strictTableValues sectionLines.tail 3 fun row => do
+    let [short, full, _] := row | none
     return (← codeWord short, ← codeWord full)
   require (rows.length == 3) "Нужны три примера времени после рамки с дополнением."
   for (short, full) in rows do
@@ -3027,8 +3198,8 @@ private def checkTimedPreferenceOperands (markdown : String) : IO Unit := do
 
 private def checkNestedPreferenceFrames (markdown : String) : IO Unit := do
   let sectionLines := (markdown.splitOn "\n").dropWhile (·.trimAscii.toString != "##### Действие внутри группы")
-  let rows := sectionLines.tail.takeWhile (!·.startsWith "#") |>.filterMap fun line => do
-    let [selected, full, _] := cells line | none
+  let rows ← strictTableValues sectionLines.tail 3 fun row => do
+    let [selected, full, _] := row | none
     return (← codeWord selected, ← codeWord full)
   require (rows.length == 4) "Нужны четыре примера выделения внутри группы."
   for (selected, full) in rows do
@@ -3108,8 +3279,8 @@ private def checkNestedPreferenceFrames (markdown : String) : IO Unit := do
 
 private def checkQuantifiedClauses (markdown : String) : IO Unit := do
   let sectionLines := (markdown.splitOn "\n").dropWhile (·.trimAscii.toString != "### Кванторы")
-  let rows := sectionLines.tail.takeWhile (!·.startsWith "#") |>.filterMap fun line => do
-    let [written, _] := cells line | none
+  let rows ← strictTableValues sectionLines.tail 2 fun row => do
+    let [written, _] := row | none
     codeWord written
   let all := Quantifiers.Quantity.participation .all
   let each := Quantifiers.Quantity.participation .each
@@ -3203,8 +3374,8 @@ private def checkQuantifiedClauses (markdown : String) : IO Unit := do
 
 private def checkQuantifiedVoice (markdown : String) : IO Unit := do
   let sectionLines := (markdown.splitOn "\n").dropWhile (·.trimAscii.toString != "#### Короткая запись кванторов")
-  let rows := sectionLines.tail.takeWhile (!·.startsWith "#") |>.filterMap fun line => do
-    let [first, second, _] := cells line | none
+  let rows ← strictTableValues sectionLines.tail 3 fun row => do
+    let [first, second, _] := row | none
     return (← codeWord first, ← codeWord second)
   require (rows.length == 4) "Нужны четыре примера выбора залога с кванторами."
   for ((first, chosen), mode) in rows.zip [0, 1, 2, 3] do
@@ -3229,10 +3400,10 @@ private def checkRepeatedNegation (markdown : String) : IO Unit := do
     require (expected.isSome && read long == expected)
       s!"«{String.intercalate " " long}» и «{String.intercalate " " short}» должны иметь один разбор."
   let rows := (markdown.splitOn "\n").dropWhile (·.trimAscii.toString != "### Два `ли` подряд")
-    |>.tail.takeWhile (!·.startsWith "#")
-    |>.filterMap fun line => do
-      let [long, short, _] := cells line | none
-      return (← codeWord long, ← codeWord short)
+    |>.tail
+  let rows ← strictTableValues rows 3 fun row => do
+    let [long, short, _] := row | none
+    return (← codeWord long, ← codeWord short)
   require (rows.length == 5) "Нужны пять примеров с повторением ли."
   for (long, short) in rows do
     let source := spokenTokens long
@@ -3295,8 +3466,8 @@ private def checkRepeatedNegation (markdown : String) : IO Unit := do
 
 private def checkQuantifiedNegation (markdown : String) : IO Unit := do
   let sectionLines := (markdown.splitOn "\n").dropWhile (·.trimAscii.toString != "#### Отрицание внутри квантора")
-  let rows := sectionLines.tail.takeWhile (!·.startsWith "#") |>.filterMap fun line => do
-    let [first, second, _] := cells line | none
+  let rows ← strictTableValues sectionLines.tail 3 fun row => do
+    let [first, second, _] := row | none
     return (← codeWord first, ← codeWord second)
   require (rows.length == 4) "Нужны четыре примера сокращённого отрицания."
   for (first, short) in rows do
@@ -3382,8 +3553,8 @@ private def checkQuantifiedNegation (markdown : String) : IO Unit := do
 
 private def checkAgreements (markdown : String) : IO Unit := do
   let sectionLines := (markdown.splitOn "\n").dropWhile (·.trimAscii.toString != "### Согласие и отказ")
-  let rows := sectionLines.tail.takeWhile (!·.startsWith "#") |>.filterMap fun line => do
-    let [question, response, _] := cells line | none
+  let rows ← strictTableValues sectionLines.tail 3 fun row => do
+    let [question, response, _] := row | none
     return (← codeWord question, ← codeWord response)
   let readings : List (Particles.Answer × Bool × Bool) := [
     (.confirm, true, false), (.deny, true, false), (.confirm, false, false),
@@ -3436,11 +3607,9 @@ private def checkAgreements (markdown : String) : IO Unit := do
   IO.println s!"Согласие и отказ: проверено вопросов — {questions}, ответов — {answers}, примеров — {rows.length}."
 
 private def checkQuantifiedAgreements (markdown : String) : IO Unit := do
-  let rows := (markdown.splitOn "\n").dropWhile (·.trimAscii.toString != "#### Ответ на вопрос с квантором")
-    |>.tail.takeWhile (!·.startsWith "#")
-    |>.filterMap fun line => do
-      let [question, answer, full, _] := cells line | none
-      return (← codeWord question, ← codeWord answer, ← codeWord full)
+  let rows ← strictTableValues (sectionLines markdown "#### Ответ на вопрос с квантором") 4 fun row => do
+    let [question, answer, full, _] := row | none
+    return (← codeWord question, ← codeWord answer, ← codeWord full)
   require (rows.length == 5) "Нужно пять примеров короткого ответа на вопрос с квантором."
   for (question, answer, full) in rows do
     let active := PolarityAnswers.readQuestionedAction [] (spokenTokens question)
@@ -3525,8 +3694,8 @@ private def checkQuantifiedAgreements (markdown : String) : IO Unit := do
 
 private def checkConditionalReplyExamples (markdown : String) : IO Unit := do
   let sectionLines := (markdown.splitOn "\n").dropWhile (·.trimAscii.toString != "#### Да, если хочешь")
-  let rows := sectionLines.tail.takeWhile (!·.startsWith "#") |>.filterMap fun line => do
-    let [question, short, full] := cells line | none
+  let rows ← strictTableValues sectionLines.tail 3 fun row => do
+    let [question, short, full] := row | none
     return (← codeWord question, ← codeWord short, ← codeWord full)
   require (rows.length == 4) "Нужны четыре примера условных ответов."
   let mut saved := 0
@@ -3618,10 +3787,11 @@ private def checkConditionalReplyProfiles : IO Unit := do
   IO.println s!"Условные ответы: проверено — {checked}, краткая форма подошла в {shortened} случаях."
 
 private def dialogueTurns (markdown : String) : IO (List String) := do
-  let rows := ((markdown.splitOn "\n").map cells).filter fun row =>
-    row.head? == some "А" || row.head? == some "Б"
+  let rows ← strictTableByHeader (markdown.splitOn "\n") ["Кто", "Laiu", "По-русски"]
+  require (!rows.isEmpty) "Таблица диалога не содержит реплик."
   rows.mapM fun row => do
-    let [_, written, _] := row | throw (IO.userError s!"Неверный формат реплики: {row}.")
+    let [speaker, written, _] := row | throw (IO.userError s!"Неверный формат реплики: {row}.")
+    require (speaker == "А" || speaker == "Б") s!"Неизвестный участник диалога: {speaker}."
     let ["", text, ""] := written.splitOn "**" | throw (IO.userError s!"Не читается реплика: {written}.")
     pure text
 
@@ -3677,11 +3847,16 @@ private def russianSyllables (text : String) : Nat :=
   (text.toLower.toList.filter ("аеёиоуыэюя".toList.contains ·)).length
 
 private def checkBenchmarks (markdown : String) : IO (List String) := do
-  let table := (sectionLines markdown "## Краткость в сопоставимых фразах").map cells
-  let rows := table.filterMap fun row => do
-    let [laiu, russian, letters, words, syllables] := row | none
-    return (← codeWord laiu, russian, letters, words, syllables)
-  require (!rows.isEmpty) "В формальном анализе не найдены фразы для сравнения."
+  let table ← strictTableByHeader (sectionLines markdown "## Краткость в сопоставимых фразах")
+    ["Laiu", "По-русски", "Буквы", "Слова", "Слоги"]
+  let totals := table.filter (fun row => row.head? == some "Всего")
+  let examples := table.filter (fun row => row.head? != some "Всего")
+  let rows ← examples.mapM fun row => do
+    let [laiu, russian, letters, words, syllables] := row |
+      throw (IO.userError s!"Неверная строка сравнения: {row}.")
+    let some laiu := codeWord laiu | throw (IO.userError s!"Фраза Laiu не заключена в кодовые отметки: {laiu}.")
+    return (laiu, russian, letters, words, syllables)
+  require (rows.length == 24 && totals.length == 1) "Ожидаются 24 фразы и одна строка итогов."
   for (laiu, russian, letters, words, syllables) in rows do
     let expectedLetters := comparison (cyrillicLetters laiu) (cyrillicLetters russian)
     let expectedWords := comparison (tokens laiu).length (tokens russian).length
@@ -3696,7 +3871,6 @@ private def checkBenchmarks (markdown : String) : IO (List String) := do
   let totalLetters := comparison (left.map cyrillicLetters).sum (right.map cyrillicLetters).sum
   let totalWords := comparison (left.flatMap tokens).length (right.flatMap tokens).length
   let totalSyllables := comparison (left.map laiuSyllables).sum (right.map russianSyllables).sum
-  let totals := table.filter fun row => row.head? == some "Всего"
   require (totals == [["Всего", toString rows.length, totalLetters, totalWords, totalSyllables]])
     s!"Строка «Всего»: ожидается {rows.length} фраз, {totalLetters} букв, {totalWords} слов и {totalSyllables} слогов."
   let laiuWords := left.flatMap tokens
@@ -3710,12 +3884,17 @@ private def checkBenchmarks (markdown : String) : IO (List String) := do
   return left
 
 private def checkSpokenChallenge (markdown : String) (benchmark : List String) : IO Unit := do
-  let table := (sectionLines markdown "### Сопоставление с английским и мандаринским").map cells
-  let rows := table.filterMap fun row => do
-    let [laiu, english, hanzi, pinyin, syllables] := row | none
-    return (← codeWord laiu, english, hanzi, pinyin, syllables)
+  let table ← strictTableByHeader (sectionLines markdown "### Сопоставление с английским и мандаринским")
+    ["Laiu", "English", "普通话", "Pīnyīn", "Слоги"]
+  let totals := table.filter (fun row => row.head? == some "Всего")
+  let examples := table.filter (fun row => row.head? != some "Всего")
+  let rows ← examples.mapM fun row => do
+    let [laiu, english, hanzi, pinyin, syllables] := row |
+      throw (IO.userError s!"Неверная строка сравнения с другими языками: {row}.")
+    let some laiu := codeWord laiu | throw (IO.userError s!"Фраза Laiu не заключена в кодовые отметки: {laiu}.")
+    return (laiu, english, hanzi, pinyin, syllables)
   let forms := rows.map (·.1)
-  require (forms.length == 12 && forms.eraseDups.length == forms.length &&
+  require (rows.length == 12 && totals.length == 1 && forms.eraseDups.length == forms.length &&
       forms.all benchmark.contains)
     "Для сравнения нужны 12 разных фраз из основной таблицы."
   let mut totalLaiu := 0
@@ -3733,8 +3912,7 @@ private def checkSpokenChallenge (markdown : String) (benchmark : List String) :
     totalEnglish := totalEnglish + englishCount
     totalMandarin := totalMandarin + mandarinCount
   let expected := s!"{totalLaiu} / {totalEnglish} / {totalMandarin}"
-  require ((table.filter (fun row => row.head? == some "Всего")) ==
-      [["Всего", toString rows.length, "", "", expected]])
+  require (totals == [["Всего", toString rows.length, "", "", expected]])
     s!"Сопоставление речи: ожидается {expected} слогов."
   IO.println s!"Краткость речи: {rows.length} фраз, {expected} слогов (Laiu / английский / мандаринский)."
 
@@ -3853,6 +4031,8 @@ def main (args : List String) : IO Unit := do
     | [] => pure ".."
     | [path] => pure path
     | _ => throw (IO.userError "Укажи один путь к хранилищу Obsidian.")
+  let tableCount ← checkMarkdownTables vault
+  IO.println s!"Markdown: {tableCount} таблиц пройдены проверку структуры всех строк."
   checkDictionary (← IO.FS.readFile (vault / "Лексика.md"))
   let grammar ← IO.FS.readFile (vault / "Грамматика.md")
   checkDeixis grammar
@@ -3951,7 +4131,7 @@ def main (args : List String) : IO Unit := do
   let benchmark ← checkBenchmarks formalAnalysis
   checkSpokenChallenge formalAnalysis benchmark
   checkLigatures (benchmark ++ garden ++ (← dialogueTurns transfer))
-  let recorded := (recognitionRows sounds "### Разборчивость реплик").flatMap
+  let recorded := (← recognitionRows sounds "### Разборчивость реплик").flatMap
     (fun (first, second, _) => [first, second])
   checkLuLigature (benchmark ++ garden ++ recorded.eraseDups)
   checkVeLigature

@@ -40,4 +40,6 @@ lake env lean --run Audit.lean
 
 Сборка использует [Elan](https://github.com/leanprover/elan) и версию из [lean-toolchain](Lean/lean-toolchain). Проверки [ссылок](checks/check_docs.py) и [шрифтов](checks/check_fonts.py) запускаются в GitHub Actions.
 
+Формальные проверки подтверждают свойства реализованной модели и записанных примеров. Они не доказывают, что все значения слов полностью композиционны или что язык уже проверен на живых собеседниках.
+
 Для Obsidian открой корень репозитория как хранилище. Обзор разделов есть на [карте](canvas.canvas).

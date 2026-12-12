@@ -120,10 +120,20 @@ theorem compact_preserves_truth (connector : Connector) (truth : Phrase → Bool
   rw [parse_compact]
   rfl
 
-example : parse .all ["а", "тэ", "ки", "лу", "на", "роки", "эт"] =
-    parse .all ["а", "ки", "лу", "на", "а", "роки", "лу"] := by decide
-example : parse .all ["и", "тэ", "ки", "ло", "на", "роки", "лу", "на", "ру", "эт"] =
-    parse .all ["и", "ки", "ло", "на", "и", "роки", "лу", "на", "и", "ру", "лу"] := by decide
+example : parse .all ["а", "тэ", "ки", "лу", "на", "роки", "эт"] = some ⟨
+    ⟨.listener, false, .neutral, .go, .future, false, none⟩,
+    [⟨.listener, false, .neutral, .returnTo, .future, false, none⟩]⟩ ∧
+    parse .all ["а", "ки", "лу", "на", "а", "роки", "лу"] = some ⟨
+    ⟨.listener, false, .neutral, .go, .future, false, none⟩,
+    [⟨.listener, false, .neutral, .returnTo, .future, false, none⟩]⟩ := by decide
+example : parse .all ["и", "тэ", "ки", "ло", "на", "роки", "лу", "на", "ру", "эт"] = some ⟨
+    ⟨.speaker, false, .neutral, .go, .past, false, none⟩,
+    [⟨.speaker, false, .neutral, .returnTo, .future, false, none⟩,
+     ⟨.speaker, false, .neutral, .move, .future, false, none⟩]⟩ ∧
+    parse .all ["и", "ки", "ло", "на", "и", "роки", "лу", "на", "и", "ру", "лу"] = some ⟨
+    ⟨.speaker, false, .neutral, .go, .past, false, none⟩,
+    [⟨.speaker, false, .neutral, .returnTo, .future, false, none⟩,
+     ⟨.speaker, false, .neutral, .move, .future, false, none⟩]⟩ := by decide
 example : parse .any ["а", "тэ", "ки", "лу", "эу", "о", "роки", "эт"] = none := by decide
 example : parse .one ["а", "тэ", "ки", "лу", "эла", "роки", "на", "ру", "эт"] = none := by decide
 example : parse .all ["а", "тэ", "ки", "лу", "на", "роки"] = none := by decide

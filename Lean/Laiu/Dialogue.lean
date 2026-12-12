@@ -16,16 +16,38 @@ def Clause.render : Clause → List String
   | .transfer reading => (Restriction.render reading).getD []
   | .quantified reading => reading.render reading.markPatientForSpeech
 
+def Clause.parseCandidates (words : List String) (first : Quantifiers.ArgumentRead) : List Clause :=
+  (Syntax.parse (Pronouns.normalize words)).toList.map .movement ++
+    (Restriction.parse words).toList.map .transfer ++
+    (Quantifiers.parseAfterArgument first).toList.map .quantified
+
 def Clause.parse (words : List String) : Option Clause := do
   let first ← Quantifiers.readArgument words
-  (Syntax.parse (Pronouns.normalize words)).map .movement <|>
-    (Restriction.parse words).map .transfer <|>
-    (Quantifiers.parseAfterArgument first).map .quantified
+  match Clause.parseCandidates words first with
+  | [clause] => some clause
+  | _ => none
 
 theorem Clause.parse_reads_argument {words : List String} {clause : Clause}
     (accepted : Clause.parse words = some clause) : ∃ first, Quantifiers.readArgument words = some first := by
-  obtain ⟨first, read, _⟩ := Option.bind_eq_some_iff.mp accepted
-  exact ⟨first, read⟩
+  cases read : Quantifiers.readArgument words with
+  | none => simp [Clause.parse, read] at accepted
+  | some first => exact ⟨first, rfl⟩
+
+theorem Clause.parse_returns_one_candidate {words : List String} {clause : Clause}
+    (accepted : Clause.parse words = some clause) :
+    ∃ first, Quantifiers.readArgument words = some first ∧
+      Clause.parseCandidates words first = [clause] := by
+  obtain ⟨first, read⟩ := Clause.parse_reads_argument accepted
+  refine ⟨first, read, ?_⟩
+  cases candidates : Clause.parseCandidates words first with
+  | nil => simp [Clause.parse, read, candidates] at accepted
+  | cons candidate tail =>
+    cases tail with
+    | nil =>
+      simp [Clause.parse, read, candidates] at accepted
+      cases accepted
+      rfl
+    | cons next rest => simp [Clause.parse, read, candidates] at accepted
 
 def Clause.time : Clause → Time
   | .movement phrase => phrase.time

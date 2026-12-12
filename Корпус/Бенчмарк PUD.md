@@ -9,12 +9,12 @@
 
 | Язык | Репозиторий | Фиксированный файл | SHA-256 |
 | --- | --- | --- | --- |
-| Английский | [UD_English-PUD](https://github.com/UniversalDependencies/UD_English-PUD/tree/b476442618b0bd52c973bbc0235205397f765f03) | `en_pud-ud-test.conllu` | `befc5e901b58732f2308b1aac5cdd804d938362ab31c9fe400c61c28e8e155d8` |
-| Русский | [UD_Russian-PUD](https://github.com/UniversalDependencies/UD_Russian-PUD/tree/878b61922328a8cecdec890a4352de981fcae5da) | `ru_pud-ud-test.conllu` | `777eb1776510d78550cb8a1ce2263ccc5c394c71bfad0cedd76a3be8d5a17350` |
-| Китайский | [UD_Chinese-PUD](https://github.com/UniversalDependencies/UD_Chinese-PUD/tree/49e46c3520fe412d6b9dc5f8fe43e65bfe423f0f) | `zh_pud-ud-test.conllu` | `38ad4f76224567a275f3492a87a9b7ed91690b8f0959ee4eabac0ae022d6cf41` |
-| Итальянский | [UD_Italian-PUD](https://github.com/UniversalDependencies/UD_Italian-PUD/tree/85b341bc75e399cdaf278168fe5a9467ce8f7328) | `it_pud-ud-test.conllu` | `769d9774908d9e19f4bd296a0a7e93b4153ad2b60b25112555b96246d2b38f07` |
-| Французский | [UD_French-PUD](https://github.com/UniversalDependencies/UD_French-PUD/tree/39795fdf1dfbe2c51a8a77256c41cd97c8107b01) | `fr_pud-ud-test.conllu` | `ba05186d6b61fdf13ac08293ced11dcfdd7721cc570150eecc6b681179f14e23` |
-| Японский | [UD_Japanese-PUD](https://github.com/UniversalDependencies/UD_Japanese-PUD/tree/4abd575c57bfa125dd4bc564f2ceb8973bbbf422) | `ja_pud-ud-test.conllu` | `7ac51383189bdf5513102f9f8ac7ee1b967d5449f8c2dc1a9108fa21a8f1a688` |
+| Английский | [UD_English-PUD](https://github.com/UniversalDependencies/UD_English-PUD/blob/b476442618b0bd52c973bbc0235205397f765f03/README.md) | `en_pud-ud-test.conllu` | `befc5e901b58732f2308b1aac5cdd804d938362ab31c9fe400c61c28e8e155d8` |
+| Русский | [UD_Russian-PUD](https://github.com/UniversalDependencies/UD_Russian-PUD/blob/878b61922328a8cecdec890a4352de981fcae5da/README.md) | `ru_pud-ud-test.conllu` | `777eb1776510d78550cb8a1ce2263ccc5c394c71bfad0cedd76a3be8d5a17350` |
+| Китайский | [UD_Chinese-PUD](https://github.com/UniversalDependencies/UD_Chinese-PUD/blob/49e46c3520fe412d6b9dc5f8fe43e65bfe423f0f/README.md) | `zh_pud-ud-test.conllu` | `38ad4f76224567a275f3492a87a9b7ed91690b8f0959ee4eabac0ae022d6cf41` |
+| Итальянский | [UD_Italian-PUD](https://github.com/UniversalDependencies/UD_Italian-PUD/blob/85b341bc75e399cdaf278168fe5a9467ce8f7328/README.md) | `it_pud-ud-test.conllu` | `769d9774908d9e19f4bd296a0a7e93b4153ad2b60b25112555b96246d2b38f07` |
+| Французский | [UD_French-PUD](https://github.com/UniversalDependencies/UD_French-PUD/blob/39795fdf1dfbe2c51a8a77256c41cd97c8107b01/README.md) | `fr_pud-ud-test.conllu` | `ba05186d6b61fdf13ac08293ced11dcfdd7721cc570150eecc6b681179f14e23` |
+| Японский | [UD_Japanese-PUD](https://github.com/UniversalDependencies/UD_Japanese-PUD/blob/4abd575c57bfa125dd4bc564f2ceb8973bbbf422/README.md) | `ja_pud-ud-test.conllu` | `7ac51383189bdf5513102f9f8ac7ee1b967d5449f8c2dc1a9108fa21a8f1a688` |
 
 Полные хеши и машинно-читаемые сведения находятся в [`pud-r2.19.lock.json`](pud-r2.19.lock.json). SHA-256 считается для UTF-8-байтов после приведения переводов строк к LF. Поэтому файл с LF и его checkout-копия с CRLF дают один хеш на Windows, Linux и macOS; одиночный `CR` отклоняется. Контрольный скрипт также сверяет число предложений, уникальность и полный порядок `sent_id` во всех шести языках. Проверены: **1000 уникальных и одинаково упорядоченных ID в каждом языке**.
 
@@ -53,8 +53,10 @@ py -3 checks/report_pud_baseline.py PATH/TO/PUD
 
 `report_pud_baseline.py --write-snapshot` обновляет агрегированный JSON-снимок; `--check-snapshot Корпус/pud-baseline.json` проверяет его воспроизводимость. CI выполняет эту проверку на закреплённых исходниках.
 
-## Источник и права на тексты
+## Источник и условия перевода
 
-В метаданных каждого из шести выбранных наборов указана [лицензия CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/). При этом [правила лицензирования Universal Dependencies](https://universaldependencies.org/contributing/licensing.html) отдельно предупреждают, что лицензия дерева зависимостей может относиться только к разметке, а у исходного текста могут быть собственные правообладатели. Поэтому одной строки `CC BY-SA 3.0` недостаточно, чтобы считать публикацию переводов Laiu разрешённой: перед ней нужно проверить права на исходные предложения и требования атрибуции. Сейчас в проекте сохранены только закреплённые версии, хеши и агрегированные числа; тексты и Laiu-переводы не публикуются.
+В README каждого из шести файлов, закреплённых в манифесте, указано `License: CC BY-SA 3.0` и `Includes text: yes`. В разделе условий Google отдельно заявляет, что предоставляет исходные предложения и переводы под CC BY-SA 3.0, без гарантий. Там же сказано, что Google не заявляет авторских прав на эти тексты, а некоторые предложения могут быть защищены авторским правом; по заявлению Google, они собраны на основании исключений из авторского права или подразумеваемых лицензий.
+
+Значит, для перевода и публикации следует соблюдать условия этой лицензии: указать источник и авторство, сослаться на лицензию, отметить, что перевод изменяет исходный текст, и распространять адаптацию под CC BY-SA 3.0. Это описание именно шести закреплённых PUD-наборов; общая [политика Universal Dependencies](https://universaldependencies.org/contributing/licensing.html) верно предупреждает, что у других treebank лицензия может покрывать только разметку. Сейчас в проекте сохранены версии и хеши источников и агрегированные числа; тексты и переводы Laiu ещё не добавлены.
 
 Официальные описания: [английский](https://universaldependencies.org/treebanks/en_pud/index.html), [русский](https://universaldependencies.org/treebanks/ru_pud/index.html), [китайский](https://universaldependencies.org/treebanks/zh_pud/index.html), [итальянский](https://universaldependencies.org/treebanks/it_pud/index.html), [французский](https://universaldependencies.org/treebanks/fr_pud/index.html), [японский](https://universaldependencies.org/treebanks/ja_pud/index.html).

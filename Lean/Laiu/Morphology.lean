@@ -20,7 +20,17 @@ def rankSuffixes : List String :=
 
 def activityRoleSuffix : String := "эвэ"
 
-private def pluralSuffix : String := "ам"
+def stateProcessSuffix : String := "ри"
+def agentSuffix : String := "ур"
+def instrumentSuffix : String := "ас"
+def locationSuffix : String := "ив"
+def resultSuffix : String := "ум"
+def qualitySuffix : String := "ал"
+def mannerSuffix : String := "у"
+def pluralSuffix : String := "ам"
+
+def verbNounSuffixes : List String :=
+  [stateProcessSuffix, agentSuffix, instrumentSuffix, locationSuffix, resultSuffix, activityRoleSuffix]
 
 inductive NounNumber where
   | singular | plural
@@ -70,8 +80,6 @@ theorem noun_plural_forms_avoid_other_lexical_classes :
     (nouns.map (fun noun => noun ++ pluralSuffix)).all fun plural =>
       !verbs.contains plural && !adjectives.contains plural && !digits.contains plural := by decide
 
-private def verbNounSuffixes : List String := ["ри", "ур", "ас", "ив", "ум", activityRoleSuffix]
-
 def attach (base suffix : String) : String := base ++ suffix
 
 structure ActivityRole where
@@ -101,12 +109,13 @@ def superlative (adjective : String) : String :=
 def generated : List String :=
   (verbs.flatMap fun verb => verbNounSuffixes.map (attach verb)) ++
   (nouns.map fun noun => attach noun pluralSuffix) ++
-  (adjectives.flatMap fun adjective => [attach adjective "ал", attach adjective "у", superlative adjective])
+  (adjectives.flatMap fun adjective =>
+    [attach adjective qualitySuffix, attach adjective mannerSuffix, superlative adjective])
 
 /-- Plural of a derived noun. -/
 def twoSuffixForms : List String :=
   (verbs.flatMap fun verb => verbNounSuffixes.map fun suffix => attach verb (suffix ++ pluralSuffix)) ++
-  (adjectives.map fun adjective => attach adjective ("ал" ++ pluralSuffix))
+  (adjectives.map fun adjective => attach adjective (qualitySuffix ++ pluralSuffix))
 
 def higherNumericForms : List String :=
   digits.flatMap fun digit => (rankSuffixes.drop 1).map (attach digit)
@@ -121,32 +130,6 @@ theorem one_step_forms_unique : generated.Nodup := by
 theorem only_shared_dictionary_forms :
     generated.filter ((Lexicon.forms Lexicon.entries).contains ·) =
       ["кири", "рари", "мири", "виу"] := by
-  decide
-
-/-- Explicit glosses for forms that also arise through productive morphology. -/
-structure DeclaredMorphologicalGloss where
-  stem : String
-  suffix : String
-  gloss : String
-  deriving DecidableEq, Repr
-
-def declaredMorphologicalGlosses : List DeclaredMorphologicalGloss :=
-  [ ⟨"ки", "ри", "странствие"⟩
-  , ⟨"ра", "ри", "вера"⟩
-  , ⟨"ми", "ри", "мечта"⟩
-  , ⟨"ви", "у", "мало"⟩
-  ]
-
-def DeclaredMorphologicalGloss.form (sense : DeclaredMorphologicalGloss) : String :=
-  attach sense.stem sense.suffix
-
-def DeclaredMorphologicalGloss.matchesDictionary (sense : DeclaredMorphologicalGloss) : Bool :=
-  Lexicon.entries.contains (sense.form, sense.gloss)
-
-theorem shared_forms_match_declared_glosses :
-    generated.filter ((Lexicon.forms Lexicon.entries).contains ·) =
-        declaredMorphologicalGlosses.map DeclaredMorphologicalGloss.form ∧
-      declaredMorphologicalGlosses.all DeclaredMorphologicalGloss.matchesDictionary = true := by
   decide
 
 /-- The noun лури is stored as a lexical root; the productive rules do not derive it. -/

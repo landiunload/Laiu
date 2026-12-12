@@ -1,0 +1,238 @@
+import Laiu.Morphology
+
+namespace Laiu.MorphemeSemantics
+
+open Morphology
+
+inductive PartOfSpeech where
+  | verb | noun | adjective | adverb | relational | vocative
+  deriving DecidableEq, Repr
+
+/-! `Meaning` keeps lexical roots as atoms and stores each productive operator around
+    the meaning it takes as input. The index rules out category errors in a composed
+    analysis; the algebra below supplies model-specific denotations. -/
+inductive Meaning : PartOfSpeech → Type where
+  | verbRoot (form : String) : Meaning .verb
+  | nounRoot (form : String) : Meaning .noun
+  | adjectiveRoot (form : String) : Meaning .adjective
+  | relationalRoot (form : String) : Meaning .relational
+  | stateProcess (base : Meaning .verb) : Meaning .noun
+  | agent (base : Meaning .verb) : Meaning .noun
+  | role (base : Meaning .verb) : Meaning .noun
+  | instrument (base : Meaning .verb) : Meaning .noun
+  | location (base : Meaning .verb) : Meaning .noun
+  | result (base : Meaning .verb) : Meaning .noun
+  | quality (base : Meaning .adjective) : Meaning .noun
+  | mannerFromAdjective (base : Meaning .adjective) : Meaning .adverb
+  | mannerFromRelation (base : Meaning .relational) : Meaning .adverb
+  | plural (base : Meaning .noun) : Meaning .noun
+  | superlative (base : Meaning .adjective) : Meaning .adjective
+  | affectionateAddress (base : Meaning .noun) : Meaning .vocative
+  deriving DecidableEq, Repr
+
+abbrev AnyMeaning := Σ partOfSpeech, Meaning partOfSpeech
+
+inductive Operator where
+  | stateProcess | agent | role | instrument | location | result | quality
+  | manner | plural | superlative | affectionate
+  deriving DecidableEq, Repr
+
+def Operator.fromSuffix (suffix : String) : Option Operator :=
+  if suffix == Morphology.stateProcessSuffix then some .stateProcess else
+  if suffix == Morphology.agentSuffix then some .agent else
+  if suffix == Morphology.activityRoleSuffix then some .role else
+  if suffix == Morphology.instrumentSuffix then some .instrument else
+  if suffix == Morphology.locationSuffix then some .location else
+  if suffix == Morphology.resultSuffix then some .result else
+  if suffix == Morphology.qualitySuffix then some .quality else
+  if suffix == Morphology.mannerSuffix then some .manner else
+  if suffix == Morphology.pluralSuffix then some .plural else
+  if suffix == Morphology.affectionateEnding then some .affectionate else
+  none
+
+def Operator.apply (operator : Operator) (base : AnyMeaning) : Option AnyMeaning :=
+  match operator, base with
+  | .stateProcess, ⟨.verb, .verbRoot word⟩ => some ⟨.noun, .stateProcess (.verbRoot word)⟩
+  | .agent, ⟨.verb, .verbRoot word⟩ => some ⟨.noun, .agent (.verbRoot word)⟩
+  | .role, ⟨.verb, .verbRoot word⟩ => some ⟨.noun, .role (.verbRoot word)⟩
+  | .instrument, ⟨.verb, .verbRoot word⟩ => some ⟨.noun, .instrument (.verbRoot word)⟩
+  | .location, ⟨.verb, .verbRoot word⟩ => some ⟨.noun, .location (.verbRoot word)⟩
+  | .result, ⟨.verb, .verbRoot word⟩ => some ⟨.noun, .result (.verbRoot word)⟩
+  | .quality, ⟨.adjective, .adjectiveRoot word⟩ =>
+      some ⟨.noun, .quality (.adjectiveRoot word)⟩
+  | .manner, ⟨.adjective, .adjectiveRoot word⟩ =>
+      some ⟨.adverb, .mannerFromAdjective (.adjectiveRoot word)⟩
+  | .manner, ⟨.relational, .relationalRoot word⟩ =>
+      some ⟨.adverb, .mannerFromRelation (.relationalRoot word)⟩
+  | .plural, ⟨.noun, meaning⟩ => some ⟨.noun, .plural meaning⟩
+  | .superlative, ⟨.adjective, meaning⟩ => some ⟨.adjective, .superlative meaning⟩
+  | .affectionate, ⟨.noun, meaning⟩ => some ⟨.vocative, .affectionateAddress meaning⟩
+  | _, _ => none
+
+def Operator.form (operator : Operator) (base : String) : String :=
+  match operator with
+  | .stateProcess => Morphology.attach base Morphology.stateProcessSuffix
+  | .agent => Morphology.attach base Morphology.agentSuffix
+  | .role => Morphology.attach base Morphology.activityRoleSuffix
+  | .instrument => Morphology.attach base Morphology.instrumentSuffix
+  | .location => Morphology.attach base Morphology.locationSuffix
+  | .result => Morphology.attach base Morphology.resultSuffix
+  | .quality => Morphology.attach base Morphology.qualitySuffix
+  | .manner => Morphology.attach base Morphology.mannerSuffix
+  | .plural => Morphology.attach base Morphology.pluralSuffix
+  | .superlative => Morphology.superlative base
+  | .affectionate => Morphology.affectionateForm base
+
+def lexicalRootMeaning (form : String) : Option AnyMeaning :=
+  if Morphology.verbs.contains form then some ⟨.verb, .verbRoot form⟩ else
+  if Morphology.nouns.contains form then some ⟨.noun, .nounRoot form⟩ else
+  if Morphology.adjectives.contains form then some ⟨.adjective, .adjectiveRoot form⟩ else
+  if form == "наа" then some ⟨.relational, .relationalRoot form⟩ else
+  none
+
+def deriveFromRoot (base : String) (operator : Operator) : Option (String × AnyMeaning) := do
+  let meaning ← lexicalRootMeaning base
+  let derived ← operator.apply meaning
+  return (operator.form base, derived)
+
+/-! These are the four current dictionary entries that also have a productive analysis.
+    Their semantic trees are computed by applying the same operators used by the rest of
+    the model; the table supplies only the canonical base/operator analysis. -/
+def sharedAnalysisSpecs : List (String × Operator) :=
+  [("ки", .stateProcess), ("ра", .stateProcess), ("ми", .stateProcess), ("ви", .manner)]
+
+def sharedSemanticAliases : List (String × AnyMeaning) :=
+  sharedAnalysisSpecs.filterMap fun (base, operator) => deriveFromRoot base operator
+
+def meaningOfLexeme (form : String) : Option AnyMeaning :=
+  match sharedSemanticAliases.find? (fun entry => entry.1 == form) with
+  | some entry => some entry.2
+  | none => lexicalRootMeaning form
+
+def derive (base : String) (operator : Operator) : Option (String × AnyMeaning) := do
+  let meaning ← meaningOfLexeme base
+  let derived ← operator.apply meaning
+  return (operator.form base, derived)
+
+def operatorsForVerbForms : List Operator :=
+  Morphology.verbNounSuffixes.filterMap Operator.fromSuffix
+
+def deriveAll (bases : List String) (operators : List Operator) : List (String × AnyMeaning) :=
+  bases.flatMap fun base => operators.filterMap (derive base)
+
+def generatedMeaningForms : List (String × AnyMeaning) :=
+  deriveAll Morphology.verbs operatorsForVerbForms ++
+    deriveAll Morphology.nouns [.plural] ++
+    deriveAll Morphology.adjectives [.quality, .manner, .superlative]
+
+def appendPlural (entry : String × AnyMeaning) : Option (String × AnyMeaning) := do
+  let pluralMeaning ← Operator.plural.apply entry.2
+  return (entry.1 ++ Morphology.pluralSuffix, pluralMeaning)
+
+def twoSuffixMeaningForms : List (String × AnyMeaning) :=
+  (Morphology.verbs.flatMap fun base =>
+    operatorsForVerbForms.filterMap fun operator =>
+      (derive base operator).bind appendPlural) ++
+    (Morphology.adjectives.filterMap fun base =>
+      (derive base .quality).bind appendPlural)
+
+def affectionateMeaningForms : List (String × AnyMeaning) :=
+  Morphology.nouns.filterMap fun base => derive base .affectionate
+
+def meaningOfSurface (surface : String) (forms : List (String × AnyMeaning)) : Option AnyMeaning :=
+  (forms.find? (fun entry => entry.1 == surface)).map Prod.snd
+
+structure Algebra where
+  denotation : PartOfSpeech → Type
+  verbRoot : String → denotation .verb
+  nounRoot : String → denotation .noun
+  adjectiveRoot : String → denotation .adjective
+  relationalRoot : String → denotation .relational
+  stateProcess : denotation .verb → denotation .noun
+  agent : denotation .verb → denotation .noun
+  role : denotation .verb → denotation .noun
+  instrument : denotation .verb → denotation .noun
+  location : denotation .verb → denotation .noun
+  result : denotation .verb → denotation .noun
+  quality : denotation .adjective → denotation .noun
+  mannerFromAdjective : denotation .adjective → denotation .adverb
+  mannerFromRelation : denotation .relational → denotation .adverb
+  plural : denotation .noun → denotation .noun
+  superlative : denotation .adjective → denotation .adjective
+  affectionateAddress : denotation .noun → denotation .vocative
+
+def Meaning.evaluate (algebra : Algebra) : {partOfSpeech : PartOfSpeech} →
+    Meaning partOfSpeech → algebra.denotation partOfSpeech
+  | .verb, .verbRoot form => algebra.verbRoot form
+  | .noun, .nounRoot form => algebra.nounRoot form
+  | .adjective, .adjectiveRoot form => algebra.adjectiveRoot form
+  | .relational, .relationalRoot form => algebra.relationalRoot form
+  | .noun, .stateProcess base => algebra.stateProcess (base.evaluate algebra)
+  | .noun, .agent base => algebra.agent (base.evaluate algebra)
+  | .noun, .role base => algebra.role (base.evaluate algebra)
+  | .noun, .instrument base => algebra.instrument (base.evaluate algebra)
+  | .noun, .location base => algebra.location (base.evaluate algebra)
+  | .noun, .result base => algebra.result (base.evaluate algebra)
+  | .noun, .quality base => algebra.quality (base.evaluate algebra)
+  | .adverb, .mannerFromAdjective base => algebra.mannerFromAdjective (base.evaluate algebra)
+  | .adverb, .mannerFromRelation base => algebra.mannerFromRelation (base.evaluate algebra)
+  | .noun, .plural base => algebra.plural (base.evaluate algebra)
+  | .adjective, .superlative base => algebra.superlative (base.evaluate algebra)
+  | .vocative, .affectionateAddress base => algebra.affectionateAddress (base.evaluate algebra)
+
+def AnyMeaning.denotationType (algebra : Algebra) (meaning : AnyMeaning) : Type :=
+  algebra.denotation meaning.1
+
+def AnyMeaning.evaluate (algebra : Algebra) (meaning : AnyMeaning) :
+    AnyMeaning.denotationType algebra meaning :=
+  meaning.2.evaluate algebra
+
+def evaluate (algebra : Algebra) (meaning : AnyMeaning) : AnyMeaning.denotationType algebra meaning :=
+  meaning.2.evaluate algebra
+
+@[simp] theorem Meaning.evaluate_stateProcess (algebra : Algebra) (base : Meaning .verb) :
+    (Meaning.stateProcess base).evaluate algebra = algebra.stateProcess (base.evaluate algebra) := rfl
+
+@[simp] theorem Meaning.evaluate_affection (algebra : Algebra) (base : Meaning .noun) :
+    (Meaning.affectionateAddress base).evaluate algebra =
+      algebra.affectionateAddress (base.evaluate algebra) := rfl
+
+theorem shared_aliases_are_exact_dictionary_intersections :
+    sharedSemanticAliases.map Prod.fst =
+      Morphology.generated.filter ((Lexicon.forms Lexicon.entries).contains ·) := by decide
+
+theorem generated_meaning_forms_cover_every_productive_form :
+    generatedMeaningForms.map Prod.fst = Morphology.generated := by decide
+
+theorem two_suffix_meaning_forms_cover_every_productive_form :
+    twoSuffixMeaningForms.map Prod.fst = Morphology.twoSuffixForms := by decide
+
+theorem affectionate_meaning_forms_cover_every_nickname :
+    affectionateMeaningForms.map Prod.fst = Morphology.affectionateForms := by decide
+
+theorem shared_plural_paths_have_the_same_composed_meaning :
+    meaningOfSurface "кириам" generatedMeaningForms =
+        meaningOfSurface "кириам" twoSuffixMeaningForms ∧
+      meaningOfSurface "рариам" generatedMeaningForms =
+        meaningOfSurface "рариам" twoSuffixMeaningForms ∧
+      meaningOfSurface "мириам" generatedMeaningForms =
+        meaningOfSurface "мириам" twoSuffixMeaningForms := by decide
+
+example : derive "ки" .stateProcess =
+    some ("кири", ⟨.noun, .stateProcess (.verbRoot "ки")⟩) := by decide
+
+example : derive "ви" .manner =
+    some ("виу", ⟨.adverb, .mannerFromAdjective (.adjectiveRoot "ви")⟩) := by decide
+
+example : derive "кири" .plural =
+    some ("кириам", ⟨.noun, .plural (.stateProcess (.verbRoot "ки"))⟩) := by decide
+
+example : derive "наа" .manner =
+    some ("наау", ⟨.adverb, .mannerFromRelation (.relationalRoot "наа")⟩) := by decide
+
+example : derive "ну" .affectionate =
+    some ("нулун", ⟨.vocative, .affectionateAddress (.nounRoot "ну")⟩) := by decide
+
+example : derive "ну" .agent = none := by decide
+
+end Laiu.MorphemeSemantics

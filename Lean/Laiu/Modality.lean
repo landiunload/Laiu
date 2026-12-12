@@ -339,8 +339,8 @@ mutual
     | .cons first rest => first.denotation interpretation :: rest.denotations interpretation
 end
 
-/-- Recognized simple actions and flat coordinated chains are interpreted compositionally.
-    Other groups remain available to the model as explicitly opaque structure. -/
+/-- Recognized simple actions, flat chains, and supported nested connector frames are
+    interpreted compositionally. Other groups remain available as opaque model structure. -/
 def GroupedAction.denotation (interpretation : Interpretation) (action : GroupedAction) : Prop :=
   match action.simpleAction? with
   | some simple => simple.denotation interpretation

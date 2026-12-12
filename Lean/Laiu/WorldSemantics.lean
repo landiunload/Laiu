@@ -51,8 +51,8 @@ mutual
         expressionDenotationAt model first world :: expressionListDenotationsAt model rest world
 end
 
-/-- A group with a single recognized predicate uses its compositional denotation;
-    unsupported nested groups keep the model-provided interpretation. -/
+/-- A recognized predicate, flat chain, or supported nested connector tree uses its
+    compositional denotation; unsupported groups keep the model-provided interpretation. -/
 def groupedActionDenotationAt (model : Interpretation) (action : GroupedAction)
     (world : model.World) : Prop :=
   match action.simpleAction? with

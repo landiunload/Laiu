@@ -17,8 +17,10 @@ def check_voice(path, trial):
     if path.suffix == ".js":
         _, target, _ = LISTENING_STUDIES[trial.get("study")]
         bundle = read_trial_script(path, target)
+        metadata = ("primaryRating", "studyNote", "controlForms")
         if (bundle["source"] != "human" or bundle["pairs"] != trial["pairs"]
-                or bundle["preference"] != trial["preference"] or bundle.get("study") != trial.get("study")):
+                or bundle["preference"] != trial["preference"] or bundle.get("study") != trial.get("study")
+                or any(bundle.get(key) != trial.get(key) for key in metadata)):
             raise ValueError("нужен набор WAV из той же пробы")
     else:
         bundle = json.loads(path.read_text(encoding="utf-8-sig"))
@@ -49,7 +51,7 @@ def in_range(value, low, high=None):
 
 def check_result(result, trial):
     version, source, digest = (result[key] for key in ("version", "source", "audioSet"))
-    if type(version) is not int or version not in (3, 4):
+    if type(version) is not int or version not in (3, 4, 5):
         raise ValueError("неподдерживаемый формат ответов")
     if result.get("study") != trial.get("study"):
         raise ValueError("ответы относятся к другой пробе. Проверьте выбранный режим")
@@ -59,8 +61,33 @@ def check_result(result, trial):
         raise ValueError("Для этой пробы нужны ответы на живую запись")
     if (source == "synthetic") != (digest == trial.get("audioSet")):
         raise ValueError("источник не совпадает с набором текущей демонстрационной пробы")
-    if version == 4 and not re.fullmatch("[0-9a-f]{32}", result["attempt"]):
+    if version >= 4 and not re.fullmatch("[0-9a-f]{32}", result["attempt"]):
         raise ValueError("неверный идентификатор прохождения")
+
+    primary_label = trial.get("primaryRating", "Мягкость")
+    if version == 5:
+        if result.get("primaryLabel") != primary_label:
+            raise ValueError("ответы относятся к другой шкале оценки")
+        expected_familiarization = {
+            (phrase, meaning)
+            for pair in trial["pairs"]
+            if pair.get("meanings") is not None
+            for phrase, meaning in zip(pair["phrases"], pair["meanings"], strict=True)
+        }
+        order = result.get("familiarizationOrder")
+        if not isinstance(order, list):
+            raise ValueError("нет записи о знакомстве со звучанием")
+        actual_familiarization = []
+        for item in order:
+            if not isinstance(item, dict) or set(item) != {"phrase", "meaning"}:
+                raise ValueError("неверный элемент знакомства со звучанием")
+            actual_familiarization.append((item["phrase"], item["meaning"]))
+        if len(actual_familiarization) != len(expected_familiarization) or \
+                set(actual_familiarization) != expected_familiarization:
+            raise ValueError("порядок знакомства должен включать каждую фразу ровно один раз")
+    else:
+        primary_label = "Мягкость"
+        order = []
 
     answers = index_entries(result["answers"], trial["pairs"], "played")
     for pair in trial["pairs"]:
@@ -69,9 +96,13 @@ def check_result(result, trial):
             if answer["answer"] not in pair["phrases"] or not in_range(answer["plays"], 1):
                 raise ValueError(f"неверный ответ в паре {pair['id']}")
     ratings = index_entries(result["preference"], trial["preference"], "phrase")
-    for rating in ratings.values():
-        if not all(in_range(rating[metric], 1, 5) for metric in ("softness", "rating")):
+    normalized_ratings = {}
+    primary_key = "primary" if version == 5 else "softness"
+    for key, rating in ratings.items():
+        if not all(in_range(rating[metric], 1, 5) for metric in (primary_key, "rating")):
             raise ValueError(f"оценка вне шкалы от 1 до 5 в паре {rating['pair']}")
+        normalized_ratings[key] = {**rating, "primary": rating[primary_key]}
+    ratings = normalized_ratings
     for pair in trial["preference"]:
         variants = [ratings[pair["id"], phrase] for phrase in pair["phrases"]]
         if any("heardFirst" in variant for variant in variants):
@@ -92,7 +123,9 @@ def collect_results(paths, trial):
             payload = json.dumps(result, sort_keys=True, ensure_ascii=False).encode("utf-8")
             fingerprint = hashlib.sha256(payload).hexdigest()
             version = result["version"]
-            identity = (version, result["attempt"] if version == 4 else fingerprint)
+            primary_label = result.get("primaryLabel", "Мягкость") if version == 5 else "Мягкость"
+            familiarized = version == 5 and bool(result["familiarizationOrder"])
+            identity = ("attempt", result["attempt"]) if version >= 4 else ("legacy", fingerprint)
             previous = attempts.get(identity)
             if previous is not None:
                 if previous != fingerprint:
@@ -100,7 +133,7 @@ def collect_results(paths, trial):
                 copies += 1
                 continue
             attempts[identity] = fingerprint
-            groups[result["source"], result["audioSet"]].append((answers, ratings))
+            groups[result["source"], result["audioSet"], primary_label, familiarized].append((answers, ratings))
         except (OSError, ValueError, TypeError, KeyError) as error:
             raise ValueError(f"{path.name}: {error}") from error
     return groups, copies
@@ -130,7 +163,7 @@ def rating_rows(trial, runs):
         code = pair["id"]
         first, second = pair["phrases"]
         summaries = []
-        for metric in ("softness", "rating"):
+        for metric in ("primary", "rating"):
             left = [ratings[code, first][metric] for _, ratings in runs]
             right = [ratings[code, second][metric] for _, ratings in runs]
             deltas = [a - b for a, b in zip(left, right, strict=True)]
@@ -161,18 +194,20 @@ def render_report(trial, predictions, groups, voices, copies):
     yield "В отчёте посчитаны прохождения. Один слушатель может пройти пробу несколько раз."
     if copies:
         yield f"Повторных копий экспортов пропущено — {copies}."
-    for index, ((source, digest), runs) in enumerate(sorted(groups.items()), 1):
+    for index, ((source, digest, primary_label, familiarized), runs) in enumerate(sorted(groups.items()), 1):
         label = "Демонстрация" if source == "synthetic" else "Запись голоса"
         yield ""
         yield f"## {label} · набор {index}"
         yield ""
         yield f"Идентификатор `{digest}`. Прохождений — {len(runs)}."
+        if familiarized:
+            yield "Перед проверкой участник мог услышать каждую фразу со смысловой подсказкой; написание не показывалось."
         if digest in voices:
             yield "Идентификатор сверён с приложенным файлом записей."
         elif source == "human":
             yield "Источник указан в ответах. Файл с записями к отчёту не приложен."
         yield ""
-        yield "### Разборчивость"
+        yield "### Распознавание после знакомства со звучанием" if familiarized else "### Разборчивость"
         yield ""
         if study in ("love", "conditions", "modal-time", "group-time", "quantifiers", "affection"):
             yield "Модель предполагает слияние одинаковых гласных и согласных."
@@ -181,12 +216,13 @@ def render_report(trial, predictions, groups, voices, copies):
         yield "| --- | --- | --- | ---: | ---: | ---: | ---: |"
         yield from recognition_rows(trial, predictions, runs)
         yield ""
-        yield "### Мягкость и приятность"
+        yield f"### {primary_label} и приятность"
         yield ""
-        yield "Слева от `·` стоят срединные оценки А и Б по шкале от 1 до 5. Справа посчитаны случаи, когда А оценили выше, оценки совпали или Б оценили выше."
+        yield (f"Слева от `·` стоят срединные оценки А и Б по шкале от 1 до 5. "
+               "Справа посчитаны случаи, когда А оценили выше, оценки совпали или Б оценили выше.")
         yield "Последний столбец показывает, сколько раз первым дослушали вариант А или Б."
         yield ""
-        yield "| Пара | А | Б | Мягкость | Приятность | Услышали первым (А / Б) |"
+        yield f"| Пара | А | Б | {primary_label} | Приятность | Услышали первым (А / Б) |"
         yield "| --- | --- | --- | --- | --- | --- |"
         yield from rating_rows(trial, runs)
 

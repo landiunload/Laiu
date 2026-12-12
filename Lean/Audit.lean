@@ -620,8 +620,8 @@ private def checkQuantifierListening (markdown : String) : IO Unit := do
   IO.println "Кванторы на слух: 3 пары на разборчивость, 3 пары с одним смыслом, 12 реплик для записи."
 
 private def checkAffectionListening (markdown : String) : IO Unit := do
-  let readings ← recognitionRows markdown "### Разборчивость ласковых обращений"
-  let ratings ← listeningRatingRows markdown "### Мягкость ласковых обращений"
+  let readings ← recognitionRows markdown "### Распознавание ласковых обращений после знакомства"
+  let ratings ← listeningRatingRows markdown "### Милота ласковых обращений"
   let expected := [
     ("ну", "вим", ["мо", "но"]),
     ("ар", "ари", ["ила", "мо", "ки"]),

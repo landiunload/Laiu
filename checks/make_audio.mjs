@@ -91,8 +91,13 @@ const quantifiers = meaningStudy(
   "Разборчивость кванторов", "Мягкость кванторов",
 );
 const affection = meaningStudy(
-  { file: "affection.js", global: "laiuAffection", study: "affection", recordingOnly: true },
-  "Разборчивость ласковых обращений", "Мягкость ласковых обращений",
+  {
+    file: "affection.js", global: "laiuAffection", study: "affection", recordingOnly: true,
+    primaryRating: "Милота",
+    studyNote: "«Нулан» и «нумун» — не слова Laiu, а звуковые контроли для гласной и связующего согласного.",
+    controlForms: ["нулан", "нумун"],
+  },
+  "Распознавание ласковых обращений после знакомства", "Милота ласковых обращений",
 );
 const shortStudies = new Map([
   ["--time", timing], ["--love", love], ["--dialogue", dialogue], ["--invitation", invitation],
@@ -246,9 +251,17 @@ async function writeExamples(examples) {
   }
 }
 
-async function writeTrial({ file, global, study, pairs, preference, recordingOnly }) {
+async function writeTrial({
+  file, global, study, pairs, preference, recordingOnly,
+  primaryRating, studyNote, controlForms,
+}) {
+  const metadata = {
+    ...(primaryRating === undefined ? {} : { primaryRating }),
+    ...(studyNote === undefined ? {} : { studyNote }),
+    ...(controlForms === undefined ? {} : { controlForms }),
+  };
   if (recordingOnly && !isHuman) {
-    const data = { study, pairs, preference };
+    const data = { study, ...metadata, pairs, preference };
     await writeFile(new URL(file, destination), `window.${global} = ${JSON.stringify(data)};\n`);
     console.log(`${file}: пар — ${pairs.length}, реплик для записи — ${recordingFiles(data).size}.`);
     return;
@@ -264,7 +277,10 @@ async function writeTrial({ file, global, study, pairs, preference, recordingOnl
     fingerprint.update(phrase).update(wav);
     audio[phrase] = `data:audio/wav;base64,${wav.toString("base64")}`;
   }
-  const data = { source: isHuman ? "human" : "synthetic", audioSet: fingerprint.digest("hex"), pairs, preference, audio, study };
+  const data = {
+    source: isHuman ? "human" : "synthetic", audioSet: fingerprint.digest("hex"),
+    study, ...metadata, pairs, preference, audio,
+  };
   await writeFile(new URL(file, destination), `window.${global} = ${JSON.stringify(data)};\n`);
   console.log(`${file}: пар — ${pairs.length}, записей — ${recordings.size}.`);
 }

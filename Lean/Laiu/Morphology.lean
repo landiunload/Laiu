@@ -250,6 +250,10 @@ theorem affectionate_linker_collision_for_vowel_final_root (noun : String)
 
 def reservedForms : List String := nonAffectionateForms ++ affectionateForms
 
+/-- Sound controls in the affection study are absent from the current reserved-form inventory. -/
+theorem affection_sound_controls_absent_from_reserved_forms :
+    !reservedForms.contains "нулан" ∧ !reservedForms.contains "нумун" := by decide
+
 theorem activity_roles_roundtrip :
     activityRoles.all (fun role => readActivityRole role.word == some role) = true := by decide
 

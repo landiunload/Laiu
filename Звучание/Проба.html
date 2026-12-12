@@ -47,6 +47,7 @@
     <section id="intro">
       <p id="about">Подготавливаются записи.</p>
       <p id="instructions">Сначала выберите услышанные фразы. Затем прослушайте несколько пар и оцените мягкость и приятность каждой записи.</p>
+      <p id="studyNote" class="muted" hidden></p>
       <details id="quantifierGuide" hidden>
         <summary>Памятка перед пробой</summary>
         <p><b>ам</b> — все, <b>иам</b> — хотя бы один, <b>нэ</b> — ни один, <b>мэви</b> — каждый отдельно, <b>наау</b> — вместе.</p>
@@ -71,6 +72,16 @@
         <a href="?study=quantifiers">Все или кто-то?</a>
         <a href="?study=affection">Луночка, спи</a>
       </nav>
+    </section>
+    <section id="familiarization" hidden aria-labelledby="familiarizationTitle">
+      <h2 id="familiarizationTitle" tabindex="-1">Знакомство со звучанием</h2>
+      <p id="familiarizationCount" class="muted" aria-live="polite"></p>
+      <p id="familiarizationPrompt" class="prompt" aria-live="polite"></p>
+      <p>Сначала услышите фразу вместе с её смыслом. Написание не показывается.</p>
+      <div class="actions">
+        <button type="button" class="primary" id="familiarizationPlay">Послушать фразу</button>
+        <button type="button" id="familiarizationNext" disabled>Запомнил, дальше</button>
+      </div>
     </section>
     <section id="recording" hidden aria-labelledby="recordingTitle">
       <h2 id="recordingTitle" tabindex="-1">Запись голоса</h2>
@@ -108,13 +119,13 @@
           <fieldset>
             <legend>Вариант А</legend>
             <button type="button" id="playA">Послушать А</button>
-            <label>Мягкость <select id="softnessA" required disabled></select></label>
+            <label><span id="primaryLabelA">Мягкость</span> <select id="primaryA" required disabled></select></label>
             <label>Приятность <select id="ratingA" required disabled></select></label>
           </fieldset>
           <fieldset>
             <legend>Вариант Б</legend>
             <button type="button" id="playB">Послушать Б</button>
-            <label>Мягкость <select id="softnessB" required disabled></select></label>
+            <label><span id="primaryLabelB">Мягкость</span> <select id="primaryB" required disabled></select></label>
             <label>Приятность <select id="ratingB" required disabled></select></label>
           </fieldset>
         </div>
@@ -143,9 +154,9 @@
     const $ = (id) => document.getElementById(id);
     const buttons = [$('first'), $('second')];
     const playRatings = [$('playA'), $('playB')];
-    const ratingGroups = [[$('softnessA'), $('ratingA')], [$('softnessB'), $('ratingB')]];
+    const ratingGroups = [[$('primaryA'), $('ratingA')], [$('primaryB'), $('ratingB')]];
     const ratings = ratingGroups.flat();
-    const stage = ['intro', 'recording', 'recognition', 'preference', 'results'];
+    const stage = ['intro', 'familiarization', 'recording', 'recognition', 'preference', 'results'];
     const studyId = new URLSearchParams(location.search).get('study');
     const studies = new Map([
       ['time', { file: 'timing.js', key: 'laiuTiming', title: 'Скоро и недавно', count: 'восьми' }],
@@ -156,11 +167,14 @@
       ['modal-time', { file: 'modal-time.js', key: 'laiuModalTime', title: 'Что сделать сейчас?' }],
       ['group-time', { file: 'group-time.js', key: 'laiuGroupTime', title: 'Общее время действий' }],
       ['quantifiers', { file: 'quantifiers.js', key: 'laiuQuantifiers', title: 'Все или кто-то?' }],
-      ['affection', { file: 'affection.js', key: 'laiuAffection', title: 'Луночка, спи' }],
+      ['affection', { file: 'affection.js', key: 'laiuAffection', title: 'Луночка, спи', primaryRating: 'Милота' }],
     ]);
     const study = studies.get(studyId);
     const suffix = study ? `-${studyId}` : '';
+    const primaryRatingLabel = study?.primaryRating ?? 'Мягкость';
+    const primaryRatingAdverb = primaryRatingLabel === 'Милота' ? 'мило' : 'мягко';
     let trials, answers, ratingPairs, ratingIndex, preference, order, result, heard, firstHeard, received, attempt;
+    let familiarizationItems = [], familiarizationIndex = 0, familiarizationHeard = false;
 
     function shuffle(items) {
       const copy = [...items];
@@ -210,9 +224,64 @@
       $('play').focus();
     }
 
+    function makeFamiliarizationItems() {
+      const unique = new Map();
+      for (const pair of data.pairs) {
+        if (!Array.isArray(pair.meanings)) continue;
+        pair.phrases.forEach((phrase, index) => {
+          const item = { phrase, meaning: pair.meanings[index] };
+          unique.set(JSON.stringify(item), item);
+        });
+      }
+      return [...unique.values()];
+    }
+
+    function startRecognition() {
+      show('recognition');
+      next();
+    }
+
+    function nextFamiliarization() {
+      if (familiarizationIndex >= familiarizationItems.length) {
+        startRecognition();
+        return;
+      }
+      familiarizationHeard = false;
+      const item = familiarizationItems[familiarizationIndex];
+      $('familiarizationCount').textContent = `Фраза ${familiarizationIndex + 1} из ${familiarizationItems.length}`;
+      $('familiarizationPrompt').textContent = item.meaning;
+      $('familiarizationPlay').disabled = false;
+      $('familiarizationNext').disabled = true;
+      $('familiarizationNext').textContent = familiarizationIndex + 1 === familiarizationItems.length
+        ? 'Начать проверку' : 'Запомнил, дальше';
+      $('familiarizationPlay').focus();
+    }
+
+    $('familiarizationPlay').onclick = () => {
+      familiarizationHeard = false;
+      $('familiarizationPlay').disabled = true;
+      $('familiarizationNext').disabled = true;
+      const { phrase } = familiarizationItems[familiarizationIndex];
+      play(phrase, () => {
+        familiarizationHeard = true;
+        $('familiarizationPlay').disabled = false;
+        $('familiarizationNext').disabled = false;
+        $('familiarizationNext').focus();
+      }, () => { $('familiarizationPlay').disabled = false; });
+    };
+
+    $('familiarizationNext').onclick = () => {
+      if (!familiarizationHeard) return;
+      familiarizationIndex++;
+      nextFamiliarization();
+    };
+
     function start() {
       attempt = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte =>
         byte.toString(16).padStart(2, '0')).join('');
+      familiarizationItems = shuffle(makeFamiliarizationItems());
+      familiarizationIndex = 0;
+      familiarizationHeard = false;
       trials = shuffle(data.pairs.flatMap(({ id, phrases, meanings }) => {
         const options = phrases.map((phrase, index) => ({ phrase, label: meanings?.[index] ?? phrase }));
         return phrases.map(phrase => ({ id, phrase, options: shuffle(options) }));
@@ -222,8 +291,10 @@
       ratingIndex = 0;
       preference = [];
       $('progress').max = trials.length;
-      show('recognition');
-      next();
+      if (familiarizationItems.length) {
+        show('familiarization');
+        nextFamiliarization();
+      } else startRecognition();
     }
 
     function nextRatingPair() {
@@ -258,7 +329,7 @@
     });
 
     const scaleLabels = [
-      ['1 — совсем не мягко', '2', '3', '4', '5 — очень мягко'],
+      [`1 — совсем не ${primaryRatingAdverb}`, '2', '3', '4', `5 — очень ${primaryRatingAdverb}`],
       ['1 — совсем не приятно', '2', '3', '4', '5 — очень приятно'],
     ];
     function ratingReady() {
@@ -300,12 +371,12 @@
       if (ratingIndex >= ratingPairs.length || !ratingReady()) return;
       $('finish').disabled = true;
       order.forEach((phrase, index) => {
-        const [softness, pleasantness] = ratingGroups[index];
+        const [primary, pleasantness] = ratingGroups[index];
         preference.push({
           pair: ratingPairs[ratingIndex].id,
           phrase,
           heardFirst: phrase === firstHeard,
-          softness: Number(softness.value),
+          primary: Number(primary.value),
           rating: Number(pleasantness.value),
         });
       });
@@ -318,19 +389,28 @@
     };
 
     function showResults() {
-      result = { version: 4, attempt, source: data.source, audioSet: data.audioSet, answers, preference };
+      result = {
+        version: 5,
+        attempt,
+        source: data.source,
+        audioSet: data.audioSet,
+        primaryLabel: primaryRatingLabel,
+        familiarizationOrder: familiarizationItems.map(({ phrase, meaning }) => ({ phrase, meaning })),
+        answers,
+        preference,
+      };
       if (data.study) result.study = data.study;
       const correct = answers.filter(({ played, answer }) => played === answer).length;
       const firstPass = answers.filter(({ played, answer, plays }) => played === answer && plays === 1).length;
       $('score').textContent = `Распознано ${correct} из ${answers.length}`;
-      $('firstPass').textContent = `Верно с первого прослушивания — ${firstPass} из ${answers.length}.`;
+      $('firstPass').textContent = `Верно с первого раза в проверке — ${firstPass} из ${answers.length}.`;
       $('rated').replaceChildren(...data.preference.map(({ id, title }) => {
         const heading = document.createElement('h4');
         heading.textContent = title;
         const list = document.createElement('ul');
-        for (const { phrase, softness, rating } of preference.filter(entry => entry.pair === id)) {
+        for (const { phrase, primary, rating } of preference.filter(entry => entry.pair === id)) {
           const item = document.createElement('li');
-          item.textContent = `«${phrase}» — мягкость ${softness}/5, приятность ${rating}/5`;
+          item.textContent = `«${phrase}» — ${primaryRatingLabel.toLowerCase()} ${primary}/5, приятность ${rating}/5`;
           list.append(item);
         }
         return [heading, list];
@@ -381,8 +461,17 @@
         $('about').textContent = 'Откройте страницу из папки «Звучание» скачанного репозитория.';
         return;
       }
-      if (!Array.isArray(data.preference) || !data.preference.length ||
-          data.preference.some(pair => pair?.phrases?.length !== 2)) {
+      if (!Array.isArray(data.pairs) || !data.pairs.length ||
+          data.pairs.some(pair => !Array.isArray(pair?.phrases) || pair.phrases.length !== 2 ||
+            (pair.meanings !== undefined &&
+              (!Array.isArray(pair.meanings) || pair.meanings.length !== pair.phrases.length))) ||
+          !Array.isArray(data.preference) || !data.preference.length ||
+          data.preference.some(pair => !Array.isArray(pair?.phrases) || pair.phrases.length !== 2)) {
+        $('about').textContent = 'Откройте страницу и файлы записей из одного выпуска Laiu.';
+        return;
+      }
+      if ((data.study ?? null) !== (studyId ?? null) ||
+          (data.primaryRating ?? 'Мягкость') !== primaryRatingLabel) {
         $('about').textContent = 'Откройте страницу и файлы записей из одного выпуска Laiu.';
         return;
       }
@@ -393,9 +482,18 @@
       }
       if (study) {
         $('studyTitle').textContent = `${study.title} · Laiu`;
-        $('instructions').textContent = data.pairs.some(pair => pair.meanings)
-          ? `Выберите смысл услышанного. Заданий — ${data.pairs.length * 2}. Затем оцените мягкость и приятность вариантов с одинаковым смыслом.`
-          : `Выберите услышанную фразу в ${study.count} заданиях. Затем оцените мягкость и приятность двух пар.`;
+        const prepared = makeFamiliarizationItems();
+        $('instructions').textContent = prepared.length
+          ? `Сначала услышите каждую фразу со смысловой подсказкой без написания. Затем выберите значение услышанного, а в конце оцените ${primaryRatingLabel.toLowerCase()} и приятность вариантов с одинаковым смыслом.`
+          : data.pairs.some(pair => pair.meanings)
+            ? `Выберите смысл услышанного. Заданий — ${data.pairs.length * 2}. Затем оцените ${primaryRatingLabel.toLowerCase()} и приятность вариантов с одинаковым смыслом.`
+            : `Выберите услышанную фразу в ${study.count} заданиях. Затем оцените ${primaryRatingLabel.toLowerCase()} и приятность двух пар.`;
+      }
+      $('primaryLabelA').textContent = primaryRatingLabel;
+      $('primaryLabelB').textContent = primaryRatingLabel;
+      if (data.studyNote) {
+        $('studyNote').textContent = data.studyNote;
+        $('studyNote').hidden = false;
       }
       $('quantifierGuide').hidden = studyId !== 'quantifiers';
       const activeLink = study ? `?study=${studyId}` : 'Проба.html';

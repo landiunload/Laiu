@@ -188,7 +188,7 @@ LISTENING_STUDIES = {
     "quantifiers": ("quantifiers.js", "laiuQuantifiers", lambda: meaning_listening_rows(
         "Разборчивость кванторов", "Мягкость кванторов")),
     "affection": ("affection.js", "laiuAffection", lambda: meaning_listening_rows(
-        "Разборчивость ласковых обращений", "Мягкость ласковых обращений")),
+        "Распознавание ласковых обращений после знакомства", "Милота ласковых обращений")),
 }
 
 
@@ -210,6 +210,19 @@ def load_listening_material(*, study=None):
     trial = read_trial_script(ROOT / "Звучание" / filename, target)
     if trial.get("study") != study:
         raise ValueError("Набор относится к другой пробе")
+    if study == "affection":
+        if trial.get("primaryRating") != "Милота":
+            raise ValueError("В пробе ласковых обращений главным показателем должна быть милота")
+        if trial.get("controlForms") != ["нулан", "нумун"] or not trial.get("studyNote"):
+            raise ValueError("Звуковые контрольные формы должны быть явно помечены как неканонические")
+        token = lambda text: [part.strip(".,?!") for part in text.split()]
+        recognized = {word for pair in trial["pairs"] for phrase in pair["phrases"] for word in token(phrase)}
+        rated = {word for pair in trial["preference"] for phrase in pair["phrases"] for word in token(phrase)}
+        for control in trial["controlForms"]:
+            if control not in rated:
+                raise ValueError(f"Контрольная форма «{control}» отсутствует в оценке")
+            if control in recognized:
+                raise ValueError(f"Контрольную псевдоформу «{control}» нельзя считать словом в проверке смысла")
     if not pairs or trial["pairs"] != pairs or trial["preference"] != preference:
         raise ValueError("Фразы пробы расходятся с фонологией")
     phrases = listening_phrases(trial)

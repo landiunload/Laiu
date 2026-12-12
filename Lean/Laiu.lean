@@ -1,6 +1,7 @@
 import Laiu.AdditionReplies
 import Laiu.AddressSpeech
 import Laiu.Attempt
+import Laiu.Binding
 import Laiu.Attribution
 import Laiu.Coordination
 import Laiu.ConditionalReplies
@@ -38,6 +39,7 @@ import Laiu.TemporalAdverbs
 import Laiu.TimeAnswers
 import Laiu.TransferAnswers
 import Laiu.TransferWords
+import Laiu.TurnReplies
 import Laiu.Voice
 import Laiu.WorldSemantics
 import Laiu.YesNoQuestions

@@ -10,18 +10,20 @@ def agentMarker : String := "рэн"
 def patientMarker : String := "ас"
 
 inductive Verb where
-  | see | build | love
+  | see | build | love | know
   deriving DecidableEq, Repr
 
 def Verb.word : Verb → String
   | .see => "пи"
   | .build => "ко"
   | .love => "мил"
+  | .know => "та"
 
-private def readVerb : String → Option Verb
+def readVerb : String → Option Verb
   | "пи" => some .see
   | "ко" => some .build
   | "мил" => some .love
+  | "та" => some .know
   | _ => none
 
 structure Predicate where

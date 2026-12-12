@@ -58,7 +58,7 @@ private def readSimpleAction (subject : Person) (reading : Preference.SharedActi
       let (time, continuing, body) := Repetitions.splitContinuation verb body
       let (result, arguments) := if continuing then (false, body) else takeFlag "ка" body
       if (readOperator verb).isSome then none
-      let arguments ← readArguments verb time arguments
+      let arguments ← readArguments subject verb time arguments
       some ⟨subject, negative, again, phase, ⟨verb, known⟩, time, continuing,
         result, arguments⟩
     else none

@@ -1,3 +1,4 @@
+import Laiu.Binding
 import Laiu.Quantifiers
 import Laiu.Restriction
 
@@ -19,7 +20,10 @@ def Clause.render : Clause → List String
 def Clause.parseCandidates (words : List String) (first : Quantifiers.ArgumentRead) : List Clause :=
   (Syntax.parse (Pronouns.normalize words)).toList.map .movement ++
     (Restriction.parse words).toList.map .transfer ++
-    (Quantifiers.parseAfterArgument first).toList.map .quantified
+    ((Quantifiers.parseAfterArgument first).toList.filter fun c =>
+      match c.agent, c.patient with
+      | .named a, .named b => Binding.independent a b
+      | _, _ => true).map .quantified
 
 def Clause.parse (words : List String) : Option Clause := do
   let first ← Quantifiers.readArgument words

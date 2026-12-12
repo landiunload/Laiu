@@ -46,7 +46,7 @@ def clearInSpeech (words : List String) : Bool :=
     (Phonology.sharedConsonantBoundaries words).isEmpty &&
     (Phonology.unwantedResemblance words).isNone
 
-private def distinctParticipants (first second : Person) : Bool :=
+def distinctParticipants (first second : Person) : Bool :=
   let shares (group : List Person) := group.contains first && group.contains second
   first != second &&
     !shares [.speaker, .we, .inclusive, .exclusive] &&

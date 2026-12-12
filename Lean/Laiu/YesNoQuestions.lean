@@ -1,3 +1,4 @@
+import Laiu.Binding
 import Laiu.Dialogue
 import Laiu.Modality
 import Laiu.Particles
@@ -36,12 +37,14 @@ private def possessionCandidates (words : List String) : List Possession :=
     (Morphology.nounPhraseCandidates tail).map fun item => ⟨owner, negative, phase, time, result, item⟩
 
 inductive Predicate where
+  | bound (clause : Binding.Clause)
   | event (clause : Dialogue.Clause)
   | possession (reading : Possession)
   | modal (reading : Modality.Clause)
   deriving DecidableEq, Repr
 
 def Predicate.render : Predicate → List String
+  | .bound clause => clause.render
   | .event clause => clause.render
   | .possession reading => reading.render
   | .modal reading => reading.render
@@ -49,18 +52,21 @@ def Predicate.render : Predicate → List String
 def eventCandidates (words : List String) : List Dialogue.Clause :=
   (Quantifiers.readArgument words).toList.flatMap (Dialogue.Clause.parseCandidates words)
 
+def boundCandidates (words : List String) : List Predicate :=
+  (Binding.parse words).toList.map .bound
+
 def parseCandidates (words : List String) : List Predicate :=
-  (eventCandidates words).map .event ++
+  boundCandidates words ++ (eventCandidates words).map .event ++
     (possessionCandidates words).map .possession ++
     (Modality.parseCandidates words).map .modal
 
 theorem candidate_count (words : List String) :
-    (parseCandidates words).length = (eventCandidates words).length +
+    (parseCandidates words).length = (boundCandidates words).length + (eventCandidates words).length +
       (possessionCandidates words).length + (Modality.parseCandidates words).length := by
   simp [parseCandidates, Nat.add_assoc]
 
 /-- A question has a reading only when exactly one complete clause parser accepts it. -/
-private def readPredicate (words : List String) : Option Predicate :=
+def readPredicate (words : List String) : Option Predicate :=
   match parseCandidates words with
   | [predicate] => some predicate
   | _ => none
@@ -111,7 +117,7 @@ inductive Result where
 /-- Recognized outside the strict question fragment. A repeated modal may
     need the goal of the action from context. A passive has a voice analysis. -/
 private def needsContext (body : List String) : Bool :=
-  (Voice.parse body).isSome || match body with
+  ((Voice.parse body).isSome && (Quantifiers.parse body).isNone) || match body with
   | [subject, verb, repeated] =>
     (readPerson (Pronouns.normalizeWord subject)).isSome && verb == repeated &&
       (Modality.readOperator verb).isSome
@@ -447,5 +453,12 @@ example : parse ["а", "сум", "киур", "эм"] =
       ⟨[], ⟨"киур", .singular⟩⟩⟩, .neutral⟩ := by decide
 example : parse ["а", "сум", "нулун", "эм"] = none := by decide
 example : parse ["а", "ми", "киурамам", "эм"] = none := by decide
+
+example : diagnose ["и", "мил", "и", "эм"] = .invalid := by decide
+example : diagnose ["а", "сэ", "пи", "рэн", "а", "эм"] = .invalid := by decide
+example : (parse ["у", "пи", "у", "эм"]).isSome = true := by decide
+example : (parseAddressed (some .one) ["мил", "сии", "эм"]).map Utterance.render =
+    some ["а", "мил", "сии", "эм"] := by decide
+example : parseAddressed (some .one) ["мил", "наа", "эм"] = none := by decide
 
 end Laiu.YesNoQuestions

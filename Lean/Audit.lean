@@ -2511,6 +2511,93 @@ private def checkSeveralActions (markdown : String) : IO Unit := do
     "Совпадающий предмет не должен скрывать смену квантора."
   IO.println s!"Несколько действий: {rows.length} примера, {separated} сочетаний с разными глаголами, {joined} сочетаний с явным временем."
 
+private def checkDialogueTurns (markdown : String) : IO Unit := do
+  let rows ← strictTableValues (sectionLines markdown "#### Когда говорит другой") 4 fun row => do
+    let [first, reply, full, _] := row | none
+    return (← codeWord first, ← codeWord reply, ← codeWord full)
+  require (rows.length == 9) "Проверь девять диалогов со сменой говорящего."
+  let mut saved := 0
+  for (first, reply, full) in rows do
+    let prev := tokens first
+    let answer := tokens reply
+    let expected := tokens full
+    let some target := YesNoQuestions.readPredicate expected.tail |
+      throw (IO.userError s!"Нет разбора «{full}».")
+    require (TurnReplies.expand [prev] answer == some expected &&
+        TurnReplies.recover [prev] answer == some target &&
+        (TurnReplies.recover [] answer).isNone &&
+        (TurnReplies.recover [prev, ["?"]] answer).isNone &&
+        (TurnReplies.recover [prev ++ ["эм"]] answer).isNone &&
+        (answer != ["на", "и"] || TurnReplies.compact [prev] target == some answer))
+      s!"Смена говорящего изменила смысл «{first}. {reply}.»"
+    for words in [prev, answer, expected] do checkSpeechGroup "Смена говорящего" words
+    saved := saved + (expected.length - answer.length)
+  for (question, yes, no) in [
+      ("мил и эм", "и мил а", "и ли мил а"),
+      ("мил сии эм", "и мил сии", "и ли мил сии"),
+      ("а ли мил и эм", "и ли мил а", "и мил а"),
+      ("ила мил наа эм", "ила мил наа", "ила ли мил наа"),
+      ("ила ли мил наа эм", "ила ли мил наа", "ила мил наа")] do
+    let answer := TurnReplies.relationAnswer (some .one) (tokens question)
+    require (answer ["ла"] == some (tokens yes) && answer ["ли"] == some (tokens no) &&
+      (answer ["на", "и"]).isNone) s!"Сменился адресат или знак ответа на «{question}»."
+  require ((TurnReplies.relationAnswer none ["мил", "и", "эм"] ["ла"]).isNone &&
+    (TurnReplies.relationAnswer (some .one) ["мил", "и"] ["ла"]).isNone &&
+    (TurnReplies.relationAnswer (some .one) ["ии", "мил", "наа", "эм"] ["ла"]).isNone)
+    "Для восстановления личности или группы не хватает контекста."
+  for first in ["а ки лу", "ила ки лу", "и мил а", "у мил а", "и му ил куа а",
+      "и ми тэ и ки эт", "и ми тэ а ки эт", "и ми тэ а лип ки эт", "у пи у"] do
+    require (TurnReplies.recover [tokens first] ["на", "и"]).isNone
+      s!"Нельзя автоматически достроить «на и» после «{first}»."
+  require ((TurnReplies.recover [tokens "и му ло ил куа о бэло"] ["на", "куа", "и"]).isNone &&
+    TurnReplies.expand [tokens "и мил сии"] ["на", "и"] == some (tokens "на и мил сии") &&
+    TurnReplies.expand [tokens "у мил и"] ["на", "и"] == some (tokens "на и мил а") &&
+    TurnReplies.expand [tokens "и ми тэ о лип ки эт"] ["на", "и"] ==
+      some (tokens "на и ми тэ о лип ки эт"))
+    "Короткий ответ меняет область только, участника или зависимое действие."
+  IO.println s!"Смена говорящего: {rows.length} диалогов, убрано слов — {saved}."
+
+private def checkBinding (voice : String) : IO Unit := do
+  let verbs : List Voice.Verb := [.see, .build, .love, .know]
+  let mut accepted := 0
+  let mut rejected := 0
+  for p in Syntax.Person.all do
+    for v in verbs do
+      for t in [Syntax.Time.implicit, .past, .present, .future] do
+        for neg in [false, true] do
+          for link in [Binding.Link.self, .eachOther] do
+            let expected : Binding.Clause := ⟨p, ⟨v, neg, .neutral, t, false, none⟩, link⟩
+            for marked in [false, true] do
+              let words := [p.word] ++ (if neg then ["ли"] else []) ++ [v.word] ++ t.words ++
+                (if marked then ["ас"] else []) ++ [link.word]
+              let question := YesNoQuestions.parse (words ++ ["эм"])
+              if link == .eachOther && !["ии", "ила", "инэ", "аа", "уу", "оо", "ээ"].contains p.word then
+                require question.isNone s!"Для взаимности не хватает группы в «{words}»."
+                rejected := rejected + 1
+              else
+                require (question == some ⟨.bound expected, .neutral⟩ &&
+                    YesNoQuestions.readPredicate expected.render == some (.bound expected))
+                  s!"Не сохранилась связь с подлежащим в «{words}»."
+                accepted := accepted + 1
+  let confession := tokens "и мил а"
+  let some report := TurnReplies.summarize confession confession |
+    throw (IO.userError "Не удалось выразить взаимность.")
+  require (report.render == tokens "ила мил наа" && Binding.parse report.render == some report &&
+    voice.contains "`ила мил наа.`" && voice.contains "`и ми тэ а пи сии эт.`" &&
+    (report.render.map Phonology.syllableCount).sum == 4 &&
+    (report.render.map Phonology.vowelBeats).sum == 5)
+    "Проверь пересказ двух признаний и ритм фразы."
+  for other in ["а мил и", "и мил сии", "и мил ло а", "и ли мил а", "и пи а", "и мил а эм"] do
+    require (TurnReplies.summarize confession (tokens other)).isNone
+      "Из разных действий или одного направления выведена взаимность."
+  for bad in ["и мил и", "а пи а", "и ми мил и", "а ми тэ и мил и эт",
+              "и ми тэ о лип тэ а пи а эт эт", "и ми пи наа", "и пи сии а"] do
+    require (YesNoQuestions.parseCandidates (tokens bad)).isEmpty s!"Принято «{bad}»."
+  for good in ["у пи у", "а мил сии", "у та сии", "и ми тэ а пи сии эт", "ила ми мил наа"] do
+    require ((YesNoQuestions.parseCandidates (tokens good)).length == 1)
+      s!"В «{good}» должно быть одно чтение."
+  IO.println s!"Связь с субъектом: {accepted} принятых форм, {rejected} отказов."
+
 private def checkAdditionReplies (markdown : String) : IO Unit := do
   let sectionLines := (markdown.splitOn "\n").dropWhile (fun line =>
     line.trimAscii.toString != "### Я тоже")
@@ -3858,6 +3945,7 @@ private def checkQuantifiedAgreements (markdown : String) : IO Unit := do
     | .named "а" => .named "и"
     | .named "и" => .named "а"
     | argument => argument
+  let mut rejected := 0
   let mut questions := 0
   let mut answers := 0
   for passive in [false, true] do
@@ -3867,7 +3955,7 @@ private def checkQuantifiedAgreements (markdown : String) : IO Unit := do
           | .quantified (.participation .all) _ _ => [false, true]
           | _ => [false]
         for jointly in groupings do
-          for verb in [Voice.Verb.see, .build, .love] do
+          for verb in [Voice.Verb.see, .build, .love, .know] do
             for time in [Syntax.Time.implicit, .past] do
               for negative in [false, true] do
                 let spatial := if time == .past then some (Syntax.Relation.location, Syntax.Place.garden) else none
@@ -3879,6 +3967,11 @@ private def checkQuantifiedAgreements (markdown : String) : IO Unit := do
                 let respondent := { clause with agent := switch agent, patient := switch patient }
                 for marker in [Particles.Question.neutral, .biased .confirm, .biased .deny] do
                   let active := PolarityAnswers.readQuestionedAction [] (body ++ [marker.word])
+                  if agent == patient && [.named "и", .named "а"].contains agent then
+                    require (active.isNone && (YesNoQuestions.parse (body ++ [marker.word])).isNone)
+                      "Один и тот же собеседник в двух ролях требует сии."
+                    rejected := rejected + 1
+                    continue
                   require (active == some original && (PolarityAnswers.readAgreement active ["малу"]).isNone)
                     s!"В вопросе «{String.intercalate " " body}» изменились время, роли или кванторы."
                   questions := questions + 1
@@ -3896,6 +3989,8 @@ private def checkQuantifiedAgreements (markdown : String) : IO Unit := do
                         "Короткий ответ меняет область вопроса, участников или благодарность."
                       answers := answers + 1
 
+  require (questions == 11040 && answers == 44160 && rejected == 192)
+    "Сверь матрицу вопросов с двумя участниками и отрицательные пробы."
   let soon := PolarityAnswers.readQuestionedAction [] ["лулу", "ам", "ир", "пи", "а", "эм"]
   let final := PolarityAnswers.readQuestionedAction [] ["ам", "ир", "пи", "а", "лулу", "эм"]
   let expected := PolarityAnswers.readQuestionedAction [] ["ли", "ам", "ир", "пи", "лу", "и", "лулу", "эм"]
@@ -4298,6 +4393,8 @@ def main (args : List String) : IO Unit := do
   checkReplyCorrections questions
   checkReplyProfiles
   checkAdditionReplies questions
+  checkDialogueTurns questions
+  checkBinding voice
   checkAdditionReplyProfiles
   checkShortQuestions questions
   checkAddressedYesNoQuestions questions

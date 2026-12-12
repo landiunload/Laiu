@@ -87,7 +87,8 @@ def lexicalRootMeaning (form : String) : Option AnyMeaning :=
   if Morphology.verbs.contains form then some ⟨.verb, .verbRoot form⟩ else
   if Morphology.nouns.contains form then some ⟨.noun, .nounRoot form⟩ else
   if Morphology.adjectives.contains form then some ⟨.adjective, .adjectiveRoot form⟩ else
-  if form == "наа" then some ⟨.relational, .relationalRoot form⟩ else
+  if Morphology.relationalAdverbBases.contains form then
+    some ⟨.relational, .relationalRoot form⟩ else
   none
 
 def deriveFromRoot (base : String) (operator : Operator) : Option (String × AnyMeaning) := do
@@ -95,11 +96,12 @@ def deriveFromRoot (base : String) (operator : Operator) : Option (String × Any
   let derived ← operator.apply meaning
   return (operator.form base, derived)
 
-/-! These are the four current dictionary entries that also have a productive analysis.
+/-! These are the five current dictionary entries that also have a productive analysis.
     Their semantic trees are computed by applying the same operators used by the rest of
     the model; the table supplies only the canonical base/operator analysis. -/
 def sharedAnalysisSpecs : List (String × Operator) :=
-  [("ки", .stateProcess), ("ра", .stateProcess), ("ми", .stateProcess), ("ви", .manner)]
+  [("ки", .stateProcess), ("ра", .stateProcess), ("ми", .stateProcess),
+   ("ви", .manner), ("наа", .manner)]
 
 def sharedSemanticAliases : List (String × AnyMeaning) :=
   sharedAnalysisSpecs.filterMap fun (base, operator) => deriveFromRoot base operator
@@ -123,7 +125,8 @@ def deriveAll (bases : List String) (operators : List Operator) : List (String �
 def generatedMeaningForms : List (String × AnyMeaning) :=
   deriveAll Morphology.verbs operatorsForVerbForms ++
     deriveAll Morphology.nouns [.plural] ++
-    deriveAll Morphology.adjectives [.quality, .manner, .superlative]
+    deriveAll Morphology.adjectives [.quality, .manner, .superlative] ++
+    deriveAll Morphology.relationalAdverbBases [.manner]
 
 def appendPlural (entry : String × AnyMeaning) : Option (String × AnyMeaning) := do
   let pluralMeaning ← Operator.plural.apply entry.2

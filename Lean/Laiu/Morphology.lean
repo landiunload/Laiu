@@ -12,6 +12,8 @@ def nouns : List String :=
 def adjectives : List String :=
   ["ви", "мэли", "ва", "ал", "эл", "ул", "ол", "пар", "нар", "сим", "лик", "ма"]
 
+def relationalAdverbBases : List String := ["наа"]
+
 def digits : List String :=
   ["кати", "кити", "коти", "оти", "ото", "уки", "ики", "оки", "ати"]
 
@@ -110,7 +112,8 @@ def generated : List String :=
   (verbs.flatMap fun verb => verbNounSuffixes.map (attach verb)) ++
   (nouns.map fun noun => attach noun pluralSuffix) ++
   (adjectives.flatMap fun adjective =>
-    [attach adjective qualitySuffix, attach adjective mannerSuffix, superlative adjective])
+    [attach adjective qualitySuffix, attach adjective mannerSuffix, superlative adjective]) ++
+  (relationalAdverbBases.map (attach · mannerSuffix))
 
 /-- Plural of a derived noun. -/
 def twoSuffixForms : List String :=
@@ -129,7 +132,7 @@ theorem one_step_forms_unique : generated.Nodup := by
 /-- These forms have a single entry even when also reached by regular morphology. -/
 theorem only_shared_dictionary_forms :
     generated.filter ((Lexicon.forms Lexicon.entries).contains ·) =
-      ["кири", "рари", "мири", "виу"] := by
+      ["кири", "рари", "мири", "виу", "наау"] := by
   decide
 
 /-- The noun лури is stored as a lexical root; the productive rules do not derive it. -/
@@ -271,7 +274,7 @@ example : proposeCompound "ки" activityRoleSuffix = none := by decide
 example : proposeCompound "сул" "и" = none := by decide
 
 example : readActivityRole "мэруэвэам" = some ⟨"мэру", true⟩ := by decide
-example : generated.length = 208 := by decide
+example : generated.length = 209 := by decide
 example : twoSuffixForms.length = 156 := by decide
 example : higherNumericForms.length = 54 := by decide
 example : attach "но" "ас" = "ноас" := by rfl

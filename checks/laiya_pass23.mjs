@@ -51,6 +51,7 @@ let rejected=0;for(const adjective of adjectives)for(const w of [
  ["и","ри","ув",adjective,"а"],["и","ри","ов",adjective,"ин","а"],["и","ри","нал",adjective,"эн","а"],
  ["и","ри",superlative(adjective),"эн","а"],["и","ри","нал",adjective],["и","ри","ааму",adjective,"эн","а"]
 ]){assert.equal(parse(w),null);rejected++;}
-assert.equal(ordinaryVsSuper.length,subjects.length*2*3*adjectives.length);
+assert.equal(ordinaryVsSuper.flatMap(cs=>cs.filter(c=>c.kind==="plain")).length,subjects.length*2*3*adjectives.length);
+assert.equal(ordinaryVsSuper.length,2736);
 assert.equal(checked,subjects.length*2*3*adjectives.length*27);
 console.log(JSON.stringify({subjects:subjects.length,adjectives:adjectives.length,checked,rejected,profiles:collisions.size,crossDegree:crossDegree.length,ordinaryVsSuper:ordinaryVsSuper.length,example:ordinaryVsSuper[0].map(render)}));

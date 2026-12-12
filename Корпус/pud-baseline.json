@@ -1,0 +1,209 @@
+{
+  "alignment_key": "sent_id",
+  "corpus": "Parallel Universal Dependencies (PUD)",
+  "languages": {
+    "en": {
+      "mean_syntactic_words_including_punctuation": 21.18,
+      "metrics": {
+        "letters_numbers_marks": {
+          "mean": 89.933,
+          "mean_paired_ratio_to_english": 1.0,
+          "median": 87.0,
+          "median_paired_ratio_to_english": 1.0,
+          "p10": 45.9,
+          "p90": 135.0
+        },
+        "orthographic_codepoints_nonspace": {
+          "mean": 92.706,
+          "mean_paired_ratio_to_english": 1.0,
+          "median": 90.0,
+          "median_paired_ratio_to_english": 1.0,
+          "p10": 47.0,
+          "p90": 139.0
+        },
+        "ud_tokens_excluding_punctuation": {
+          "mean": 18.732,
+          "mean_paired_ratio_to_english": 1.0,
+          "median": 18.0,
+          "median_paired_ratio_to_english": 1.0,
+          "p10": 10.0,
+          "p90": 28.1
+        }
+      },
+      "name": "English",
+      "sentences": 1000,
+      "source_sha256": "befc5e901b58732f2308b1aac5cdd804d938362ab31c9fe400c61c28e8e155d8"
+    },
+    "fr": {
+      "mean_syntactic_words_including_punctuation": 24.726,
+      "metrics": {
+        "letters_numbers_marks": {
+          "mean": 103.065,
+          "mean_paired_ratio_to_english": 1.1581,
+          "median": 99.0,
+          "median_paired_ratio_to_english": 1.132,
+          "p10": 52.0,
+          "p90": 161.0
+        },
+        "orthographic_codepoints_nonspace": {
+          "mean": 107.037,
+          "mean_paired_ratio_to_english": 1.1653,
+          "median": 103.0,
+          "median_paired_ratio_to_english": 1.1388,
+          "p10": 54.0,
+          "p90": 165.1
+        },
+        "ud_tokens_excluding_punctuation": {
+          "mean": 22.172,
+          "mean_paired_ratio_to_english": 1.1946,
+          "median": 21.0,
+          "median_paired_ratio_to_english": 1.1667,
+          "p10": 11.0,
+          "p90": 35.0
+        }
+      },
+      "name": "French",
+      "sentences": 1000,
+      "source_sha256": "ba05186d6b61fdf13ac08293ced11dcfdd7721cc570150eecc6b681179f14e23"
+    },
+    "it": {
+      "mean_syntactic_words_including_punctuation": 23.783,
+      "metrics": {
+        "letters_numbers_marks": {
+          "mean": 102.533,
+          "mean_paired_ratio_to_english": 1.1469,
+          "median": 100.0,
+          "median_paired_ratio_to_english": 1.1271,
+          "p10": 48.0,
+          "p90": 159.0
+        },
+        "orthographic_codepoints_nonspace": {
+          "mean": 105.52,
+          "mean_paired_ratio_to_english": 1.1436,
+          "median": 102.0,
+          "median_paired_ratio_to_english": 1.1255,
+          "p10": 51.0,
+          "p90": 163.0
+        },
+        "ud_tokens_excluding_punctuation": {
+          "mean": 21.48,
+          "mean_paired_ratio_to_english": 1.1459,
+          "median": 21.0,
+          "median_paired_ratio_to_english": 1.125,
+          "p10": 10.0,
+          "p90": 34.0
+        }
+      },
+      "name": "Italian",
+      "sentences": 1000,
+      "source_sha256": "769d9774908d9e19f4bd296a0a7e93b4153ad2b60b25112555b96246d2b38f07"
+    },
+    "ja": {
+      "mean_syntactic_words_including_punctuation": 28.788,
+      "metrics": {
+        "letters_numbers_marks": {
+          "mean": 44.938,
+          "mean_paired_ratio_to_english": 0.5155,
+          "median": 43.0,
+          "median_paired_ratio_to_english": 0.5,
+          "p10": 23.0,
+          "p90": 68.0
+        },
+        "orthographic_codepoints_nonspace": {
+          "mean": 48.26,
+          "mean_paired_ratio_to_english": 0.5358,
+          "median": 46.0,
+          "median_paired_ratio_to_english": 0.5236,
+          "p10": 25.0,
+          "p90": 73.1
+        },
+        "ud_tokens_excluding_punctuation": {
+          "mean": 25.732,
+          "mean_paired_ratio_to_english": 1.4069,
+          "median": 25.0,
+          "median_paired_ratio_to_english": 1.381,
+          "p10": 13.0,
+          "p90": 39.0
+        }
+      },
+      "name": "Japanese",
+      "sentences": 1000,
+      "source_sha256": "7ac51383189bdf5513102f9f8ac7ee1b967d5449f8c2dc1a9108fa21a8f1a688"
+    },
+    "ru": {
+      "mean_syntactic_words_including_punctuation": 19.355,
+      "metrics": {
+        "letters_numbers_marks": {
+          "mean": 97.895,
+          "mean_paired_ratio_to_english": 1.0985,
+          "median": 94.0,
+          "median_paired_ratio_to_english": 1.0823,
+          "p10": 47.0,
+          "p90": 150.0
+        },
+        "orthographic_codepoints_nonspace": {
+          "mean": 101.101,
+          "mean_paired_ratio_to_english": 1.0984,
+          "median": 97.5,
+          "median_paired_ratio_to_english": 1.0816,
+          "p10": 49.0,
+          "p90": 156.0
+        },
+        "ud_tokens_excluding_punctuation": {
+          "mean": 16.378,
+          "mean_paired_ratio_to_english": 0.883,
+          "median": 16.0,
+          "median_paired_ratio_to_english": 0.8667,
+          "p10": 8.0,
+          "p90": 25.0
+        }
+      },
+      "name": "Russian",
+      "sentences": 1000,
+      "source_sha256": "777eb1776510d78550cb8a1ce2263ccc5c394c71bfad0cedd76a3be8d5a17350"
+    },
+    "zh": {
+      "mean_syntactic_words_including_punctuation": 21.415,
+      "metrics": {
+        "letters_numbers_marks": {
+          "mean": 32.507,
+          "mean_paired_ratio_to_english": 0.3699,
+          "median": 31.0,
+          "median_paired_ratio_to_english": 0.3542,
+          "p10": 16.0,
+          "p90": 51.0
+        },
+        "orthographic_codepoints_nonspace": {
+          "mean": 35.48,
+          "mean_paired_ratio_to_english": 0.3915,
+          "median": 34.0,
+          "median_paired_ratio_to_english": 0.3743,
+          "p10": 18.0,
+          "p90": 55.0
+        },
+        "ud_tokens_excluding_punctuation": {
+          "mean": 18.513,
+          "mean_paired_ratio_to_english": 1.0032,
+          "median": 18.0,
+          "median_paired_ratio_to_english": 1.0,
+          "p10": 9.0,
+          "p90": 28.0
+        }
+      },
+      "name": "Mandarin Chinese",
+      "sentences": 1000,
+      "source_sha256": "38ad4f76224567a275f3492a87a9b7ed91690b8f0959ee4eabac0ae022d6cf41"
+    }
+  },
+  "metrics": {
+    "letters_numbers_marks": "NFC Unicode code points categorized as letters, numbers, or combining marks; excludes whitespace and punctuation.",
+    "orthographic_codepoints_nonspace": "Unicode code points in # text after NFC, excluding whitespace and including punctuation; not grapheme clusters, phonemes, or syllables.",
+    "paired_ratio": "Per-sentence target/English ratio for identical sent_id values, then summarized across 1000 pairs.",
+    "percentiles": "p10/p90 use linear interpolation at (n - 1) * q.",
+    "ud_tokens_excluding_punctuation": "Integer-ID CoNLL-U rows with UPOS other than PUNCT (including SYM); tokenization is treebank-specific and this is not a language-neutral word count."
+  },
+  "schema_version": 1,
+  "sentence_count_per_language": 1000,
+  "surface_normalization": "Unicode NFC; whitespace excluded from character counts",
+  "ud_release": "r2.19"
+}

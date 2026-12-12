@@ -41,6 +41,7 @@ jobs:
         run: |
           python checks/fetch_pud.py "$RUNNER_TEMP/pud"
           python checks/check_pud_lock.py "$RUNNER_TEMP/pud"
+          python checks/report_pud_baseline.py "$RUNNER_TEMP/pud" --check-snapshot 'Корпус/pud-baseline.json'
       - name: Replay the compiled proofs
         working-directory: Lean
         run: |

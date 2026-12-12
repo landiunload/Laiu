@@ -1,0 +1,94 @@
+"""Paired duration estimates for the actual recordings, independent of ratings."""
+
+import base64
+from dataclasses import dataclass
+import hashlib
+import io
+import wave
+
+
+@dataclass(frozen=True)
+class Timing:
+    pcm: str
+    file_ms: int
+    # Spans at -40, -30 and -20 dB relative to the strongest window.
+    spans: tuple[int, int, int]
+
+
+def measure(uri: str) -> Timing:
+    """10 ms windows, no deletion of pauses between first and last active windows."""
+    raw = base64.b64decode(uri.split(",", 1)[1], validate=True)
+    with wave.open(io.BytesIO(raw)) as wav:
+        rate, frames = wav.getframerate(), wav.getnframes()
+        width, channels = wav.getsampwidth(), wav.getnchannels()
+        pcm = wav.readframes(frames)
+    stride = width * channels
+    if rate < 100 or not frames or len(pcm) != frames * stride:
+        raise ValueError("для замера нужен целый непустой WAV с частотой от 100 Гц")
+    if pcm == pcm[:stride] * frames:
+        raise ValueError("вместо переменного сигнала записана тишина или постоянный уровень")
+    # Hash sample data and layout, independent of WAV metadata and the pace label.
+    identity = hashlib.sha256(f"{width}/{channels}/".encode() + pcm).hexdigest()
+    step = round(rate / 100)
+    energy = []
+    for start in range(0, frames, step):
+        block = pcm[start * stride:(start + step) * stride]
+        samples = (int.from_bytes(block[i:i + width], "little", signed=width != 1)
+                   for i in range(0, len(block), width))
+        offset = 128 if width == 1 else 0
+        energy.append(sum((sample - offset) ** 2 for sample in samples) / (len(block) // width))
+    peak = max(energy)
+
+    def span(divisor):
+        active = [i for i, power in enumerate(energy) if power >= peak / divisor]
+        first = active[0] * step
+        last = min(frames, (active[-1] + 1) * step)
+        return round(1000 * (last - first) / rate)
+
+    return Timing(identity, round(1000 * frames / rate), tuple(span(d) for d in (10000, 1000, 100)))
+
+
+def measure_sets(voices):
+    seen = {}
+    timings = {}
+    for key, audio in voices.items():
+        timings[key] = {}
+        for phrase, uri in audio.items():
+            try:
+                clip = measure(uri)
+            except ValueError as exc:
+                raise ValueError(f"«{phrase}» — {exc}") from exc
+            if clip.pcm in seen:
+                raise ValueError(f"одна и та же запись для «{seen[clip.pcm]}» и «{phrase}». "
+                                 "Проверьте дубли внутри набора и между темпами.")
+            seen[clip.pcm] = phrase
+            timings[key][phrase] = clip
+    return timings
+
+
+def timing_rows(trial, timings):
+    yield "## Длительность реплик"
+    yield ""
+    yield ("В каждой колонке указаны полная длина файла и оценка от первого до последнего активного окна с внутренними паузами, в миллисекундах. "
+           "Шаг около 10 мс. Порог равен −30 дБ относительно самого громкого окна этой записи. "
+           "Фоновый шум и тихие звуки могут сместить границы.")
+    yield ""
+    yield ("Разность равна времени с мэли минус время с прозвищем. Положительное число означает, "
+           "что прозвище прозвучало быстрее в этой паре. Рядом показаны результаты при двух других "
+           "порогах. Метка темпа задана при записи. По ней нельзя установить скорость, "
+           "происхождение голоса или предпочтения слушателей.")
+    labels = {"natural": "Обычный темп", "fast": "Быстрый темп", None: "Темп не указан"}
+    for (digest, pace), clips in timings.items():
+        yield ""
+        yield f"### {labels[pace]} · `{digest}`"
+        yield ""
+        yield "| С мэли | С прозвищем | мэли, мс | -ун, мс | Разность при −40 / −30 / −20 дБ, мс |"
+        yield "| --- | --- | ---: | ---: | ---: |"
+        for pair in trial["preference"]:
+            a, b = pair["phrases"]
+            if not a.startswith("мэли "):
+                continue
+            full, short = clips[a].spans, clips[b].spans
+            differences = " / ".join(f"{x-y:+d}" for x, y in zip(full, short, strict=True))
+            yield (f"| `{a}` | `{b}` | {clips[a].file_ms} / {full[1]} | "
+                   f"{clips[b].file_ms} / {short[1]} | {differences} |")

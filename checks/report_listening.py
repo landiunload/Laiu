@@ -9,10 +9,11 @@ import re
 from statistics import median_high, median_low
 import wave
 
+from recording_timing import measure_sets, timing_rows
 from check_docs import LISTENING_STUDIES, listening_fingerprint, listening_phrases, load_listening_material, read_trial_script
 
 
-def check_voice(path, trial):
+def load_voice(path, trial):
     phrases = listening_phrases(trial)
     if path.suffix == ".js":
         _, target, _ = LISTENING_STUDIES[trial.get("study")]
@@ -32,7 +33,11 @@ def check_voice(path, trial):
     digest = listening_fingerprint(bundle["audio"], phrases, pace)
     if digest != bundle["audioSet"] or digest == trial.get("audioSet"):
         raise ValueError("записи не совпадают с идентификатором или дублируют демонстрационный набор")
-    return digest, pace
+    return (digest, pace), bundle["audio"]
+
+
+def check_voice(path, trial):
+    return load_voice(path, trial)[0]
 
 
 def index_entries(entries, pairs, phrase_key):
@@ -247,7 +252,7 @@ def render_report(trial, predictions, groups, voices, copies):
 
 def main():
     parser = argparse.ArgumentParser(description="Сводка ответов из пробы Laiu")
-    parser.add_argument("results", type=Path, nargs="+", help="экспорты ответов JSON")
+    parser.add_argument("results", type=Path, nargs="*", help="экспорты ответов JSON")
     study = parser.add_mutually_exclusive_group()
     study.add_argument("--time", dest="study", action="store_const", const="time", help="проба «Скоро и недавно»")
     study.add_argument("--love", dest="study", action="store_const", const="love", help="проба «Люблю и любил»")
@@ -270,11 +275,17 @@ def main():
     options = parser.parse_args()
     try:
         trial, predictions = load_listening_material(study=options.study)
-        voices = {check_voice(path, trial) for path in options.voice}
+        voices = dict(load_voice(path, trial) for path in options.voice)
+        timings = measure_sets(voices) if options.study == "affection" else {}
+        if not options.results and not timings:
+            raise ValueError("нужны ответы или набор --affection --voice для замера реплик")
         groups, copies = collect_results(options.results, trial)
-        if voices - {(digest, pace) for _, digest, _, _, pace in groups}:
+        if groups and voices.keys() - {(digest, pace) for _, digest, _, _, pace in groups}:
             raise ValueError("для одного из приложенных наборов нет ответов")
-        report = "\n".join(render_report(trial, predictions, groups, voices, copies))
+        report = ("\n".join(render_report(trial, predictions, groups, voices, copies))
+                  if groups else "# Луночка, спи · замер без ответов слушателей")
+        if timings:
+            report += "\n\n" + "\n".join(timing_rows(trial, timings))
         if options.output:
             with options.output.open("x", encoding="utf-8") as output:
                 output.write(report + "\n")

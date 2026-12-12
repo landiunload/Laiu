@@ -40,6 +40,43 @@ def withoutConsonantLength (word : String) : String :=
 def withoutSoundLength (word : String) : String :=
   String.ofList (collapseRuns (fun _ => true) none word.toList)
 
+private theorem collapse_after_sound (xs rest : List Char) (c : Char) (prev : Option Char) :
+    collapseRuns (fun _ => true) prev (xs ++ c :: rest) =
+      collapseRuns (fun _ => true) prev (xs ++ [c]) ++
+        collapseRuns (fun _ => true) (some c) rest := by
+  induction xs generalizing prev with
+  | nil => simp [collapseRuns]; split <;> simp
+  | cons x xs ih =>
+    simp only [List.cons_append, collapseRuns, ih]
+    split <;> rfl
+
+/-- At a shared continuation, only its first sound can merge with the address.
+    All later sounds contribute the same suffix, which cancels on both sides. -/
+theorem same_continuation_iff (a b : String) (c : Char) (rest : String) :
+    withoutSoundLength (a ++ String.singleton c ++ rest) =
+      withoutSoundLength (b ++ String.singleton c ++ rest) ↔
+    withoutSoundLength (a ++ String.singleton c) =
+      withoutSoundLength (b ++ String.singleton c) := by
+  simp only [← String.toList_inj, withoutSoundLength, String.toList_ofList,
+    String.toList_append, String.toList_singleton, List.append_assoc, List.singleton_append]
+  rw [collapse_after_sound a.toList, collapse_after_sound b.toList, List.append_cancel_right_eq]
+
+private theorem collapse_prefix (xs ys : List Char) (prev : Option Char) :
+    collapseRuns (fun _ => true) prev xs <+:
+      collapseRuns (fun _ => true) prev (xs ++ ys) := by
+  induction xs generalizing prev with
+  | nil => simp [collapseRuns]
+  | cons x xs ih =>
+    obtain ⟨suffix, eq⟩ := ih (some x)
+    refine ⟨suffix, ?_⟩
+    simp only [List.cons_append, collapseRuns]
+    split <;> simp [eq]
+
+theorem sound_prefix (a b : String) :
+    (withoutSoundLength a).toList <+: (withoutSoundLength (a ++ b)).toList := by
+  simp only [withoutSoundLength, String.toList_append, String.toList_ofList]
+  exact collapse_prefix _ _ _
+
 /-- Replace one sound by another in every form, modelling a categorical phoneme merger. -/
 def mergeSound (source target : Char) (word : String) : String :=
   word.map fun sound => if sound == target then source else sound

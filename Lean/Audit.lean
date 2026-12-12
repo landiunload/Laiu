@@ -619,6 +619,36 @@ private def checkQuantifierListening (markdown : String) : IO Unit := do
       checkSpeechGroup "Проба кванторов" words
   IO.println "Кванторы на слух: 3 пары на разборчивость, 3 пары с одним смыслом, 12 реплик для записи."
 
+private def checkAddressSpeech (markdown : String) : IO Unit := do
+  let rows ← strictTableValues (sectionLines markdown "### Когда пауза исчезает") 5 fun row => do
+    let [sound, a, b, first, second] := row | none
+    return (← codeWord sound, ← codeWord a, ← codeWord b, ← codeWord first, ← codeWord second)
+  let sounds := Lexicon.vowels ++ Phonology.consonants
+  let collidingRows := sounds.flatMap fun c =>
+    let onset := String.singleton c
+    (AddressSpeech.collisions onset).map fun (a, b) =>
+      (onset, a, b, Morphology.affectionateForm a, Morphology.affectionateForm b)
+  require (sounds.length == 15 && AddressSpeech.pairs.length == 378 &&
+      (AddressSpeech.collisions "").isEmpty && rows == collidingRows)
+    "Пересмотри все стыки обращения с началом продолжения."
+  let risk ← strictTableValues (sectionLines markdown "### Если выпал звук") 3 fun row => do
+    let [message, short, long] := row | none
+    let tail ← if message == "Без продолжения" then some "" else codeWord message
+    return (tail, ← short.toNat?, ← long.toNat?)
+  require (risk.map (·.1) == ["", "мо но", "и мил а", "ила мо ки"])
+    "Проверь список фраз с выпадением звука."
+  for (message, short, long) in risk do
+    let tail := String.join (tokens message)
+    require ((AddressSpeech.conflicts true tail).length == short &&
+      (AddressSpeech.conflicts false tail).length == long)
+      s!"Изменилось число пересечений перед «{message}»."
+  require (AddressSpeech.candidates true "" "илун" == ["ти", "ил", "или", "лиил"] &&
+      AddressSpeech.candidates true "имила" "тиунимила" == ["ти", "тив"] &&
+      AddressSpeech.candidates true "моно" "нулунмоно" == ["ну"] &&
+      AddressSpeech.candidates true "моно" "вимунмоно" == ["вим"])
+    "Проверь восстановление прозвища по списку всех возможных основ."
+  IO.println s!"Обращения: {collidingRows.length} совпадений с мэли, проверено {risk.length} условий выпадения звука."
+
 private def checkAffectionListening (markdown : String) : IO Unit := do
   let readings ← recognitionRows markdown "### Распознавание ласковых обращений после знакомства"
   let ratings ← listeningRatingRows markdown "### Милота ласковых обращений"
@@ -2024,8 +2054,19 @@ private def checkAffection (grammar : String) : IO Unit := do
         syllables.replace "·" "" == nickname &&
         (syllables.splitOn "·").length == Phonology.syllableCount nickname)
       s!"Неверная основа или число слогов у «{nickname}»."
-  let phrases := nicknameLines.flatMap (fun line => codeSpans (line.splitOn "`"))
+  let examples := nicknameLines.flatMap (fun line => codeSpans (line.splitOn "`"))
     |>.filter (·.contains ',')
+  let (phrases, contrast) := examples.splitAt 3
+  let pair := contrast.map fun phrase => (speechGroups phrase).filter (!·.isEmpty)
+  let walk := ["ила", "мо", "ки"]
+  require (pair == [[["арун"], walk], [["арилун"], walk],
+      [["мэли", "ари"], walk], [["мэли", "ар"], walk]])
+    "Нужны обращения к солнцу и звезде с тем же приглашением."
+  let heard := fun phrase => Phonology.withoutSoundLength (String.join (spokenTokens phrase))
+  let [sun, star, longStar, longSun] := contrast.map heard |
+    throw (IO.userError "Для сопоставления нужны четыре приглашения.")
+  require (sun != star && longStar == longSun && longSun == "мэлиариламоки")
+    "Проверь стык с начальным и в приглашении."
   require (phrases.length == 3) "В блоке ласковых реплик должны быть три фразы."
   let addressed ← phrases.mapM fun phrase => do
     let [address, message] := (speechGroups phrase).filter (!·.isEmpty) |
@@ -4239,6 +4280,7 @@ def main (args : List String) : IO Unit := do
   checkModalTimeListening sounds
   checkGroupTimeListening sounds
   checkQuantifierListening sounds
+  checkAddressSpeech (← IO.FS.readFile (vault / "Формальный анализ.md"))
   checkAffectionListening sounds
   checkSoundRatings sounds
   checkMovementProfiles

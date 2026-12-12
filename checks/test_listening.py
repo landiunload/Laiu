@@ -1,11 +1,17 @@
 from copy import deepcopy
 import base64
+import io
+import struct
+import subprocess
+import sys
+import wave
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 
 from check_docs import listening_fingerprint, listening_phrases, load_listening_material
+from recording_timing import measure, measure_sets
 from report_listening import check_result, check_voice, collect_results, render_report
 
 
@@ -332,9 +338,69 @@ class ListeningReportTests(TestCase):
                 path.write_text(json.dumps(data), encoding="utf-8")
             groups, copies = collect_results(paths, trial)
             voices = {check_voice(path, trial) for path in bundles}
+            # Metadata identifies separate modes but the underlying PCM is identical.
+            rejected = subprocess.run(
+                [sys.executable, "-X", "utf8", str(Path(__file__).with_name("report_listening.py")),
+                 "--affection", "--voice", str(bundles[0]), "--voice", str(bundles[1]),
+                 *map(str, paths)], capture_output=True, encoding="utf-8")
+            self.assertNotEqual(rejected.returncode, 0)
+            self.assertIn("одна и та же запись", rejected.stderr)
         self.assertEqual(copies, 0)
         self.assertEqual(len(groups), 2)
         report = "\n".join(render_report(trial, predictions, groups, voices, copies))
         self.assertIn("обычный темп", report)
         self.assertIn("быстрый темп", report)
         self.assertIn("Идентификатор сверён с приложенным файлом записей.", report)
+
+
+def pcm_fixture(levels, rate=1000):
+    buffer = io.BytesIO()
+    with wave.open(buffer, "wb") as wav:
+        wav.setparams((1, 2, rate, 0, "NONE", "NONE"))
+        wav.writeframes(b"".join(struct.pack("<hh", n, -n) * (rate // 200) for n in levels))
+    return "data:audio/wav;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
+
+
+class RecordingTimingTests(TestCase):
+    def test_padding_is_trimmed_but_internal_pause_is_preserved(self):
+        for rate in (1000, 48000):
+            clip = measure(pcm_fixture([0, 0, 900, 0, 0, 700, 0], rate))
+            self.assertEqual(clip.file_ms, 70)
+            self.assertEqual(clip.spans, (40, 40, 40))
+
+    def test_soft_edges_are_sensitive_to_threshold(self):
+        self.assertEqual(measure(pcm_fixture([0, 11, 40, 1000, 0])).spans, (30, 20, 10))
+        with self.assertRaisesRegex(ValueError, "тишина"):
+            measure(pcm_fixture([0, 0, 0]))
+
+    def test_identical_audio_cannot_pass_as_two_phrases_or_two_paces(self):
+        clip = pcm_fixture([0, 1000, 0])
+        for voices in ({"a": {"A": clip, "B": clip}},
+                       {"natural": {"A": clip}, "fast": {"A": clip}}):
+            with self.assertRaisesRegex(ValueError, "одна и та же запись"):
+                measure_sets(voices)
+
+    def test_timing_without_ratings_excludes_both_sound_controls(self):
+        trial, _ = load_listening_material(study="affection")
+        phrases = listening_phrases(trial)
+        audio = {phrase: pcm_fixture([0] + [900 + i] * (5 if phrase.startswith("мэли ") else 3) + [0])
+                 for i, phrase in enumerate(phrases)}
+        digest = listening_fingerprint(audio, phrases, "natural")
+        bundle = dict(version=1, phrases=phrases, pace="natural", audioSet=digest, audio=audio)
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "voice.json"
+            path.write_text(json.dumps(bundle), encoding="utf-8")
+            command = [sys.executable, "-X", "utf8", str(Path(__file__).with_name("report_listening.py")),
+                       "--affection", "--voice", str(path)]
+            report = subprocess.check_output(command, encoding="utf-8")
+            fast = Path(folder) / "fast.json"
+            bundle.update(pace="fast", audioSet=listening_fingerprint(audio, phrases, "fast"))
+            fast.write_text(json.dumps(bundle), encoding="utf-8")
+            duplicate = subprocess.run([*command, "--voice", str(fast)],
+                                       capture_output=True, encoding="utf-8")
+            self.assertNotEqual(duplicate.returncode, 0)
+            self.assertIn("одна и та же запись", duplicate.stderr)
+        self.assertIn("без ответов слушателей", report)
+        self.assertEqual(report.count("| 70 / 50 | 50 / 30 | +20 / +20 / +20 |"), 4)
+        self.assertNotIn("нулан", report)
+        self.assertNotIn("нумун", report)

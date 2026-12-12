@@ -24,6 +24,7 @@ inductive Argument where
   | spatial (relation : Relation) (value : Participant)
   | temporal (adverb : TemporalAdverbs.Adverb)
   | property (adjective : String)
+  | location (adverb : String)
   deriving DecidableEq, Repr
 
 def Argument.words : Argument → List String
@@ -33,6 +34,7 @@ def Argument.words : Argument → List String
   | .spatial relation value => relation.word :: value.words
   | .temporal adverb => adverb.place .final []
   | .property adjective => [adjective]
+  | .location adverb => [adverb]
 
 /-- The optional audible boundary belongs to spelling, never to the predicate. -/
 def Argument.semantic : Argument → Argument
@@ -70,6 +72,10 @@ private def takeRole (marker : String) (words : List String) :
   let (value, rest) ← takeParticipant words.tail
   return (some value, rest)
 
+def emotionalVerbs : List String := ["тим", "ро", "мэло", "рэл", "нэм", "мэу"]
+
+def locationAdverbs : List String := ["боу", "ниу", "ину", "эну", "тоу", "воу"]
+
 /-- Parse the complete tail. Missing markers, duplicate objects and extra tokens
     cannot be carried forward as uninterpreted lexical arguments. -/
 def readArguments (subject : Person) (verb : String) (time : Time) (words : List String) :
@@ -84,10 +90,12 @@ def readArguments (subject : Person) (verb : String) (time : Time) (words : List
   let motion := [Travel.go, .move, .returnTo].any (·.word == verb)
   let (obj, rest) ← if core.isEmpty || core.head?.any (["куа", "эн", "ин"].contains ·) then
       some ([], core)
+    else if verb == "ри" && core.length == 1 && core.head?.any locationAdverbs.contains then
+      some ([Argument.location (core.headD "")], [])
     else if verb == "ри" && core.length == 1 && core.head?.any Morphology.adjectives.contains then
       some ([Argument.property (core.headD "")], [])
     else do
-      if motion || verb == "но" then none
+      if motion || verb == "но" || verb == "мэу" then none
       let (marked, tail) := takeFlag Voice.patientMarker core
       if let some link := tail.head?.bind (Binding.readLink subject) then
         if (Voice.readVerb verb).isNone then none
@@ -95,7 +103,8 @@ def readArguments (subject : Person) (verb : String) (time : Time) (words : List
       else
         let (value, rest) ← takeParticipant tail
         if let .person person := value then
-          if (Voice.readVerb verb).isSome && !Binding.independent subject.word person.word then none
+          if ((Voice.readVerb verb).isSome || emotionalVerbs.contains verb) &&
+              !Binding.independent subject.word person.word then none
         pure ([Argument.object value marked], rest)
   if (transfer || verb == "сум") && obj.isEmpty then none
   let (source, rest) ← takeRole Relation.source.word rest

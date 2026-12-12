@@ -241,6 +241,19 @@ private def hasPresentBoundaryInChain (words : List String) : Bool :=
     (words.zip (words.tail ++ ["эт"])).any fun (word, following) =>
       (following == "эт" || (Logic.readConnector following).isSome) && soundsLikePresent word following
 
+/-- A continuing verb with an explicit time may have the same sound profile
+    as the discrete repetition marker followed by the verb. Use the existing
+    shared frame for that continuing reading, not a new particle or lexical exception. -/
+private def continuationSoundsLikeAgain (words : List String) : Bool :=
+  let (_, body) := Syntax.takeNegation words
+  match body with
+  | verb :: rest =>
+    let (time, continuing, _) := Repetitions.splitContinuation verb rest
+    continuing &&
+      Phonology.withoutSoundLength (String.join (verb :: time.words)) ==
+        Phonology.withoutSoundLength Repetitions.againWord
+  | [] => false
+
 private def clearWithSharedSubject (reference : Option Action) (address : Addressee)
     (wanted : Action) (candidate : List String) : Bool :=
   let explicit := full address wanted
@@ -248,6 +261,7 @@ private def clearWithSharedSubject (reference : Option Action) (address : Addres
     (Phonology.sharedVowelBoundaries candidate).length ≤ (Phonology.sharedVowelBoundaries explicit).length &&
     (Phonology.sharedConsonantBoundaries candidate).isEmpty && !hasShiftableVerbBoundary wanted.rest &&
     !hasPresentBoundaryInChain wanted.rest &&
+    !(candidate == named address wanted && continuationSoundsLikeAgain wanted.rest) &&
     (Phonology.unwantedResemblance candidate).isNone && parse reference candidate == some (address, wanted)
 
 private def markOperand (words : List String) (following : String) : List String :=
@@ -696,5 +710,20 @@ example : parse none ["им", "а", "ми", "тэ", "ву", "на", "тэ", "н�
     some (.one, ⟨"а", ["ву", "на", "тэ", "нум", "эу", "но", "эт"]⟩) := by decide
 set_option maxRecDepth 2000 in
 example : compact none .one ⟨"а", ["мил", "ас", "о"]⟩ = ["им", "а", "ми", "мил", "ас", "о"] := by decide
+
+
+-- With the expanded vocabulary, future continuation and discrete repetition
+-- must not be assigned the same compact sound profile.
+example :
+    compactAt .present none .one ⟨"а", ["ро", "лу", "ро"]⟩ =
+      ["им", "а", "ми", "тэ", "ро", "лу", "ро", "эт"] := by decide
+example :
+    compactAt .present none .one ⟨"а", ["ролу", "ро"]⟩ =
+      ["им", "а", "ми", "ролу", "ро"] := by decide
+example :
+    Phonology.withoutSoundLength (String.join
+      (compactAt .present none .one ⟨"а", ["ро", "лу", "ро"]⟩)) ≠
+    Phonology.withoutSoundLength (String.join
+      (compactAt .present none .one ⟨"а", ["ролу", "ро"]⟩)) := by decide
 
 end Laiu.Preference

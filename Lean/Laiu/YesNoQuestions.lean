@@ -40,6 +40,7 @@ inductive Predicate where
   | bound (clause : Binding.Clause)
   | event (clause : Dialogue.Clause)
   | possession (reading : Possession)
+  | emotion (action : Modality.SimpleAction)
   | modal (reading : Modality.Clause)
   deriving DecidableEq, Repr
 
@@ -47,6 +48,7 @@ def Predicate.render : Predicate → List String
   | .bound clause => clause.render
   | .event clause => clause.render
   | .possession reading => reading.render
+  | .emotion action => action.subject.word :: action.render
   | .modal reading => reading.render
 
 def eventCandidates (words : List String) : List Dialogue.Clause :=
@@ -55,14 +57,26 @@ def eventCandidates (words : List String) : List Dialogue.Clause :=
 def boundCandidates (words : List String) : List Predicate :=
   (Binding.parse words).toList.map .bound
 
+/-- Register only the six simple actions. Embedded modal content belongs to
+    the existing modal branch, so it cannot produce a duplicate candidate. -/
+def emotionCandidates (words : List String) : List Predicate := Id.run do
+  let subject :: body := words | return []
+  if !body.any Modality.emotionalVerbs.contains then return []
+  let some person := readPerson (Pronouns.normalizeWord subject) | return []
+  let some (.simple a) := Modality.readAction person body | return []
+  if Modality.emotionalVerbs.contains a.verb.word && a.render == body then
+    return [.emotion a]
+  return []
+
 def parseCandidates (words : List String) : List Predicate :=
   boundCandidates words ++ (eventCandidates words).map .event ++
     (possessionCandidates words).map .possession ++
-    (Modality.parseCandidates words).map .modal
+    (Modality.parseCandidates words).map .modal ++ emotionCandidates words
 
 theorem candidate_count (words : List String) :
     (parseCandidates words).length = (boundCandidates words).length + (eventCandidates words).length +
-      (possessionCandidates words).length + (Modality.parseCandidates words).length := by
+      (possessionCandidates words).length + (Modality.parseCandidates words).length +
+      (emotionCandidates words).length := by
   simp [parseCandidates, Nat.add_assoc]
 
 /-- A question has a reading only when exactly one complete clause parser accepts it. -/
@@ -86,7 +100,7 @@ def parse (tokens : List String) : Option Utterance := do
   return ⟨predicate, question⟩
 
 /-- Every accepted yes/no question has exactly one complete clause reading across
-    the event, possession, and modality parsers. -/
+    all supported predicate families. -/
 theorem parse_returns_one_candidate {tokens : List String} {utterance : Utterance}
     (accepted : parse tokens = some utterance) :
     parseCandidates tokens.dropLast = [utterance.predicate] := by

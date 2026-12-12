@@ -39,7 +39,7 @@ function parse(context,words){
 }
 const syll=w=>w.reduce((s,t)=>s+(t.match(/([аэиоу])\1*/g)||[]).length,0);
 const sound=w=>w.join("").replace(/(.)\1+/gu,"$1");
-let checked=0,shortened=0,saved=0,blocked=0,profileCollisions=0;
+let checked=0,shortened=0,saved=0,blocked=0,profileCollisions=0;const collisionExamples=[];
 for(let depth=1;depth<=3;depth++){
  const ctx={kind:"relative",depth},refs=Array.from({length:depth},(_,i)=>ref(i+1));
  const profiles=new Map;
@@ -52,7 +52,7 @@ for(let depth=1;depth<=3;depth++){
    assert.equal(parse(other,short),null);blocked++;
   }
   const k=sound(short),old=profiles.get(k);
-  if(old&&!eq(old,c))profileCollisions++;else profiles.set(k,c);
+  if(old&&!eq(old,c)){profileCollisions++;if(collisionExamples.length<8)collisionExamples.push([render(old,true).join(' '),short.join(' ')]);}else profiles.set(k,c);
  }
 }
 // Nearest versus outer reference; no recovery of missing object.
@@ -63,4 +63,6 @@ const good=[
 for(const w of good)assert(parse(ctx,w));
 const bad=[["а","пи"],["а","пи","ну"],["тэр","кити","пи"],["тэр","коти","пи","тэр"],["тэр","нэ","пи"],["ки","тэр"],["а","пи","тэр","кити"]];
 for(const w of bad)assert.equal(parse(ctx,w),null);
-console.log(JSON.stringify({checked,shortened,saved,blocked,profileCollisions,negativeCases:bad.length,examples:good.map(w=>({short:w.join(" "),expanded:render(parse(ctx,w)).join(" ")}))}));
+assert.equal(checked,828);assert.equal(shortened,540);assert.equal(blocked,1656);
+assert.equal(profileCollisions,42);
+console.log(JSON.stringify({checked,shortened,saved,blocked,profileCollisions,collisionExamples,negativeCases:bad.length,examples:good.map(w=>({short:w.join(" "),expanded:render(parse(ctx,w)).join(" ")}))}));

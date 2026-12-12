@@ -29,18 +29,88 @@ METRICS = (
 )
 
 
+# A marker describes an annotation, not a language-independent meaning.
+MARKERS = {
+    "acl": "Определительная зависимая часть",
+    "advcl": "Обстоятельственная зависимая часть",
+    "complement": "Изъяснение или зависимый предикат",
+    "coordination": "Сочинение",
+    "negation": "Отрицание",
+    "passive": "Пассив",
+    "number": "Числительное",
+    "possessive": "Притяжательная форма",
+    "time_aspect": "Морфологическое время или вид",
+    "proper_name": "Собственное имя",
+}
+INTERACTIONS = {
+    "negation+complement": "Отрицание и зависимый предикат",
+    "negation+passive": "Отрицание и пассив",
+    "number+coordination": "Числительное и сочинение",
+}
+
+
+def token_markers(columns: list[str]) -> set[str]:
+    upos, features, relation = columns[3], set(columns[5].split("|")), columns[7]
+    base, _, subtype = relation.partition(":")
+    matches = {
+        "acl": base == "acl",
+        "advcl": base == "advcl",
+        "complement": base in {"ccomp", "xcomp", "csubj"},
+        "coordination": base == "conj",
+        "negation": "Polarity=Neg" in features or base == "neg",
+        "passive": "Voice=Pass" in features or subtype == "pass",
+        "number": upos == "NUM" or base == "nummod",
+        "possessive": "Poss=Yes" in features or subtype == "poss",
+        "time_aspect": any(f.startswith(("Tense=", "Aspect=")) for f in features),
+        "proper_name": upos == "PROPN",
+    }
+    return {name for name, present in matches.items() if present}
+
+
+def sentence_markers(markers: set[str]) -> frozenset[str]:
+    # Separate translations cannot supply the two halves of one interaction.
+    pairs = {key for key in INTERACTIONS if markers.issuperset(key.split("+"))}
+    return frozenset(markers | pairs)
+
+
+def marker_counts(rows_by_language: dict) -> dict:
+    languages = list(rows_by_language)
+    groups = zip(*rows_by_language.values(), strict=True)
+    counts = {key: [0] * (len(languages) + 1) for key in MARKERS | INTERACTIONS}
+    for translations in groups:
+        if len({row["sent_id"] for row in translations}) != 1:
+            raise ValueError("different sentence IDs at same position")
+        for key, histogram in counts.items():
+            support = sum(key in row["markers"] for row in translations)
+            histogram[support] += 1
+    return counts
+
+
+def render_markers(report: dict) -> str:
+    lines = [
+        "| Признак разметки | Хотя бы 1 язык | Хотя бы 3 языка | Все 6 языков |",
+        "| --- | ---: | ---: | ---: |",
+    ]
+    for key, label in (MARKERS | INTERACTIONS).items():
+        histogram = report["annotation_support"][key]
+        lines.append(
+            f"| {label} | {sum(histogram[1:])} | {sum(histogram[3:])} | {histogram[6]} |"
+        )
+    return "\n".join(lines)
+
+
 def fail(message: str) -> None:
     raise SystemExit(message)
 
 
-def parse_conllu(data: bytes, language_code: str) -> list[dict[str, int | str]]:
+def parse_conllu(data: bytes, language_code: str) -> list[dict[str, int | str | frozenset[str]]]:
     """Read exact sentence surfaces and UD word rows from one CoNLL-U file."""
     try:
         text = canonicalize_newlines(data).decode("utf-8")
     except (ValueError, UnicodeDecodeError) as error:
         raise ValueError(f"{language_code}: invalid UTF-8 or line endings: {error}") from error
 
-    sentences: list[dict[str, int | str]] = []
+    sentences: list[dict[str, int | str | frozenset[str]]] = []
     seen_ids: set[str] = set()
     for block_number, block in enumerate(text.split("\n\n"), start=1):
         if not block.strip():
@@ -48,6 +118,7 @@ def parse_conllu(data: bytes, language_code: str) -> list[dict[str, int | str]]:
 
         sent_id: str | None = None
         surface: str | None = None
+        markers: set[str] = set()
         syntactic_words = 0
         tokens_excluding_punctuation = 0
         for line in block.splitlines():
@@ -68,6 +139,7 @@ def parse_conllu(data: bytes, language_code: str) -> list[dict[str, int | str]]:
                 token_id, upos = columns[0], columns[3]
                 # Multiword-token ranges and empty nodes are not syntactic words.
                 if token_id.isdecimal():
+                    markers.update(token_markers(columns))
                     syntactic_words += 1
                     if upos != "PUNCT":
                         tokens_excluding_punctuation += 1
@@ -88,6 +160,7 @@ def parse_conllu(data: bytes, language_code: str) -> list[dict[str, int | str]]:
         sentences.append(
             {
                 "sent_id": sent_id,
+                "markers": sentence_markers(markers),
                 "syntactic_words": syntactic_words,
                 "ud_tokens_excluding_punctuation": tokens_excluding_punctuation,
                 "orthographic_codepoints_nonspace": len(visible),
@@ -139,10 +212,11 @@ def metric_summary(values: list[int], reference: list[int]) -> dict[str, float]:
     }
 
 
-def analyze(source_root: Path, lock: dict) -> dict:
+def load_rows(source_root: Path, lock: dict) -> dict:
     expected_count = lock["sentences_per_language"]
-    rows_by_language: dict[str, list[dict[str, int | str]]] = {}
-    language_info: dict[str, dict] = {}
+    if tuple(item["code"] for item in lock["languages"]) != LANGUAGE_ORDER:
+        fail("Expected the six pinned languages in reference order")
+    rows_by_language: dict[str, list[dict[str, int | str | frozenset[str]]]] = {}
     reference_ids: list[str] | None = None
 
     for language in lock["languages"]:
@@ -174,10 +248,15 @@ def analyze(source_root: Path, lock: dict) -> dict:
             fail(f"{code}: sentence IDs/order differ from {lock['languages'][0]['code']}")
 
         rows_by_language[code] = rows
-        language_info[code] = {
-            "name": language["name"],
-            "source_sha256": digest,
-        }
+    return rows_by_language
+
+
+def analyze_rows(rows_by_language: dict, lock: dict) -> dict:
+    expected_count = lock["sentences_per_language"]
+    language_info = {
+        language["code"]: {"name": language["name"], "source_sha256": language["sha256"]}
+        for language in lock["languages"]
+    }
 
     english_code = next(item["code"] for item in lock["languages"] if item["code"] == "en")
     english_rows = rows_by_language[english_code]
@@ -195,7 +274,9 @@ def analyze(source_root: Path, lock: dict) -> dict:
             language_info[code]["metrics"][metric] = metric_summary(values, reference)
 
     return {
-        "schema_version": 1,
+        "schema_version": 2,
+        "annotation_support": marker_counts(rows_by_language),
+        "review_index_sha256": review_digest(rows_by_language),
         "corpus": lock["corpus"],
         "ud_release": lock["ud_release"],
         "sentence_count_per_language": expected_count,
@@ -222,6 +303,33 @@ def analyze(source_root: Path, lock: dict) -> dict:
         },
         "languages": language_info,
     }
+
+
+def analyze(source_root: Path, lock: dict) -> dict:
+    return analyze_rows(load_rows(source_root, lock), lock)
+
+
+def review_rows(rows_by_language: dict):
+    """Emit every ID in source order without copying any original sentence."""
+    for group in zip(*rows_by_language.values(), strict=True):
+        if len({row["sent_id"] for row in group}) != 1:
+            raise ValueError("different sentence IDs at same position")
+        yield {
+            "sent_id": group[0]["sent_id"],
+            "markers": {
+                code: sorted(row["markers"])
+                for code, row in zip(rows_by_language, group, strict=True)
+            },
+        }
+
+
+def review_lines(rows_by_language: dict):
+    for record in review_rows(rows_by_language):
+        yield json.dumps(record, sort_keys=True, separators=(",", ":")) + "\n"
+
+
+def review_digest(rows_by_language: dict) -> str:
+    return hashlib.sha256("".join(review_lines(rows_by_language)).encode("utf-8")).hexdigest()
 
 
 def render_markdown(report: dict) -> str:
@@ -268,9 +376,18 @@ def main() -> None:
         type=Path,
         help="fail unless the existing aggregate JSON matches the computed metrics",
     )
+    outputs.add_argument(
+        "--review-index", action="store_true",
+        help="print one JSON record per aligned ID with markers per language, without source text",
+    )
     args = parser.parse_args()
     lock = json.loads(LOCK.read_text(encoding="utf-8"))
-    report = analyze(args.source_root, lock)
+    rows = load_rows(args.source_root, lock)
+    if args.review_index:
+        for line in review_lines(rows):
+            print(line, end="")
+        return
+    report = analyze_rows(rows, lock)
     rendered = json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
 
     if args.write_snapshot:
@@ -287,6 +404,8 @@ def main() -> None:
         print(f"PUD baseline matches snapshot: {args.check_snapshot}")
     else:
         print(render_markdown(report))
+        print()
+        print(render_markers(report))
         print("\nAggregate metrics only; no source sentences or pronunciation claims are included.")
 
     print(

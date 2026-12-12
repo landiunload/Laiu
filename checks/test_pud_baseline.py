@@ -2,7 +2,10 @@ import json
 from pathlib import Path
 from unittest import TestCase
 
-from report_pud_baseline import DEFAULT_SNAPSHOT, parse_conllu, percentile, render_markdown
+from report_pud_baseline import (
+    DEFAULT_SNAPSHOT, marker_counts, parse_conllu, percentile, render_markdown,
+    render_markers, review_digest, review_rows, sentence_markers,
+)
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -51,3 +54,53 @@ class PUDBaselineTests(TestCase):
         start = documentation.index(header)
         end = documentation.index("\n\n", start)
         self.assertEqual(documentation[start:end], table)
+
+    def test_only_word_rows_mark_each_sentence_once(self):
+        data = "\n".join([
+            "# sent_id = a", "# text = sample",
+            row("1-2", "range", "PROPN"), row("2.1", "empty", "NUM"),
+            "1\tx\t_\tVERB\t_\tPolarity=Neg|Tense=Past\t0\troot\t_\t_",
+            "2\ty\t_\tNOUN\t_\t_\t1\tnsubj:pass\t_\t_",
+            "3\tz\t_\tVERB\t_\tVoice=Pass\t1\tacl:relcl\t_\t_",
+        ]).encode()
+        [sentence] = parse_conllu(data, "xx")
+        self.assertEqual(sentence["markers"], {
+            "negation", "passive", "time_aspect", "acl", "negation+passive",
+        })
+        self.assertEqual(marker_counts({"xx": [sentence]})["passive"], [0, 1])
+
+    def test_interaction_requires_one_translation_with_both_markers(self):
+        def sample(*features):
+            return [{"sent_id": "a", "markers": sentence_markers(set(features))}]
+        rows = {"first": sample("negation"), "second": sample("passive")}
+        self.assertEqual(marker_counts(rows)["negation+passive"], [1, 0, 0])
+        rows["third"] = sample("passive", "negation")
+        self.assertEqual(marker_counts(rows)["negation+passive"], [0, 1, 0, 0])
+        rows["third"][0]["sent_id"] = "different"
+        with self.assertRaisesRegex(ValueError, "different sentence IDs"):
+            marker_counts(rows)
+
+    def test_review_index_keeps_unmarked_ids_and_omits_text(self):
+        rows = {"en": [{"sent_id": sid, "markers": set(), "text": "private"}
+                       for sid in ("b", "a")]}
+        self.assertEqual(list(review_rows(rows)), [
+            {"sent_id": "b", "markers": {"en": []}},
+            {"sent_id": "a", "markers": {"en": []}},
+        ])
+
+    def test_published_markers_cover_each_id_including_zero_support(self):
+        report = json.loads(DEFAULT_SNAPSHOT.read_text(encoding="utf-8"))
+        for counts in report["annotation_support"].values():
+            self.assertEqual(len(counts), 7)
+            self.assertEqual(sum(counts), report["sentence_count_per_language"])
+        documentation = (ROOT / "Корпус" / "Бенчмарк PUD.md").read_text(encoding="utf-8")
+        self.assertIn(render_markers(report), documentation)
+
+    def test_same_histogram_does_not_hide_marker_moving_to_another_id(self):
+        def sample(tagged):
+            return {"en": [
+                {"sent_id": sid, "markers": {"passive"} if tagged == sid else set()}
+                for sid in ("a", "b")
+            ]}
+        self.assertEqual(marker_counts(sample("a")), marker_counts(sample("b")))
+        self.assertNotEqual(review_digest(sample("a")), review_digest(sample("b")))

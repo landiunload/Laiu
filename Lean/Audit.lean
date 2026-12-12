@@ -934,6 +934,19 @@ private def checkReplyCorrections (markdown : String) : IO Unit := do
   IO.println s!"Поправки в ответе: {rows.length} примеров, слова {(rows.map (fun (_, _, full) => (tokens full).length)).sum} / {(rows.map (fun (_, reply, _) => (tokens reply).length)).sum}."
 
 private def checkShortQuestions (markdown : String) : IO Unit := do
+  let identity : OpenQuestions.Identity := ⟨.neutralPlural, .implicit⟩
+  for (clear, syllables) in [(false, 4), (true, 5)] do
+    let words := identity.render clear
+    let question := String.intercalate " " words ++ "?"
+    require (markdown.contains ("`" ++ question ++ "`") &&
+      OpenQuestions.readIdentity (spokenTokens question) == some identity &&
+      words.length == 3 && (words.map Phonology.syllableCount).sum == syllables &&
+      (words.map Phonology.vowelBeats).sum == 5)
+      s!"Проверь разбор и ритм вопроса «{question}»."
+  require (markdown.contains "`эмбо эмэ ри?`" &&
+    SpatialAnswers.recover (SpatialAnswers.readQuestion ["эмбо", "эмэ", "ри"] (some .one))
+      ["тив"] == some ["ээ", "ри", "ин", "тив"])
+    "Ответ на вопрос о них не должен менять лицо."
   let sectionLines := (markdown.splitOn "\n").dropWhile (fun line =>
     line.trimAscii.toString != "### Когда в вопросе можно опустить а")
   let rows ← strictTableValues sectionLines.tail 4 fun row => do

@@ -1,5 +1,124 @@
 {
   "alignment_key": "sent_id",
+  "annotation_support": {
+    "acl": [
+      217,
+      245,
+      130,
+      92,
+      88,
+      114,
+      114
+    ],
+    "advcl": [
+      288,
+      274,
+      184,
+      74,
+      63,
+      73,
+      44
+    ],
+    "complement": [
+      239,
+      237,
+      147,
+      93,
+      82,
+      160,
+      42
+    ],
+    "coordination": [
+      468,
+      74,
+      30,
+      42,
+      144,
+      156,
+      86
+    ],
+    "negation": [
+      745,
+      101,
+      46,
+      17,
+      19,
+      33,
+      39
+    ],
+    "negation+complement": [
+      841,
+      71,
+      32,
+      20,
+      18,
+      16,
+      2
+    ],
+    "negation+passive": [
+      927,
+      40,
+      12,
+      10,
+      10,
+      1,
+      0
+    ],
+    "number": [
+      418,
+      175,
+      70,
+      31,
+      32,
+      144,
+      130
+    ],
+    "number+coordination": [
+      744,
+      106,
+      42,
+      34,
+      35,
+      28,
+      11
+    ],
+    "passive": [
+      504,
+      175,
+      91,
+      100,
+      88,
+      42,
+      0
+    ],
+    "possessive": [
+      592,
+      174,
+      45,
+      66,
+      123,
+      0,
+      0
+    ],
+    "proper_name": [
+      298,
+      35,
+      34,
+      23,
+      46,
+      83,
+      481
+    ],
+    "time_aspect": [
+      2,
+      1,
+      2,
+      58,
+      612,
+      325,
+      0
+    ]
+  },
   "corpus": "Parallel Universal Dependencies (PUD)",
   "languages": {
     "en": {
@@ -202,7 +321,8 @@
     "percentiles": "p10/p90 use linear interpolation at (n - 1) * q.",
     "ud_tokens_excluding_punctuation": "Integer-ID CoNLL-U rows with UPOS other than PUNCT (including SYM); tokenization is treebank-specific and this is not a language-neutral word count."
   },
-  "schema_version": 1,
+  "review_index_sha256": "2aeef9efba51d33f8e752dc7801c76fd2f39194ec0eed838e1419908fca9ad83",
+  "schema_version": 2,
   "sentence_count_per_language": 1000,
   "surface_normalization": "Unicode NFC; whitespace excluded from character counts",
   "ud_release": "r2.19"

@@ -16,10 +16,20 @@ private def questionRelation : String → Option Relation
   | "эмэн" => some .source
   | _ => none
 
-/-- This fragment handles ordinary questions addressed to a single listener. -/
+/-- The listener answers as "I". Third-person referents stay fixed across
+    turns. Group membership of "we" and "you all" requires more context. -/
+def answerPerson (p : Person) : Option Person :=
+  match p with
+  | .listener => some .speaker
+  | .man | .woman | .neutral | .men | .women | .neutralPlural => some p
+  | _ => none
+
 private def readExplicitQuestion : List String → Option Context
-  | "эмбо" :: "а" :: "ри" :: time =>
-    if time ∈ [[], ["ло"], ["лэ"], ["лу"]] then some ⟨["и", "ри"] ++ time, .location⟩ else none
+  | "эмбо" :: subject :: "ри" :: rest => do
+    let person ← readPerson (Pronouns.normalizeWord subject)
+    let reply ← answerPerson person
+    let (time, tail) := takeTime rest
+    if tail.isEmpty then some ⟨[reply.word, "ри"] ++ time.words, .location⟩ else none
   | word :: body => do
     let relation ← questionRelation word
     let clause ← Syntax.parse body
@@ -30,6 +40,15 @@ private def readExplicitQuestion : List String → Option Context
 
 def readQuestion (words : List String) (active : Option Directives.Addressee := none) : Option Context :=
   readExplicitQuestion (OpenQuestions.restore active words)
+
+theorem location_question (active : Option Directives.Addressee) (p reply : Person)
+    (time : Time) (clear : Bool) (known : answerPerson p = some reply) :
+    readQuestion (["эмбо", if clear then p.clearWord else p.word, "ри"] ++ time.words) active =
+      some ⟨[reply.word, "ри"] ++ time.words, .location⟩ := by
+  cases clear <;> cases time <;>
+    simp [readQuestion, Time.words, OpenQuestions.restore_preserves_clear_person,
+      OpenQuestions.restore_preserves_explicit_person, readExplicitQuestion,
+      Pronouns.normalize_clear, Pronouns.normalize_standard, readPerson_word, known, takeTime]
 
 def compactQuestion (active : Option Directives.Addressee) (words : List String) : List String :=
   OpenQuestions.compact active (fun explicit => (readExplicitQuestion explicit).isSome) words
@@ -168,6 +187,14 @@ theorem recover_accepts_only_one_or_two_words (context : Context) {answer recons
       cases tail with
       | nil => simp
       | cons third rest => simp [recover, recoverMarked, readSpatial] at accepted
+
+example : recover (readQuestion ["эмбо", "эмэ", "ри"] (some .one)) ["тив"] =
+    some ["ээ", "ри", "ин", "тив"] := by decide
+example : readQuestion ["эмбо", "амэ", "ри"] (some .one) = none := by decide
+example : readQuestion ["эмбо", "эмэ", "ри", "лу", "ло"] = none := by decide
+example : recoverFrom ([
+    ["эмбо", "эмэ", "ри"], ["эмбо", "ри"]].filterMap (fun q => readQuestion q (some .one)))
+    ["тив"] = none := by decide
 
 example : recover (readQuestion ["эмбо", "а", "ри"]) ["ин", "тив"] =
     some ["и", "ри", "ин", "тив"] := by decide

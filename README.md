@@ -36,6 +36,7 @@ cd Lean
 lake --wfail build
 lake env lean ProofAudit.lean
 lake env lean --run Audit.lean
+lake env lean --run LaiyaAudit.lean
 ```
 
 Сборка использует [Elan](https://github.com/leanprover/elan) и версию из [lean-toolchain](Lean/lean-toolchain). Проверки [ссылок](checks/check_docs.py) и [шрифтов](checks/check_fonts.py) запускаются в GitHub Actions.

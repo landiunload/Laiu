@@ -273,6 +273,17 @@ def parserAmbiguityProbes : List (List String) :=
 theorem parser_probes_have_one_reading :
     parserAmbiguityProbes.all (fun words => (parseCandidates words).length == 1) = true := by decide
 
+example : (parse ["а", "ми", "тэ", "а", "ву", "на", "нум", "эт", "эм"]).map
+    (fun utterance =>
+      match utterance.predicate with
+      | .modal clause =>
+          match clause.complement with
+          | .action (.grouped action) =>
+              action.coordinatedActions?.map fun (connector, actions) =>
+                (connector, actions.map (fun simple => simple.verb.word))
+          | _ => none
+      | _ => none) = some (some (.all, ["ву", "нум"])) := by decide
+
 example : (parseCandidates ["а", "ми", "нум", "ла"]).length = 0 := by decide
 
 example : parseAddressed (some .group) ["ки", "эм"] = none := by decide

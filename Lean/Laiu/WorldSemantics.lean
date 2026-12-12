@@ -40,7 +40,12 @@ def groupedActionDenotationAt (model : Interpretation) (action : GroupedAction)
     (world : model.World) : Prop :=
   match action.simpleAction? with
   | some simple => simpleActionDenotationAt model simple world
-  | none => model.groupedAction action world
+  | none =>
+    match action.coordinatedActions? with
+    | some (connector, actions) =>
+        Modality.connectorMeaning connector
+          (actions.map (fun simple => simpleActionDenotationAt model simple world))
+    | none => model.groupedAction action world
 
 mutual
   /-- Evaluate a formula at one world without erasing the intensional scope of its operators. -/
@@ -76,6 +81,16 @@ theorem groupedFormula_uses_simpleAction (model : Interpretation) (action : Grou
     formulaMeaningAt model (.grouped action) world = simpleActionDenotationAt model simple world := by
   simp [formulaMeaningAt, groupedActionDenotationAt, lowered]
 
+theorem groupedFormula_uses_coordinatedActions (model : Interpretation)
+    (action : GroupedAction) (connector : Logic.Connector) (actions : List SimpleAction)
+    (notSimple : action.simpleAction? = none)
+    (coordinated : action.coordinatedActions? = some (connector, actions))
+    (world : model.World) :
+    formulaMeaningAt model (.grouped action) world =
+      Modality.connectorMeaning connector
+        (actions.map (fun simple => simpleActionDenotationAt model simple world)) := by
+  simp [formulaMeaningAt, groupedActionDenotationAt, notSimple, coordinated]
+
 /-- Embed the earlier proposition-valued interface as a one-world interpretation. -/
 def constantWorld (model : Modality.Interpretation) : Interpretation where
   World := Unit
@@ -89,12 +104,24 @@ def constantWorld (model : Modality.Interpretation) : Interpretation where
   time := fun time proposition _ => model.time time (proposition ())
   result := fun proposition _ => model.result (proposition ())
 
+theorem simpleActionDenotationAt_constantWorld (model : Modality.Interpretation)
+    (action : SimpleAction) :
+    simpleActionDenotationAt (constantWorld model) action () = action.denotation model := by
+  cases result : action.result <;> cases negative : action.negative <;>
+    simp [simpleActionDenotationAt, SimpleAction.denotation, constantWorld, result, negative]
+
 theorem groupedActionDenotationAt_constantWorld (model : Modality.Interpretation)
     (action : GroupedAction) :
     groupedActionDenotationAt (constantWorld model) action () = action.denotation model := by
   cases lower : action.simpleAction? with
   | none =>
-      simp [groupedActionDenotationAt, GroupedAction.denotation, lower, constantWorld]
+      cases coordinated : action.coordinatedActions? with
+      | none =>
+          simp [groupedActionDenotationAt, GroupedAction.denotation, lower, coordinated, constantWorld]
+      | some pair =>
+          rcases pair with ⟨connector, actions⟩
+          simp [groupedActionDenotationAt, GroupedAction.denotation, lower, coordinated,
+            simpleActionDenotationAt_constantWorld]
   | some simple =>
       cases result : simple.result <;> cases negative : simple.negative <;>
         simp [groupedActionDenotationAt, GroupedAction.denotation, lower,

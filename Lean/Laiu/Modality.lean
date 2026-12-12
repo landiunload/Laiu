@@ -133,6 +133,26 @@ def GroupedAction.simpleAction? (action : GroupedAction) : Option SimpleAction :
   | some (.simple simple) => some simple
   | _ => none
 
+/-- Read a flat, same-connector chain inside a modal frame when every operand is
+    itself a recognized simple action. Nested or mixed connector groups remain
+    opaque instead of inheriting meaning from parser order. -/
+def GroupedAction.coordinatedActions? (action : GroupedAction) :
+    Option (Logic.Connector × List SimpleAction) := do
+  let chunks := Frames.chunks action.frames
+  let connectors := chunks.filterMap fun chunk =>
+    match chunk with
+    | [word] => Logic.readConnector word
+    | _ => none
+  let connector :: rest := connectors | none
+  if !rest.all (fun other => decide (other = connector)) then none
+  let operands := chunks.splitOn [connector.word]
+  if operands.length < 2 || operands.any List.isEmpty then none
+  let actions ← operands.mapM fun operand => do
+    match ← readAction action.subject operand.flatten with
+    | .simple simple => pure simple
+    | .grouped _ => none
+  return (connector, actions)
+
 /-! A test expectation can only be built after separately witnessing parser success. -/
 private def actionExpectation (subject : Person) (words : List String)
     (accepted : (readAction subject words).isSome = true) : ActionComplement :=
@@ -209,36 +229,6 @@ structure Interpretation where
   result : Prop → Prop
 
 /-- Direct compositional meaning for a typed simple action. -/
-def SimpleAction.denotation (interpretation : Interpretation) (action : SimpleAction) : Prop :=
-  let lexical := interpretation.simplePredicate action.subject action.verb action.arguments
-  let aspect := interpretation.aspect action.again action.continuing lexical
-  let phased := interpretation.phase action.phase aspect
-  let timed := interpretation.time action.time phased
-  let resulted := if action.result then interpretation.result timed else timed
-  if action.negative then ¬ resulted else resulted
-
-/-- A group containing one recognized simple action is transparent to denotation.
-    All other groups remain available to the model as explicitly opaque structure. -/
-def GroupedAction.denotation (interpretation : Interpretation) (action : GroupedAction) : Prop :=
-  match action.simpleAction? with
-  | some simple => simple.denotation interpretation
-  | none => interpretation.groupedAction action
-
-theorem GroupedAction.denotation_uses_simple (interpretation : Interpretation)
-    (action : GroupedAction) (simple : SimpleAction)
-    (lowered : action.simpleAction? = some simple) :
-    action.denotation interpretation = simple.denotation interpretation := by
-  simp [GroupedAction.denotation, lowered]
-
-theorem GroupedAction.denotation_keeps_opaque_fallback (interpretation : Interpretation)
-    (action : GroupedAction) (unsupported : action.simpleAction? = none) :
-    action.denotation interpretation = interpretation.groupedAction action := by
-  simp [GroupedAction.denotation, unsupported]
-
-/-! A recursive semantic form for the modal fragment.  It keeps operators and their
-    scopes explicit; it does not pretend that the current token-only frame leaves
-    already have lexical denotations. -/
-
 def noTrueProposition : List Prop → Prop
   | [] => True
   | proposition :: rest => ¬ proposition ∧ noTrueProposition rest
@@ -261,6 +251,49 @@ def connectorMeaning : Logic.Connector → List Prop → Prop
   | .all, values => allPropositions values
   | .any, values => anyProposition values
   | .one, values => exactlyOneProposition values
+
+def SimpleAction.denotation (interpretation : Interpretation) (action : SimpleAction) : Prop :=
+  let lexical := interpretation.simplePredicate action.subject action.verb action.arguments
+  let aspect := interpretation.aspect action.again action.continuing lexical
+  let phased := interpretation.phase action.phase aspect
+  let timed := interpretation.time action.time phased
+  let resulted := if action.result then interpretation.result timed else timed
+  if action.negative then ¬ resulted else resulted
+
+/-- Recognized simple actions and flat coordinated chains are interpreted compositionally.
+    Other groups remain available to the model as explicitly opaque structure. -/
+def GroupedAction.denotation (interpretation : Interpretation) (action : GroupedAction) : Prop :=
+  match action.simpleAction? with
+  | some simple => simple.denotation interpretation
+  | none =>
+    match action.coordinatedActions? with
+    | some (connector, actions) =>
+        connectorMeaning connector (actions.map (fun simple => simple.denotation interpretation))
+    | none => interpretation.groupedAction action
+
+theorem GroupedAction.denotation_uses_simple (interpretation : Interpretation)
+    (action : GroupedAction) (simple : SimpleAction)
+    (lowered : action.simpleAction? = some simple) :
+    action.denotation interpretation = simple.denotation interpretation := by
+  simp [GroupedAction.denotation, lowered]
+
+theorem GroupedAction.denotation_keeps_opaque_fallback (interpretation : Interpretation)
+    (action : GroupedAction) (unsupported : action.simpleAction? = none) :
+    action.coordinatedActions? = none →
+    action.denotation interpretation = interpretation.groupedAction action := by
+  intro noCoordination
+  simp [GroupedAction.denotation, unsupported, noCoordination]
+
+theorem GroupedAction.denotation_uses_coordinated_actions (interpretation : Interpretation)
+    (action : GroupedAction) (connector : Logic.Connector) (actions : List SimpleAction)
+    (unsupportedSimple : action.simpleAction? = none)
+    (coordinated : action.coordinatedActions? = some (connector, actions)) :
+    action.denotation interpretation =
+      connectorMeaning connector (actions.map (fun simple => simple.denotation interpretation)) := by
+  simp [GroupedAction.denotation, unsupportedSimple, coordinated]
+
+/-! A recursive semantic form for the modal fragment. It keeps operators and their
+    scopes explicit; lexical and modal meanings remain interpretation parameters. -/
 
 mutual
   inductive Formula where
@@ -504,6 +537,34 @@ example : (readGroupedAction .listener ⟨⟨"о", ["нум"]⟩, true, true⟩)
 
 example : (readGroupedAction .listener nestedSharedAction).map
     (fun group => group.simpleAction?) = some none := by decide
+
+private def readCoordinatedActions (words : List String) :
+    Option (Logic.Connector × List SimpleAction) :=
+  (parse words).bind fun clause =>
+    match clause.complement with
+    | .action (.grouped action) =>
+        if action.simpleAction?.isSome then none else action.coordinatedActions?
+    | _ => none
+
+private def readCoordinatedVerbWords (words : List String) :
+    Option (Logic.Connector × List String) :=
+  (readCoordinatedActions words).map fun (connector, actions) =>
+    (connector, actions.map (fun simple => simple.verb.word))
+
+theorem every_connector_lowers_modal_action_chains (connector : Logic.Connector) :
+    readCoordinatedVerbWords
+      ["а", "ми", "тэ", "а", "ву", connector.word, "нум", "эт"] =
+        some (connector, ["ву", "нум"]) := by
+  cases connector <;> decide
+
+example : readCoordinatedVerbWords
+    ["а", "ми", "тэ", "а", "ву", "на", "нум", "эу", "пи", "эт"] = none := by decide
+
+example : (readCoordinatedActions
+    ["а", "ми", "тэ", "а", "ли", "ву", "ло", "на", "нум", "лу", "эт"]).map
+      (fun (connector, actions) =>
+        (connector, actions.map (fun action => (action.negative, action.time)))) =
+    some (.all, [(true, .past), (false, .future)]) := by decide
 
 example : parse ["а", "лип", "тэ", "ки", "на", "тэ", "о", "нум", "эт", "эт"] =
     some nestedModalExample := by decide

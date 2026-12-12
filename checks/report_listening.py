@@ -26,10 +26,13 @@ def check_voice(path, trial):
         bundle = json.loads(path.read_text(encoding="utf-8-sig"))
         if type(bundle["version"]) is not int or bundle["version"] != 1 or bundle["phrases"] != phrases:
             raise ValueError("нужен набор с фразами из той же пробы")
-    digest = listening_fingerprint(bundle["audio"], phrases)
+    pace = bundle.get("pace")
+    if pace is not None and (trial.get("study") != "affection" or pace not in ("natural", "fast")):
+        raise ValueError("темп можно указать только для пробы ласковых обращений")
+    digest = listening_fingerprint(bundle["audio"], phrases, pace)
     if digest != bundle["audioSet"] or digest == trial.get("audioSet"):
         raise ValueError("записи не совпадают с идентификатором или дублируют демонстрационный набор")
-    return digest
+    return digest, pace
 
 
 def index_entries(entries, pairs, phrase_key):
@@ -57,6 +60,10 @@ def check_result(result, trial):
         raise ValueError("ответы относятся к другой пробе. Проверьте выбранный режим")
     if source not in ("human", "synthetic") or not re.fullmatch("[0-9a-f]{64}", digest):
         raise ValueError("неизвестный источник записи или неверный идентификатор набора")
+    pace = result.get("pace")
+    if pace is not None and (trial.get("study") != "affection" or source != "human"
+                             or pace not in ("natural", "fast")):
+        raise ValueError("темп можно указать только для живой записи ласковых обращений")
     if source == "synthetic" and "audioSet" not in trial:
         raise ValueError("Для этой пробы нужны ответы на живую запись")
     if (source == "synthetic") != (digest == trial.get("audioSet")):
@@ -133,7 +140,8 @@ def collect_results(paths, trial):
                 copies += 1
                 continue
             attempts[identity] = fingerprint
-            groups[result["source"], result["audioSet"], primary_label, familiarized].append((answers, ratings))
+            groups[result["source"], result["audioSet"], primary_label, familiarized,
+                   result.get("pace")].append((answers, ratings))
         except (OSError, ValueError, TypeError, KeyError) as error:
             raise ValueError(f"{path.name}: {error}") from error
     return groups, copies
@@ -192,17 +200,27 @@ def render_report(trial, predictions, groups, voices, copies):
     yield f"# {title} · результаты"
     yield ""
     yield "В отчёте посчитаны прохождения. Один слушатель может пройти пробу несколько раз."
+    if study == "affection":
+        yield "Подпись темпа берётся из режима записи; фактическая скорость речи отдельно не измерялась."
     if copies:
         yield f"Повторных копий экспортов пропущено — {copies}."
-    for index, ((source, digest, primary_label, familiarized), runs) in enumerate(sorted(groups.items()), 1):
+    sort_key = lambda item: tuple("" if value is None else value for value in item[0])
+    for index, ((source, digest, primary_label, familiarized, pace), runs) in enumerate(
+            sorted(groups.items(), key=sort_key), 1):
         label = "Демонстрация" if source == "synthetic" else "Запись голоса"
+        if study == "affection" and source == "human":
+            label += {
+                "natural": " · обычный темп",
+                "fast": " · быстрый темп",
+                None: " · темп не указан",
+            }[pace]
         yield ""
         yield f"## {label} · набор {index}"
         yield ""
         yield f"Идентификатор `{digest}`. Прохождений — {len(runs)}."
         if familiarized:
             yield "Перед проверкой участник мог услышать каждую фразу со смысловой подсказкой; написание не показывалось."
-        if digest in voices:
+        if (digest, pace) in voices:
             yield "Идентификатор сверён с приложенным файлом записей."
         elif source == "human":
             yield "Источник указан в ответах. Файл с записями к отчёту не приложен."
@@ -254,7 +272,7 @@ def main():
         trial, predictions = load_listening_material(study=options.study)
         voices = {check_voice(path, trial) for path in options.voice}
         groups, copies = collect_results(options.results, trial)
-        if voices - {digest for _, digest in groups}:
+        if voices - {(digest, pace) for _, digest, _, _, pace in groups}:
             raise ValueError("для одного из приложенных наборов нет ответов")
         report = "\n".join(render_report(trial, predictions, groups, voices, copies))
         if options.output:

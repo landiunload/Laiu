@@ -85,10 +85,14 @@ def read_trial_script(path, target="laiuListening"):
     return json.loads(script[len(prefix):-1])
 
 
-def listening_fingerprint(audio, phrases):
+def listening_fingerprint(audio, phrases, pace=None):
     if set(audio) != set(phrases):
         raise ValueError("Набор WAV не соответствует фразам пробы")
+    if pace not in (None, "natural", "fast"):
+        raise ValueError("Неизвестный темп записи")
     fingerprint = hashlib.sha256()
+    if pace is not None:
+        fingerprint.update(f"Laiu recording profile\0{pace}\0".encode("utf-8"))
     audio_prefix = "data:audio/wav;base64,"
     for phrase in phrases:
         uri = audio[phrase]

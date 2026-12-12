@@ -56,7 +56,7 @@ class ListeningReportTests(TestCase):
         result["answers"][0]["answer"] = result["answers"][1]["played"]
         result["answers"][1]["plays"] = 2
         checked = check_result(result, self.trial)
-        groups = {("synthetic", self.trial["audioSet"], "Мягкость", False): [checked]}
+        groups = {("synthetic", self.trial["audioSet"], "Мягкость", False, None): [checked]}
         report = "\n".join(render_report(self.trial, self.predictions, groups, set(), 0))
         self.assertIn("| `и тиа ки` | `ии ки` | сохраняется | 1/1 | 0/1 | 0/2 | 1/2 |", report)
         self.assertIn("| `а ки лам` | `а ки лим` | сохраняется | 0/1 | 0/1 | 2/2 | 0/2 |", report)
@@ -106,7 +106,7 @@ class ListeningReportTests(TestCase):
         result = self.make_result(trial)
         checked = check_result(result, trial)
         self.assertEqual(tuple(map(len, checked)), (14, 8))
-        groups = {("synthetic", trial["audioSet"], "Мягкость", True): [checked]}
+        groups = {("synthetic", trial["audioSet"], "Мягкость", True, None): [checked]}
         report = "\n".join(render_report(trial, predictions, groups, set(), 0))
         self.assertIn(f"({meanings[0]})", report)
         with self.assertRaisesRegex(ValueError, "другой пробе"):
@@ -124,7 +124,7 @@ class ListeningReportTests(TestCase):
         result["preference"].reverse()
         checked = check_result(result, trial)
         self.assertEqual(tuple(map(len, checked)), (4, 4))
-        groups = {("synthetic", trial["audioSet"], "Мягкость", True): [checked, legacy]}
+        groups = {("synthetic", trial["audioSet"], "Мягкость", True, None): [checked, legacy]}
         report = "\n".join(render_report(trial, predictions, groups, set(), 0))
         length_row = next(line for line in report.splitlines() if line.startswith("| Частица времени |"))
         self.assertTrue(length_row.endswith(" | 0 / 1 |"))
@@ -145,7 +145,7 @@ class ListeningReportTests(TestCase):
         result["answers"][0]["answer"] = result["answers"][1]["played"]
         checked = check_result(result, trial)
         self.assertEqual(tuple(map(len, checked)), (8, 4))
-        groups = {("synthetic", trial["audioSet"], "Мягкость", True): [checked]}
+        groups = {("synthetic", trial["audioSet"], "Мягкость", True, None): [checked]}
         report = "\n".join(render_report(trial, predictions, groups, set(), 0))
         self.assertIn("Два действия в условии", report)
         self.assertIn("| теряется | 1/1 | 0/1 |", report)
@@ -162,7 +162,7 @@ class ListeningReportTests(TestCase):
         result = self.make_result(trial)
         checked = check_result(result, trial)
         self.assertEqual(tuple(map(len, checked)), (4, 6))
-        groups = {("synthetic", trial["audioSet"], "Мягкость", True): [checked]}
+        groups = {("synthetic", trial["audioSet"], "Мягкость", True, None): [checked]}
         report = "\n".join(render_report(trial, predictions, groups, set(), 0))
         self.assertIn("Что сделать сейчас?", report)
         self.assertIn("(Есть позже и пить сейчас.)", report)
@@ -180,7 +180,7 @@ class ListeningReportTests(TestCase):
                          [pair["phrases"][0] for pair in trial["pairs"]])
         checked = check_result(self.make_result(trial), trial)
         self.assertEqual(tuple(map(len, checked)), (4, 6))
-        groups = {("synthetic", trial["audioSet"], "Мягкость", True): [checked]}
+        groups = {("synthetic", trial["audioSet"], "Мягкость", True, None): [checked]}
         report = "\n".join(render_report(trial, predictions, groups, set(), 0))
         self.assertIn("Общее время действий", report)
         self.assertIn("Четыре действия позже", report)
@@ -200,7 +200,7 @@ class ListeningReportTests(TestCase):
         result["source"] = "human"
         checked = check_result(result, trial)
         self.assertEqual(tuple(map(len, checked)), (6, 6))
-        groups = {("human", digest, "Мягкость", True): [checked]}
+        groups = {("human", digest, "Мягкость", True, None): [checked]}
         with TemporaryDirectory() as folder:
             path = Path(folder) / "voice.json"
             path.write_text(json.dumps(dict(version=1, phrases=phrases, audioSet=digest, audio=audio)), encoding="utf-8")
@@ -216,6 +216,7 @@ class ListeningReportTests(TestCase):
         self.assertNotIn("audio", trial)
         self.assertEqual(len(listening_phrases(trial)), 13)
         self.assertEqual(list(predictions.values()), ["сохраняется"] * 4)
+        self.assertEqual((len(trial["pairs"]), len(trial["preference"])), (4, 6))
         eye = next(pair for pair in trial["pairs"] if pair["id"] == "04")
         self.assertEqual(eye["phrases"], ["пэлун, мо но.", "нулун, мо но."])
         self.assertEqual(eye["meanings"], ["Глазик, спи.", "Луночка, спи."])
@@ -227,11 +228,14 @@ class ListeningReportTests(TestCase):
         with self.assertRaisesRegex(ValueError, "живую запись"):
             check_result(result, trial)
         result["source"] = "human"
+        result["pace"] = "natural"
         checked = check_result(result, trial)
         self.assertEqual(tuple(map(len, checked)), (8, 12))
-        groups = {("human", result["audioSet"], "Милота", True): [checked]}
+        groups = {("human", result["audioSet"], "Милота", True, "natural"): [checked]}
         report = "\n".join(render_report(trial, predictions, groups, set(), 0))
         self.assertIn("# Луночка, спи", report)
+        self.assertIn("обычный темп", report)
+        self.assertIn("скорость речи отдельно не измерялась", report)
         self.assertIn("| `нулун, мо но.` | `нулан, мо но.` |", report)
         self.assertIn("| `нулун, мо но.` | `нумун, мо но.` |", report)
 
@@ -254,8 +258,8 @@ class ListeningReportTests(TestCase):
                 path.write_text(json.dumps(result), encoding="utf-8")
             groups, copies = collect_results(paths, self.trial)
             self.assertEqual(copies, 1)
-            self.assertEqual(len(groups["synthetic", demo["audioSet"], "Мягкость", False]), 3)
-            self.assertEqual(len(groups["human", human["audioSet"], "Мягкость", False]), 1)
+            self.assertEqual(len(groups["synthetic", demo["audioSet"], "Мягкость", False, None]), 3)
+            self.assertEqual(len(groups["human", human["audioSet"], "Мягкость", False, None]), 1)
             human["attempt"] = demo["attempt"]
             paths[-1].write_text(json.dumps(human), encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "разные ответы"):
@@ -292,8 +296,45 @@ class ListeningReportTests(TestCase):
         with TemporaryDirectory() as folder:
             path = Path(folder) / "voice.json"
             path.write_text(json.dumps(bundle), encoding="utf-8")
-            self.assertEqual(check_voice(path, self.trial), digest)
+            self.assertEqual(check_voice(path, self.trial), (digest, None))
             bundle["audioSet"] = "b" * 64
             path.write_text(json.dumps(bundle), encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "идентификатор"):
                 check_voice(path, self.trial)
+
+    def test_recording_pace_is_bound_to_fingerprint_and_affection_only(self):
+        trial, predictions = load_listening_material(study="affection")
+        phrases = listening_phrases(trial)
+        sample = next(iter(self.trial["audio"].values()))
+        audio = {phrase: sample for phrase in phrases}
+        natural = listening_fingerprint(audio, phrases, "natural")
+        fast = listening_fingerprint(audio, phrases, "fast")
+        self.assertNotEqual(natural, fast)
+        self.assertNotEqual(natural, listening_fingerprint(audio, phrases))
+        result = self.make_result({**trial, "audioSet": natural})
+        with self.assertRaisesRegex(ValueError, "темп"):
+            check_result({**result, "pace": "fast"}, trial)
+        result["source"] = "human"
+        result["pace"] = "natural"
+        fast_result = deepcopy(result)
+        fast_result.update(attempt="2" * 32, audioSet=fast, pace="fast")
+        with TemporaryDirectory() as folder:
+            folder = Path(folder)
+            bundles = []
+            for pace, digest in (("natural", natural), ("fast", fast)):
+                path = folder / f"voice-{pace}.json"
+                bundle = dict(version=1, phrases=phrases, pace=pace, audioSet=digest, audio=audio)
+                path.write_text(json.dumps(bundle), encoding="utf-8")
+                self.assertEqual(check_voice(path, trial), (digest, pace))
+                bundles.append(path)
+            paths = [folder / "natural.json", folder / "fast.json"]
+            for path, data in zip(paths, (result, fast_result), strict=True):
+                path.write_text(json.dumps(data), encoding="utf-8")
+            groups, copies = collect_results(paths, trial)
+            voices = {check_voice(path, trial) for path in bundles}
+        self.assertEqual(copies, 0)
+        self.assertEqual(len(groups), 2)
+        report = "\n".join(render_report(trial, predictions, groups, voices, copies))
+        self.assertIn("обычный темп", report)
+        self.assertIn("быстрый темп", report)
+        self.assertIn("Идентификатор сверён с приложенным файлом записей.", report)

@@ -36,9 +36,10 @@
     });
   }
 
-  async function fingerprint(phrases, audio) {
+  async function fingerprint(phrases, audio, pace) {
+    if (pace !== undefined && pace !== "natural" && pace !== "fast") throw new Error('Invalid pace.');
     const encoder = new TextEncoder();
-    const chunks = [];
+    const chunks = pace === undefined ? [] : [encoder.encode(`Laiu recording profile\0${pace}\0`)];
     for (const phrase of phrases) {
       if (!Object.hasOwn(audio, phrase)) continue;
       const url = audio[phrase];
@@ -64,7 +65,7 @@
     return Array.from(hash, byte => byte.toString(16).padStart(2, '0')).join('');
   }
 
-  window.enableLaiuRecording = (phrases, { show, showMessage, downloadJson, setListeningAudio, bundleName }) => {
+  window.enableLaiuRecording = (phrases, { show, showMessage, downloadJson, setListeningAudio, bundleName, pace }) => {
     const element = id => document.getElementById(id);
     const capture = element('capture');
     const accept = element('acceptTake');
@@ -78,6 +79,7 @@
     const status = element('recordStatus');
     const canRecord = Boolean(navigator.mediaDevices?.getUserMedia && window.MediaRecorder && window.OfflineAudioContext);
     let audio = {};
+    let bundlePace = pace;
     let phrase;
     let recorder;
     let stream;
@@ -200,17 +202,19 @@
     save.onclick = async () => {
       try {
         const snapshot = { ...audio };
-        const audioSet = await fingerprint(phrases, snapshot);
+        const audioSet = await fingerprint(phrases, snapshot, bundlePace);
         const draft = Object.keys(snapshot).length === phrases.length ? '' : '-draft';
-        const name = `${bundleName}${draft}.json`;
-        downloadJson({ version: 1, phrases, audioSet, audio: snapshot }, name);
+        const nameBase = pace && bundlePace === undefined
+          ? `${bundleName.replace(/-(natural|fast)$/, '')}-unlabelled` : bundleName;
+        const name = `${nameBase}${draft}.json`;
+        downloadJson({ version: 1, phrases, ...(bundlePace ? { pace: bundlePace } : {}), audioSet, audio: snapshot }, name);
       } catch {
         showMessage('Не удалось сохранить файл с записями. Попробуйте ещё раз.');
       }
     };
 
-    function useRecordings(audioSet) {
-      setListeningAudio({ source: 'human', audioSet, audio: { ...audio } });
+    function useRecordings(audioSet, profile = bundlePace) {
+      setListeningAudio({ source: 'human', audioSet, ...(profile ? { pace: profile } : {}), audio: { ...audio } });
       show('intro');
       element('start').focus();
     }
@@ -219,7 +223,7 @@
       use.disabled = true;
       back.disabled = true;
       try {
-        useRecordings(await fingerprint(phrases, audio));
+        useRecordings(await fingerprint(phrases, audio, bundlePace));
       } catch {
         showMessage('Не удалось подготовить записи к пробе.');
       } finally {
@@ -245,11 +249,19 @@
           return;
         }
         const keys = Object.keys(bundle.audio);
+        const hasPace = Object.hasOwn(bundle, 'pace');
+        if (hasPace && (!pace || bundle.pace !== pace) ||
+            pace === 'fast' && (!hasPace || bundle.pace !== 'fast') ||
+            pace === 'natural' && !hasPace && keys.length !== phrases.length) {
+          showMessage('Набор записан в другом темпе или темп старой записи не подписан.');
+          return;
+        }
         if (!keys.length || !keys.every(phrase => phrases.includes(phrase)) ||
-            bundle.audioSet !== await fingerprint(phrases, bundle.audio)) throw new Error('Invalid voice bundle.');
+            bundle.audioSet !== await fingerprint(phrases, bundle.audio, bundle.pace)) throw new Error('Invalid voice bundle.');
         audio = bundle.audio;
+        bundlePace = bundle.pace;
         if (keys.length === phrases.length) {
-          useRecordings(bundle.audioSet);
+          useRecordings(bundle.audioSet, bundle.pace);
           ready = true;
         } else showRecorder();
       } catch {

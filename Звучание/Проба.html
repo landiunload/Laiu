@@ -70,7 +70,8 @@
         <a href="?study=modal-time">Что сделать сейчас?</a>
         <a href="?study=group-time">Общее время действий</a>
         <a href="?study=quantifiers">Все или кто-то?</a>
-        <a href="?study=affection">Луночка, спи</a>
+        <a href="?study=affection&amp;pace=natural">Ласковые обращения · обычный темп</a>
+        <a href="?study=affection&amp;pace=fast">Ласковые обращения · быстрый темп</a>
       </nav>
     </section>
     <section id="familiarization" hidden aria-labelledby="familiarizationTitle">
@@ -85,7 +86,7 @@
     </section>
     <section id="recording" hidden aria-labelledby="recordingTitle">
       <h2 id="recordingTitle" tabindex="-1">Запись голоса</h2>
-      <p>Читайте в обычном темпе, сохраняя одинаковую громкость. Для каждого голоса соберите свой набор.</p>
+      <p id="recordingInstructions">Читайте в обычном темпе, сохраняя одинаковую громкость. Для каждого голоса соберите свой набор.</p>
       <p id="recordProgress" class="muted" role="status"></p>
       <p id="recordPhrase" class="prompt" aria-live="polite"></p>
       <div class="actions">
@@ -157,7 +158,10 @@
     const ratingGroups = [[$('primaryA'), $('ratingA')], [$('primaryB'), $('ratingB')]];
     const ratings = ratingGroups.flat();
     const stage = ['intro', 'familiarization', 'recording', 'recognition', 'preference', 'results'];
-    const studyId = new URLSearchParams(location.search).get('study');
+    const query = new URLSearchParams(location.search);
+    const studyId = query.get('study');
+    const paceParam = query.get('pace');
+    const pace = studyId === 'affection' ? (paceParam ?? 'natural') : undefined;
     const studies = new Map([
       ['time', { file: 'timing.js', key: 'laiuTiming', title: 'Скоро и недавно', count: 'восьми' }],
       ['love', { file: 'love.js', key: 'laiuLove', title: 'Люблю и любил', count: 'четырёх' }],
@@ -400,6 +404,7 @@
         preference,
       };
       if (data.study) result.study = data.study;
+      if (data.pace) result.pace = data.pace;
       const correct = answers.filter(({ played, answer }) => played === answer).length;
       const firstPass = answers.filter(({ played, answer, plays }) => played === answer && plays === 1).length;
       $('score').textContent = `Распознано ${correct} из ${answers.length}`;
@@ -443,7 +448,9 @@
     function setListeningAudio(recordings) {
       data = { ...data, ...recordings };
       $('about').textContent = data.source === 'human'
-        ? 'В этой пробе звучат записи живой речи. Ответы сохраняются на вашем устройстве.'
+        ? studyId === 'affection'
+          ? `В этой пробе звучит живая речь; ${data.pace === 'natural' ? 'темп обычный' : data.pace === 'fast' ? 'темп быстрый' : 'темп не указан'}. Ответы сохраняются на вашем устройстве.`
+          : 'В этой пробе звучат записи живой речи. Ответы сохраняются на вашем устройстве.'
         : 'В этой пробе звучит синтетический голос. Результат относится к этим записям. Ответы остаются у вас.';
       $('start').disabled = false;
     }
@@ -459,6 +466,10 @@
       data = window[key];
       if (!data) {
         $('about').textContent = 'Откройте страницу из папки «Звучание» скачанного репозитория.';
+        return;
+      }
+      if (paceParam !== null && (studyId !== 'affection' || !['natural', 'fast'].includes(paceParam))) {
+        $('about').textContent = 'Для ласковой пробы выберите обычный или быстрый темп записи.';
         return;
       }
       if (!Array.isArray(data.pairs) || !data.pairs.length ||
@@ -481,9 +492,18 @@
         $('about').textContent = 'Чтобы начать, запишите фразы или откройте готовый набор живой речи.';
       }
       if (study) {
-        $('studyTitle').textContent = `${study.title} · Laiu`;
+        $('studyTitle').textContent = studyId === 'affection'
+          ? `${study.title} · ${pace === 'fast' ? 'быстрый темп' : 'обычный темп'} · Laiu`
+          : `${study.title} · Laiu`;
         const prepared = makeFamiliarizationItems();
-        $('instructions').textContent = prepared.length
+        if (studyId === 'affection') {
+          $('recordingInstructions').textContent = pace === 'fast'
+            ? 'Для быстрого набора читайте немного быстрее обычного разговорного темпа. Сохраняйте громкость, интонацию и короткую паузу после обращения; не пропускайте слоги.'
+            : 'Для обычного набора читайте в своём естественном разговорном темпе. Сохраняйте громкость, интонацию и короткую паузу после обращения.';
+        }
+        $('instructions').textContent = studyId === 'affection'
+          ? 'Сначала услышите каждую фразу со смысловой подсказкой без написания. Затем выберите значение услышанного, а в конце оцените милоту и приятность звучания каждого варианта.'
+          : prepared.length
           ? `Сначала услышите каждую фразу со смысловой подсказкой без написания. Затем выберите значение услышанного, а в конце оцените ${primaryRatingLabel.toLowerCase()} и приятность вариантов с одинаковым смыслом.`
           : data.pairs.some(pair => pair.meanings)
             ? `Выберите смысл услышанного. Заданий — ${data.pairs.length * 2}. Затем оцените ${primaryRatingLabel.toLowerCase()} и приятность вариантов с одинаковым смыслом.`
@@ -496,13 +516,15 @@
         $('studyNote').hidden = false;
       }
       $('quantifierGuide').hidden = studyId !== 'quantifiers';
-      const activeLink = study ? `?study=${studyId}` : 'Проба.html';
+      const activeLink = studyId === 'affection'
+        ? `?study=affection&pace=${pace}`
+        : study ? `?study=${studyId}` : 'Проба.html';
       $('studyLinks').querySelectorAll('a').forEach(link => { link.hidden = link.getAttribute('href') === activeLink; });
       $('studyLinks').hidden = false;
       if (window.enableLaiuRecording) {
-        const bundleName = `laiu-voice${suffix}`;
+        const bundleName = `laiu-voice${suffix}${pace ? `-${pace}` : ''}`;
         const phrases = [...new Set([...data.pairs, ...data.preference].flatMap(pair => pair.phrases))];
-        window.enableLaiuRecording(phrases, { show, showMessage, downloadJson, setListeningAudio, bundleName });
+        window.enableLaiuRecording(phrases, { show, showMessage, downloadJson, setListeningAudio, bundleName, pace });
       }
     });
   </script>

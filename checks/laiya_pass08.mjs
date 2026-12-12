@@ -27,16 +27,16 @@ const phrases=[
 ["и мэло а","я скучаю по тебе","I miss you",3],
 ["и рэл а","я доверяю тебе","I trust you",3],
 ["и нэм","мне страшно","I'm scared",2],
-["и мэву тэ а роки лу эт","надеюсь, ты вернёшься","I hope you come back",5],
+["и мэву тэ а роки лу эт","надеюсь, ты вернёшься","I hope you\'ll come back",5],
 ["и ли тим","я не понимаю","I don't understand",5],
 ["и тор тэ а мил и эт","я помню, что ты любишь меня","I remember that you love me",8],
 ["и нэм тэ а ли роки лу эт","боюсь, что ты не вернёшься","I'm afraid you won't return",7],
-["и мэло а на мил а","я скучаю по тебе и люблю тебя","I miss you and love you",7],
-["и рэл а эна ли тим а","я доверяю тебе, но не понимаю тебя","I trust you but don't understand you",9]
+["и мэло а на и мил а","я скучаю по тебе и люблю тебя","I miss you and love you",7],
+["и рэл а эна и ли тим а","я доверяю тебе, но не понимаю тебя","I trust you but don't understand you",9]
 ];
 const lettersCount=s=>(s.match(/\p{L}/gu)||[]).length;
 const ls=s=>s.split(" ").reduce((n,w)=>n+(w.match(/([аэиоу])\1*/g)||[]).length,0),rs=s=>(s.match(/[аеёиоуыэюя]/gi)||[]).length;
 const counts=phrases.map(([l,r,e,es])=>({l,r,e,letters:[l,r,e].map(lettersCount),syll:[ls(l),rs(r),es]}));
 const totals=counts.reduce((a,r)=>({letters:a.letters.map((v,i)=>v+r.letters[i]),syll:a.syll.map((v,i)=>v+r.syll[i])}),{letters:[0,0,0],syll:[0,0,0]});
-assert.deepEqual(totals,{letters:[109,190,189],syll:[61,92,65]});
+assert.deepEqual(totals,{letters:[111,190,191],syll:[63,92,65]});
 console.log(JSON.stringify({inventory:inv.length,results,combos:combos.length,counts,totals},null,2));

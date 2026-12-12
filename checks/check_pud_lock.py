@@ -17,6 +17,14 @@ def fail(message: str) -> None:
     raise SystemExit(message)
 
 
+def canonicalize_newlines(data: bytes) -> bytes:
+    """Normalize checkout line endings before hashing a pinned UTF-8 source."""
+    canonical = data.replace(b"\r\n", b"\n")
+    if b"\r" in canonical:
+        raise ValueError("unexpected bare carriage return in source file")
+    return canonical
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(
         description="Check PUD file hashes, sentence counts and cross-language IDs."
@@ -35,7 +43,10 @@ def main() -> None:
         source = args.source_root / language["repository"] / language["file"]
         if not source.is_file():
             fail(f"Missing pinned source file: {source}")
-        data = source.read_bytes()
+        try:
+            data = canonicalize_newlines(source.read_bytes())
+        except ValueError as error:
+            fail(f"{language['code']}: {error}")
         actual_hash = hashlib.sha256(data).hexdigest()
         if actual_hash != language["sha256"]:
             fail(f"SHA-256 mismatch for {language['code']}: {actual_hash}")

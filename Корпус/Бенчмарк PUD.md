@@ -9,14 +9,14 @@
 
 | Язык | Репозиторий | Фиксированный файл | SHA-256 |
 | --- | --- | --- | --- |
-| Английский | [UD_English-PUD](https://github.com/UniversalDependencies/UD_English-PUD/tree/b476442618b0bd52c973bbc0235205397f765f03) | `en_pud-ud-test.conllu` | `94a4ac756feac250c50630cdb49f6053e86c35361fd44b948d6fc9c4fc6bdecd` |
-| Русский | [UD_Russian-PUD](https://github.com/UniversalDependencies/UD_Russian-PUD/tree/878b61922328a8cecdec890a4352de981fcae5da) | `ru_pud-ud-test.conllu` | `b2e7c253a21f6d8b9d34e1eb9a18b180cfeaea5e6b4363e8b3ff85902744418a` |
-| Китайский | [UD_Chinese-PUD](https://github.com/UniversalDependencies/UD_Chinese-PUD/tree/49e46c3520fe412d6b9dc5f8fe43e65bfe423f0f) | `zh_pud-ud-test.conllu` | `57ce58185f10f22b0e14f839b33938a69fa392d565c3104f957a692919406968` |
-| Итальянский | [UD_Italian-PUD](https://github.com/UniversalDependencies/UD_Italian-PUD/tree/85b341bc75e399cdaf278168fe5a9467ce8f7328) | `it_pud-ud-test.conllu` | `6bc54c5670a95d1dbcdbe8f4c4676a01a07e306d67f0a0bb295414fc1c41f525` |
-| Французский | [UD_French-PUD](https://github.com/UniversalDependencies/UD_French-PUD/tree/39795fdf1dfbe2c51a8a77256c41cd97c8107b01) | `fr_pud-ud-test.conllu` | `17cede0c484aab1e659e74385cf03a05b6573bf6fa3378bb75fc87e7ef5e2fc7` |
-| Японский | [UD_Japanese-PUD](https://github.com/UniversalDependencies/UD_Japanese-PUD/tree/4abd575c57bfa125dd4bc564f2ceb8973bbbf422) | `ja_pud-ud-test.conllu` | `0323bba9854781a80d2bcf28d07e98f59dcf4d0dc3a23bf15ffd2144e52b0ec9` |
+| Английский | [UD_English-PUD](https://github.com/UniversalDependencies/UD_English-PUD/tree/b476442618b0bd52c973bbc0235205397f765f03) | `en_pud-ud-test.conllu` | `befc5e901b58732f2308b1aac5cdd804d938362ab31c9fe400c61c28e8e155d8` |
+| Русский | [UD_Russian-PUD](https://github.com/UniversalDependencies/UD_Russian-PUD/tree/878b61922328a8cecdec890a4352de981fcae5da) | `ru_pud-ud-test.conllu` | `777eb1776510d78550cb8a1ce2263ccc5c394c71bfad0cedd76a3be8d5a17350` |
+| Китайский | [UD_Chinese-PUD](https://github.com/UniversalDependencies/UD_Chinese-PUD/tree/49e46c3520fe412d6b9dc5f8fe43e65bfe423f0f) | `zh_pud-ud-test.conllu` | `38ad4f76224567a275f3492a87a9b7ed91690b8f0959ee4eabac0ae022d6cf41` |
+| Итальянский | [UD_Italian-PUD](https://github.com/UniversalDependencies/UD_Italian-PUD/tree/85b341bc75e399cdaf278168fe5a9467ce8f7328) | `it_pud-ud-test.conllu` | `769d9774908d9e19f4bd296a0a7e93b4153ad2b60b25112555b96246d2b38f07` |
+| Французский | [UD_French-PUD](https://github.com/UniversalDependencies/UD_French-PUD/tree/39795fdf1dfbe2c51a8a77256c41cd97c8107b01) | `fr_pud-ud-test.conllu` | `ba05186d6b61fdf13ac08293ced11dcfdd7721cc570150eecc6b681179f14e23` |
+| Японский | [UD_Japanese-PUD](https://github.com/UniversalDependencies/UD_Japanese-PUD/tree/4abd575c57bfa125dd4bc564f2ceb8973bbbf422) | `ja_pud-ud-test.conllu` | `7ac51383189bdf5513102f9f8ac7ee1b967d5449f8c2dc1a9108fa21a8f1a688` |
 
-Полные хеши и машинно-читаемые сведения находятся в [`pud-r2.19.lock.json`](pud-r2.19.lock.json). Контрольный скрипт сверяет хеш каждого файла, число строк-предложений, уникальность и полный порядок `sent_id` во всех шести языках. Файлы проверены: **1000 уникальных и одинаково упорядоченных ID в каждом языке**.
+Полные хеши и машинно-читаемые сведения находятся в [`pud-r2.19.lock.json`](pud-r2.19.lock.json). SHA-256 считается для UTF-8-байтов после приведения переводов строк к LF. Поэтому файл с LF и его checkout-копия с CRLF дают один хеш на Windows, Linux и macOS; одиночный `CR` отклоняется. Контрольный скрипт также сверяет число предложений, уникальность и полный порядок `sent_id` во всех шести языках. Проверены: **1000 уникальных и одинаково упорядоченных ID в каждом языке**.
 
 ## Что измеряет выборка
 
@@ -24,9 +24,10 @@
 
 ## Как воспроизвести сверку
 
-Клонируй каждый репозиторий по указанному коммиту в одну папку, затем запусти:
+Скрипт загружает только шесть закреплённых файлов, не клонируя целые репозитории. Запусти:
 
 ```sh
+py -3 checks/fetch_pud.py PATH/TO/PUD
 py -3 checks/check_pud_lock.py PATH/TO/PUD
 ```
 

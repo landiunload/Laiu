@@ -36,7 +36,11 @@ jobs:
           python checks/make_compact_font.py --check
           python checks/make_extended_font.py --check
           python checks/check_fonts.py
-          python -m unittest discover -s checks -p test_listening.py
+          python -m unittest discover -s checks
+      - name: Verify the fixed PUD comparison corpus
+        run: |
+          python checks/fetch_pud.py "$RUNNER_TEMP/pud"
+          python checks/check_pud_lock.py "$RUNNER_TEMP/pud"
       - name: Replay the compiled proofs
         working-directory: Lean
         run: |

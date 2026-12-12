@@ -237,9 +237,13 @@ theorem shared_aliases_are_exact_dictionary_intersections :
     sharedSemanticAliases.map Prod.fst =
       Morphology.generated.filter ((Lexicon.forms Lexicon.entries).contains ·) := by decide
 
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 0 in
 theorem generated_meaning_forms_cover_every_productive_form :
     generatedMeaningForms.map Prod.fst = Morphology.generated := by decide
 
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 0 in
 theorem two_suffix_meaning_forms_cover_every_productive_form :
     twoSuffixMeaningForms.map Prod.fst = Morphology.twoSuffixForms := by decide
 

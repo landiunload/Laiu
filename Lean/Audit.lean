@@ -1929,7 +1929,8 @@ private def checkNestedModalSpeech : IO Unit := do
   IO.println s!"Вложенная модальность: структурно и синтетически проверено {checked} пар операторов."
 
 private def checkNewRoot (root : String) (family : List String)
-    (syllables : Nat := 2) (closedSyllables : Nat := 0) : IO Unit := do
+    (syllables : Nat := 2) (closedSyllables : Nat := 0)
+    (expectedSplits : List (String × String) := []) : IO Unit := do
   let known := Morphology.reservedForms.eraseDups
   require (family.contains root && family.all known.contains && Phonology.syllableCount root == syllables &&
     Phonology.closedSyllableCount root == closedSyllables)
@@ -1940,10 +1941,13 @@ private def checkNewRoot (root : String) (family : List String)
       s!"«{form}» совпадает с прежней формой без долготы."
   let rootProfile := Phonology.withoutSoundLength root
   let shortProfiles := oldProfiles.filter (fun form => form.length ≤ rootProfile.length)
-  require (!(shortProfiles.any fun left =>
-    shortProfiles.any fun right => Phonology.withoutSoundLength (left ++ right) == rootProfile))
-    s!"«{root}» совпадает с сочетанием двух прежних форм без долготы и границы слов."
-  IO.println s!"{root}: {family.length} форм без совпадений с остальным словарём. Основное слово различимо с двумя словами подряд."
+  let splits := (shortProfiles.eraseDups.flatMap fun left =>
+    shortProfiles.eraseDups.filterMap fun right =>
+      if Phonology.withoutSoundLength (left ++ right) == rootProfile then
+        some (left, right) else none)
+  require (splits.length == expectedSplits.length && splits.all expectedSplits.contains)
+    s!"«{root}»: изменились двухсловные совпадения без долготы и границы слов: {repr splits}."
+  IO.println s!"{root}: {family.length} форм без однословных совпадений; двухсловные профили: {repr splits}."
 
 private def profileSplits (profile : String) : List (String × String) :=
   let sounds := profile.toList
@@ -2144,7 +2148,9 @@ private def checkRepetitionProfiles : IO Unit := do
 
 private def checkRecurrence (adverbs modality : String) : IO Unit := do
   let root := Repetitions.againWord
-  checkNewRoot root [root]
+  -- The approved root ро creates two lexical splits. Keep them explicit;
+  -- checkNamedPreferences still requires disjoint complete predicate profiles.
+  checkNewRoot root [root] (expectedSplits := [("ро", "лу"), ("ро", "олу")])
   let movementExamples ← strictTableValues (sectionLines adverbs "### Снова и всё ещё") 2 fun row => do
     let [written, _] := row | none
     codeWord written
@@ -4339,6 +4345,83 @@ private def showSoundMergers : IO Unit := do
   require (lostDuration.length == 11) "Изменилось число совпадений при потере границ и долготы."
   IO.println s!"Границы в 39 простых фразах: точных коллизий — {exactBoundaries.length}, при потере долготы — {lostDuration.length}."
 
+private def checkEmotionalSpeech (markdown : String) : IO Unit := do
+  let roots := [("тим", 1, 1, [("ти", "им")]), ("ро", 1, 0, []), ("мэло", 2, 0, []),
+    ("рэл", 1, 1, []), ("нэм", 1, 1, [("нэ", "эм")]), ("мэу", 2, 0, [])]
+  require (roots.map Prod.fst == Modality.emotionalVerbs) "Неполный набор глаголов чувств."
+  for (verb, syllables, closed, splits) in roots do
+    let family := verb :: Morphology.verbNounSuffixes.flatMap fun suffix =>
+      [verb ++ suffix, verb ++ suffix ++ "ам"]
+    require ((family.map Phonology.withoutSoundLength).eraseDups.length == 13)
+      s!"Внутри семьи «{verb}» есть совпадение."
+    checkNewRoot verb family syllables closed splits
+  let rows ← strictTableValues (sectionLines markdown "## Как сокращать реплики") 3 fun row => do
+    let [full, short, _] := row | none
+    return (← codeWord full, ← codeWord short)
+  require (rows.length == 12 && rows.eraseDups.length == 12) "Проверь таблицу кратких реплик."
+  for (full, short) in rows do
+    let words := spokenTokens full
+    let reduced := spokenTokens short
+    let valid := match EmotionalContent.parseUtterance words, FlatSpeech.parse words with
+      | some u, none =>
+        let chosen := (EmotionalContent.compactAddressed? (some .one) u).orElse fun _ => u.compact?
+        chosen == some reduced && EmotionalContent.parseAddressed (some .one) reduced == some u
+      | none, some c => c.renderFull == words && c.compact? == some reduced &&
+          FlatSpeech.parseFinished reduced == some c
+      | _, _ => false
+    require valid s!"Не восстановлена реплика «{short}» из «{full}»."
+  let mut replies := 0
+  for verb in Modality.emotionalVerbs do
+    for negative in [false, true] do
+      for time in [Syntax.Time.implicit, .past, .present, .future] do
+        for marker in ["эм", "лам", "лим"] do
+          for obj in [[], ["и"], ["ил"]] do
+            let verbal := verb :: time.words
+            let short := (if negative then ["ли"] else []) ++ verbal ++ obj ++ [marker]
+            let full := "а" :: short
+            let active := some Directives.Addressee.one
+            if verb == "мэу" && !obj.isEmpty then
+              require ((YesNoQuestions.parseAddressed active short).isNone &&
+                (EmotionalContent.parseAddressed active short).isNone &&
+                (Modality.parse (["а", "ми"] ++ short.dropLast)).isNone)
+                s!"Неожиданное прямое дополнение «{short}»."
+              continue
+            let some parsed := YesNoQuestions.parse full |
+              throw (IO.userError s!"Не разобран вопрос «{full}».")
+            let .emotion action := parsed.predicate |
+              throw (IO.userError s!"Чужой предикат «{full}».")
+            require (YesNoQuestions.parseAddressed active short == some parsed &&
+              YesNoQuestions.renderAddressed active parsed == short &&
+              EmotionalContent.parseAddressed active short ==
+                some (.question (.simple action) parsed.question) &&
+              (YesNoQuestions.parseAddressed (some .group) short).isNone &&
+              (YesNoQuestions.parseAddressed (some .polite) short).isNone &&
+              (YesNoQuestions.parseAddressed none short).isNone)
+              s!"Разошлись разборы «{short}»."
+            for answer in ["ла", "ли"] do
+              let target := ["и"] ++ (if negative == (answer == "ла") then ["ли"] else []) ++
+                verbal ++ (if obj == ["и"] then ["а"] else obj)
+              let context : EmotionalReplies.Context := ⟨[short], true⟩
+              let some recovered := EmotionalReplies.recover context [answer] |
+                throw (IO.userError s!"Не принят ответ «{answer}» на «{short}».")
+              require (EmotionalReplies.compact? context recovered == some [answer] &&
+                EmotionalReplies.expand context [answer] == some target &&
+                EmotionalReplies.expand ⟨[full], true⟩ [answer] == some target)
+                s!"Сбой смены лиц или отрицания «{short}» / «{answer}»."
+              replies := replies + 1
+  let mut accepted := 0
+  let turns : List EmotionalReplies.Turn := [0,1,2].flatMap fun a =>
+    [0,1,2].flatMap fun b => if a == b then [] else [⟨a,b,0⟩, ⟨a,b,1⟩]
+  for q in turns do
+    for a in turns do
+      let result := EmotionalReplies.answerTurn [(q, ["тим","и","эм"])] a ["ла"]
+      if a == { q with speaker := q.listener, listener := q.speaker } then
+        require (result == some ["и","тим","а"]) "Потерян собеседник."
+        accepted := accepted + 1
+      else require result.isNone "Восстановлен чужой ответ."
+  require (accepted == 12 && turns.length == 12 && replies == 768) "Неполный перебор диалогов."
+  IO.println s!"Чувства: {rows.length} пар из заметки, {replies} ответов, {accepted} из 144 контекстов."
+
 def main (args : List String) : IO Unit := do
   let vault : System.FilePath ← match args with
     | [] => pure ".."
@@ -4347,6 +4430,7 @@ def main (args : List String) : IO Unit := do
   let tableCount ← checkMarkdownTables vault
   IO.println s!"Markdown: {tableCount} таблиц пройдены проверку структуры всех строк."
   checkDictionary (← IO.FS.readFile (vault / "Лексика.md"))
+  checkEmotionalSpeech (← IO.FS.readFile (vault / "Чувства и короткая речь.md"))
   checkProductiveReadings
   checkModalRoundtrips
   checkModalClocks

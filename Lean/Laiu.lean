@@ -36,4 +36,5 @@ import Laiu.TimeAnswers
 import Laiu.TransferAnswers
 import Laiu.TransferWords
 import Laiu.Voice
+import Laiu.WorldSemantics
 import Laiu.YesNoQuestions

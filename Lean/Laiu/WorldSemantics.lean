@@ -23,13 +23,32 @@ structure Interpretation where
   time : Time → (World → Prop) → World → Prop
   result : (World → Prop) → World → Prop
 
+/-- Interpret a simple action while preserving the world-sensitive scope of its operators. -/
+def simpleActionDenotationAt (model : Interpretation) (action : SimpleAction)
+    (world : model.World) : Prop :=
+  let lexical : model.World → Prop := fun next =>
+    model.simplePredicate action.subject action.verb action.arguments next
+  let aspect := model.aspect action.again action.continuing lexical
+  let phased := model.phase action.phase aspect
+  let timed := model.time action.time phased
+  let resulted := if action.result then model.result timed else timed
+  if action.negative then ¬ resulted world else resulted world
+
+/-- A group with a single recognized predicate uses its compositional denotation;
+    unsupported nested groups keep the model-provided interpretation. -/
+def groupedActionDenotationAt (model : Interpretation) (action : GroupedAction)
+    (world : model.World) : Prop :=
+  match action.simpleAction? with
+  | some simple => simpleActionDenotationAt model simple world
+  | none => model.groupedAction action world
+
 mutual
   /-- Evaluate a formula at one world without erasing the intensional scope of its operators. -/
   def formulaMeaningAt (model : Interpretation) : Formula → model.World → Prop
     | .noun subject phrase, world => model.noun subject phrase world
     | .predicate subject verb arguments, world =>
         model.simplePredicate subject verb arguments world
-    | .grouped action, world => model.groupedAction action world
+    | .grouped action, world => groupedActionDenotationAt model action world
     | .negate scope, world => ¬ formulaMeaningAt model scope world
     | .aspect again continuing scope, world =>
         model.aspect again continuing (fun next => formulaMeaningAt model scope next) world
@@ -51,6 +70,12 @@ mutual
         formulaMeaningAt model first world :: formulaListMeaningsAt model rest world
 end
 
+theorem groupedFormula_uses_simpleAction (model : Interpretation) (action : GroupedAction)
+    (simple : SimpleAction) (lowered : action.simpleAction? = some simple)
+    (world : model.World) :
+    formulaMeaningAt model (.grouped action) world = simpleActionDenotationAt model simple world := by
+  simp [formulaMeaningAt, groupedActionDenotationAt, lowered]
+
 /-- Embed the earlier proposition-valued interface as a one-world interpretation. -/
 def constantWorld (model : Modality.Interpretation) : Interpretation where
   World := Unit
@@ -64,6 +89,17 @@ def constantWorld (model : Modality.Interpretation) : Interpretation where
   time := fun time proposition _ => model.time time (proposition ())
   result := fun proposition _ => model.result (proposition ())
 
+theorem groupedActionDenotationAt_constantWorld (model : Modality.Interpretation)
+    (action : GroupedAction) :
+    groupedActionDenotationAt (constantWorld model) action () = action.denotation model := by
+  cases lower : action.simpleAction? with
+  | none =>
+      simp [groupedActionDenotationAt, GroupedAction.denotation, lower, constantWorld]
+  | some simple =>
+      cases result : simple.result <;> cases negative : simple.negative <;>
+        simp [groupedActionDenotationAt, GroupedAction.denotation, lower,
+          simpleActionDenotationAt, SimpleAction.denotation, constantWorld, result, negative]
+
 mutual
   theorem formulaMeaningAt_constantWorld (model : Modality.Interpretation)
       (formula : Formula) :
@@ -71,7 +107,8 @@ mutual
     cases formula with
     | noun subject phrase => rfl
     | predicate subject verb arguments => rfl
-    | grouped action => rfl
+    | grouped action =>
+        exact groupedActionDenotationAt_constantWorld model action
     | negate scope =>
         change (¬ formulaMeaningAt (constantWorld model) scope ()) =
           (¬ Formula.meaning model scope)

@@ -126,6 +126,13 @@ def readAction (subject : Person) (words : List String) :
   | some action => some (.simple action)
   | none => (readGroupedAction subject reading).map .grouped
 
+/-- Lower a framed complement when its contents have one ordinary predicate reading.
+    Nested or otherwise unsupported contents retain their opaque grouped reading. -/
+def GroupedAction.simpleAction? (action : GroupedAction) : Option SimpleAction :=
+  match readAction action.subject (Frames.render action.frames) with
+  | some (.simple simple) => some simple
+  | _ => none
+
 /-! A test expectation can only be built after separately witnessing parser success. -/
 private def actionExpectation (subject : Person) (words : List String)
     (accepted : (readAction subject words).isSome = true) : ActionComplement :=
@@ -201,6 +208,33 @@ structure Interpretation where
   time : Time → Prop → Prop
   result : Prop → Prop
 
+/-- Direct compositional meaning for a typed simple action. -/
+def SimpleAction.denotation (interpretation : Interpretation) (action : SimpleAction) : Prop :=
+  let lexical := interpretation.simplePredicate action.subject action.verb action.arguments
+  let aspect := interpretation.aspect action.again action.continuing lexical
+  let phased := interpretation.phase action.phase aspect
+  let timed := interpretation.time action.time phased
+  let resulted := if action.result then interpretation.result timed else timed
+  if action.negative then ¬ resulted else resulted
+
+/-- A group containing one recognized simple action is transparent to denotation.
+    All other groups remain available to the model as explicitly opaque structure. -/
+def GroupedAction.denotation (interpretation : Interpretation) (action : GroupedAction) : Prop :=
+  match action.simpleAction? with
+  | some simple => simple.denotation interpretation
+  | none => interpretation.groupedAction action
+
+theorem GroupedAction.denotation_uses_simple (interpretation : Interpretation)
+    (action : GroupedAction) (simple : SimpleAction)
+    (lowered : action.simpleAction? = some simple) :
+    action.denotation interpretation = simple.denotation interpretation := by
+  simp [GroupedAction.denotation, lowered]
+
+theorem GroupedAction.denotation_keeps_opaque_fallback (interpretation : Interpretation)
+    (action : GroupedAction) (unsupported : action.simpleAction? = none) :
+    action.denotation interpretation = interpretation.groupedAction action := by
+  simp [GroupedAction.denotation, unsupported]
+
 /-! A recursive semantic form for the modal fragment.  It keeps operators and their
     scopes explicit; it does not pretend that the current token-only frame leaves
     already have lexical denotations. -/
@@ -257,7 +291,7 @@ mutual
     | .noun subject phrase => interpretation.noun subject phrase
     | .predicate subject verb arguments =>
         interpretation.simplePredicate subject verb arguments
-    | .grouped action => interpretation.groupedAction action
+    | .grouped action => action.denotation interpretation
     | .negate scope => ¬ scope.meaning interpretation
     | .aspect again continuing scope =>
         interpretation.aspect again continuing (scope.meaning interpretation)
@@ -382,6 +416,22 @@ theorem Clause.formula_withPolarity (clause : Clause) :
 def SimpleAction.meaning (interpretation : Interpretation) (action : SimpleAction) : Prop :=
   action.formula.meaning interpretation
 
+theorem SimpleAction.denotation_eq_meaning (interpretation : Interpretation)
+    (action : SimpleAction) :
+    action.denotation interpretation = action.meaning interpretation := by
+  cases action with
+  | mk subject negative again phase verb time continuing result arguments surface =>
+      cases result <;> cases negative <;>
+        simp [SimpleAction.denotation, SimpleAction.meaning, SimpleAction.formula,
+          SimpleAction.coreFormula, Formula.meaning]
+
+theorem Formula.grouped_simple_meaning (interpretation : Interpretation)
+    (action : GroupedAction) (simple : SimpleAction)
+    (lowered : action.simpleAction? = some simple) :
+    (Formula.grouped action).meaning interpretation = simple.meaning interpretation := by
+  simp [Formula.meaning, GroupedAction.denotation, lowered,
+    SimpleAction.denotation_eq_meaning]
+
 theorem SimpleAction.formula_meaning_expands (interpretation : Interpretation)
     (action : SimpleAction) :
     action.meaning interpretation =
@@ -446,6 +496,15 @@ example : (readGroupedAction .listener ⟨⟨"о", ["нум"]⟩, true, true⟩)
 example : (readGroupedAction .listener ⟨⟨"о", ["нум"]⟩, true, true⟩).map
     GroupedAction.subject = some .woman := by decide
 
+example : (readGroupedAction .listener ⟨⟨"о", ["нум"]⟩, true, true⟩).map
+    (fun group => group.simpleAction?.map (·.subject)) = some (some .woman) := by decide
+
+example : (readGroupedAction .listener ⟨⟨"о", ["нум"]⟩, true, true⟩).map
+    (fun group => group.simpleAction?.map (·.verb.word)) = some (some "нум") := by decide
+
+example : (readGroupedAction .listener nestedSharedAction).map
+    (fun group => group.simpleAction?) = some none := by decide
+
 example : parse ["а", "лип", "тэ", "ки", "на", "тэ", "о", "нум", "эт", "эт"] =
     some nestedModalExample := by decide
 
@@ -456,7 +515,7 @@ def Complement.meaning (interpretation : Interpretation) (subject : Person)
   | action action =>
     cases action with
     | simple simple => exact SimpleAction.meaning interpretation simple
-    | grouped grouped => exact interpretation.groupedAction grouped
+    | grouped grouped => exact grouped.denotation interpretation
 
 def Clause.meaning (interpretation : Interpretation) (clause : Clause) : Prop :=
   clause.formula.meaning interpretation

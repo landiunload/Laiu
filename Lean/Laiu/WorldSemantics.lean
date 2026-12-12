@@ -51,21 +51,26 @@ mutual
         expressionDenotationAt model first world :: expressionListDenotationsAt model rest world
 end
 
+@[simp] theorem expressionListDenotationsAt_simpleActions (model : Interpretation)
+    (actions : List SimpleAction) (world : model.World) :
+    expressionListDenotationsAt model (ActionExpressionList.ofSimpleActions actions) world =
+      actions.map (fun action => simpleActionDenotationAt model action world) := by
+  induction actions with
+  | nil => rfl
+  | cons first rest inductionHypothesis =>
+      change simpleActionDenotationAt model first world ::
+          expressionListDenotationsAt model (ActionExpressionList.ofSimpleActions rest) world =
+        simpleActionDenotationAt model first world ::
+          rest.map (fun action => simpleActionDenotationAt model action world)
+      rw [inductionHypothesis]
+
 /-- A recognized predicate, flat chain, or supported nested connector tree uses its
     compositional denotation; unsupported groups keep the model-provided interpretation. -/
 def groupedActionDenotationAt (model : Interpretation) (action : GroupedAction)
     (world : model.World) : Prop :=
-  match action.simpleAction? with
-  | some simple => simpleActionDenotationAt model simple world
-  | none =>
-    match action.coordinatedActions? with
-    | some (connector, actions) =>
-        Modality.connectorMeaning connector
-          (actions.map (fun simple => simpleActionDenotationAt model simple world))
-    | none =>
-        match action.nestedExpression? with
-        | some expression => expressionDenotationAt model expression world
-        | none => model.groupedAction action world
+  match action.actionExpression? with
+  | some expression => expressionDenotationAt model expression world
+  | none => model.groupedAction action world
 
 mutual
   /-- Evaluate a formula at one world without erasing the intensional scope of its operators. -/
@@ -99,7 +104,10 @@ theorem groupedFormula_uses_simpleAction (model : Interpretation) (action : Grou
     (simple : SimpleAction) (lowered : action.simpleAction? = some simple)
     (world : model.World) :
     formulaMeaningAt model (.grouped action) world = simpleActionDenotationAt model simple world := by
-  simp [formulaMeaningAt, groupedActionDenotationAt, lowered]
+  have expressionLowered : action.actionExpression? = some (.simple simple) := by
+    simp [GroupedAction.actionExpression?, lowered]
+  simp [formulaMeaningAt, groupedActionDenotationAt, expressionLowered,
+    expressionDenotationAt]
 
 theorem groupedFormula_uses_coordinatedActions (model : Interpretation)
     (action : GroupedAction) (connector : Logic.Connector) (actions : List SimpleAction)
@@ -109,7 +117,15 @@ theorem groupedFormula_uses_coordinatedActions (model : Interpretation)
     formulaMeaningAt model (.grouped action) world =
       Modality.connectorMeaning connector
         (actions.map (fun simple => simpleActionDenotationAt model simple world)) := by
-  simp [formulaMeaningAt, groupedActionDenotationAt, notSimple, coordinated]
+  obtain ⟨first, second, rest, actionsEq, expressionLowered⟩ :=
+    action.coordinatedExpression?_lowering connector actions coordinated
+  have typedLowering : action.actionExpression? =
+      some (.coordinate connector (.simple first) (.simple second)
+        (ActionExpressionList.ofSimpleActions rest)) := by
+    simp [GroupedAction.actionExpression?, notSimple, expressionLowered]
+  subst actions
+  simp [formulaMeaningAt, groupedActionDenotationAt, typedLowering,
+    expressionDenotationAt, expressionListDenotationsAt_simpleActions]
 
 /-- Embed the earlier proposition-valued interface as a one-world interpretation. -/
 def constantWorld (model : Modality.Interpretation) : Interpretation where
@@ -191,25 +207,12 @@ theorem ActionExpressionList.denotationsAt_constantWorld (model : Modality.Inter
 theorem groupedActionDenotationAt_constantWorld (model : Modality.Interpretation)
     (action : GroupedAction) :
     groupedActionDenotationAt (constantWorld model) action () = action.denotation model := by
-  cases lower : action.simpleAction? with
+  cases loweredExpression : action.actionExpression? with
+  | some expressionValue =>
+      simpa [groupedActionDenotationAt, GroupedAction.denotation, loweredExpression] using
+        ActionExpression.denotationAt_constantWorld model expressionValue
   | none =>
-      cases coordinated : action.coordinatedActions? with
-      | none =>
-          cases nested : action.nestedExpression? with
-          | none =>
-              simp [groupedActionDenotationAt, GroupedAction.denotation, lower, coordinated,
-                nested, constantWorld]
-          | some expression =>
-              simp [groupedActionDenotationAt, GroupedAction.denotation, lower, coordinated,
-                nested, ActionExpression.denotationAt_constantWorld]
-      | some pair =>
-          rcases pair with ⟨connector, actions⟩
-          simp [groupedActionDenotationAt, GroupedAction.denotation, lower, coordinated,
-            simpleActionDenotationAt_constantWorld]
-  | some simple =>
-      cases result : simple.result <;> cases negative : simple.negative <;>
-        simp [groupedActionDenotationAt, GroupedAction.denotation, lower,
-          simpleActionDenotationAt, SimpleAction.denotation, constantWorld, result, negative]
+      simp [groupedActionDenotationAt, GroupedAction.denotation, loweredExpression, constantWorld]
 
 mutual
   theorem formulaMeaningAt_constantWorld (model : Modality.Interpretation)
@@ -366,6 +369,80 @@ private def nestedActionWitness : Interpretation where
   phase := fun _ proposition world => proposition world
   time := fun _ proposition world => proposition world
   result := fun proposition world => proposition world
+
+private def flatConnectorClause (connector : Logic.Connector) : Clause :=
+  (Modality.parse ["а", "лип", "тэ", "ву", connector.word, "нум", "эт"]).get
+    (by cases connector <;> decide)
+
+private def flatScopedClause : Clause :=
+  (Modality.parse ["а", "лип", "тэ", "ли", "ву", "ло", "на", "нум", "лу", "эт"]).get
+    (by decide)
+
+private def flatExclusiveClause : Clause :=
+  (Modality.parse ["а", "лип", "тэ", "ву", "эла", "нум", "эла", "пи", "эт"]).get
+    (by decide)
+
+private def flatSimpleFormula (verb : KnownVerb) (negative : Bool := false)
+    (time : Time := .implicit) : Formula :=
+  let lexical := Formula.predicate .listener verb []
+  let aspect := Formula.aspect false false lexical
+  let phased := Formula.phase .neutral aspect
+  let timed := Formula.time time phased
+  if negative then Formula.negate timed else timed
+
+private def flatConnectorExpectedFormula (connector : Logic.Connector) : Formula :=
+  Formula.time .implicit
+    (Formula.phase .neutral
+      (Formula.modal .ability .listener
+        (Formula.coordinate connector (flatSimpleFormula ⟨"ву", by decide⟩)
+          (FormulaList.cons (flatSimpleFormula ⟨"нум", by decide⟩) .nil))))
+
+private def flatScopedExpectedFormula : Formula :=
+  Formula.time .implicit
+    (Formula.phase .neutral
+      (Formula.modal .ability .listener
+        (Formula.coordinate .all (flatSimpleFormula ⟨"ву", by decide⟩ true .past)
+          (FormulaList.cons (flatSimpleFormula ⟨"нум", by decide⟩ false .future) .nil))))
+
+private def flatExclusiveExpectedFormula : Formula :=
+  Formula.time .implicit
+    (Formula.phase .neutral
+      (Formula.modal .ability .listener
+        (Formula.coordinate .one (flatSimpleFormula ⟨"ву", by decide⟩)
+          (FormulaList.cons (flatSimpleFormula ⟨"нум", by decide⟩)
+            (FormulaList.cons (flatSimpleFormula ⟨"пи", by decide⟩) .nil)))))
+
+/-- Flat `на`, `эу`, and `эла` chains use their typed coordinate formula at each world. -/
+theorem flat_modal_connectors_compose_at_each_world (connector : Logic.Connector)
+    (world : Bool) :
+    formulaMeaningAt nestedActionWitness (flatConnectorClause connector).formula world =
+      Modality.connectorMeaning connector [True, False] := by
+  have parsed : (flatConnectorClause connector).formula = flatConnectorExpectedFormula connector := by
+    cases connector <;> decide
+  rw [parsed]
+  cases connector <;> cases world <;>
+    simp [formulaMeaningAt, formulaListMeaningsAt, nestedActionWitness,
+      flatConnectorExpectedFormula, flatSimpleFormula, Modality.connectorMeaning,
+      Modality.allPropositions, Modality.anyProposition,
+      Modality.exactlyOneProposition, Modality.noTrueProposition]
+
+/-- A flat three-member `эла` counts all members together: two true leaves make it false. -/
+theorem flat_exclusive_connector_keeps_nary_scope (world : Bool) :
+    formulaMeaningAt nestedActionWitness flatExclusiveClause.formula world = False := by
+  have parsed : flatExclusiveClause.formula = flatExclusiveExpectedFormula := by decide
+  rw [parsed]
+  cases world <;> simp [formulaMeaningAt, formulaListMeaningsAt, nestedActionWitness,
+    flatExclusiveExpectedFormula, flatSimpleFormula, Modality.connectorMeaning,
+    Modality.exactlyOneProposition, Modality.noTrueProposition]
+
+/-- Flat chains retain leaf-local negation and time while evaluating in a world. -/
+theorem flat_modal_actions_keep_local_features (world : Bool) :
+    formulaMeaningAt nestedActionWitness flatScopedClause.formula world = False := by
+  have parsed : flatScopedClause.formula = flatScopedExpectedFormula := by decide
+  rw [parsed]
+  cases world <;> simp [formulaMeaningAt, formulaListMeaningsAt, nestedActionWitness,
+    flatScopedExpectedFormula, flatSimpleFormula, Modality.connectorMeaning,
+    Modality.allPropositions]
 
 /-- Nested conjunction and disjunction compose at their own scope in the world model. -/
 theorem nested_modal_connectors_compose_at_each_world :

@@ -156,11 +156,10 @@ def GroupedAction.simpleAction? (action : GroupedAction) : Option SimpleAction :
   | some (.simple simple) => some simple
   | _ => none
 
-/-- Read a flat, same-connector chain inside a modal frame when every operand is
-    itself a recognized simple action. Nested or mixed connector groups remain
-    opaque instead of inheriting meaning from parser order. -/
-def GroupedAction.coordinatedActions? (action : GroupedAction) :
-    Option (Logic.Connector × List SimpleAction) := do
+/-- Read the first two members and remaining tail of a flat, same-connector chain.
+    This shape makes the minimum length of a coordination explicit in the result. -/
+private def GroupedAction.coordinatedActionParts? (action : GroupedAction) :
+    Option (Logic.Connector × SimpleAction × SimpleAction × List SimpleAction) := do
   let chunks := Frames.chunks action.frames
   let connectors := chunks.filterMap fun chunk =>
     match chunk with
@@ -169,12 +168,49 @@ def GroupedAction.coordinatedActions? (action : GroupedAction) :
   let connector :: rest := connectors | none
   if !rest.all (fun other => decide (other = connector)) then none
   let operands := chunks.splitOn [connector.word]
-  if operands.length < 2 || operands.any List.isEmpty then none
-  let actions ← operands.mapM fun operand => do
+  if operands.any List.isEmpty then none
+  let firstOperand :: secondOperand :: restOperands := operands | none
+  let readSimple (operand : List (List String)) : Option SimpleAction := do
     match ← readAction action.subject operand.flatten with
     | .simple simple => pure simple
     | .grouped _ => none
-  return (connector, actions)
+  let first ← readSimple firstOperand
+  let second ← readSimple secondOperand
+  let rest ← restOperands.mapM readSimple
+  return (connector, first, second, rest)
+
+/-- Read a flat, same-connector chain inside a modal frame when every operand is
+    itself a recognized simple action. Nested or mixed connector groups remain
+    opaque instead of inheriting meaning from parser order. -/
+def GroupedAction.coordinatedActions? (action : GroupedAction) :
+    Option (Logic.Connector × List SimpleAction) := do
+  let (connector, first, second, rest) ← action.coordinatedActionParts?
+  return (connector, first :: second :: rest)
+
+def GroupedAction.coordinatedExpression? (action : GroupedAction) :
+    Option ActionExpression := do
+  let (connector, first, second, rest) ← action.coordinatedActionParts?
+  return .coordinate connector (.simple first) (.simple second)
+    (ActionExpressionList.ofSimpleActions rest)
+
+theorem GroupedAction.coordinatedExpression?_lowering (action : GroupedAction)
+    (connector : Logic.Connector) (actions : List SimpleAction)
+    (coordinated : action.coordinatedActions? = some (connector, actions)) :
+    ∃ first second rest,
+      actions = first :: second :: rest ∧
+        action.coordinatedExpression? = some
+          (.coordinate connector (.simple first) (.simple second)
+            (ActionExpressionList.ofSimpleActions rest)) := by
+  cases parts : action.coordinatedActionParts? with
+  | none => simp [GroupedAction.coordinatedActions?, parts] at coordinated
+  | some coordinatedParts =>
+      rcases coordinatedParts with ⟨actualConnector, first, second, rest⟩
+      simp [GroupedAction.coordinatedActions?, parts] at coordinated
+      rcases coordinated with ⟨connectorEq, actionsEq⟩
+      subst connector
+      subst actions
+      refine ⟨first, second, rest, rfl, ?_⟩
+      simp [GroupedAction.coordinatedExpression?, parts]
 
 /-! Read nested connector scopes only after the simple and flat-chain cases above
     have failed. A fuel bound makes recursive lowering total; each recursive call
@@ -182,7 +218,7 @@ def GroupedAction.coordinatedActions? (action : GroupedAction) :
 def GroupedAction.nestedExpressionWithFuel : Nat → GroupedAction → Option ActionExpression
   | 0, _ => none
   | fuel + 1, action => do
-      if action.simpleAction?.isSome || action.coordinatedActions?.isSome then none else
+      if action.simpleAction?.isSome || action.coordinatedExpression?.isSome then none else
       let chunks := Frames.chunks action.frames
       let connectors := chunks.filterMap fun chunk =>
         match chunk with
@@ -199,13 +235,8 @@ def GroupedAction.nestedExpressionWithFuel : Nat → GroupedAction → Option Ac
             match nested.simpleAction? with
             | some simple => pure (.simple simple)
             | none =>
-                match nested.coordinatedActions? with
-                | some (nestedConnector, actions) =>
-                    match actions with
-                    | first :: second :: rest =>
-                        pure (.coordinate nestedConnector (.simple first) (.simple second)
-                          (ActionExpressionList.ofSimpleActions rest))
-                    | _ => none
+                match nested.coordinatedExpression? with
+                | some expression => pure expression
                 | none => nested.nestedExpressionWithFuel fuel
       match expressions with
       | first :: second :: rest =>
@@ -213,9 +244,17 @@ def GroupedAction.nestedExpressionWithFuel : Nat → GroupedAction → Option Ac
       | _ => none
 
 def GroupedAction.nestedExpression? (action : GroupedAction) : Option ActionExpression :=
-  match action.simpleAction?, action.coordinatedActions? with
+  match action.simpleAction?, action.coordinatedExpression? with
   | none, none => action.nestedExpressionWithFuel ((Frames.render action.frames).length + 1)
   | _, _ => none
+
+def GroupedAction.actionExpression? (action : GroupedAction) : Option ActionExpression :=
+  match action.simpleAction? with
+  | some simple => some (.simple simple)
+  | none =>
+      match action.coordinatedExpression? with
+      | some expression => some expression
+      | none => action.nestedExpression?
 
 /-! A test expectation can only be built after separately witnessing parser success. -/
 private def actionExpectation (subject : Person) (words : List String)
@@ -339,33 +378,37 @@ mutual
     | .cons first rest => first.denotation interpretation :: rest.denotations interpretation
 end
 
+@[simp] theorem ActionExpressionList.denotations_ofSimpleActions
+    (interpretation : Interpretation) (actions : List SimpleAction) :
+    (ActionExpressionList.ofSimpleActions actions).denotations interpretation =
+      actions.map (fun action => action.denotation interpretation) := by
+  induction actions with
+  | nil => rfl
+  | cons first rest inductionHypothesis =>
+      change first.denotation interpretation ::
+          (ActionExpressionList.ofSimpleActions rest).denotations interpretation =
+        first.denotation interpretation ::
+          rest.map (fun action => action.denotation interpretation)
+      rw [inductionHypothesis]
+
 /-- Recognized simple actions, flat chains, and supported nested connector frames are
     interpreted compositionally. Other groups remain available as opaque model structure. -/
 def GroupedAction.denotation (interpretation : Interpretation) (action : GroupedAction) : Prop :=
-  match action.simpleAction? with
-  | some simple => simple.denotation interpretation
-  | none =>
-    match action.coordinatedActions? with
-    | some (connector, actions) =>
-        connectorMeaning connector (actions.map (fun simple => simple.denotation interpretation))
-    | none =>
-        match action.nestedExpression? with
-        | some expression => expression.denotation interpretation
-        | none => interpretation.groupedAction action
+  match action.actionExpression? with
+  | some expression => expression.denotation interpretation
+  | none => interpretation.groupedAction action
 
 theorem GroupedAction.denotation_uses_simple (interpretation : Interpretation)
     (action : GroupedAction) (simple : SimpleAction)
     (lowered : action.simpleAction? = some simple) :
     action.denotation interpretation = simple.denotation interpretation := by
-  simp [GroupedAction.denotation, lowered]
+  simp [GroupedAction.denotation, GroupedAction.actionExpression?, lowered,
+    ActionExpression.denotation]
 
 theorem GroupedAction.denotation_keeps_opaque_fallback (interpretation : Interpretation)
-    (action : GroupedAction) (unsupported : action.simpleAction? = none) :
-    action.coordinatedActions? = none → action.nestedExpression? = none →
+    (action : GroupedAction) (unsupported : action.actionExpression? = none) :
     action.denotation interpretation = interpretation.groupedAction action := by
-  intro noCoordination
-  intro noNestedExpression
-  simp [GroupedAction.denotation, unsupported, noCoordination, noNestedExpression]
+  simp [GroupedAction.denotation, unsupported]
 
 theorem GroupedAction.denotation_uses_coordinated_actions (interpretation : Interpretation)
     (action : GroupedAction) (connector : Logic.Connector) (actions : List SimpleAction)
@@ -373,7 +416,20 @@ theorem GroupedAction.denotation_uses_coordinated_actions (interpretation : Inte
     (coordinated : action.coordinatedActions? = some (connector, actions)) :
     action.denotation interpretation =
       connectorMeaning connector (actions.map (fun simple => simple.denotation interpretation)) := by
-  simp [GroupedAction.denotation, unsupportedSimple, coordinated]
+  cases parts : action.coordinatedActionParts? with
+  | none =>
+      simp [GroupedAction.coordinatedActions?, parts] at coordinated
+  | some coordinatedParts =>
+      rcases coordinatedParts with ⟨actualConnector, first, second, rest⟩
+      simp [GroupedAction.coordinatedActions?, parts] at coordinated
+      have connectorEq : connector = actualConnector := by exact coordinated.1.symm
+      have actionsEq : actions = first :: second :: rest := by exact coordinated.2.symm
+      subst connector
+      subst actions
+      simp [GroupedAction.denotation, GroupedAction.actionExpression?,
+        GroupedAction.coordinatedExpression?, parts, unsupportedSimple,
+        ActionExpression.denotation,
+        ActionExpressionList.denotations_ofSimpleActions]
 
 /-! A recursive semantic form for the modal fragment. It keeps operators and their
     scopes explicit; lexical and modal meanings remain interpretation parameters. -/
@@ -567,7 +623,7 @@ theorem ActionExpressionList.denotations_eq_formulas (interpretation : Interpret
   (actionExpressionSemantics interpretation).2 expressions
 
 def GroupedAction.formula (action : GroupedAction) : Formula :=
-  match action.nestedExpression? with
+  match action.actionExpression? with
   | some expression => expression.formula
   | none => Formula.grouped action
 
@@ -601,22 +657,12 @@ def Clause.formula (clause : Clause) : Formula :=
 
 @[simp] theorem GroupedAction.formula_meaning (interpretation : Interpretation)
     (action : GroupedAction) : action.formula.meaning interpretation = action.denotation interpretation := by
-  cases simple : action.simpleAction? with
-  | some _ => simp [GroupedAction.formula, GroupedAction.nestedExpression?, simple,
-      Formula.meaning, GroupedAction.denotation]
+  cases expression : action.actionExpression? with
+  | some expression =>
+      simp [GroupedAction.formula, expression, GroupedAction.denotation,
+        ActionExpression.denotation_eq_formula]
   | none =>
-    cases coordinated : action.coordinatedActions? with
-    | some _ => simp [GroupedAction.formula, GroupedAction.nestedExpression?, simple,
-        coordinated, Formula.meaning,
-        GroupedAction.denotation]
-    | none =>
-      cases nested : action.nestedExpression? with
-      | some expression =>
-          simp [GroupedAction.formula, simple, coordinated, nested,
-            GroupedAction.denotation, ActionExpression.denotation_eq_formula]
-      | none =>
-          simp [GroupedAction.formula, simple, coordinated, nested, Formula.meaning,
-            GroupedAction.denotation]
+      simp [GroupedAction.formula, expression, GroupedAction.denotation, Formula.meaning]
 
 theorem Clause.formula_withPolarity (clause : Clause) :
     (clause.withPolarity true).formula = Formula.negate (clause.withPolarity false).formula := by
@@ -628,8 +674,9 @@ theorem Formula.grouped_simple_meaning (interpretation : Interpretation)
     (action : GroupedAction) (simple : SimpleAction)
     (lowered : action.simpleAction? = some simple) :
     (Formula.grouped action).meaning interpretation = simple.meaning interpretation := by
-  simp [Formula.meaning, GroupedAction.denotation, lowered,
-    SimpleAction.denotation_eq_meaning]
+  change action.denotation interpretation = simple.meaning interpretation
+  rw [GroupedAction.denotation_uses_simple interpretation action simple lowered]
+  exact SimpleAction.denotation_eq_meaning interpretation simple
 
 theorem SimpleAction.formula_meaning_expands (interpretation : Interpretation)
     (action : SimpleAction) :
@@ -687,6 +734,29 @@ private def simpleActionFormula (subject : Person) (verb : KnownVerb)
   let timed := Formula.time time phased
   let resulted := if result then Formula.result timed else timed
   if negative then Formula.negate resulted else resulted
+
+private def flatConnectorWordsFor (connector : Logic.Connector) : List String :=
+  ["а", "лип", "тэ", "ву", connector.word, "нум", "эт"]
+
+private def flatConnectorFormulaFor (connector : Logic.Connector) : Formula :=
+  Formula.coordinate connector (simpleActionFormula .listener ⟨"ву", by decide⟩)
+    (FormulaList.cons (simpleActionFormula .listener ⟨"нум", by decide⟩) .nil)
+
+private def flatScopedWords : List String :=
+  ["а", "лип", "тэ", "ли", "ву", "ло", "на", "нум", "лу", "эт"]
+
+private def flatScopedFormula : Formula :=
+  Formula.coordinate .all (simpleActionFormula .listener ⟨"ву", by decide⟩ true .past)
+    (FormulaList.cons (simpleActionFormula .listener ⟨"нум", by decide⟩ false .future) .nil)
+
+private def flatExclusiveWords : List String :=
+  ["а", "лип", "тэ", "ву", "эла", "нум", "эла", "пи", "эт"]
+
+private def flatExclusiveFormula : Formula :=
+  Formula.coordinate .one (simpleActionFormula .listener ⟨"ву", by decide⟩)
+    (FormulaList.cons
+      (simpleActionFormula .listener ⟨"нум", by decide⟩)
+      (FormulaList.cons (simpleActionFormula .listener ⟨"пи", by decide⟩) .nil))
 
 private def nestedConnectorWords : List String :=
   ["а", "лип", "тэ", "ву", "на", "тэ", "нум", "эу", "пи", "эт", "эт"]
@@ -797,6 +867,15 @@ theorem every_pair_of_modal_connectors_keeps_its_scope (outer inner : Logic.Conn
     readModalComplementFormula (nestedConnectorWordsFor outer inner) =
       some (nestedConnectorFormulaFor outer inner) := by
   cases outer <;> cases inner <;> decide
+
+theorem every_flat_modal_connector_lowers_to_formula (connector : Logic.Connector) :
+    readModalComplementFormula (flatConnectorWordsFor connector) =
+      some (flatConnectorFormulaFor connector) := by
+  cases connector <;> decide
+
+example : readModalComplementFormula flatScopedWords = some flatScopedFormula := by decide
+
+example : readModalComplementFormula flatExclusiveWords = some flatExclusiveFormula := by decide
 
 example : readModalComplementFormula nestedScopedWords = some nestedScopedFormula := by decide
 

@@ -140,6 +140,15 @@ private def listenerWantsDrink : Utterance :=
   ⟨.modal ⟨.listener, .desire, false, .neutral, .implicit, false,
     .action (simpleAction .listener ⟨"нум", by decide⟩)⟩, .neutral⟩
 
+private def listenerWantsOtherPersonToEat : Utterance :=
+  ⟨.modal ⟨.listener, .desire, false, .neutral, .implicit, false,
+    .action (actionFromWords .listener ["тэ", "о", "нум", "эт"] (by decide))⟩, .neutral⟩
+
+private def listenerWantsTwoActions : Utterance :=
+  ⟨.modal ⟨.listener, .desire, false, .neutral, .implicit, false,
+    .action (actionFromWords .listener ["тэ", "а", "ву", "на", "нум", "эт"] (by decide))⟩,
+    .neutral⟩
+
 example : parse ["а", "сум", "ил", "эм"] =
     some listenerHasWater := by decide
 
@@ -234,12 +243,18 @@ example : parse ["а", "ли", "лип", "ки", "эм"] = some ⟨.modal ⟨.li
 example : (parse ["а", "ми", "тэ", "о", "нум", "эт", "эм"]).map Utterance.render =
     some ["а", "ми", "тэ", "о", "нум", "эт", "эм"] := by decide
 
+example : parse ["а", "ми", "тэ", "о", "нум", "эт", "эм"] =
+    some listenerWantsOtherPersonToEat := by decide
+
 example : actionFromWords .listener ["тэ", "о", "нум", "эт"] (by decide) =
     .grouped ⟨.woman, ⟨⟨"о", ["нум"]⟩, true, true⟩,
       (Frames.parse ["нум"]).getD .empty⟩ := by decide
 
 example : (parse ["а", "ми", "тэ", "а", "ву", "на", "нум", "эт", "эм"]).map
     Utterance.render = some ["а", "ми", "тэ", "а", "ву", "на", "нум", "эт", "эм"] := by decide
+
+example : parse ["а", "ми", "тэ", "а", "ву", "на", "нум", "эт", "эм"] =
+    some listenerWantsTwoActions := by decide
 
 example : parse ["а", "сум", "тамам", "эм"] = some ⟨.possession ⟨.listener, false,
     .neutral, .implicit, false, ⟨[], ⟨"там", .plural⟩⟩⟩, .neutral⟩ := by decide

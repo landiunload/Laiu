@@ -107,7 +107,7 @@ def parse (words : List String) : Option Statement :=
   | _ => none
 
 def Statement.canonical? (statement : Statement) : Option (List String) :=
-  if parse statement.render == some statement then some statement.render else none
+  if parse statement.render = some statement then some statement.render else none
 
 theorem canonical_recovers {s : Statement} {words : List String}
     (h : s.canonical? = some words) : parse words = some s := by
@@ -138,8 +138,8 @@ def parseFinished (words : List String) : Option Statement :=
 def compact? (s : Statement) : Option (List String) :=
   let full := s.render
   let short := (full.reverse.dropWhile (· == "эт")).reverse
-  if parseFinished short == some s then some short
-  else if parseFinished full == some s then some full
+  if parseFinished short = some s then some short
+  else if parseFinished full = some s then some full
   else none
 
 theorem compact_recovers {s : Statement} {words : List String}
@@ -176,6 +176,16 @@ example : parseFinished ["эт", "и", "ки"] = none := by decide
 example : parse ["и", "мэу", "ил"] = none := by decide
 example : parse ["и", "рэл", "и"] = none := by decide
 example : parse ["и", "мэу", "тэ", "роки", "лу", "эт"] = none := by decide
+example : (parse ["и", "ли", "мэу", "тэ", "а", "роки", "лу", "эт"]).isSome = true := by decide
+example : (parse ["и", "мэу", "тэ", "а", "ли", "роки", "лу", "эт"]).isSome = true := by decide
+example : (match parse ["и", "ро", "ло", "тэ", "а", "мил", "и", "эт"] with
+  | some (.content h (.simple a)) =>
+    h.subject == .speaker && h.time.resolved == .past &&
+      a.subject == .listener && a.time.resolved == .present
+  | _ => false) = true := by decide
+example : (match parseFinished ["и", "мэу", "тэ", "а", "роки", "лу"] with
+  | some statement => compact? statement == some ["и", "мэу", "тэ", "а", "роки", "лу"]
+  | none => false) = true := by decide
 example : parse ["и", "ли", "мэу", "тэ", "а", "роки", "лу", "эт"] ≠
     parse ["и", "мэу", "тэ", "а", "ли", "роки", "лу", "эт"] := by decide
 

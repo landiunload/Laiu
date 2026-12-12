@@ -144,7 +144,7 @@ def compact? (s : Statement) : Option (List String) :=
 
 theorem compact_recovers {s : Statement} {words : List String}
     (h : compact? s = some words) : parseFinished words = some s := by
-  unfold compact? at h
+  simp only [compact?] at h
   split at h
   · rename_i ok
     obtain rfl := Option.some.inj h

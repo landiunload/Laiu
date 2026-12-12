@@ -203,11 +203,31 @@ private def readActionShape (subject : Person) (words : List String) :
   | some action => some (.simple action)
   | none => (readGroupedAction subject reading).map .grouped
 
+private def explicitTime : Logic.Tense → Time
+  | .past => .past
+  | .present => .present
+  | .future => .future
+
+/-- Apply the local adverb before the inherited default. Incompatible
+    particles and adverbs have already failed in readArguments. -/
+def SimpleAction.atTime (a : SimpleAction) (fallback : Time) : SimpleAction :=
+  let fixed := a.arguments.findSome? fun arg =>
+    match arg with
+    | .temporal adverb => adverb.tense
+    | _ => none
+  let effective := a.time.written.or fixed
+  { a with time := (effective.map explicitTime).getD fallback }
+
+/-- A written subject starts an independent clock, even for the same person.
+    Only the lowered tree receives this default. Keep the written frame intact. -/
+private def GroupedAction.localTime (g : GroupedAction) (a : SimpleAction) : SimpleAction :=
+  if g.subjectWritten then a.atTime .present else a
+
 /-- Lower a framed complement when its contents have one ordinary predicate reading.
     Unsupported contents have no simple reading. -/
 def GroupedAction.simpleAction? (action : GroupedAction) : Option SimpleAction :=
   match readActionShape action.subject (Frames.render action.frames) with
-  | some (.simple simple) => some simple
+  | some (.simple simple) => some (action.localTime simple)
   | _ => none
 
 /-- Read the first two members and remaining tail of a flat, same-connector chain.
@@ -226,7 +246,7 @@ private def GroupedAction.coordinatedActionParts? (action : GroupedAction) :
   let firstOperand :: secondOperand :: restOperands := operands | none
   let readSimple (operand : List (List String)) : Option SimpleAction := do
     match ← readActionShape action.subject operand.flatten with
-    | .simple simple => pure simple
+    | .simple simple => pure (action.localTime simple)
     | .grouped _ => none
     | .embedded _ => none
   let first ← readSimple firstOperand
@@ -284,8 +304,9 @@ def GroupedAction.nestedExpressionWithFuel : Nat → GroupedAction → Option Ac
       if operands.length < 2 || operands.any List.isEmpty then none
       let expressions ← operands.mapM fun operand => do
         match ← readActionShape action.subject operand.flatten with
-        | .simple simple => pure (.simple simple)
+        | .simple simple => pure (.simple (action.localTime simple))
         | .grouped nested =>
+            let nested := { nested with subjectWritten := nested.subjectWritten || action.subjectWritten }
             match nested.simpleAction? with
             | some simple => pure (.simple simple)
             | none =>
@@ -372,27 +393,44 @@ def GroupedAction.formula (action : GroupedAction) : Formula :=
   | some expression => expression.formula
   | none => Formula.grouped action
 
+mutual
+  def ActionExpression.atTime (fallback : Time) : ActionExpression → ActionExpression
+    | .simple action => .simple (action.atTime fallback)
+    | .coordinate connector first second rest =>
+      .coordinate connector (first.atTime fallback) (second.atTime fallback) (rest.atTime fallback)
+
+  def ActionExpressionList.atTime (fallback : Time) : ActionExpressionList → ActionExpressionList
+    | .nil => .nil
+    | .cons first rest => .cons (first.atTime fallback) (rest.atTime fallback)
+end
+
 private def modalCore (subject : Person) (operator : Operator) (phase : Phase)
     (time : Time) (result : Bool) (body : Formula) : Formula :=
-  let timed := Formula.time time (.phase phase (.modal operator subject body))
+  let timed := Formula.time (explicitTime time.resolved) (.phase phase (.modal operator subject body))
   if result then Formula.result timed else timed
 
 mutual
-  def ActionComplement.formula : ActionComplement → Formula
-    | .simple action => action.formula
-    | .grouped action => action.formula
+  def ActionComplement.formulaAt (fallback : Time) : ActionComplement → Formula
+    | .simple action => (action.atTime fallback).formula
+    | .grouped action =>
+      match action.actionExpression? with
+      | some expression => (expression.atTime fallback).formula
+      | none => .grouped action
     | .embedded child => child.formula
 
-  def Complement.formula (subject : Person) {operator : Operator} :
+  def Complement.formulaAt (subject : Person) (fallback : Time) {operator : Operator} :
       Complement operator → Formula
     | .noun phrase => Formula.noun subject phrase
-    | .action reading => reading.formula
+    | .action reading => reading.formulaAt fallback
 
   def Clause.formula : Clause → Formula
     | ⟨subject, operator, negative, phase, time, result, complement⟩ =>
-      let core := modalCore subject operator phase time result (complement.formula subject)
+      let core := modalCore subject operator phase time result (complement.formulaAt subject (explicitTime time.resolved))
       if negative then Formula.negate core else core
 end
+
+def ActionComplement.formula (reading : ActionComplement) : Formula :=
+  reading.formulaAt .implicit
 
 theorem embedded_preserves_text_and_scope (child : Clause) :
     (ActionComplement.embedded child).render = ["тэ"] ++ child.render ++ ["эт"] ∧
@@ -780,10 +818,10 @@ private def nestedModalExample : Clause :=
       (by decide))⟩
 
 private def readModalComplementFormula (words : List String) : Option Formula :=
-  (parse words).map fun clause => clause.complement.formula clause.subject
+  (parse words).map fun clause => clause.complement.formulaAt clause.subject (explicitTime clause.time.resolved)
 
 private def simpleActionFormula (subject : Person) (verb : KnownVerb)
-    (negative : Bool := false) (time : Time := .implicit)
+    (negative : Bool := false) (time : Time := .present)
     (again : Bool := false) (phase : Phase := .neutral)
     (continuing : Bool := false) (result : Bool := false) : Formula :=
   let lexical := Formula.predicate subject verb []
@@ -1016,14 +1054,17 @@ example : readModalComplementFormula nestedScopedWords = some nestedScopedFormul
 
 example : readModalComplementFormula nestedExclusiveWords = some nestedExclusiveFormula := by decide
 
-def Complement.meaning (interpretation : Interpretation) (subject : Person)
+def Complement.meaning (interpretation : Interpretation) (subject : Person) (fallback : Time)
     {operator : Operator} (complement : Complement operator) : Prop := by
   cases complement with
   | noun word => exact interpretation.noun subject word
   | action action =>
     cases action with
-    | simple simple => exact SimpleAction.meaning interpretation simple
-    | grouped grouped => exact grouped.denotation interpretation
+    | simple simple => exact SimpleAction.meaning interpretation (simple.atTime fallback)
+    | grouped grouped =>
+      exact match grouped.actionExpression? with
+        | some expression => (expression.atTime fallback).denotation interpretation
+        | none => interpretation.groupedAction grouped
     | embedded child => exact child.formula.meaning interpretation
 
 def Clause.meaning (interpretation : Interpretation) (clause : Clause) : Prop :=
@@ -1031,10 +1072,10 @@ def Clause.meaning (interpretation : Interpretation) (clause : Clause) : Prop :=
 
 theorem Clause.formula_meaning_expands (interpretation : Interpretation) (clause : Clause) :
     clause.meaning interpretation =
-      (let complement := clause.complement.meaning interpretation clause.subject
+      (let complement := clause.complement.meaning interpretation clause.subject (explicitTime clause.time.resolved)
        let modal := interpretation.modal clause.operator clause.subject complement
        let phased := interpretation.phase clause.phase modal
-       let timed := interpretation.time clause.time phased
+       let timed := interpretation.time (explicitTime clause.time.resolved) phased
        let resulted := if clause.result then interpretation.result timed else timed
        if clause.negative then ¬ resulted else resulted) := by
   cases clause with
@@ -1043,22 +1084,24 @@ theorem Clause.formula_meaning_expands (interpretation : Interpretation) (clause
       | noun phrase =>
           cases result <;> cases negative <;>
             simp [Clause.meaning, Clause.formula, modalCore,
-              Complement.meaning, Complement.formula]
+              Complement.meaning, Complement.formulaAt]
       | action reading =>
           cases reading with
           | simple action =>
-              cases result <;> cases negative <;> cases action.result <;> cases action.negative <;>
-                simp [Clause.meaning, Clause.formula, modalCore,
-                  Complement.meaning, Complement.formula, ActionComplement.formula,
-                  SimpleAction.meaning, SimpleAction.formula, SimpleAction.coreFormula]
-          | grouped action =>
               cases result <;> cases negative <;>
                 simp [Clause.meaning, Clause.formula, modalCore,
-                  Complement.meaning, Complement.formula, ActionComplement.formula]
+                  Complement.meaning, Complement.formulaAt, ActionComplement.formulaAt,
+                  SimpleAction.meaning]
+          | grouped action =>
+              cases lower : action.actionExpression? <;>
+                cases result <;> cases negative <;>
+                  simp [Clause.meaning, Clause.formula, modalCore, lower, GroupedAction.denotation,
+                    Complement.meaning, Complement.formulaAt, ActionComplement.formulaAt,
+                    ActionExpression.denotation_eq_formula]
           | embedded child =>
               cases result <;> cases negative <;>
                 simp [Clause.meaning, Clause.formula, modalCore,
-                  Complement.meaning, Complement.formula, ActionComplement.formula]
+                  Complement.meaning, Complement.formulaAt, ActionComplement.formulaAt]
 
 theorem outer_negation_has_uniform_scope (interpretation : Interpretation) (clause : Clause) :
     (clause.withPolarity true).meaning interpretation ↔
@@ -1103,9 +1146,9 @@ example : parse ["а", "лип", "ли", "ролу", "тиа", "ки", "лу", "
     some parsedScopedClause := by decide
 
 example : ¬ Clause.meaning polarityWitness parsedInnerNegativeClause := by
-  simp [Clause.meaning, Clause.formula, modalCore, Complement.formula,
-    ActionComplement.formula, SimpleAction.formula, SimpleAction.coreFormula, Formula.meaning,
-    parsedInnerNegativeClause, parsedInnerNegativeAbility, polarityWitness]
+  simp [Clause.meaning, Clause.formula, modalCore, Complement.formulaAt,
+    ActionComplement.formulaAt, SimpleAction.formula, SimpleAction.coreFormula, Formula.meaning,
+    parsedInnerNegativeClause, parsedInnerNegativeAbility, SimpleAction.atTime, polarityWitness]
 
 example : parse ["у", "ми", "ил"] =
     some ⟨.man, .desire, false, .neutral, .implicit, false,
@@ -1200,5 +1243,22 @@ theorem repeated_outer_negation_cancels_for_all_operators (operator : Operator) 
   cases operator <;> decide
 
 example : parse ["а", "ми", "ла"] = none := by decide
+
+private def timedDrink (time : Time) : Formula :=
+  .time .past (.phase .neutral (.modal .desire .speaker
+    (simpleActionFormula .speaker ⟨"нум", by decide⟩ false time)))
+
+example : (parse ["и", "ми", "ло", "нум"]).map Clause.formula = some (timedDrink .past) := by decide
+example : (parse ["и", "ми", "ло", "тэ", "и", "нум", "эт"]).map Clause.formula =
+    some (timedDrink .present) := by decide
+example : (parse ["и", "ми", "ло", "нум", "лэ"]).map Clause.formula =
+    some (timedDrink .present) := by decide
+
+theorem independent_time_differs_from_inherited : timedDrink .past ≠ timedDrink .present := by decide
+
+example : (parse ["а", "ми", "ри", "ин", "тив"]).map Clause.render =
+    some ["а", "ми", "ри", "ин", "тив"] := by decide +kernel
+example : (parse ["а", "ми", "пи", "ас", "и", "эн", "там"]).map Clause.render =
+    some ["а", "ми", "пи", "ас", "и", "эн", "там"] := by decide +kernel
 
 end Laiu.Modality

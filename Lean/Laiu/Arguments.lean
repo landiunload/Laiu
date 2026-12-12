@@ -88,11 +88,12 @@ def readArguments (verb : String) (time : Time) (words : List String) :
       let (marked, tail) := takeFlag Voice.patientMarker core
       let (value, rest) ← takeParticipant tail
       pure ([Argument.object value marked], rest)
-  if (transfer || verb == "сум" || verb == "ри") && obj.isEmpty then none
+  if (transfer || verb == "сум") && obj.isEmpty then none
   let (source, rest) ← takeRole Relation.source.word rest
   let (goal, rest) ← takeRole Relation.direction.word rest
   let (place, rest) ← takeRole Relation.location.word rest
-  if !rest.isEmpty || (!(motion || transfer) && (source.isSome || goal.isSome)) then none
+  if verb == "ри" && obj.isEmpty && place.isNone then none
+  if !rest.isEmpty || (!(motion || transfer) && goal.isSome) then none
   let roles := if transfer then
       source.toList.map (Argument.transfer .source) ++ goal.toList.map (Argument.transfer .recipient)
     else source.toList.map (Argument.spatial .source) ++ goal.toList.map (Argument.spatial .direction)

@@ -326,7 +326,7 @@ private def nestedExclusiveClause : Clause :=
     (by decide)
 
 private def nestedSimpleFormula (verb : KnownVerb) (negative : Bool := false)
-    (time : Time := .implicit) : Formula :=
+    (time : Time := .present) : Formula :=
   let lexical := Formula.predicate .listener verb []
   let aspect := Formula.aspect false false lexical
   let phased := Formula.phase .neutral aspect
@@ -334,7 +334,7 @@ private def nestedSimpleFormula (verb : KnownVerb) (negative : Bool := false)
   if negative then Formula.negate timed else timed
 
 private def nestedConnectorExpectedFormula : Formula :=
-  Formula.time .implicit
+  Formula.time .present
     (Formula.phase .neutral
       (Formula.modal .ability .listener
         (Formula.coordinate .all (nestedSimpleFormula ⟨"ву", by decide⟩)
@@ -344,7 +344,7 @@ private def nestedConnectorExpectedFormula : Formula :=
             .nil))))
 
 private def nestedExclusiveExpectedFormula : Formula :=
-  Formula.time .implicit
+  Formula.time .present
     (Formula.phase .neutral
       (Formula.modal .ability .listener
         (Formula.coordinate .all (nestedSimpleFormula ⟨"ву", by decide⟩)
@@ -355,7 +355,7 @@ private def nestedExclusiveExpectedFormula : Formula :=
             .nil))))
 
 private def nestedScopedExpectedFormula : Formula :=
-  Formula.time .implicit
+  Formula.time .present
     (Formula.phase .neutral
       (Formula.modal .ability .listener
         (Formula.coordinate .all (nestedSimpleFormula ⟨"ву", by decide⟩ true .past)
@@ -391,7 +391,7 @@ private def flatExclusiveClause : Clause :=
     (by decide)
 
 private def flatSimpleFormula (verb : KnownVerb) (negative : Bool := false)
-    (time : Time := .implicit) : Formula :=
+    (time : Time := .present) : Formula :=
   let lexical := Formula.predicate .listener verb []
   let aspect := Formula.aspect false false lexical
   let phased := Formula.phase .neutral aspect
@@ -399,21 +399,21 @@ private def flatSimpleFormula (verb : KnownVerb) (negative : Bool := false)
   if negative then Formula.negate timed else timed
 
 private def flatConnectorExpectedFormula (connector : Logic.Connector) : Formula :=
-  Formula.time .implicit
+  Formula.time .present
     (Formula.phase .neutral
       (Formula.modal .ability .listener
         (Formula.coordinate connector (flatSimpleFormula ⟨"ву", by decide⟩)
           (FormulaList.cons (flatSimpleFormula ⟨"нум", by decide⟩) .nil))))
 
 private def flatScopedExpectedFormula : Formula :=
-  Formula.time .implicit
+  Formula.time .present
     (Formula.phase .neutral
       (Formula.modal .ability .listener
         (Formula.coordinate .all (flatSimpleFormula ⟨"ву", by decide⟩ true .past)
           (FormulaList.cons (flatSimpleFormula ⟨"нум", by decide⟩ false .future) .nil))))
 
 private def flatExclusiveExpectedFormula : Formula :=
-  Formula.time .implicit
+  Formula.time .present
     (Formula.phase .neutral
       (Formula.modal .ability .listener
         (Formula.coordinate .one (flatSimpleFormula ⟨"ву", by decide⟩)

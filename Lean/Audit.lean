@@ -1792,6 +1792,37 @@ private def checkProductiveReadings : IO Unit := do
   require witness "Пропущено совпадение «пиур» / «пи ур»."
   IO.println s!"Желание имени или действия: {exact} совпадений без границ, {vowelOnly} без долготы гласных, {reduced} без любой долготы, из них {needsFrame} требуют рамки."
 
+private def checkModalClocks : IO Unit := do
+  let operators : List Modality.Operator := [.desire, .ability, .permission, .obligation, .attempt]
+  let read (words : List String) : IO Modality.Formula := do
+    let some clause := Modality.parse words | throw (IO.userError s!"Нет разбора «{words}».")
+    require (clause.canonical? == some words) s!"Изменилась запись «{words}»."
+    return clause.formula
+  let mut checked := 0
+  for op in operators do
+    for parent in [Syntax.Time.implicit, .past, .present, .future] do
+      let introWords := ["и", op.word] ++ parent.words
+      let shared ← read (introWords ++ ["нум"])
+      let inherited ← read (introWords ++ ["тэ", "нум", "эт"])
+      let independent ← read (introWords ++ ["тэ", "и", "нум", "эт"])
+      let now ← read (introWords ++ ["нум", "лэ"])
+      require (shared == inherited && independent == now &&
+          ((shared == now) == (parent.resolved == .present)))
+        s!"Потеря привязки времени в «{introWords}»."
+      let nested ← read (introWords ++ ["тэ", "нум", "на", "тэ", "и", "ву", "эт", "эт"])
+      let explicitWord ← read (introWords ++ ["тэ", "нум", "на", "ву", "лэ", "эт"])
+      require (nested == explicitWord) s!"Смена времени соседнего действия в «{introWords}»."
+      for (adverb, particle) in [("лоло", "ло"), ("лэлэ", "лэ"), ("лулу", "лу")] do
+        let alone ← read (introWords ++ ["нум", adverb])
+        let both ← read (introWords ++ ["нум", particle, adverb])
+        require (alone == both) s!"Наречие не задаёт время в «{introWords} {adverb}»."
+        for other in ["ло", "лэ", "лу"] do
+          if other != particle then
+            require (Modality.parseCandidates (introWords ++ ["нум", other, adverb])).isEmpty
+              s!"Приняты несовместимые указания времени «{other} {adverb}»."
+      checked := checked + 1
+  IO.println s!"Время зависимого действия: {checked} контекстов, 3 наречия и независимая вложенная группа."
+
 private def checkModalRoundtrips : IO Unit := do
   let operators : List Modality.Operator := [.desire, .ability, .permission, .obligation, .attempt]
   for phrase in ["а ми му ил куа киур эм", "а ми му ил куа киурам эм", "а ми пиур эм",
@@ -1840,7 +1871,7 @@ private def checkNestedModalSpeech : IO Unit := do
       let nestedOperator := match clause.complement with
         | .action (.embedded child) =>
           match child.formula with
-          | .time .implicit (.phase .neutral (.modal operator .listener _)) => some operator
+          | .time .present (.phase .neutral (.modal operator .listener _)) => some operator
           | _ => none
         | _ => none
       let question := phrase ++ [Particles.Question.neutral.word]
@@ -4169,6 +4200,7 @@ def main (args : List String) : IO Unit := do
   checkDictionary (← IO.FS.readFile (vault / "Лексика.md"))
   checkProductiveReadings
   checkModalRoundtrips
+  checkModalClocks
   let grammar ← IO.FS.readFile (vault / "Грамматика.md")
   checkDeixis grammar
   checkClearPronouns grammar

@@ -44,6 +44,7 @@ inductive Statement where
   | simple (action : SimpleAction)
   | modal (clause : Modality.Clause)
   | content (header : Header) (child : Statement)
+  | contentQuestion (header : Header) (child : Statement) (question : Particles.Question)
   deriving DecidableEq, Repr
 
 def Header.render (h : Header) : List String :=
@@ -54,6 +55,8 @@ def Statement.render : Statement → List String
   | .simple action => action.subject.word :: action.render
   | .modal clause => clause.render
   | .content header child => header.render ++ ["тэ"] ++ child.render ++ ["эт"]
+  | .contentQuestion header child question =>
+    header.render ++ ["тэ"] ++ child.render ++ [question.word, "эт"]
 
 private def readHeader (subject : Person) (body : List String) :
     Option (Header × List String) := do
@@ -96,7 +99,16 @@ def candidatesFuel : Nat → List String → List Statement
         let modal := (Modality.parseCandidates words).map Statement.modal
         let content := match readHeader person body with
           | some (header, inner) =>
-            (candidatesFuel fuel inner).map (Statement.content header)
+            let statements := (candidatesFuel fuel inner).map (Statement.content header)
+            -- The established indirect-question example uses та. Other
+            -- governing verbs are not yet covered by this fragment.
+            let questions := if header.verb == .know then
+                match inner.getLast?.bind Particles.readQuestion with
+                | some q => (candidatesFuel fuel inner.dropLast).map
+                    (fun child => Statement.contentQuestion header child q)
+                | none => []
+              else []
+            statements ++ questions
           | none => []
         simple ++ modal ++ content
 
@@ -155,6 +167,47 @@ theorem compact_recovers {s : Statement} {words : List String}
       simpa using ok
     · contradiction
 
+/-! The marker at the utterance level is read only after terminal frames
+    have been restored. An internal эм cannot be mistaken for an outer эм. -/
+inductive Utterance where
+  | assertion (statement : Statement)
+  | question (statement : Statement) (marker : Particles.Question)
+  deriving DecidableEq, Repr
+
+def Utterance.render : Utterance → List String
+  | .assertion statement => statement.render
+  | .question statement marker => statement.render ++ [marker.word]
+
+def parseUtterance (words : List String) : Option Utterance := do
+  match words.getLast?.bind Particles.readQuestion with
+  | some marker => (parse words.dropLast).map (fun s => .question s marker)
+  | none => (parse words).map .assertion
+
+def parseFinishedUtterance (words : List String) : Option Utterance :=
+  (finish words).bind parseUtterance
+
+private def terminalShort (words : List String) : List String :=
+  (words.reverse.dropWhile (· == "эт")).reverse
+
+def Utterance.compact? (u : Utterance) : Option (List String) :=
+  if parseFinishedUtterance (terminalShort u.render) = some u then
+    some (terminalShort u.render)
+  else if parseFinishedUtterance u.render = some u then some u.render
+  else none
+
+theorem utterance_compact_recovers {u : Utterance} {words : List String}
+    (h : u.compact? = some words) : parseFinishedUtterance words = some u := by
+  unfold Utterance.compact? at h
+  split at h
+  · rename_i ok
+    obtain rfl := Option.some.inj h
+    exact ok
+  · split at h
+    · rename_i ok
+      obtain rfl := Option.some.inj h
+      exact ok
+    · contradiction
+
 set_option maxRecDepth 4096
 set_option maxHeartbeats 0
 
@@ -188,5 +241,30 @@ example : (match parseFinished ["и", "мэу", "тэ", "а", "роки", "лу"
   | none => false) = true := by decide
 example : parse ["и", "ли", "мэу", "тэ", "а", "роки", "лу", "эт"] ≠
     parse ["и", "мэу", "тэ", "а", "ли", "роки", "лу", "эт"] := by decide
+
+-- Scope must be tested by inspecting the constructors, not just inequality
+-- between two Options that could both fail.
+example : (match parseFinishedUtterance ["и", "та", "тэ", "у", "ки", "эм"] with
+  | some (.assertion (.contentQuestion _ _ .neutral)) => true
+  | _ => false) = true := by decide
+example : (match parseFinishedUtterance ["и", "та", "тэ", "у", "ки", "эт", "эм"] with
+  | some (.question (.content _ _) .neutral) => true
+  | _ => false) = true := by decide
+example : (match parseFinishedUtterance ["и", "та", "тэ", "у", "ки", "эм", "эт", "эм"] with
+  | some (.question (.contentQuestion _ _ .neutral) .neutral) => true
+  | _ => false) = true := by decide
+example : (match parseFinishedUtterance ["а", "тим", "и", "эм"] with
+  | some (.question (.simple _) .neutral) => true
+  | _ => false) = true := by decide
+example : (match parseFinishedUtterance ["а", "рэл", "и", "лам"] with
+  | some (.question (.simple _) (.biased .confirm)) => true
+  | _ => false) = true := by decide
+example : (match parseFinishedUtterance ["и", "та", "тэ", "у", "ки", "эм", "эт"] with
+  | some u => u.compact? == some ["и", "та", "тэ", "у", "ки", "эм"]
+  | none => false) = true := by decide
+example : (match parseFinishedUtterance ["и", "та", "тэ", "у", "ки", "эт", "эм"] with
+  | some u => u.compact? == some ["и", "та", "тэ", "у", "ки", "эт", "эм"]
+  | none => false) = true := by decide
+example : parseFinishedUtterance ["и", "та", "тэ", "эт", "эм"] = none := by decide
 
 end Laiu.EmotionalContent

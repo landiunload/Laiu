@@ -47,3 +47,18 @@ assert.equal(candidates.length,80);assert.equal(pass.length,38);
 assert.equal(events.length,66144);
 assert([2,3].every(n=>splits(fold(oldMarker),n)));
 console.log(JSON.stringify({starts,tested:candidates.length,pass:pass.length,events:events.length,marked:events.filter(e=>e.scope!=="none").length,results}));
+
+const roleForms=[...vs,"би","бис"].flatMap(v=>[v+"эвэ",v+"эвэам"]);
+function roleCheck(m){
+ const known=new Set([...words,m].filter(w=>!roleForms.includes(w)).map(fold));
+ let direct=0,adj=0,pairs=0;
+ for(const r of roleForms){
+  if([1,2,3].some(n=>splits(fold(r),n,known)))direct++;
+  for(const o of known)for(const w of [r+o,o+r]){pairs++;if(splits(fold(w),2,known))adj++;}
+ }
+ return {m,direct,adj,pairs};
+}
+const roleChecks=["бу","бур","бан","бун","бэр","бэс","буо"].map(roleCheck);
+assert(roleChecks.every(x=>x.direct===0&&x.adj===0&&x.pairs===92672));
+assert(results.filter(x=>["бу","бур","бун","буо"].includes(x.m)).every(x=>x.duplicate===0&&x.boundary===0&&x.unwanted===0&&x.reverse.length===0));
+console.log(JSON.stringify({roleChecks}));

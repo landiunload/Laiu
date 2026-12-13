@@ -222,6 +222,10 @@ theorem passive_marker_is_an_open_syllable :
 
 example : (parse ["там", "ли", "сэ", "тиа", "ко", "ло"]).map Clause.reading =
     some ⟨none, "там", ⟨.build, true, .starts, .past, false, none⟩⟩ := by decide
+example : (parse ["и", "би", "мон"]).map Clause.reading =
+    some ⟨some "и", "мон", ⟨.hear, false, .neutral, .implicit, false, none⟩⟩ := by decide
+example : (parse ["и", "бис", "бэ"]).map Clause.reading =
+    some ⟨some "и", "бэ", ⟨.listen, false, .neutral, .implicit, false, none⟩⟩ := by decide
 example : (parse ["и", "би", "ло", "а"]).map Clause.reading =
     some ⟨some "и", "а", ⟨.hear, false, .neutral, .past, false, none⟩⟩ := by decide
 example : (parse ["и", "ли", "би", "лу", "а"]).map Clause.reading =

@@ -52,7 +52,7 @@ inductive ActionAspect where
   deriving DecidableEq, Repr
 
 /-- The whole proposition, from the questioner's perspective. Keeping its
-    scope makes rejection distinct from negating the action inside `бэло`. -/
+    scope makes rejection distinct from negating the action inside `бу`. -/
 structure QuestionedAction where
   clause : Dialogue.Clause
   aspect : ActionAspect

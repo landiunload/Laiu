@@ -127,10 +127,13 @@ def candidatesFuel : Nat → List String → List Statement
           | none => []
         simple ++ modal ++ content
 
-/-- Only one fully rendered tree is accepted; unsupported syntax stays unsupported. -/
+/-- Normalize the established explicit-number and polite pronoun spellings
+    before requiring one fully rendered tree. This does not relax the
+    structural equality check or select an ambiguous reading. -/
 def parse (words : List String) : Option Statement :=
-  match candidatesFuel (words.length + 1) words with
-  | [statement] => if statement.render == words then some statement else none
+  let normalized := Pronouns.normalize words
+  match candidatesFuel (normalized.length + 1) normalized with
+  | [statement] => if statement.render == normalized then some statement else none
   | _ => none
 
 def Statement.canonical? (statement : Statement) : Option (List String) :=
@@ -376,5 +379,28 @@ example : parseAddressed (some .one) ["тим", "и"] = none := by decide
 example : parseAddressed (some .one) ["та", "тэ", "у", "ки", "эм"] = none := by decide
 example : (parseAddressed (some .one) ["и", "тим", "а", "эм"]).map Utterance.render =
     some ["и", "тим", "а", "эм"] := by decide
+
+-- Clear forms are canonical alternatives, not extra semantic participants.
+-- Each comparison requires a successful parse to avoid a vacuous none = none.
+private def clearAliases : List (String × String) :=
+  [("имэ", "ии"), ("амэ", "аа"), ("авэ", "ааа"),
+    ("умэ", "уу"), ("омэ", "оо"), ("эмэ", "ээ")]
+
+private def sameAccepted (left right : List String) : Bool :=
+  let original := parse left
+  original.isSome && original == parse right
+
+example : clearAliases.all (fun (clear, standard) =>
+    sameAccepted [clear, "тим", "о"] [standard, "тим", "о"] &&
+    sameAccepted ["и", "тим", clear] ["и", "тим", standard] &&
+    sameAccepted [clear, "та", "тэ", "а", "ки", "эт"]
+      [standard, "та", "тэ", "а", "ки", "эт"] &&
+    sameAccepted ["и", "та", "тэ", clear, "ки", "эт"]
+      ["и", "та", "тэ", standard, "ки", "эт"]) = true := by decide
+
+example : (parseFinishedUtterance ["имэ", "та", "тэ", "омэ", "ки", "эм"]).isSome =
+    true := by decide
+example : parse ["и", "тим", "имэ", "амэ"] = none := by decide
+example : parse ["имэ", "та", "эт", "а", "ки"] = none := by decide
 
 end Laiu.EmotionalContent

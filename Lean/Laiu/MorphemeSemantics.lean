@@ -8,6 +8,8 @@ inductive PartOfSpeech where
   | verb | noun | adjective | adverb | relational | vocative
   deriving DecidableEq, Repr
 
+abbrev AdjectiveDegree := Morphology.AdjectiveDegree
+
 /-! `Meaning` keeps lexical roots as atoms and stores each productive operator around
     the meaning it takes as input. The index rules out category errors in a composed
     analysis; the algebra below supplies model-specific denotations. -/
@@ -27,6 +29,8 @@ inductive Meaning : PartOfSpeech → Type where
   | mannerFromRelation (base : Meaning .relational) : Meaning .adverb
   | plural (base : Meaning .noun) : Meaning .noun
   | superlative (base : Meaning .adjective) : Meaning .adjective
+  | degree (operator : AdjectiveDegree) (base : Meaning .adjective)
+      (reference : Option (List String)) : Meaning .adjective
   | affectionateAddress (base : Meaning .noun) : Meaning .vocative
   deriving DecidableEq, Repr
 
@@ -85,6 +89,11 @@ def Operator.form (operator : Operator) (base : String) : String :=
   | .superlative => Morphology.superlative base
   | .affectionate => Morphology.affectionateForm base
 
+def composeAdjectiveDegree (degree : AdjectiveDegree) (adjective : String)
+    (reference : Option (List String)) : Option AnyMeaning := do
+  if !Morphology.adjectives.contains adjective then none
+  some ⟨.adjective, .degree degree (.adjectiveRoot adjective) reference⟩
+
 def lexicalRootMeaning (form : String) : Option AnyMeaning :=
   if Morphology.verbs.contains form then some ⟨.verb, .verbRoot form⟩ else
   if Morphology.nouns.contains form then some ⟨.noun, .nounRoot form⟩ else
@@ -92,6 +101,16 @@ def lexicalRootMeaning (form : String) : Option AnyMeaning :=
   if Morphology.relationalAdverbBases.contains form then
     some ⟨.relational, .relationalRoot form⟩ else
   none
+
+def adjectiveModifierMeaning (modifier : Morphology.AdjectiveModifier) : Option AnyMeaning :=
+  match modifier.degree with
+  | none => lexicalRootMeaning modifier.adjective
+  | some degree =>
+    composeAdjectiveDegree degree modifier.adjective
+      (if modifier.reference.isEmpty then none else some modifier.reference)
+
+def NounPhrase.adjectiveMeanings (phrase : Morphology.NounPhrase) : Option (List AnyMeaning) :=
+  phrase.adjectives.mapM adjectiveModifierMeaning
 
 def deriveFromRoot (base : String) (operator : Operator) : Option (String × AnyMeaning) := do
   let meaning ← lexicalRootMeaning base
@@ -195,6 +214,9 @@ structure Algebra where
   mannerFromRelation : denotation .relational → denotation .adverb
   plural : denotation .noun → denotation .noun
   superlative : denotation .adjective → denotation .adjective
+  /-- The reference remains a surface token list. Interpretations may assign scales;
+      this interface does not fix a scale or prove lexical truth conditions. -/
+  degree : AdjectiveDegree → denotation .adjective → Option (List String) → denotation .adjective
   affectionateAddress : denotation .noun → denotation .vocative
 
 def Meaning.evaluate (algebra : Algebra) : {partOfSpeech : PartOfSpeech} →
@@ -214,6 +236,8 @@ def Meaning.evaluate (algebra : Algebra) : {partOfSpeech : PartOfSpeech} →
   | .adverb, .mannerFromRelation base => algebra.mannerFromRelation (base.evaluate algebra)
   | .noun, .plural base => algebra.plural (base.evaluate algebra)
   | .adjective, .superlative base => algebra.superlative (base.evaluate algebra)
+  | .adjective, .degree operator base reference =>
+      algebra.degree operator (base.evaluate algebra) reference
   | .vocative, .affectionateAddress base => algebra.affectionateAddress (base.evaluate algebra)
 
 def AnyMeaning.denotationType (algebra : Algebra) (meaning : AnyMeaning) : Type :=
@@ -278,6 +302,40 @@ example : derive "ну" .affectionate =
     some ("нулун", ⟨.vocative, .affectionateAddress (.nounRoot "ну")⟩) := by decide
 
 example : derive "ну" .agent = none := by decide
+
+example : Morphology.AdjectiveDegree.fromMarker "ув" = some .more ∧
+    Morphology.AdjectiveDegree.fromMarker "ов" = some .less ∧
+    Morphology.AdjectiveDegree.fromMarker "нал" = some .equative := by decide
+
+example : composeAdjectiveDegree .more "лик" (some ["а"]) =
+    some ⟨.adjective, .degree .more (.adjectiveRoot "лик") (some ["а"])⟩ := by decide
+
+example : composeAdjectiveDegree .less "лик" (some ["а"]) =
+    some ⟨.adjective, .degree .less (.adjectiveRoot "лик") (some ["а"])⟩ := by decide
+
+example : composeAdjectiveDegree .equative "лик" (some ["а"]) =
+    some ⟨.adjective, .degree .equative (.adjectiveRoot "лик") (some ["а"])⟩ := by decide
+
+example : composeAdjectiveDegree .superlative "лик" (some ["ии"]) =
+    some ⟨.adjective, .degree .superlative (.adjectiveRoot "лик") (some ["ии"])⟩ := by decide
+
+example : composeAdjectiveDegree .more "ки" none = none := by decide
+
+example : (Morphology.readNounPhrase ["ув", "лик", "эн", "а", "ир"]).bind
+    NounPhrase.adjectiveMeanings = some
+      [⟨.adjective, .degree .more (.adjectiveRoot "лик") (some ["а"])⟩] := by decide
+
+example : (Morphology.readNounPhrase ["ов", "лик", "эн", "а", "ир"]).bind
+    NounPhrase.adjectiveMeanings = some
+      [⟨.adjective, .degree .less (.adjectiveRoot "лик") (some ["а"])⟩] := by decide
+
+example : (Morphology.readNounPhrase ["нал", "лик", "а", "ир"]).bind
+    NounPhrase.adjectiveMeanings = some
+      [⟨.adjective, .degree .equative (.adjectiveRoot "лик") (some ["а"])⟩] := by decide
+
+example : (Morphology.readNounPhrase ["лиик", "ин", "ии", "ир"]).bind
+    NounPhrase.adjectiveMeanings = some
+      [⟨.adjective, .degree .superlative (.adjectiveRoot "лик") (some ["ии"])⟩] := by decide
 
 example : derive "ки" .agent = some ("киур", ⟨.noun, .agent (.verbRoot "ки")⟩) := by decide
 example : derive "киур" .plural =

@@ -2,6 +2,7 @@ import Laiu.TemporalAdverbs
 import Laiu.TransferWords
 import Laiu.Binding
 import Laiu.Pronouns
+import Laiu.MorphemeSemantics
 
 namespace Laiu.Modality
 open Syntax
@@ -15,6 +16,26 @@ def Participant.words : Participant → List String
   | .person value => [value.word]
   | .nominal phrase => phrase.words
 
+structure PropertyPhrase where
+  adjective : String
+  degree : Option MorphemeSemantics.AdjectiveDegree
+  reference : Option Participant
+  deriving DecidableEq, Repr
+
+def PropertyPhrase.meaning (property : PropertyPhrase) : Option MorphemeSemantics.AnyMeaning :=
+  match property.degree with
+  | none => MorphemeSemantics.lexicalRootMeaning property.adjective
+  | some degree =>
+    MorphemeSemantics.composeAdjectiveDegree degree property.adjective
+      (property.reference.map Participant.words)
+
+def PropertyPhrase.words (property : PropertyPhrase) : List String :=
+  match property.degree with
+  | none => [property.adjective]
+  | some degree =>
+      Morphology.AdjectiveDegree.words degree property.adjective
+        (property.reference.map Participant.words)
+
 /-- Roles in the supported active fragment. A direction and a recipient can
     share a marker, but the governing verb fixes which role it introduces. -/
 inductive Argument where
@@ -23,7 +44,7 @@ inductive Argument where
   | transfer (role : TransferAnswers.Role) (value : Participant)
   | spatial (relation : Relation) (value : Participant)
   | temporal (adverb : TemporalAdverbs.Adverb)
-  | property (adjective : String)
+  | property (phrase : PropertyPhrase)
   | location (adverb : String)
   deriving DecidableEq, Repr
 
@@ -33,7 +54,7 @@ def Argument.words : Argument → List String
   | .transfer role value => role.marker :: value.words
   | .spatial relation value => relation.word :: value.words
   | .temporal adverb => adverb.place .final []
-  | .property adjective => [adjective]
+  | .property phrase => phrase.words
   | .location adverb => [adverb]
 
 /-- The optional audible boundary belongs to spelling, never to the predicate. -/
@@ -61,16 +82,44 @@ private def takeParticipant (words : List String) : Option (Participant × List 
   let first :: tail := words | none
   if let some person := readPerson (Pronouns.normalizeWord first) then
     return (.person person, tail)
-  let adjectives := words.takeWhile Morphology.adjectives.contains
-  let noun :: rest := words.drop adjectives.length | none
-  let phrase ← Morphology.readNounPhrase (adjectives ++ [noun])
-  return (.nominal phrase, rest)
+  match Morphology.nounPhrasePrefixCandidates words with
+  | [(phrase, rest)] => some (.nominal phrase, rest)
+  | _ => none
 
 private def takeRole (marker : String) (words : List String) :
     Option (Option Participant × List String) := do
   if words.head? != some marker then return (none, words)
   let (value, rest) ← takeParticipant words.tail
   return (some value, rest)
+
+private def takeMarkedReference (marker : String) (words : List String) :
+    Option (Option Participant × List String) := do
+  if words.head? != some marker then return (none, words)
+  let (value, rest) ← takeParticipant words.tail
+  return (some value, rest)
+
+private def readSuperlativeAdjective (word : String) : Option String :=
+  Morphology.adjectives.find? (fun adjective => Morphology.superlative adjective == word)
+
+private def takePropertyPhrase (words : List String) :
+    Option (PropertyPhrase × List String) := do
+  let first :: tail := words | none
+  if let some degree := Morphology.AdjectiveDegree.fromMarker first then
+    let adjective :: rest := tail | none
+    if !Morphology.adjectives.contains adjective then none
+    let (reference, rest) ← match degree with
+      | .more | .less => takeMarkedReference "эн" rest
+      | .equative =>
+        let (value, rest) ← takeParticipant rest
+        some (some value, rest)
+      | .superlative => some (none, rest)
+    return (⟨adjective, some degree, reference⟩, rest)
+  if Morphology.adjectives.contains first then
+    return (⟨first, none, none⟩, tail)
+  if let some adjective := readSuperlativeAdjective first then
+    let (reference, rest) ← takeMarkedReference "ин" tail
+    return (⟨adjective, some .superlative, reference⟩, rest)
+  none
 
 def emotionalVerbs : List String := ["тим", "ро", "мэло", "рэл", "нэм", "мэу"]
 
@@ -88,12 +137,13 @@ def readArguments (subject : Person) (verb : String) (time : Time) (words : List
     | none => some (words, [])
   let transfer := (TransferAnswers.readAction verb).isSome
   let motion := [Travel.go, .move, .returnTo].any (·.word == verb)
-  let (obj, rest) ← if core.isEmpty || core.head?.any (["куа", "эн", "ин"].contains ·) then
+  let property := if verb == "ри" then takePropertyPhrase core else none
+  let (obj, rest) ← if let some (phrase, rest) := property then
+      some ([Argument.property phrase], rest)
+    else if core.isEmpty || core.head?.any (["куа", "эн", "ин"].contains ·) then
       some ([], core)
     else if verb == "ри" && core.length == 1 && core.head?.any locationAdverbs.contains then
       some ([Argument.location (core.headD "")], [])
-    else if verb == "ри" && core.length == 1 && core.head?.any Morphology.adjectives.contains then
-      some ([Argument.property (core.headD "")], [])
     else do
       if motion || verb == "но" || verb == "мэу" then none
       let (marked, tail) := takeFlag Voice.patientMarker core
@@ -116,5 +166,51 @@ def readArguments (subject : Person) (verb : String) (time : Time) (words : List
       source.toList.map (Argument.transfer .source) ++ goal.toList.map (Argument.transfer .recipient)
     else source.toList.map (Argument.spatial .source) ++ goal.toList.map (Argument.spatial .direction)
   return obj ++ roles ++ place.toList.map (Argument.spatial .location) ++ extra
+
+private def readPropertyMeaning (words : List String) : Option MorphemeSemantics.AnyMeaning :=
+  (readArguments .speaker "ри" .implicit words).bind fun arguments =>
+    arguments.head?.bind fun argument =>
+      match argument with
+      | .property property => property.meaning
+      | _ => none
+
+example : (readArguments .speaker "ри" .implicit ["ув", "лик", "эн", "а"]).map
+    (List.flatMap Argument.words) = some ["ув", "лик", "эн", "а"] := by decide
+
+example : (readArguments .speaker "ри" .implicit ["ов", "лик", "эн", "а"]).map
+    (List.flatMap Argument.words) = some ["ов", "лик", "эн", "а"] := by decide
+
+example : (readArguments .speaker "ри" .implicit ["нал", "лик", "а"]).map
+    (List.flatMap Argument.words) = some ["нал", "лик", "а"] := by decide
+
+example : (readArguments .speaker "ри" .implicit ["лиик", "ин", "ии"]).map
+    (List.flatMap Argument.words) = some ["лиик", "ин", "ии"] := by decide
+
+example : (readArguments .speaker "ри" .implicit
+    ["ув", "лик", "эн", "сим", "ир"]).map
+    (List.flatMap Argument.words) = some ["ув", "лик", "эн", "сим", "ир"] := by decide
+
+example : readArguments .speaker "ри" .implicit ["ув", "лик", "эн"] = none := by decide
+example : readArguments .speaker "ри" .implicit ["нал", "лик"] = none := by decide
+example : readArguments .speaker "ри" .implicit ["лиик", "ин"] = none := by decide
+
+example : (readArguments .speaker "мил" .implicit ["ув", "лик", "эн", "а", "ир"]).map
+    (List.flatMap Argument.words) = some ["ув", "лик", "эн", "а", "ир"] := by decide
+
+example : readPropertyMeaning ["ув", "лик", "эн", "а"] = some ⟨.adjective,
+    .degree .more (.adjectiveRoot "лик") (some ["а"])⟩ := by decide
+
+example : readPropertyMeaning ["ов", "лик", "эн", "а"] = some ⟨.adjective,
+    .degree .less (.adjectiveRoot "лик") (some ["а"])⟩ := by decide
+
+example : readPropertyMeaning ["нал", "лик", "а"] = some ⟨.adjective,
+    .degree .equative (.adjectiveRoot "лик") (some ["а"])⟩ := by decide
+
+example : readPropertyMeaning ["лиик", "ин", "ии"] = some ⟨.adjective,
+    .degree .superlative (.adjectiveRoot "лик") (some ["ии"])⟩ := by decide
+
+example : readPropertyMeaning ["ув", "лик", "эн", "сим", "ир"] =
+    some ⟨.adjective, .degree .more (.adjectiveRoot "лик")
+      (some ["сим", "ир"])⟩ := by decide
 
 end Laiu.Modality

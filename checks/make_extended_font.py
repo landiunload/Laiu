@@ -349,7 +349,12 @@ def main():
     for name, data in files.items():
         path = SCRIPT / name
         if check:
-            if not path.is_file() or path.read_bytes() != data:
+            actual = path.read_bytes() if path.is_file() else None
+            # Git checks these text artifacts out with CRLF on Windows; compare
+            # canonical content so --check behaves the same on every platform.
+            if name.endswith((".js", ".svg")) and actual is not None:
+                actual = actual.replace(b"\r\n", b"\n")
+            if actual != data:
                 raise SystemExit(f"{name}: regenerate with python checks/make_extended_font.py")
         else:
             path.write_bytes(data)

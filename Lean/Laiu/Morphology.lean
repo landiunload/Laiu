@@ -4,7 +4,7 @@ import Laiu.Syntax
 namespace Laiu.Morphology
 
 def verbs : List String :=
-  ["ки", "роки", "ру", "но", "нум", "ву", "сум", "кэ", "му", "мут", "ко", "лиси", "пи", "рис", "мит", "та", "ра", "мил", "ми", "мэру", "лип", "тал", "тил", "ри", "тим", "ро", "мэло", "рэл", "нэм", "мэу"]
+  ["ки", "роки", "ру", "но", "нум", "ву", "сум", "кэ", "му", "мут", "ко", "лиси", "пи", "би", "бис", "рис", "мит", "та", "ра", "мил", "ми", "мэру", "лип", "тал", "тил", "ри", "тим", "ро", "мэло", "рэл", "нэм", "мэу"]
 
 def nouns : List String :=
   ["ар", "ну", "ари", "боа", "са", "со", "сок", "ти", "ил", "или", "лап", "ир", "ур", "ор", "иру", "кам", "пэ", "кув", "ник", "вим", "тив", "там", "вус", "кири", "лури", "мири", "рари", "лиил"]
@@ -412,8 +412,8 @@ example : proposeCompound "ки" activityRoleSuffix = none := by decide
 example : proposeCompound "сул" "и" = none := by decide
 
 example : readActivityRole "мэруэвэам" = some ⟨"мэру", true⟩ := by decide
-example : generated.length = 245 := by decide
-example : twoSuffixForms.length = 192 := by decide
+example : generated.length = 257 := by decide
+example : twoSuffixForms.length = 204 := by decide
 example : higherNumericForms.length = 54 := by decide
 example : attach "но" "ас" = "ноас" := by rfl
 example : attach "ви" "ал" = "виал" := by rfl

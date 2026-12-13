@@ -247,18 +247,19 @@ def Utterance.compact? (u : Utterance) : Option (List String) :=
 
 /-- Optional clear speech rendering. The compact token count is retained;
     release the alternative only after recovering the complete utterance. -/
-def Utterance.compactClear? (u : Utterance) : Option (List String) := do
-  let words ← u.compact?
-  let clear := Pronouns.clarify words
-  if parseFinishedUtterance clear == some u then some clear else none
+def Utterance.compactClear? (u : Utterance) : Option (List String) :=
+  match u.compact? with
+  | none => none
+  | some words =>
+    let clear := Pronouns.clarify words
+    if parseFinishedUtterance clear == some u then some clear else none
 
 theorem clear_compact_recovers {u : Utterance} {words : List String}
     (h : u.compactClear? = some words) : parseFinishedUtterance words = some u := by
-  unfold Utterance.compactClear? at h
   cases compact : u.compact? with
-  | none => simp [compact] at h
+  | none => simp [Utterance.compactClear?, compact] at h
   | some original =>
-    simp only [compact, Option.bind_some] at h
+    simp only [Utterance.compactClear?, compact] at h
     split at h
     · rename_i accepted
       have eq := Option.some.inj h

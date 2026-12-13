@@ -474,6 +474,31 @@ def parse (words : List String) : Option Clause :=
   | [clause] => some clause
   | _ => none
 
+private def parsedSimpleAction? (clause : Clause) : Option SimpleAction :=
+  match clause.complement with
+  | .action (.simple action) => some action
+  | .action (.grouped action) => action.simpleAction?
+  | _ => none
+
+private def parsedArgumentWords? (clause : Clause) : Option (List String) :=
+  (parsedSimpleAction? clause).map fun action => action.arguments.flatMap Argument.words
+
+set_option maxRecDepth 8192 in
+example : (parse ["и", "лип", "тэ", "и", "ри", "ув", "лик", "эн", "а", "эт"]).bind
+    parsedArgumentWords? = some ["ув", "лик", "эн", "а"] := by decide
+
+set_option maxRecDepth 8192 in
+example : (parse ["и", "лип", "тэ", "и", "ри", "ов", "лик", "эн", "а", "эт"]).bind
+    parsedArgumentWords? = some ["ов", "лик", "эн", "а"] := by decide
+
+set_option maxRecDepth 8192 in
+example : (parse ["и", "лип", "тэ", "и", "ри", "нал", "лик", "а", "эт"]).bind
+    parsedArgumentWords? = some ["нал", "лик", "а"] := by decide
+
+set_option maxRecDepth 8192 in
+example : (parse ["и", "лип", "тэ", "и", "ри", "лиик", "ин", "ии", "эт"]).bind
+    parsedArgumentWords? = some ["лиик", "ин", "ии"] := by decide
+
 /-- Only release canonical tokens that recover the entire tree. This also covers
     hand-built trees with conflicting controller and implicit subject. -/
 def Clause.canonical? (clause : Clause) : Option (List String) :=
@@ -1156,7 +1181,7 @@ example : parse ["у", "ми", "ил"] =
 
 example : parse ["а", "ми", "ви", "там"] =
     some ⟨.listener, .desire, false, .neutral, .implicit, false,
-      .noun ⟨["ви"], ⟨"там", .singular⟩⟩⟩ := by decide
+      .noun ⟨[⟨"ви", none, []⟩], ⟨"там", .singular⟩⟩⟩ := by decide
 
 example : parse ["а", "ми", "тамам"] =
     some ⟨.listener, .desire, false, .neutral, .implicit, false,

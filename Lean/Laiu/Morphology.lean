@@ -12,6 +12,16 @@ def nouns : List String :=
 def adjectives : List String :=
   ["ви", "мэли", "ва", "ал", "эл", "ул", "ол", "пар", "нар", "сим", "лик", "ма"]
 
+inductive AdjectiveDegree where
+  | more | less | equative | superlative
+  deriving DecidableEq, Repr
+
+def AdjectiveDegree.fromMarker (word : String) : Option AdjectiveDegree :=
+  if word == "ув" then some .more else
+  if word == "ов" then some .less else
+  if word == "нал" then some .equative else
+  none
+
 def relationalAdverbBases : List String := ["наа"]
 
 def digits : List String :=
@@ -84,30 +94,6 @@ def readNounForm (word : String) : Option NounForm :=
   | [a] => some a.form
   | _ => none
 
-structure NounPhrase where
-  adjectives : List String
-  noun : NounForm
-  deriving DecidableEq, Repr
-
-def NounPhrase.words (phrase : NounPhrase) : List String :=
-  phrase.adjectives ++ [phrase.noun.word]
-
-def nounPhraseCandidates (words : List String) : List NounPhrase :=
-  let modifiers := words.dropLast
-  if modifiers.all Laiu.Morphology.adjectives.contains then
-    words.getLast?.toList.flatMap fun word =>
-      (nounAnalyses word).map fun analysis => ⟨modifiers, analysis.form⟩
-  else []
-
-def readNounPhrase (words : List String) : Option NounPhrase :=
-  match nounPhraseCandidates words with
-  | [phrase] => some phrase
-  | _ => none
-
-example : readNounPhrase ["ил"] = some ⟨[], ⟨"ил", .singular⟩⟩ := by decide
-example : readNounPhrase ["ви", "там"] = some ⟨["ви"], ⟨"там", .singular⟩⟩ := by decide
-example : readNounPhrase ["тамам"] = some ⟨[], ⟨"там", .plural⟩⟩ := by decide
-
 theorem noun_forms_roundtrip :
     nounForms.all (fun form => readNounForm form.word == some form) = true := by decide
 
@@ -142,6 +128,122 @@ private def doubleFirstVowel : List Char → List Char
 
 def superlative (adjective : String) : String :=
   String.ofList (doubleFirstVowel adjective.toList)
+
+def AdjectiveDegree.words (degree : AdjectiveDegree) (adjective : String)
+    (reference : Option (List String)) : List String :=
+  let base := match degree with
+    | .more => ["ув", adjective]
+    | .less => ["ов", adjective]
+    | .equative => ["нал", adjective]
+    | .superlative => [Laiu.Morphology.superlative adjective]
+  let markedReference := match degree, reference with
+    | .more, some words => "эн" :: words
+    | .less, some words => "эн" :: words
+    | .equative, some words => words
+    | .superlative, some words => "ин" :: words
+    | _, none => []
+  base ++ markedReference
+
+structure AdjectiveModifier where
+  adjective : String
+  degree : Option AdjectiveDegree
+  reference : List String
+  deriving DecidableEq, Repr
+
+def AdjectiveModifier.words (modifier : AdjectiveModifier) : List String :=
+  match modifier.degree with
+  | none => [modifier.adjective]
+  | some degree => degree.words modifier.adjective
+      (if modifier.reference.isEmpty then none else some modifier.reference)
+
+private def takeComparisonReference (words : List String) :
+    Option (List String × List String) := do
+  let first :: tail := words | none
+  if Syntax.Person.all.any fun person => person.word == first || person.clearWord == first then
+    return ([first], tail)
+  if (readNounForm first).isSome then return ([first], tail)
+  none
+
+private def takeAdjectiveModifier (words : List String) :
+    Option (AdjectiveModifier × List String) := do
+  let first :: tail := words | none
+  match AdjectiveDegree.fromMarker first with
+  | some degree => do
+    let adjective :: rest := tail | none
+    if !adjectives.contains adjective then none
+    match degree, rest with
+    | .more, "эн" :: referenceWords => do
+      let (reference, remaining) ← takeComparisonReference referenceWords
+      some (⟨adjective, some degree, reference⟩, remaining)
+    | .less, "эн" :: referenceWords => do
+      let (reference, remaining) ← takeComparisonReference referenceWords
+      some (⟨adjective, some degree, reference⟩, remaining)
+    | .more, _ => some (⟨adjective, some degree, []⟩, rest)
+    | .less, _ => some (⟨adjective, some degree, []⟩, rest)
+    | .equative, [] => none
+    | .equative, referenceWords => do
+      let (reference, remaining) ← takeComparisonReference referenceWords
+      some (⟨adjective, some degree, reference⟩, remaining)
+    | .superlative, _ => none
+  | none =>
+    if let some adjective := adjectives.find? (fun root => superlative root == first) then
+      match tail with
+      | "ин" :: referenceWords => do
+        let (reference, remaining) ← takeComparisonReference referenceWords
+        some (⟨adjective, some .superlative, reference⟩, remaining)
+      | _ => some (⟨adjective, some .superlative, []⟩, tail)
+    else if adjectives.contains first then some (⟨first, none, []⟩, tail)
+    else none
+
+private def adjectiveModifierChain : Nat → List String →
+    Option (List AdjectiveModifier × List String)
+  | 0, words => some ([], words)
+  | _fuel + 1, [] => some ([], [])
+  | fuel + 1, words => do
+    match takeAdjectiveModifier words with
+    | none => some ([], words)
+    | some (modifier, rest) =>
+      if rest.length >= words.length then none
+      let (modifiers, tail) ← adjectiveModifierChain fuel rest
+      return (modifier :: modifiers, tail)
+
+structure NounPhrase where
+  adjectives : List AdjectiveModifier
+  noun : NounForm
+  deriving DecidableEq, Repr
+
+def NounPhrase.words (phrase : NounPhrase) : List String :=
+  phrase.adjectives.flatMap AdjectiveModifier.words ++ [phrase.noun.word]
+
+def nounPhrasePrefixCandidates (words : List String) : List (NounPhrase × List String) :=
+  match adjectiveModifierChain words.length words with
+  | none => []
+  | some (modifiers, rest) =>
+    match rest with
+    | [] => []
+    | noun :: tail => (nounAnalyses noun).map fun analysis =>
+        (⟨modifiers, analysis.form⟩, tail)
+
+def nounPhraseCandidates (words : List String) : List NounPhrase :=
+  (nounPhrasePrefixCandidates words).filterMap fun (phrase, rest) =>
+    if rest.isEmpty then some phrase else none
+
+def readNounPhrase (words : List String) : Option NounPhrase :=
+  match nounPhraseCandidates words with
+  | [phrase] => some phrase
+  | _ => none
+
+example : readNounPhrase ["ил"] = some ⟨[], ⟨"ил", .singular⟩⟩ := by decide
+example : readNounPhrase ["ви", "там"] =
+    some ⟨[⟨"ви", none, []⟩], ⟨"там", .singular⟩⟩ := by decide
+example : readNounPhrase ["тамам"] = some ⟨[], ⟨"там", .plural⟩⟩ := by decide
+example : (readNounPhrase ["ув", "лик", "эн", "там", "ир"]).map NounPhrase.words =
+    some ["ув", "лик", "эн", "там", "ир"] := by decide
+example : readNounPhrase ["ув", "лик", "эн", "сим", "ир", "ир"] = none := by decide
+
+example : (adjectives.map superlative).Nodup := by decide
+example : (adjectives.map superlative).all
+    (fun form => !(Lexicon.forms Lexicon.entries).contains form) := by decide
 
 /-- One productive operation on each listed stem, with its appropriate category. -/
 def generated : List String :=

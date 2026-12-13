@@ -307,7 +307,7 @@ example : parse ["а", "ми", "ил", "эм"] = some ⟨.modal ⟨.listener, .d
     .neutral, .implicit, false, .noun ⟨[], ⟨"ил", .singular⟩⟩⟩, .neutral⟩ := by decide
 
 example : parse ["а", "ми", "ви", "там", "эм"] = some ⟨.modal ⟨.listener, .desire,
-    false, .neutral, .implicit, false, .noun ⟨["ви"], ⟨"там", .singular⟩⟩⟩, .neutral⟩ := by decide
+    false, .neutral, .implicit, false, .noun ⟨[⟨"ви", none, []⟩], ⟨"там", .singular⟩⟩⟩, .neutral⟩ := by decide
 
 example : parse ["а", "ми", "тамам", "эм"] = some ⟨.modal ⟨.listener, .desire,
     false, .neutral, .implicit, false, .noun ⟨[], ⟨"там", .plural⟩⟩⟩, .neutral⟩ := by decide
@@ -349,7 +349,7 @@ example : parse ["а", "сум", "тамам", "эм"] = some ⟨.possession ⟨
     .neutral, .implicit, false, ⟨[], ⟨"там", .plural⟩⟩⟩, .neutral⟩ := by decide
 
 example : parse ["а", "сум", "ви", "там", "эм"] = some ⟨.possession ⟨.listener, false,
-    .neutral, .implicit, false, ⟨["ви"], ⟨"там", .singular⟩⟩⟩, .neutral⟩ := by decide
+    .neutral, .implicit, false, ⟨[⟨"ви", none, []⟩], ⟨"там", .singular⟩⟩⟩, .neutral⟩ := by decide
 
 example : parse ["а", "ми", "нум", "ла", "эм"] = none := by decide
 

@@ -10,17 +10,21 @@ def agentMarker : String := "рэн"
 def patientMarker : String := "ас"
 
 inductive Verb where
-  | see | build | love | know
+  | see | hear | listen | build | love | know
   deriving DecidableEq, Repr
 
 def Verb.word : Verb → String
   | .see => "пи"
+  | .hear => "би"
+  | .listen => "бис"
   | .build => "ко"
   | .love => "мил"
   | .know => "та"
 
 def readVerb : String → Option Verb
   | "пи" => some .see
+  | "би" => some .hear
+  | "бис" => some .listen
   | "ко" => some .build
   | "мил" => some .love
   | "та" => some .know
@@ -218,6 +222,16 @@ theorem passive_marker_is_an_open_syllable :
 
 example : (parse ["там", "ли", "сэ", "тиа", "ко", "ло"]).map Clause.reading =
     some ⟨none, "там", ⟨.build, true, .starts, .past, false, none⟩⟩ := by decide
+example : (parse ["и", "би", "ло", "а"]).map Clause.reading =
+    some ⟨some "и", "а", ⟨.hear, false, .neutral, .past, false, none⟩⟩ := by decide
+example : (parse ["и", "ли", "би", "лу", "а"]).map Clause.reading =
+    some ⟨some "и", "а", ⟨.hear, true, .neutral, .future, false, none⟩⟩ := by decide
+example : (parse ["и", "бис", "а"]).map Clause.reading =
+    some ⟨some "и", "а", ⟨.listen, false, .neutral, .implicit, false, none⟩⟩ := by decide
+example : (parse ["и", "ли", "бис", "лу", "а"]).map Clause.reading =
+    some ⟨some "и", "а", ⟨.listen, true, .neutral, .future, false, none⟩⟩ := by decide
+example : (parse ["и", "би", "а"]).map Clause.reading !=
+    (parse ["и", "пи", "а"]).map Clause.reading := by decide
 example : (parse ["а", "сэ", "пи", "рэн", "и", "эн", "там"]).map Clause.reading =
     some ⟨some "и", "а", ⟨.see, false, .neutral, .implicit, false, some (.source, .house)⟩⟩ := by decide
 example : (parse ["а", "сэ", "пи", "эн", "там"]).map Clause.reading =

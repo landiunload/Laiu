@@ -64,4 +64,45 @@ example : Possessives.parseGroup ["тив", "си", "имэ"] =
     Possessives.parseGroup ["тив", "си", "ии"] =
       some ⟨⟨"тив", by decide⟩, [], some .we⟩ := by decide
 
+/-- Select the already established clear form, without introducing new words.
+    Keep the original token if the proposed replacement changes normalization. -/
+def clarifyWord (word : String) : String :=
+  let normalized := normalizeWord word
+  let proposed := match readPerson normalized with
+    | some person => person.clearWord
+    | none =>
+      let owner := Person.all.find? fun person => possessiveForm person == normalized
+      (owner.map clearPossessiveForm).getD word
+  if normalizeWord proposed == normalized then proposed else word
+
+def clarify (words : List String) : List String := words.map clarifyWord
+
+theorem normalize_clarifyWord (word : String) :
+    normalizeWord (clarifyWord word) = normalizeWord word := by
+  unfold clarifyWord
+  split
+  · rename_i h
+    simpa using h
+  · rfl
+
+/-- Clear rendering preserves the normalized token sequence, not merely its length. -/
+theorem normalize_clarify (words : List String) :
+    normalize (clarify words) = normalize words := by
+  induction words with
+  | nil => rfl
+  | cons word rest ih =>
+    change normalizeWord (clarifyWord word) :: normalize (clarify rest) =
+      normalizeWord word :: normalize rest
+    rw [normalize_clarifyWord, ih]
+
+theorem clarify_length (words : List String) :
+    (clarify words).length = words.length := by
+  simp [clarify]
+
+example : clarify ["ии", "тим", "аа", "там", "сулии"] =
+    ["имэ", "тим", "амэ", "там", "сулимэ"] := by decide
+example : clarify ["имэ", "тим", "амэ", "там", "сулимэ"] =
+    ["имэ", "тим", "амэ", "там", "сулимэ"] := by decide
+example : clarify ["и", "мил", "а", "тив"] = ["и", "мил", "а", "тив"] := by decide
+
 end Laiu.Pronouns

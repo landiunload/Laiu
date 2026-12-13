@@ -46,3 +46,11 @@ let pairs=0;for(const r of roles){
 const affection=[...nouns.map(n=>nf(n)[2])];
 assert(affection.every(w=>!old.has(collapse(w))));
 console.log(JSON.stringify({base:inv.length,added:added.length,projected:new Set([...inv,...added]).size,newRootSplits,delta,roles:roles.length,pairs,avoided:avoided.size,affection}));
+
+// Regression for an existing restriction marker, not a proof of grammatical ambiguity.
+const marker="бэло",set=new Set([...all].filter(w=>w!==marker));
+const parts=[...set].filter(w=>w.length<=marker.length&&marker.includes(w));const three=[];
+for(const a of parts)for(const b of parts)for(const c of parts)if(collapse(a+b+c)===marker)three.push([a,b,c]);
+assert.equal(three.length,4);
+assert(delta.some(x=>x.root===marker&&x.newSplits.includes("бэ ло")));
+console.log(JSON.stringify({restrictionThree:three}));

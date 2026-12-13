@@ -6,12 +6,15 @@ function make(id,kind,label,ru,english,glyph=''){
   if(nodes.has(id)||!ru||!english)throw Error('Missing or duplicate entry '+id);
   nodes.set(id,{id,kind,label,ru,english,glyph,edges:[],notes:[]});
 }
+const edges=[];
 function pair(a,b,relation,inverse=relation){
   const A=nodes.get(a),B=nodes.get(b);
   if(!A||!B)throw Error(a+' / '+b);
   if(A===B||A.edges.some(e=>e.id===b&&e.rel===relation))return;
-  A.edges.push({id:b,rel:relation});
-  B.edges.push({id:a,rel:inverse});
+  const key=edges.length;
+  edges.push({a,b,rel:relation,inverse,key});
+  A.edges.push({id:b,rel:relation,key});
+  B.edges.push({id:a,rel:inverse,key});
 }
 for(const [w,r] of Object.entries(words))make(w,'word',w,r.d.replaceAll('\x60',''),en[w],w);
 for(const [l,meaning] of Object.entries(sounds)){
@@ -30,7 +33,7 @@ for(const [l,meaning] of Object.entries(sounds)){
   }
 }
 for(const [s,d] of Object.entries(affixes)){
-  make(s,'affix',s==='долгота'?'ː':s,d,en[s],s==='долгота'?'ии':s.replaceAll('-',''));
+  make(s,'affix',s==='долгота'?'ː':s,d,en[s],s==='долгота'?'':s.replaceAll('-',''));
   for(const l of new Set(s==='долгота'?'иуаоэ':s.replaceAll('-','')))pair(s,'@'+l,'letter','affix');
 }
 const phoneId=s=>ipa.includes(s)?'@'+letters[ipa.indexOf(s)]:'~'+s;
@@ -46,7 +49,7 @@ for(const t of ties){
 }
 for(const [w,r] of Object.entries(words)){
   const theme='#'+r.theme;
-  if(!nodes.has(theme))make(theme,'theme','',r.theme==='Единицы (1–9)'?'Цифры':r.theme,en[r.theme]);
+  if(!nodes.has(theme))make(theme,'theme','',r.theme==='Единицы (1–9)'?'Числа':r.theme,r.theme==='Единицы (1–9)'?'Numbers':en[r.theme]);
   pair(w,theme,'theme','member');
   for(const l of new Set(w))pair(w,'@'+l,'letter','contains');
   if(r.alias)pair(w,r.alias,'standard','clear');
@@ -55,9 +58,23 @@ for(const [w,r] of Object.entries(words)){
     for(const p of r.question||[])pair(w,p,'component','combination');
   }
   if(r.base)pair(w,r.base,'base','derived');
-  if(r.detail?.includes(' + '))for(const item of r.detail.split(' + ')){
+  if(r.detail?.includes(' + '))for(const [i,item] of r.detail.split(' + ').entries()){
     const p=item.split(' ')[0];
-    if(sounds[p])pair(w,'!'+p,'evokes','example');
+    if(sounds[p]){
+      let id='!'+p;
+      const meaning=item.match(/\((.+)\)/)?.[1];
+      // Bare letters in a segmentation do not assert a particular reading.
+      if(!meaning)continue;
+      if(meaning!==nodes.get(id).ru){
+        const contextual=id+':'+meaning;
+        if(!nodes.has(contextual)){
+          make(contextual,'image','',meaning,r.detailEn.split(' + ')[i].match(/\((.+)\)/)[1]);
+          pair('@'+p,contextual,'image','symbol');
+        }
+        id=contextual;
+      }
+      pair(w,id,'evokes','example');
+    }
     else if(words[p] && p!==r.base && !affixes['-'+p])pair(w,p,'component','combination');
   }
   for(const op of r.parts||[])if(affixes[op])pair(w,op,'operator','derived');
@@ -110,7 +127,15 @@ readings.forEach(([items,form,ru,english,note],i)=>{
 });
 for(const [w,parts] of Object.entries({лоло:'ло',лулу:'лу',лэлэ:'лэ',вилу:'ви лу',луви:'лу ви',мэви:'-мэ ви',мали:'ал',малу:'ал',нэлу:'нэ лу',ним:'им'}))
   for(const p of parts.split(' '))pair(w,p,'component','combination');
+for(const [w,parts] of Object.entries({том:'то',вом:'во',аруу:'ар',мии:'ми',вио:'ви',рэн:'эн',мэн:'эн',ила:'и а',инэ:'и',ааму:'=аа -у',иииу:'=иии -у',ооу:'=оо -у'}))
+  for(const p of parts.split(' '))pair(w,p,'component','combination');
+for(const [a,b] of [['том','вом'],['тоу','воу'],['боу','ниу'],['ину','эну'],['нуу','аруу'],['вииу','ваау']])pair(a,b,'opposite');
+nodes.get('долгота').notes.push(['В превосходной степени удлиняется первая гласная прилагательного. Дуга повтора встречается и в других формах.','The superlative lengthens the first vowel of an adjective. Repetition arcs occur in other forms too.']);
 pair('-л-','-л','homograph');
+for(const [w,images] of Object.entries({
+  'мил':['м:чувство'],'-ун':['у','н:ночь'],'рэн':['р:сила'],'ув':['у'],'ов':['о'],
+  'сэ':['с:тело','э:извне'],'мали':['м:полнота'],'малу':['м:полнота'],'-ас':['а:вершина','с:материя']
+}))for(const image of images)pair(w,'!'+image,'evokes','example');
 nodes.get('эм-').notes.push(['В вопросительном слове э и м передают желание узнать неизвестное. Отдельная частица эм стоит в конце общего вопроса.',
   'In question words, э and м evoke a wish to know the unknown. The independent particle эм ends a yes-or-no question.']);
 const fields=[
@@ -134,6 +159,14 @@ const fields=[
  ['человек','person','ир ур ор иру ирам'],
  ['размер','size','ви ва виал ваал'],
  ['температура','temperature','пар нар парал нарал']
+ ,['место и направление','location and direction','ин ба бо ни куа ину эну боу ниу тоу воу эмбо эмкуа эмэн']
+ ,['указание','demonstratives','то во том вом тоу воу']
+ ,['степень признака','degree of a quality','ааму иииу мии вио ваау вииу ооу ув ов нал долгота']
+ ,['вложение','embedded clauses','тэ эт тэр']
+ ,['связь событий','linking events','риа луа оту каи эна эни им ним на']
+ ,['участники действия','participants in an action','сэ рэн ас сии наа мут']
+ ,['строение числа','number structure','па ит тэл -м -ми -к -ки -л -ли']
+ ,['модальность и побуждение','modality and commands','мо эли тал тил']
 ];
 for(const [ru,english,items] of fields){
   const id=':'+ru;make(id,'field','',ru,english);
@@ -142,22 +175,57 @@ for(const [ru,english,items] of fields){
 for(const [a,b] of [['ви','ва'],['ул','ол'],['ал','эл'],['пар','нар'],['ли','ла'],['ув','ов'],['то','во'],['ила','инэ'],['сиу','носу'],['ни','бо'],['тиа','нэо'],['лоло','лулу'],['ло','лу']])pair(a,b,'opposite');
 for(const [a,b] of [['бис','би'],['ми','мири'],['вим','мил'],['мэли','мил'],['пэ','пи'],['или','ил'],['мут','му'],['ир','иру'],['ки','роки'],['мон','митум'],['ла','лам'],['ли','лим'],['вилу','луви'],['мали','малу']])pair(a,b,'related');
 for(const [id,n] of nodes)if(n.kind==='affix'&&words[n.glyph])pair(id,n.glyph,'homograph');
-const semanticRelations=new Set(['opposite','related','field','member','base','derived','operator','component','combination','motif','clear','standard']);
-function route(from,to,meaningOnly=false){
+// Synthetic contrast tests never imply shared meaning.
+const lengthGroups=new Map(), slots=new Map(),splits=new Map();
+for(const w of Object.keys(words)){
+  // Keep the ordered pair together. It is not a derivation or a parse.
+  for(let i=1;i<w.length;i++){
+    const a=w.slice(0,i),b=w.slice(i);
+    if(words[a]&&words[b]){
+      if(!splits.has(w))splits.set(w,[]);
+      splits.get(w).push([a,b]);
+    }
+  }
+  const key=w.replace(/([иуэоа])\1+/g,'$1');
+  if(!lengthGroups.has(key))lengthGroups.set(key,[]);
+  const group=lengthGroups.get(key);
+  for(const other of group)pair(other,w,'length');
+  group.push(w);
+  for(let i=0;i<w.length;i++){
+    const mask=w.slice(0,i)+'*'+w.slice(i+1);
+    if(!slots.has(mask))slots.set(mask,[]);
+    for(const other of slots.get(mask))pair(other,w,'change');
+    slots.get(mask).push(w);
+  }
+}
+const layerFor={theme:'catalog',field:'sense',related:'sense',opposite:'sense',
+  base:'form',operator:'form',standard:'form',component:'form',
+  evokes:'image',image:'image',motif:'image',letter:'letter',
+  part:'script',shape:'script',repeat:'script',tie:'script',homograph:'role',
+  length:'length',change:'change'};
+for(const e of edges){
+  e.layer=layerFor[e.rel];
+  if(!e.layer)throw Error('Missing layer '+e.rel);
+}
+function route(from,to,meaningOnly=false,allowed=()=>true){
+  if(!nodes.has(from)||!nodes.has(to))return [];
   const seen=new Map([[from,null]]), queue=[from];
   for(let i=0;i<queue.length&&!seen.has(to);i++){
     const here=queue[i];
     for(const e of nodes.get(here).edges)if(!seen.has(e.id)){
-      if(meaningOnly&&(!semanticRelations.has(e.rel)||nodes.get(here).kind==='theme'))continue;
-      seen.set(e.id,{from:here,rel:e.rel});queue.push(e.id);
+      const link=edges[e.key];
+      if(!allowed(link))continue;
+      if(meaningOnly&&(!['sense','form','image'].includes(link.layer)||
+         ['letter','repeat','tie'].includes(nodes.get(e.id).kind)||['letter','repeat','tie'].includes(nodes.get(here).kind)))continue;
+      seen.set(e.id,{from:here,rel:e.rel,key:e.key});queue.push(e.id);
     }
   }
   const path=[];
   if(!seen.has(to))return path;
-  for(let id=to;id;id=seen.get(id)?.from)path.unshift({id,rel:seen.get(id)?.rel});
+  for(let id=to;id;id=seen.get(id)?.from)path.unshift({id,rel:seen.get(id)?.rel,key:seen.get(id)?.key});
   return path;
 }
 function roman(label){
   return [...label].map(l=>letters.includes(l)?ipa[letters.indexOf(l)].replace('ɛ','e'):l).join('');
 }
-globalThis.laiuGraph={nodes,route,roman};
+globalThis.laiuGraph={nodes,edges,route,roman,lengthGroups,splits};

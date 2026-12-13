@@ -68,10 +68,15 @@ for(const n of list('nouns')){
   add(n+(link?'л':'')+'ун',n,'-ун',null,link?[n,'-л-','-ун']:null);
 }
 attach('наа','у');
+// Attested adverbs, not a licence to invent adverbs for every superlative.
+for(const base of ['ваа','вии','то','во']){
+  assert(words[base+'у']);
+  attach(base,'у');
+}
 const pronouns=activeRoots.filter(w=>words[w].group==='Местоимения');
 for(const [w,standard] of Object.entries({имэ:'ии',амэ:'аа',умэ:'уу',омэ:'оо',эмэ:'ээ',авэ:'ааа'})){
   words[w]={d:words[standard].d,group:'Ясные формы',theme:'Местоимения',alias:standard};
-  if(w!=='авэ')words[w].parts=[w[0],'-мэ'];
+  if(w!=='авэ')Object.assign(words[w],{base:w[0],op:'-мэ',parts:[w[0],'-мэ']});
   pronouns.push(w);
 }
 for(const w of pronouns)add('сул'+w,w,'сул-',({и:'мой',а:'твой',ила:'наш с тобой',инэ:'наш без тебя',ии:'наш',имэ:'наш',у:'его',о:'её'})[w],['сул-',w]);
@@ -142,13 +147,17 @@ for(const [w,r] of Object.entries(words)){
 const data={words,sounds,shapes,affixes,ext,ipa,letters,lore,en};
 globalThis.window={LAIU:data};
 await import('../Атлас/graph.js');
-const {nodes,route,roman}=globalThis.laiuGraph;
+const {nodes,route,roman,edges,splits}=globalThis.laiuGraph;
 const reached=new Set(['мэли']);
 for(const id of reached){
   const n=nodes.get(id);
   assert(n.ru && n.english && n.notes.every(pair=>pair.every(Boolean)),id);
   for(const e of n.edges){
-    assert(nodes.get(e.id).edges.some(back=>back.id===id),id);
+    const link=edges[e.key];
+    const forward=link.a===id;
+    assert.equal(forward?link.b:link.a,e.id);
+    assert.equal(forward?link.rel:link.inverse,e.rel);
+    assert(nodes.get(e.id).edges.some(back=>back.id===id&&back.key===e.key),id);
     reached.add(e.id);
   }
 }
@@ -169,6 +178,36 @@ assert.deepEqual(route('мэли','нулун',true).map(p=>p.id),['мэли',':
 assert.deepEqual(route('@и','@л',true),[]);
 assert.equal(roman('мэли'),'meli');
 assert.equal(new Set(activeInv.map(roman)).size,activeInv.length);
+for(const [w,r] of Object.entries(words)){
+  for(const p of r.parts||[])assert(nodes.get(w).edges.some(e=>e.id===p),w+' / '+p);
+  for(const c of letters)assert.equal(nodes.get(w).edges.some(e=>e.id==='@'+c&&e.rel==='letter'),w.includes(c));
+}
+assert(!nodes.get('долгота').edges.some(e=>e.id==='ии'));
+assert(nodes.get('но').edges.some(e=>e.id==='!н:ночь'));
+assert(!nodes.get('но').edges.some(e=>e.id==='!н'));
+assert(!nodes.get('ул').edges.some(e=>e.id==='!л'));
+assert.equal(words.ваау.base,'ваа');
+assert.equal(words.вииу.base,'вии');
+assert.deepEqual(splits.get('ила'),[['и','ла'],['ил','а']]);
+assert.deepEqual(route('ну','нуу',false,e=>e.layer==='length').map(p=>p.id),['ну','нуу']);
+assert.deepEqual(route('ну','нуу',true,e=>e.layer==='length'),[]);
+// Independent cross-product oracle for all pairs, including repeated tokens.
+const collapsed=activeInv.map(w=>[...w].filter((c,i)=>!('аэиоу'.includes(c)&&w[i-1]===c)).join(''));
+const pairs=new Set();
+for(const e of edges)if(['length','change'].includes(e.layer))pairs.add([e.layer,...[e.a,e.b].sort()].join('/'));
+let splitCount=0;
+for(const [i,a] of activeInv.entries())for(const [j,b] of activeInv.entries()){
+  if(words[a+b]){
+    splitCount++;
+    assert(splits.get(a+b).some(([x,y])=>a===x&&b===y));
+  }
+  if(i>=j)continue;
+  if(collapsed[i]===collapsed[j])assert(pairs.delete(['length',...[a,b].sort()].join('/')));
+  if(a.length===b.length&&[...a].filter((c,k)=>b[k]!==c).length===1)
+    assert(pairs.delete(['change',...[a,b].sort()].join('/')));
+}
+assert.equal(pairs.size,0);
+assert.equal(splitCount,[...splits.values()].flat().length);
 console.log(nodes.size,'nodes,',Array.from(nodes.values()).reduce((s,n)=>s+n.edges.length,0)/2,'links');
 const file='Атлас/data.js';
 const output='window.LAIU = '+JSON.stringify(data)+';\n';
@@ -178,20 +217,43 @@ else writeFileSync(file,output);
 // markup and actions only. Font shaping and actual layout have separate tests.
 if(process.argv.includes('--check')){
   const events={},elements={};
+  const classList={toggle(){},contains(){return false}};
+  const element=()=>({setAttribute(){},focus(){},addEventListener(){},classList,children:[],lastElementChild:{},
+    getContext(){return {setTransform(){},moveTo(){},lineTo(){},stroke(){},beginPath(){}}},clientWidth:960,clientHeight:640});
   const document={
-    documentElement:{style:{setProperty(){}}},
-    getElementById(id){return elements[id]??={setAttribute(){},focus(){}}},
+    documentElement:{style:{setProperty(){}},classList},createElement:element,
+    getElementById(id){return elements[id]??=element()},
     fonts:{addEventListener(){}},
     addEventListener(k,f){events[k]=f},
     querySelector(){return null},querySelectorAll(){return []}
   };
-  const page=createContext({window:{scrollTo(){}},document,requestAnimationFrame(){},ResizeObserver:class{disconnect(){}}});
+  const page=createContext({window:{scrollTo(){}},document,devicePixelRatio:1,matchMedia:()=>({addEventListener(){}}),
+    requestAnimationFrame(){},ResizeObserver:class{disconnect(){} observe(){}}});
   for(const [,file] of read('Атлас/index.html').matchAll(/<script src="([a-z]+\.js)">/g)){
     runInContext(read('Атлас/'+file),page,{filename:file});
   }
   const click=(dataset={},id='')=>events.click({target:{closest(sel){return sel==='button'?{id,dataset}:null}}});
+  const layout=page.atlasLayout;
+  const allLayers=new Set(edges.map(e=>e.layer));
+  const all=layout.select('ну',allLayers,0);
+  assert.equal(all.positions.size,nodes.size);
+  assert.equal(all.paths.length,edges.length);
+  for(const a of all.points)for(const b of all.points)if(a!==b)assert(Math.hypot(a.x-b.x,a.y-b.y)>20,'Overlap: '+a.id+' / '+b.id);
+  for(const layer of allLayers){
+    const view=layout.select('ну',new Set([layer]),0);
+    assert.equal(view.paths.length,edges.filter(e=>e.layer===layer).length);
+    assert(view.paths.every(p=>p.a&&p.b&&p.e.layer===layer));
+  }
+  const one=layout.select('мэли',allLayers,1);
+  const two=layout.select('мэли',allLayers,2);
+  assert.equal(one.points.length,new Set(nodes.get('мэли').edges.map(e=>e.id)).size+1);
+  for(const p of one.points)for(const e of nodes.get(p.id).edges)assert(two.positions.has(e.id));
+  for(const [w,options] of splits)assert.equal(layout.boundaries(w).points.length,1+2*options.length);
   for(const lang of ['ru','en']){
     assert.equal(document.documentElement.lang,lang);
+    click({tab:'net'});
+    assert(elements.toolbar.innerHTML.includes('data-act="layers"'));
+    click({tab:'map'});
     for(const [id,n] of nodes){
       click({id});
       const html=elements.view.innerHTML;

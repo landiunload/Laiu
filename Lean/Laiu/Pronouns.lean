@@ -66,24 +66,24 @@ example : Possessives.parseGroup ["тив", "си", "имэ"] =
 
 /-- Select the already established clear form, without introducing new words.
     Keep the original token if the proposed replacement changes normalization. -/
-def clarifyWord (word : String) : String :=
+private def proposedClear (word : String) : String :=
   let normalized := normalizeWord word
-  let proposed := match readPerson normalized with
-    | some person => person.clearWord
-    | none =>
-      let owner := Person.all.find? fun person => possessiveForm person == normalized
-      (owner.map clearPossessiveForm).getD word
-  if normalizeWord proposed == normalized then proposed else word
+  match readPerson normalized with
+  | some person => person.clearWord
+  | none =>
+    let owner := Person.all.find? fun person => possessiveForm person == normalized
+    (owner.map clearPossessiveForm).getD word
+
+def clarifyWord (word : String) : String :=
+  if normalizeWord (proposedClear word) = normalizeWord word then proposedClear word else word
 
 def clarify (words : List String) : List String := words.map clarifyWord
 
 theorem normalize_clarifyWord (word : String) :
     normalizeWord (clarifyWord word) = normalizeWord word := by
-  unfold clarifyWord
-  split
-  · rename_i h
-    simpa using h
-  · rfl
+  by_cases h : normalizeWord (proposedClear word) = normalizeWord word
+  · rw [clarifyWord, if_pos h, h]
+  · rw [clarifyWord, if_neg h]
 
 /-- Clear rendering preserves the normalized token sequence, not merely its length. -/
 theorem normalize_clarify (words : List String) :

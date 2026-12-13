@@ -628,9 +628,16 @@ private def checkAddressSpeech (markdown : String) : IO Unit := do
     let onset := String.singleton c
     (AddressSpeech.collisions onset).map fun (a, b) =>
       (onset, a, b, Morphology.affectionateForm a, Morphology.affectionateForm b)
-  require (sounds.length == 15 && AddressSpeech.pairs.length == 378 &&
+  require (sounds.length == 15 && Morphology.nouns.length == 30 &&
+      AddressSpeech.pairs.length == Morphology.nouns.length * (Morphology.nouns.length - 1) / 2 &&
+      AddressSpeech.pairs.eraseDups.length == AddressSpeech.pairs.length &&
       (AddressSpeech.collisions "").isEmpty && rows == collidingRows)
     "Пересмотри все стыки обращения с началом продолжения."
+  for short in [true, false] do
+    let newPairs := (AddressSpeech.conflicts short "").filter fun (x, y) =>
+      ["бэ", "мон"].contains x || ["бэ", "мон"].contains y
+    require (newPairs == [("бэ", "пэ")])
+      "Проверь выпадение начального согласного в бэлун и пэлун."
   let risk ← strictTableValues (sectionLines markdown "### Если выпал звук") 3 fun row => do
     let [message, short, long] := row | none
     let tail ← if message == "Без продолжения" then some "" else codeWord message
@@ -801,7 +808,7 @@ private def checkTransferAnswers (markdown : String) : IO Unit := do
     let question :: full :: short :: _ := row | none
     return (← codeWord question, ← codeWord full, ← codeWord short)
   let first ← strictTableValues (sectionLines markdown "### Короткие ответы о передаче") 4 decode
-  let second ← strictTableValues (sectionLines markdown "#### Когда в вопросе есть бэло") 3 fun row => do
+  let second ← strictTableValues (sectionLines markdown "#### Когда в вопросе есть бу") 3 fun row => do
     let [question, full, short] := row | none
     return (← codeWord question, ← codeWord full, ← codeWord short)
   let rows := first ++ second
@@ -905,7 +912,7 @@ private def checkRecurringTransferAnswers : IO Unit := do
         s!"Ответ «{String.intercalate " " full}» теряет повтор, отрицание, участника или ограничение."
       if scope.isSome then scopedAnswers := scopedAnswers + 1 else answers := answers + 1
   IO.println s!"Передача и повтор: {transferAnswerCases.length} контекстов вопроса и {answers} коротких ответов."
-  IO.println s!"Передача с бэло: {scopedTransferAnswerCases.length} контекста вопроса и {scopedAnswers} коротких ответа."
+  IO.println s!"Передача с бу: {scopedTransferAnswerCases.length} контекста вопроса и {scopedAnswers} коротких ответа."
 
 private def checkTimeAnswers (markdown : String) : IO Unit := do
   let sectionLines := (markdown.splitOn "\n").dropWhile (fun line =>
@@ -1964,13 +1971,18 @@ private def matchesWords (known : Std.HashSet String) (profile : String) : Nat �
 
 private def checkRestrictions (grammar : String) : IO Unit := do
   let marker := Restriction.marker
-  checkNewRoot marker [marker]
+  checkNewRoot marker [marker] (syllables := 1)
+  for noun in ["бэ", "мон"] do
+    checkNewRoot noun [noun, Morphology.attach noun "ам", Morphology.affectionateForm noun]
+      1 (if noun == "мон" then 1 else 0)
+  require (!Morphology.reservedForms.contains "бэло" && marker == "бу")
+    "В активном словаре должна остаться только новая форма ограничения."
   let known := Morphology.reservedForms.filter (· != marker)
   let profiles : Std.HashSet String := .ofList (known.map Phonology.withoutSoundLength)
   require (!matchesWords profiles (Phonology.withoutSoundLength marker) 3)
-    "Бэло совпадает с цепочкой из трёх слов при потере границ и долготы."
+    "Бу совпадает с цепочкой из трёх слов при потере границ и долготы."
   require (known.all (fun word => word.toList.getLast? != marker.toList.head?))
-    "Бэло образует стык одинаковых согласных с проверенной словарной формой."
+    "Бу образует стык одинаковых согласных с проверенной словарной формой."
   let sectionLines := (grammar.splitOn "\n").dropWhile (fun line =>
     line.trimAscii.toString != "### Только одна группа")
   let lines := sectionLines.tail.takeWhile (!·.startsWith "#")
@@ -1978,26 +1990,26 @@ private def checkRestrictions (grammar : String) : IO Unit := do
     let [exampleText, expected, _] := row | none
     return (← codeWord exampleText, expected)
   require (rows.map Prod.snd == ["исполнитель", "предмет", "получатель", "источник", "действие", "исполнитель"])
-    "В таблице бэло должны быть все области действия и пример с отрицанием."
+    "В таблице бу должны быть все области действия и пример с отрицанием."
   for (exampleText, expected) in rows do
     let words := tokens exampleText
     let some reading := Restriction.parse words |
-      throw (IO.userError s!"«{exampleText}» не читается с бэло.")
+      throw (IO.userError s!"«{exampleText}» не читается с бу.")
     require (reading.scope.map Restriction.Scope.name == some expected &&
       reading.event.negative == words.contains "ли" &&
       Restriction.render reading == some words)
       s!"«{exampleText}» меняет область действия, отрицание или порядок слов."
-    checkSpeechGroup "Фразы с бэло" words
+    checkSpeechGroup "Фразы с бу" words
   let questions := lines.flatMap (fun line => codeSpans (line.splitOn "`"))
     |>.filter (fun text => text.contains '?' && (spokenTokens text).contains marker)
-  let [questionText] := questions | throw (IO.userError "Нужен один вопрос с бэло в примерах.")
+  let [questionText] := questions | throw (IO.userError "Нужен один вопрос с бу в примерах.")
   let question := spokenTokens questionText
-  require (question.getLast? == some "эм") "Вопрос с бэло должен заканчиваться на эм."
+  require (question.getLast? == some "эм") "Вопрос с бу должен заканчиваться на эм."
   let read := Restriction.parse question.dropLast
   require (read.bind Restriction.Reading.scope == some .item)
-    "В вопросе-предложении бэло должно ограничивать предмет."
-  checkSpeechGroup "Вопрос с бэло" question
-  IO.println s!"Бэло: проверены {rows.length} утверждений и один вопрос из грамматики."
+    "В вопросе-предложении бу должно ограничивать предмет."
+  checkSpeechGroup "Вопрос с бу" question
+  IO.println s!"Бу: проверены {rows.length} утверждений и один вопрос из грамматики."
 
 private def checkRestrictionProfiles : IO Unit := do
   let arrangements : List (Option Syntax.Person × Option Syntax.Person) :=
@@ -2021,7 +2033,7 @@ private def checkRestrictionProfiles : IO Unit := do
               for scope in scopes do
                 let reading : Restriction.Reading := ⟨event, scope⟩
                 let some words := Restriction.render reading |
-                  throw (IO.userError "Бэло пропало после явно названной группы.")
+                  throw (IO.userError "Бу пропало после явно названной группы.")
                 require (Restriction.parse words == some reading && words.length == base.length +
                   (if scope.isSome then 1 else 0))
                   s!"Неверное восстановление или длина фразы «{String.intercalate " " words}»."
@@ -2030,10 +2042,10 @@ private def checkRestrictionProfiles : IO Unit := do
                   !(sharedVowelBoundaries words).any joinsMarker &&
                   !(Phonology.sharedConsonantBoundaries words).any joinsMarker)
                   s!"Совпадение или новый стык во фразе «{String.intercalate " " words}»."
-                checkSpeechGroup "Фразы с бэло" words
+                checkSpeechGroup "Фразы с бу" words
                 seen := seen.insert profile
                 if scope.isSome then marked := marked + 1
-  IO.println s!"Бэло в передаче: {marked} фраз с ограничением, {seen.size - marked} без него, все профили различны."
+  IO.println s!"Бу в передаче: {marked} фраз с ограничением, {seen.size - marked} без него, все профили различны."
 
 private def checkAffection (grammar : String) : IO Unit := do
   let adjective := "мэли"
@@ -2372,7 +2384,7 @@ private def checkContinuingQuestions (markdown : String) : IO Unit := do
 
   let contexts := [
     "а ки ин тив", "ила роки куа там", "инэ ру эн тив", "а тиа ки ин тив", "у нэо ру",
-    "у му ил куа о", "о кэ ил эн а", "у бэло му ил эн и куа о", "а кэ ил бэло эн о",
+    "у му ил куа о", "о кэ ил эн а", "у бу му ил эн и куа о", "а кэ ил бу эн о",
     "ам ир пи ти", "иам там сэ пи рэн ам ир", "ли ам ир мил а", "о сэ мил рэн нэ ир",
     "ам ир ко там наау", "там сэ ко рэн мэви ир", "иам ир ли пи нэ там"]
   let times := [Syntax.Time.past, .present, .future]
@@ -2555,7 +2567,7 @@ private def checkDialogueTurns (markdown : String) : IO Unit := do
       "и ми тэ и ки эт", "и ми тэ а ки эт", "и ми тэ а лип ки эт", "у пи у"] do
     require (TurnReplies.recover [tokens first] ["на", "и"]).isNone
       s!"Нельзя автоматически достроить «на и» после «{first}»."
-  require ((TurnReplies.recover [tokens "и му ло ил куа о бэло"] ["на", "куа", "и"]).isNone &&
+  require ((TurnReplies.recover [tokens "и му ло ил куа о бу"] ["на", "куа", "и"]).isNone &&
     TurnReplies.expand [tokens "и мил сии"] ["на", "и"] == some (tokens "на и мил сии") &&
     TurnReplies.expand [tokens "у мил и"] ["на", "и"] == some (tokens "на и мил а") &&
     TurnReplies.expand [tokens "и ми тэ о лип ки эт"] ["на", "и"] ==
@@ -2690,10 +2702,10 @@ private def checkAdditionContextCases (label : String) (contexts : List Dialogue
         let allowed := AdditionReplies.clearInSpeech words
         if let .transfer original := context then
           if original.scope == some role.scope then
-            require target.isNone "Краткое добавление затрагивает группу с бэло."
+            require target.isNone "Краткое добавление затрагивает группу с бу."
             conflicts := conflicts + 1
           if let some (.transfer result) := target then
-            require (result.scope == original.scope) "При добавлении участника переместилось или пропало бэло."
+            require (result.scope == original.scope) "При добавлении участника переместилось или пропало бу."
         require (AdditionReplies.recover [context] words == (if allowed then target else none))
           s!"Короткое добавление «{String.intercalate " " words}» меняет участника или грамматику."
         if let some clause := target then
@@ -2718,8 +2730,8 @@ private def checkAdditionReplyProfiles : IO Unit := do
         require (!profiles.contains profile) s!"Сливаются короткие добавления «{String.intercalate " " words}»."
         profiles := profiles.insert profile
   IO.println s!"«Тоже»: {profiles.size} разных звуковых профилей."
-  checkAdditionContextCases "без бэло" additionContexts
-  checkAdditionContextCases "с бэло" scopedAdditionContexts
+  checkAdditionContextCases "без бу" additionContexts
+  checkAdditionContextCases "с бу" scopedAdditionContexts
 
 private def checkActivityRoles (markdown : String) : IO Unit := do
   let roles := Morphology.activityRoles
@@ -3726,7 +3738,7 @@ private def checkRepeatedNegation (markdown : String) : IO Unit := do
     else agrees Quantifiers.parse source compact
     checkSpeechGroup "Двойное отрицание" compact
 
-  let some action := Dialogue.Clause.parse ["а", "бэло", "му", "ло", "ил", "куа", "и"] |
+  let some action := Dialogue.Clause.parse ["а", "бу", "му", "ло", "ил", "куа", "и"] |
     throw (IO.userError "Не разобран контекст вопроса о повторной передаче.")
   let some asked := Syntax.parse ["и", "ки"] |
     throw (IO.userError "Не разобран контекст отрицательного ответа.")
@@ -3741,10 +3753,10 @@ private def checkRepeatedNegation (markdown : String) : IO Unit := do
     exercise Attempt.parse ["и", "мэру", "ло", "тэ", "о"] ["ки", "эт"]
     exercise (Directives.parse (some .one)) ["мо"] ["ки"]
     exercise (Directives.parse none) ["а", "мо"] ["ки"]
-    exercise Restriction.parse ["а", "бэло"] ["му", "ло", "ил", "куа", "и"]
+    exercise Restriction.parse ["а", "бу"] ["му", "ло", "ил", "куа", "и"]
     exercise Repetitions.parseModifiedMovement ["и"] ["ролу", "ки"]
     exercise (RepeatQuestions.parse [action]) [] ["ролу", "эм"]
-    exercise (RepeatQuestions.parse []) ["а", "бэло"] ["ролу", "му", "ло", "ил", "куа", "и", "эм"]
+    exercise (RepeatQuestions.parse []) ["а", "бу"] ["ролу", "му", "ло", "ил", "куа", "и", "эм"]
     exercise (fun words => TransferAnswers.readQuestion words) ["эмкуа", "а"] ["му", "лу", "ил"]
     exercise (Preference.parse none) ["им", "а", "ми"] ["нум"]
     exercise (Preference.parse none) ["им", "а", "ми", "тэ", "о"] ["нум", "на", "ли", "ки", "эт"]
@@ -3768,7 +3780,7 @@ private def checkRepeatedNegation (markdown : String) : IO Unit := do
     Quantifiers.parse ["ам", "ир", "пи", "ли", "ли", "а"] == none)
     "Пара ли перед именной группой требует квантора."
   require ((Repetitions.parseModifiedMovement ["и", "ли", "ролу", "ли", "ки"]).isNone &&
-    (RepeatQuestions.parse [] ["а", "бэло", "ли", "ролу", "ли", "му", "ло", "ил", "куа", "и", "эм"]).isNone)
+    (RepeatQuestions.parse [] ["а", "бу", "ли", "ролу", "ли", "му", "ло", "ил", "куа", "и", "эм"]).isNone)
     "Ролу разделяет два ли. Отрицание допустимо только до ролу."
   require (PolarityAnswers.readReply (some asked) ["ли"] == some { asked with negative := true } &&
     (PolarityAnswers.readReply (some asked) ["ли", "ли"]).isNone)

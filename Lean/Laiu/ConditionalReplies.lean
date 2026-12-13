@@ -127,7 +127,7 @@ theorem short_condition_has_distinct_boundaries (address : Directives.Addressee)
       Phonology.sharedConsonantBoundaries (Preference.short address) = [] := by
   cases address <;> decide
 
-private def onlyWater := readQuestionedAction [] ["а", "му", "лу", "ил", "бэло", "куа", "и", "эм"]
+private def onlyWater := readQuestionedAction [] ["а", "му", "лу", "ил", "бу", "куа", "и", "эм"]
 private def requestWater := readQuestionedAction [] ["а", "му", "лу", "ил", "куа", "и", "эм"]
 
 example : read onlyWater ["ли", "им", "а", "ми"] = none := by decide

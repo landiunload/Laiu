@@ -5,7 +5,7 @@ namespace Laiu.Restriction
 
 open Syntax TransferAnswers
 
-def marker : String := "бэло"
+def marker : String := "бу"
 
 inductive Scope where
   | actor | action | item | source | recipient

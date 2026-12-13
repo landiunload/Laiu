@@ -275,10 +275,12 @@ example : parseAddressed (some .one) ["у", "ки", "эм"] = some (goQuestion .
 example : parseAddressed (some .group) ["аа", "ки", "эм"] = some (goQuestion .youPlural) := by decide
 
 example : parseAddressed (some .polite) ["ааа", "ки", "эм"] = some (goQuestion .polite) := by decide
-example : parseAddressed (some .one) ["би", "и", "эм"] =
+example : (parse ["а", "би", "и", "эм"]).isSome = true ∧
+    parseAddressed (some .one) ["би", "и", "эм"] =
     parse ["а", "би", "и", "эм"] := by decide
 example : (parse ["а", "ли", "би", "ло", "и", "эм"]).isSome = true := by decide
-example : parseAddressed (some .one) ["бис", "и", "эм"] =
+example : (parse ["а", "бис", "и", "эм"]).isSome = true ∧
+    parseAddressed (some .one) ["бис", "и", "эм"] =
     parse ["а", "бис", "и", "эм"] := by decide
 example : (parse ["а", "ли", "бис", "ло", "и", "эм"]).isSome = true := by decide
 example : parse ["а", "бис", "эм"] = none := by decide

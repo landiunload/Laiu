@@ -200,14 +200,14 @@ example : compact (readQuestion ["эмэн", "а", "ли", "ролу", "кэ", "
     ["и", "ли", "ролу", "кэ", "ло", "вус", "эн", "у", "куа", "о"] = ["у"] := by decide
 example : recover (readQuestion ["эмкуа", "а", "ролу", "му", "лу", "ил"]) ["амэ"] =
     some ["и", "ролу", "му", "лу", "ил", "куа", "аа"] := by decide
-example : recover (readQuestion ["эмкуа", "ролу", "му", "лу", "ил", "бэло"] (some .one)) ["а"] =
-    some ["и", "ролу", "му", "лу", "ил", "бэло", "куа", "а"] := by decide
-example : recover (readQuestion ["эмкуа", "бэло", "ролу", "му", "лу", "ил"] (some .one)) ["а"] =
-    some ["и", "ролу", "му", "лу", "ил", "куа", "а", "бэло"] := by decide
-example : compactQuestion (some .one) ["эмкуа", "а", "бэло", "му", "ил"] =
-    ["эмкуа", "а", "бэло", "му", "ил"] := by decide
-example : compactQuestion (some .one) ["эмкуа", "бэло", "а", "му", "ил"] =
-    ["эмкуа", "бэло", "му", "ил"] := by decide
-example : readQuestion ["эмкуа", "бэло", "а", "му", "ил", "бэло"] = none := by decide
+example : recover (readQuestion ["эмкуа", "ролу", "му", "лу", "ил", "бу"] (some .one)) ["а"] =
+    some ["и", "ролу", "му", "лу", "ил", "бу", "куа", "а"] := by decide
+example : recover (readQuestion ["эмкуа", "бу", "ролу", "му", "лу", "ил"] (some .one)) ["а"] =
+    some ["и", "ролу", "му", "лу", "ил", "куа", "а", "бу"] := by decide
+example : compactQuestion (some .one) ["эмкуа", "а", "бу", "му", "ил"] =
+    ["эмкуа", "а", "бу", "му", "ил"] := by decide
+example : compactQuestion (some .one) ["эмкуа", "бу", "а", "му", "ил"] =
+    ["эмкуа", "бу", "му", "ил"] := by decide
+example : readQuestion ["эмкуа", "бу", "а", "му", "ил", "бу"] = none := by decide
 
 end Laiu.TransferAnswers

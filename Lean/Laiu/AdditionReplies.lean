@@ -142,10 +142,10 @@ private def yesterday : Clause := .movement ⟨.man, true, .neutral, .go, .past,
 #guard (recover [yesterday] ["на", "куа", "и"]).isNone
 #guard (compact [yesterday] (.movement ⟨.speaker, true, .neutral, .go, .future, false, none⟩)).isNone
 #guard (recover [.movement ⟨.inclusive, false, .neutral, .go, .future, false, none⟩] ["на", "и"]).isNone
-#guard ((Clause.parse ["у", "му", "ло", "ил", "бэло", "куа", "о"]).bind fun before =>
+#guard ((Clause.parse ["у", "му", "ло", "ил", "бу", "куа", "о"]).bind fun before =>
   (recover [before] ["на", "куа", "и"]).map full) ==
-  some ["на", "у", "му", "ло", "ил", "бэло", "куа", "и"]
-#guard ((Clause.parse ["у", "му", "ло", "ил", "куа", "о", "бэло"]).bind fun before =>
+  some ["на", "у", "му", "ло", "ил", "бу", "куа", "и"]
+#guard ((Clause.parse ["у", "му", "ло", "ил", "куа", "о", "бу"]).bind fun before =>
   recover [before] ["на", "куа", "и"]).isNone
 
 end Laiu.AdditionReplies

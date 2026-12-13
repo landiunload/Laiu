@@ -130,4 +130,16 @@ example : (match parse ["и", "ми", "тэ", "ву", "на", "нум", "эт", 
   | some c => c.members.length == 2
   | none => false) = true := by decide
 
+-- An explicit clear pronoun must not become an omitted subject.
+example : (match parse ["и", "мил", "а", "на", "имэ", "тим", "о"] with
+  | some c => subjectOf c.first == .speaker &&
+      subjectOf c.second == .we &&
+      parse c.renderShared == some c &&
+      c.renderShared == ["и", "мил", "а", "на", "ии", "тим", "о"]
+  | none => false) = true := by decide
+example : (match parse ["имэ", "тим", "о", "на", "ии", "рэл", "а"] with
+  | some c => c.renderShared == ["ии", "тим", "о", "на", "рэл", "а"] &&
+      parse c.renderShared == some c
+  | none => false) = true := by decide
+
 end Laiu.FlatSpeech

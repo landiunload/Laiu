@@ -10,7 +10,7 @@ const voice = read("Lean/Laiu/Voice.lean");
 const dictionary = read("Лексика.md");
 
 const approved = ["би", "бис"];
-assert.equal(activeRoots.length, 188);
+assert.equal(activeRoots.length, 190);
 assert.equal(activeVs.length, 32);
 assert(approved.every(word => activeRoots.filter(root => root === word).length === 1));
 assert(approved.every(word => activeVs.filter(verb => verb === word).length === 1));
@@ -28,8 +28,15 @@ const family = approved.flatMap(root => [root, ...suffix.flatMap(suffix => [root
 assert.equal(family.length, 26);
 assert.equal(new Set(family).size, family.length);
 assert(family.every(word => !inv.includes(word)));
-assert.equal(activeInv.length, 813);
+assert.equal(activeInv.length, 819);
 assert(family.every(word => activeInv.includes(word)));
+
+const nouns = ["бэ", "бэам", "бэлун", "мон", "монам", "монун"];
+assert.deepEqual(new Set(activeInv), new Set([
+  ...inv.filter(word => word !== "бэло"), ...family, ...nouns, "бу"
+]));
+assert(!activeRoots.includes("бэло"));
+for (const word of ["бэ", "мон", "бу"]) assert(activeRoots.includes(word));
 
 const sound = words => words.join("").replace(/(.)\1+/gu, "$1");
 const devoice = words => words.map(word => word.replaceAll("б", "п"));
@@ -44,7 +51,16 @@ assert.equal(sound(listening.map(word => word.replace(/с(?=$)/u, ""))), sound(h
 const mergedPairs = [...letters].flatMap(source => [...letters]
   .filter(target => source < target && new Set(activeInv.map(word => word.replaceAll(source, target))).size < activeInv.length)
   .map(target => source + target));
-assert.equal(mergedPairs.length, 100);
+assert.equal(mergedPairs.length, 102);
+const safePairs = [...letters].flatMap(a => [...letters]
+  .filter(b => a < b && !mergedPairs.includes(a + b)).map(b => a + b));
+assert.deepEqual(safePairs.sort(), ["оп", "пу", "су"]);
+for (const [source, target, left, right] of [
+  ["б", "э", "бэ", "ээ"], ["б", "э", "бу", "эу"], ["б", "у", "бу", "уу"]
+]) {
+  assert(activeInv.includes(left) && activeInv.includes(right) && left !== right);
+  assert.equal(left.replaceAll(source, target), right.replaceAll(source, target));
+}
 
 console.log(JSON.stringify({roots: activeRoots.length, verbs: activeVs.length, family,
   inventory: activeInv.length, mergingPairs: mergedPairs.length}));

@@ -1,0 +1,352 @@
+{
+  "base": "7c36c239e75ccca8b3af457a1b7f68176187d00e",
+  "note": "Hand-annotated expected roles; frame IDs zero-based in opening order. A reference annotation is role:targetFrameId:oneBasedRelativeDepth. Source-null cases are constructed tests, not previously documented examples. Category describes the input as a whole; nominal and conditional fragments must not be rejected simply because a clause parser lacks support.",
+  "cases": [
+    {
+      "id": "R01",
+      "source": "Вложенные предложения.md",
+      "text": "ир тэ тэр пи ло ну эт ки лу",
+      "category": "clause",
+      "frames": [
+        "relative:ир"
+      ],
+      "refs": [
+        "subject:0:1"
+      ],
+      "meaning": "Человек, который видел луну, пойдёт."
+    },
+    {
+      "id": "R02",
+      "source": "Вложенные предложения.md",
+      "text": "ир тэ а пи ло тэр эт ки лу",
+      "category": "clause",
+      "frames": [
+        "relative:ир"
+      ],
+      "refs": [
+        "object:0:1"
+      ],
+      "meaning": "Человек, которого ты видел, пойдёт."
+    },
+    {
+      "id": "R03",
+      "source": "Вложенные предложения.md",
+      "text": "тив тэ и ки ло ин тэр эт",
+      "category": "nominal",
+      "frames": [
+        "relative:тив"
+      ],
+      "refs": [
+        "location:0:1"
+      ],
+      "meaning": "Сад, в котором я гулял."
+    },
+    {
+      "id": "R04",
+      "source": "Вложенные предложения.md",
+      "text": "тив тэ и ки ло ка куа тэр эт",
+      "category": "nominal",
+      "frames": [
+        "relative:тив"
+      ],
+      "refs": [
+        "direction:0:1"
+      ],
+      "meaning": "Сад, до которого я дошёл."
+    },
+    {
+      "id": "R05",
+      "source": "Вложенные предложения.md",
+      "text": "ир тэ и му ил куа тэр эт",
+      "category": "nominal",
+      "frames": [
+        "relative:ир"
+      ],
+      "refs": [
+        "recipient:0:1"
+      ],
+      "meaning": "Человек, которому я даю воду."
+    },
+    {
+      "id": "R06",
+      "source": "Вложенные предложения.md",
+      "text": "ир тэ ии пи тэр эт",
+      "category": "nominal",
+      "frames": [
+        "relative:ир"
+      ],
+      "refs": [
+        "object:0:1"
+      ],
+      "meaning": "Человек, которого мы видим."
+    },
+    {
+      "id": "R07",
+      "source": "Вложенные предложения.md",
+      "text": "ир тэ тэр тиа пи эт",
+      "category": "nominal",
+      "frames": [
+        "relative:ир"
+      ],
+      "refs": [
+        "subject:0:1"
+      ],
+      "meaning": "Человек, который начинает видеть."
+    },
+    {
+      "id": "R08",
+      "source": "Вложенные предложения.md",
+      "text": "ир тэ тэр пи иру тэ тэр мил тэр кити эт эт",
+      "category": "nominal",
+      "frames": [
+        "relative:ир",
+        "relative:иру"
+      ],
+      "refs": [
+        "subject:0:1",
+        "subject:1:1",
+        "object:0:2"
+      ],
+      "meaning": "Человек, который видит ребёнка, любящего этого человека."
+    },
+    {
+      "id": "R09",
+      "source": "Вложенные предложения.md",
+      "text": "и пи ир тэ тэр ки ин тив тэ а пи ло тэр эт эт",
+      "category": "clause",
+      "frames": [
+        "relative:ир",
+        "relative:тив"
+      ],
+      "refs": [
+        "subject:0:1",
+        "object:1:1"
+      ],
+      "meaning": "Я вижу человека, который гуляет в саду, который ты видел."
+    },
+    {
+      "id": "R10",
+      "source": "Проверка синтаксиса.md",
+      "text": "том ри ирам тэ а тал мил тэр эт",
+      "category": "clause",
+      "frames": [
+        "relative:ирам"
+      ],
+      "refs": [
+        "object:0:1"
+      ],
+      "meaning": "Вот эти — люди, которых тебе можно любить."
+    },
+    {
+      "id": "R11",
+      "source": "Вложенные предложения.md",
+      "text": "и та тэ а сум ил эт",
+      "category": "clause",
+      "frames": [
+        "content"
+      ],
+      "refs": [],
+      "meaning": "Я знаю, что у тебя есть вода."
+    },
+    {
+      "id": "R12",
+      "source": "Вложенные предложения.md",
+      "text": "о мит ло ка тэ у ки лу эт",
+      "category": "clause",
+      "frames": [
+        "content"
+      ],
+      "refs": [],
+      "meaning": "Она сказала, что он пойдёт."
+    },
+    {
+      "id": "R13",
+      "source": "Вложенные предложения.md",
+      "text": "и ми тэ а ки эт",
+      "category": "clause",
+      "frames": [
+        "dependent"
+      ],
+      "refs": [],
+      "meaning": "Я хочу, чтобы ты пошёл."
+    },
+    {
+      "id": "R14",
+      "source": "Вложенные предложения.md",
+      "text": "и ми ло тэ ву на нум эт",
+      "category": "clause",
+      "frames": [
+        "dependent"
+      ],
+      "refs": [],
+      "meaning": "Я хотел есть и пить."
+    },
+    {
+      "id": "R15",
+      "source": "Вложенные предложения.md",
+      "text": "и та тэ эмкуа а ки лу эт",
+      "category": "clause",
+      "frames": [
+        "content"
+      ],
+      "refs": [],
+      "meaning": "Я знаю, куда ты пойдёшь."
+    },
+    {
+      "id": "R16",
+      "source": "Вложенные предложения.md",
+      "text": "и та тэ у ки эм эт",
+      "category": "clause",
+      "frames": [
+        "content"
+      ],
+      "refs": [],
+      "meaning": "Я знаю, идёт ли он."
+    },
+    {
+      "id": "R17",
+      "source": "Вложенные предложения.md",
+      "text": "а та тэ у ки эм эт эм",
+      "category": "clause",
+      "frames": [
+        "content"
+      ],
+      "refs": [],
+      "meaning": "Ты знаешь, идёт ли он?"
+    },
+    {
+      "id": "R18",
+      "source": "Вложенные предложения.md",
+      "text": "и ки риа тэ а ки на у ки эт",
+      "category": "clause",
+      "frames": [
+        "connector"
+      ],
+      "refs": [],
+      "meaning": "Я иду, потому что ты идёшь и он идёт."
+    },
+    {
+      "id": "R19",
+      "source": "Вложенные предложения.md",
+      "text": "и ки риа тэ а ки эт на у ки",
+      "category": "clause",
+      "frames": [
+        "connector"
+      ],
+      "refs": [],
+      "meaning": "Я иду, потому что ты идёшь, и он тоже идёт."
+    },
+    {
+      "id": "R20",
+      "source": "Вложенные предложения.md",
+      "text": "там си тэ и на о эт",
+      "category": "nominal",
+      "frames": [
+        "possessors"
+      ],
+      "refs": [],
+      "meaning": "Наш с ней общий дом."
+    },
+    {
+      "id": "R21",
+      "source": "Модальность.md",
+      "text": "им а ми тэ ки на тэ тэ мил эт лэ эу но эт эт",
+      "category": "conditional",
+      "frames": [
+        "dependent",
+        "connector",
+        "group"
+      ],
+      "refs": [],
+      "meaning": "Если хочешь идти и вдобавок любить сейчас или спать."
+    },
+    {
+      "id": "R22",
+      "source": null,
+      "text": "и пи ир тэ тэр та тэ а пи тэр эт эт",
+      "category": "clause",
+      "frames": [
+        "relative:ир",
+        "content"
+      ],
+      "refs": [
+        "subject:0:1",
+        "object:0:1"
+      ],
+      "meaning": "Я вижу человека, который знает, что ты видишь его."
+    },
+    {
+      "id": "R23",
+      "source": null,
+      "text": "и пи ир тэ тэр пи ир тэ тэр мил тэр кити эт эт",
+      "category": "clause",
+      "frames": [
+        "relative:ир",
+        "relative:ир"
+      ],
+      "refs": [
+        "subject:0:1",
+        "subject:1:1",
+        "object:0:2"
+      ],
+      "meaning": "Я вижу человека, который видит другого человека, любящего первого."
+    },
+    {
+      "id": "R24",
+      "source": null,
+      "text": "и пи ир тэ тэр та тэ а пи иру тэ тэр мил тэр кити эт эт эт",
+      "category": "clause",
+      "frames": [
+        "relative:ир",
+        "content",
+        "relative:иру"
+      ],
+      "refs": [
+        "subject:0:1",
+        "subject:2:1",
+        "object:0:2"
+      ],
+      "meaning": "Я вижу человека, который знает, что ты видишь ребёнка, любящего этого человека."
+    },
+    {
+      "id": "R25",
+      "source": null,
+      "text": "и пи ир тэ тэр кати мил а эт",
+      "category": "clause",
+      "frames": [
+        "relative:ир"
+      ],
+      "refs": [
+        "subject:0:1"
+      ],
+      "meaning": "Я вижу человека, который любит тебя."
+    }
+  ],
+  "invalid": [
+    {
+      "text": "тэр пи ну",
+      "reason": "unbound-relative-reference"
+    },
+    {
+      "text": "и пи ир тэ тэр пи ну эт эт",
+      "reason": "unmatched-close"
+    },
+    {
+      "text": "и пи ир тэ тэр нэ пи ну эт",
+      "reason": "zero-relative-depth"
+    },
+    {
+      "text": "и пи ир тэ тэр та тэ а пи тэр кити эт эт",
+      "reason": "unbound-relative-reference",
+      "frames": [
+        "relative:ир",
+        "content"
+      ]
+    },
+    {
+      "text": "и пи ир тэ тэр пи ну",
+      "reason": "unclosed-frame",
+      "knownEnd": false
+    }
+  ]
+}

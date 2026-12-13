@@ -45,6 +45,8 @@ def readAnswer : List String → Option Answer
   | ["ли"] => some .deny
   | _ => none
 
+example : readAnswer ["ла"] = some .confirm ∧ readAnswer ["ли"] = some .deny := by decide
+
 inductive ActionAspect where
   | ordinary | again | continuing
   deriving DecidableEq, Repr
@@ -111,6 +113,8 @@ example : (readQuestionedAction [] ["а", "ки", "эм"]).isSome = true := by d
 example : (readQuestionedActionAddressed (some .one) [] ["ки", "эм"]).isSome = true ∧
     readQuestionedActionAddressed (some .one) [] ["ки", "эм"] =
       readQuestionedAction [] ["а", "ки", "эм"] := by decide
+example : readQuestionedAction [] ["а", "бис", "эм"] = none ∧
+    readQuestionedActionAddressed (some .one) [] ["бис", "эм"] = none := by decide
 example : (readQuestionedActionAddressed (some .one) [] ["ки", "эм"]).isSome = true := by decide
 example : (readQuestionedActionAddressed (some .one) [] ["ли", "ки", "эм"]).isSome = true ∧
     readQuestionedActionAddressed (some .one) [] ["ли", "ки", "эм"] =

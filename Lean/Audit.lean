@@ -1588,7 +1588,7 @@ private def checkVoiceProfiles : IO Unit := do
   let places : List (Option (Syntax.Relation × Syntax.Place)) :=
     [none, some (.source, .house), some (.location, .house), some (.direction, .house)]
   let clauses : List Voice.Clause :=
-    [Voice.Verb.see, .build, .love].flatMap fun verb =>
+    [Voice.Verb.see, .hear, .listen, .build, .love].flatMap fun verb =>
     [false, true].flatMap fun negative =>
     [Syntax.Phase.neutral, .starts, .stops].flatMap fun phase =>
     [Syntax.Time.implicit, .past, .present, .future].flatMap fun time =>
@@ -2564,7 +2564,7 @@ private def checkDialogueTurns (markdown : String) : IO Unit := do
   IO.println s!"Смена говорящего: {rows.length} диалогов, убрано слов — {saved}."
 
 private def checkBinding (voice : String) : IO Unit := do
-  let verbs : List Voice.Verb := [.see, .build, .love, .know]
+  let verbs : List Voice.Verb := [.see, .hear, .listen, .build, .love, .know]
   let mut accepted := 0
   let mut rejected := 0
   for p in Syntax.Person.all do
@@ -3646,7 +3646,7 @@ private def checkQuantifiedClauses (markdown : String) : IO Unit := do
   let mut saved := 0
   let mut smoother := 0
   for passive in [false, true] do
-    for verb in [Voice.Verb.see, .build, .love] do
+    for verb in [Voice.Verb.see, .hear, .listen, .build, .love] do
       for time in [Syntax.Time.implicit, .past, .future] do
         for agent in names do
           for patient in [all, someone, .none] do
@@ -3815,7 +3815,7 @@ private def checkQuantifiedNegation (markdown : String) : IO Unit := do
   let mut voiceShorter := 0
   let mut voiceSaved := 0
   for passive in [false, true] do
-    for verb in [Voice.Verb.see, .build, .love] do
+    for verb in [Voice.Verb.see, .hear, .listen, .build, .love] do
       for time in [Syntax.Time.implicit, .past, .future] do
         for (written, opposite) in [(Quantifiers.Quantity.some, Quantifiers.Quantity.none), (.none, .some)] do
           for noun in ["ир", "там", "тив", "вус"] do
@@ -3961,7 +3961,7 @@ private def checkQuantifiedAgreements (markdown : String) : IO Unit := do
           | .quantified (.participation .all) _ _ => [false, true]
           | _ => [false]
         for jointly in groupings do
-          for verb in [Voice.Verb.see, .build, .love, .know] do
+          for verb in [Voice.Verb.see, .hear, .listen, .build, .love, .know] do
             for time in [Syntax.Time.implicit, .past] do
               for negative in [false, true] do
                 let spatial := if time == .past then some (Syntax.Relation.location, Syntax.Place.garden) else none
@@ -3995,7 +3995,7 @@ private def checkQuantifiedAgreements (markdown : String) : IO Unit := do
                         "Короткий ответ меняет область вопроса, участников или благодарность."
                       answers := answers + 1
 
-  require (questions == 11040 && answers == 44160 && rejected == 192)
+  require (questions == 16560 && answers == 66240 && rejected == 288)
     "Сверь матрицу вопросов с двумя участниками и отрицательные пробы."
   let soon := PolarityAnswers.readQuestionedAction [] ["лулу", "ам", "ир", "пи", "а", "эм"]
   let final := PolarityAnswers.readQuestionedAction [] ["ам", "ир", "пи", "а", "лулу", "эм"]

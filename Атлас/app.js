@@ -2,12 +2,13 @@
 const $=id=>document.getElementById(id);
 const read=k=>{try{return localStorage.getItem('laiu.'+k)}catch{}};
 const save=(k,v)=>{try{localStorage.setItem('laiu.'+k,v)}catch{}};
-let english=read('language')==='en', tab='map', start='',path=[],alternative=[],filter='',cursor=0;
+let english=read('language')==='en', tab='net', start='',path=[],alternative=[],filter='',cursor=0,net;
 const t=(ru,en)=>english?en:ru;
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const labels={
  repeat:'Повтор|Repeated sign',
- map:'Карта|Map', signs:'Буквы|Letters', dictionary:'Слова|Words', senses:'Смыслы|Meanings', names:'Имена|Names',
+ net:'Граф|Graph', map:'Карточка|Card', signs:'Буквы|Letters', dictionary:'Слова|Words', senses:'Смыслы|Meanings', names:'Имена|Names',
+ change:'Одна замена|One substitution',length:'Долгота|Vowel length',
  word:'Слово|Word',letter:'Буква|Letter',image:'Образ|Image',ipa:'Звук МФА|IPA sound',tie:'Связка|Ligature',
  theme:'Раздел|Category',field:'Тема|Topic',motif:'Сочетание|Motif',affix:'Формант|Word building',
  symbol:'Знак|Sign',shape:'Основа знака|Sign based on',extension:'Расширение|Extended sign',
@@ -28,24 +29,35 @@ const all=[...nodes.values()];
 let initial;try{initial=decodeURIComponent(location.hash.slice(1))}catch{}
 const trail=[nodes.has(initial)?initial:'мэли'];
 const current=()=>nodes.get(trail[cursor]);
-function choose(id){
+function choose(id,source='search'){
   if(start){
-    path=route(start,id);
-    alternative=route(start,id,true);
+    path=route(start,id,false,tab==='net'?net?.allows:undefined);
+    alternative=route(start,id,true,tab==='net'?net?.allows:undefined);
+    if(!path.length&&tab==='net'){net.noRoute(id);return}
     start='';
   }else path=[];
   if(current().id!==id){trail.splice(++cursor);trail.push(id)}
-  tab='map';filter='';render();
+  tab=tab==='map'?'map':'net';filter='';render(source);
 }
-function render(){
+function render(source){
   const n=current();
   $('results').hidden=true;$('find').value='';
   document.documentElement.lang=english?'en':'ru';
   $('lang').textContent=t('EN','RU');
   $('find').placeholder=start?t('С чем связать?','Connect to…'):t('Слово, образ, звук…','Word, image, sound…');
   $('find').setAttribute('aria-label',$('find').placeholder);
-  $('nav').innerHTML=['map','signs','dictionary','senses','names'].map(k=>'<button data-tab="'+k+'" class="'+(k===tab?'on':'')+'">'+tr(k)+'</button>').join('');
-  $('view').innerHTML=tab==='map'?map(n):browse();
+  $('nav').innerHTML=['net','map','signs','dictionary','senses','names'].map(k=>'<button data-tab="'+k+'" class="'+(k===tab?'on':'')+'">'+tr(k)+'</button>').join('');
+  $('atlas').hidden=tab!=='net';
+  document.documentElement.classList.toggle('network',tab==='net');
+  $('view').innerHTML=tab==='net'?'':tab==='map'?map(n):browse();
+  if(tab==='net'){
+    net??=window.createNetwork({$,t,esc,tr,kind,gloss,glyph,choose,accent,chip,
+      connect(){start=start?'':current().id;path=[];render();if(start)$('find').focus()},
+      card(){tab='map';render()},
+      clear(){path=[];start='';render()},
+      move(step){cursor+=step;path=[];start='';render('search')}});
+    net.show(n,{start,path,alternative,cursor,total:trail.length,source});
+  }
   try{history.replaceState(null,'','#'+encodeURIComponent(n.id))}catch{}
   window.scrollTo(0,0);
   observer.disconnect();
@@ -54,7 +66,7 @@ function render(){
   requestAnimationFrame(draw);
 }
 const left=['base','operator','component','standard','repeat','letter','part','shape','symbol','image','motif','evokes','tie'];
-const right=['homograph','clear','opposite','related','field','derived','combination','example','member','contains','extension','theme','affix','joined'];
+const right=['homograph','clear','opposite','related','field','derived','combination','example','member','contains','extension','theme','affix','joined','length','change'];
 function branch(edges){
   return '<div class="branch">'+edges.map(e=>row(nodes.get(e.id),e.rel)).join('')+'</div>';
 }
@@ -156,7 +168,7 @@ document.addEventListener('click',e=>{
   if(!e.target.closest('.search'))$('results').hidden=true;
   if(!b)return;
   if(b.dataset.id)return choose(b.dataset.id);
-  if(b.dataset.tab){tab=b.dataset.tab;filter=''}
+  if(b.dataset.tab){tab=b.dataset.tab;filter='';start=''}
   if(b.dataset.group!==undefined)filter=b.dataset.group;
   if(b.id==='lang'){
     const query=$('find').value;
@@ -176,7 +188,7 @@ document.addEventListener('click',e=>{
   if(['prev','next'].includes(b.id)){cursor+=b.id==='next'?1:-1;path=[];start=''}
   render();if(start&&tab==='map')$('find').focus();
 });
-function typeface(){document.documentElement.style.setProperty('--font',$('font').value);draw()}
+function typeface(){document.documentElement.style.setProperty('--font',$('font').value);draw();net?.redraw()}
 $('font').onchange=()=>{save('font',$('font').value);typeface()};
 if(['Hand','Laiu','Compact'].includes(read('font')))$('font').value=read('font');
 typeface();render();

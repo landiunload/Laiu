@@ -4,6 +4,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Laiu · Карта смыслов / Meaning map</title>
 <link rel="stylesheet" href="atlas.css">
+<link rel="stylesheet" href="network.css">
 </head><body>
 <header>
 <div class="brand"><b class="glyph">лаиу</b> Laiu</div>
@@ -12,6 +13,19 @@
 <button id="lang" title="Русский / English"></button>
 </header>
 <nav id="nav"></nav>
+<div id="atlas" hidden>
+  <div id="toolbar"></div>
+  <div id="workbench">
+    <div id="viewport">
+      <canvas id="sky" tabindex="0"></canvas>
+      <div id="hint" hidden></div>
+      <div id="layers" hidden></div>
+      <div id="hud"></div>
+      <div id="tools"></div>
+    </div>
+    <aside id="inspector"></aside>
+  </div>
+</div>
 <main id="view"></main>
-<script src="data.js"></script><script src="graph.js"></script><script src="app.js"></script>
+<script src="data.js"></script><script src="graph.js"></script><script src="layout.js"></script><script src="render.js"></script><script src="network.js"></script><script src="app.js"></script>
 </body></html>

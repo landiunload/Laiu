@@ -49,6 +49,7 @@ jobs:
             echo "Checking $test"
             node "$test" > /dev/null
           done
+          node checks/check_perception_roots.mjs
       - name: Replay the compiled proofs
         working-directory: Lean
         run: |

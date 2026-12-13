@@ -16,7 +16,7 @@ for(const v of verbs)for(const neg of [[],["ли"]])for(const time of [[],["ло
  const w=[...neg,v,...time,v],h=named.get(sound(w));continuingCount++;
  if(h)hits.push({continuing:w.join(" "),other:h});
 }
-assert.equal(simpleCount,2880);assert.equal(continuingCount,240);
+assert.equal(simpleCount,3072);assert.equal(continuingCount,256);
 assert.deepEqual(hits,[{continuing:"ро лу ро",other:["ролу ро"]},{continuing:"ли ро лу ро",other:["ли ролу ро"]}]);
 for(const h of hits)assert(!named.has(sound(["тэ",...h.continuing.split(" "),"эт"])));
 console.log(JSON.stringify({verbs:verbs.length,simpleCount,continuingCount,hits},null,2));

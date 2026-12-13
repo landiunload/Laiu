@@ -24,10 +24,10 @@ for(const [mode,profile] of Object.entries(modes)){
  }
  results.push({mode,collisions:collisions.length,ur:collisions.filter(x=>["ур","урам"].includes(x.o)).length,frameConflicts:collisions.filter(x=>x.frameConflicts.length).length,markedConflicts:collisions.filter(x=>x.markedConflicts.length).length,selected,examples:collisions});
 }
-assert.equal(nouns.length,434);
-assert.equal(eligible.length,19);
-assert.deepEqual(results.map(x=>x.collisions),[52,61,89,53,0]);
+assert.equal(nouns.length,458);
+assert.equal(eligible.length,21);
+assert.deepEqual(results.map(x=>x.collisions),[56,65,93,57,0]);
 assert.equal(results[2].markedConflicts,3);
 assert(results.every(x=>x.frameConflicts===0&&x.selected.unresolved===0));
-assert.equal(results[0].ur,38);
+assert.equal(results[0].ur,42);
 console.log(JSON.stringify({nouns:nouns.length,eligible,results},null,2));

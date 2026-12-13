@@ -82,8 +82,8 @@ def clarify (words : List String) : List String := words.map clarifyWord
 theorem normalize_clarifyWord (word : String) :
     normalizeWord (clarifyWord word) = normalizeWord word := by
   by_cases h : normalizeWord (proposedClear word) = normalizeWord word
-  · rw [clarifyWord, if_pos h, h]
-  · rw [clarifyWord, if_neg h]
+  · rw [clarifyWord, ite_eq_left h, h]
+  · rw [clarifyWord, ite_eq_right h]
 
 /-- Clear rendering preserves the normalized token sequence, not merely its length. -/
 theorem normalize_clarify (words : List String) :

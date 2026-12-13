@@ -245,6 +245,27 @@ def Utterance.compact? (u : Utterance) : Option (List String) :=
   else if parseFinishedUtterance u.render = some u then some u.render
   else none
 
+/-- Optional clear speech rendering. The compact token count is retained;
+    release the alternative only after recovering the complete utterance. -/
+def Utterance.compactClear? (u : Utterance) : Option (List String) := do
+  let words ← u.compact?
+  let clear := Pronouns.clarify words
+  if parseFinishedUtterance clear == some u then some clear else none
+
+theorem clear_compact_recovers {u : Utterance} {words : List String}
+    (h : u.compactClear? = some words) : parseFinishedUtterance words = some u := by
+  unfold Utterance.compactClear? at h
+  cases compact : u.compact? with
+  | none => simp [compact] at h
+  | some original =>
+    simp only [compact, Option.bind_some] at h
+    split at h
+    · rename_i accepted
+      have eq := Option.some.inj h
+      rw [← eq]
+      simpa using accepted
+    · contradiction
+
 theorem utterance_compact_recovers {u : Utterance} {words : List String}
     (h : u.compact? = some words) : parseFinishedUtterance words = some u := by
   unfold Utterance.compact? at h
@@ -402,5 +423,9 @@ example : (parseFinishedUtterance ["имэ", "та", "тэ", "омэ", "ки", "
     true := by decide
 example : parse ["и", "тим", "имэ", "амэ"] = none := by decide
 example : parse ["имэ", "та", "эт", "а", "ки"] = none := by decide
+
+example : (match parseFinishedUtterance ["ии", "та", "тэ", "оо", "ки", "эм"] with
+  | some u => u.compactClear? == some ["имэ", "та", "тэ", "омэ", "ки", "эм"]
+  | none => false) = true := by decide
 
 end Laiu.EmotionalContent

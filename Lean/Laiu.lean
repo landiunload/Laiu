@@ -6,6 +6,8 @@ import Laiu.Attribution
 import Laiu.Coordination
 import Laiu.ConditionalReplies
 import Laiu.Compositional
+import Laiu.CompoundExperiment
+import Laiu.CopularQuestions
 import Laiu.Deixis
 import Laiu.Dialogue
 import Laiu.Directives

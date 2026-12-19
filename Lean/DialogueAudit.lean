@@ -1479,12 +1479,132 @@ private def checkDailyWords : IO Unit := do
       phrases := ws :: phrases
     | _ => throw (IO.userError s!"malformed daily entry: {line}")
   requireCheck (entries.length == 137 && entries.eraseDups.length == entries.length &&
-    phrases.length == 24 && phrases.eraseDups.length == phrases.length && lines == 15)
+    phrases.length == 40 && phrases.eraseDups.length == phrases.length && lines == 21)
     s!"daily coverage: {entries.length} words, {phrases.length} phrases, {lines} examples"
   for (base, ops) in [("ари", ["-ун"]), ("вим", ["-л-", "-ун"]), ("ил", ["-ри"]),
       ("мэу", ["-ри", "-ам", "-ам"]), ("ко", ["-л-"]), ("мит", ["-ам"])] do
     requireCheck (dailyForm base ops).isNone s!"invalid chain accepted: {base} {ops}"
   IO.println s!"Daily vocabulary: {entries.length} words, {phrases.length} phrases, {lines} examples"
+
+open ObjectLocations in
+private def checkWhere (roots : List String) (cup onTable spoon bowl : List String) : IO Unit := do
+  let names := stock.toList.filter canonical ++ roots
+  let inventory := Std.HashSet.ofList names
+  let accepted : NounTest := inventory.contains
+  let back := fun qs ans => (recover accepted qs ans).map Fact.full
+  let inBowl := ["ин","сув"]
+  requireCheck (back [cup] onTable == some ["пулэ","ри","ба","тул"] &&
+    back [spoon] bowl == some ["вэс","ри","ин","сув"] &&
+    back [spoon] inBowl == some ["вэс","ри","ин","сув"] &&
+    back [spoon] onTable == some ["вэс","ри","ба","тул"] &&
+    back [cup] ["тул"] == some ["пулэ","ри","ин","тул"] &&
+    back [cup,spoon] onTable == none && back [spoon,cup] bowl == none &&
+    back [] bowl == none && back [spoon,[]] bowl == none &&
+    back [[],spoon] bowl == none && back [spoon,["эмбо","а","ри"]] bowl == none &&
+    (recover canonical [spoon] bowl).isNone) "object reference, contact or trial leak"
+  for bad in [[], ["ин"], ["ба","ба"], ["куа","тул"], ["эн","тул"], ["мо"],
+      ["ни","сув","ло"], ["ин","сув","ба","тул"]] do
+    requireCheck (back [spoon] bad == none) s!"invalid location {bad}"
+  let times : List Syntax.Time := [.implicit,.past,.present,.future]
+  let positions : List Position := [.inside,.onTop,.above,.below]
+  let mut total := 0
+  for subject in roots do
+    for time in times do
+      let q : Topic := ⟨subject,time⟩
+      for landmark in roots do
+        for p in positions do
+          let f : Fact := ⟨q,p,landmark⟩
+          let full := f.full
+          let short := compact accepted [q.ask] full
+          requireCheck (short == f.short && recover accepted [q.ask] short == some f &&
+            short.length == (if p == .inside then 1 else 2) &&
+            wordCost short < wordCost full && (String.join short).length < (String.join full).length &&
+            compact accepted [q.ask,q.ask] full == short &&
+            compact accepted [] full == full) s!"location roundtrip {full}"
+          for other in times do
+            if time == other then continue
+            let wrong := {q with time := other}
+            requireCheck (compact accepted [wrong.ask] full == full &&
+              compact accepted [q.ask,wrong.ask] full == full &&
+              back [wrong.ask,q.ask] short == none) s!"wrong time in {full}"
+          total := total + 1
+  -- Same rules, no trial roots. Read the actual Obsidian examples.
+  let note ← IO.FS.readFile "../Слова на каждый день.md"
+  let mut examples : List Fact := []
+  for line in note.splitOn "\n" do
+    if !line.startsWith "> **`эмбо " then continue
+    let [_, question, _, brief, _, full, _] := line.splitOn "`" | throw (IO.userError line)
+    let qs := [((question.dropEnd 1).toString.splitOn " ")]
+    let reply := (brief.dropEnd 1).toString.splitOn " "
+    let some fact := readFull canonical (full.splitOn " ") | throw (IO.userError line)
+    requireCheck (compact canonical qs fact.full == reply && recover canonical qs reply == some fact)
+      s!"dictionary answer {line}"
+    examples := fact :: examples
+  let pairs := examples.eraseDups.length
+  requireCheck (pairs == 6 && pairs == examples.length && total == 1024) "location coverage"
+  -- One subject, all tenses for corrections, one default-present question.
+  -- Build both indexes from successful parses, never from expected translations.
+  let q : Topic := ⟨"со",.implicit⟩
+  let qs := [q.ask]
+  let mut fullOnly : Index := {}
+  let mut shortOnly : Index := {}
+  for n in names do
+    for p in positions do
+      for t in times do
+        let f : Fact := ⟨{q with time := t}, p,n⟩
+        let some r := readFull accepted f.full | throw (IO.userError s!"unparsed {f.full}")
+        requireCheck (r == f) s!"full reading {f.full}"
+        fullOnly := fullOnly.alter (heard f.full) (fun hits => some (r :: hits.getD []))
+      let f : Fact := ⟨q,p,n⟩
+      for ws in [f.short,f.marked].eraseDups do
+        let some r := recover accepted qs ws | throw (IO.userError s!"unparsed {ws}")
+        requireCheck (r == f) s!"short reading {ws}"
+        shortOnly := shortOnly.alter (heard ws) (fun hits => some (r :: hits.getD []))
+  let conflicts := fun (idx : Index) =>
+    idx.toList.filterMap fun (k,fs) => if (fs.map Fact.meaning).eraseDups.length > 1 then some k else none
+  let risky := ["ил","илам","или","илиам","ир","ирам","иру","ируам"]
+  let expected := heard ["со","ри","ни","кам"] :: risky.map (fun n => heard ["со","ри","ин",n])
+  let longConflicts := conflicts fullOnly
+  requireCheck (conflicts shortOnly == ["никам"] && longConflicts.length == expected.length &&
+    expected.all longConflicts.contains && names.length == 470 &&
+    shortOnly.size == 2349 && fullOnly.size == 7511) s!"revisit location collisions {longConflicts}"
+  let mut both := fullOnly
+  for (k,fs) in shortOnly do
+    both := both.alter k (fun hits => some (fs ++ hits.getD []))
+  requireCheck (both.size == fullOnly.size + shortOnly.size) "full / short overlap"
+  let mut words := 0
+  let mut letters := 0
+  let mut beats := 0
+  let mut shortLetters := 0
+  let mut shortBeats := 0
+  for n in names do
+    for p in positions do
+      let f : Fact := ⟨q,p,n⟩
+      let pick := suggest accepted qs both f
+      let standalone := suggest accepted [] fullOnly f
+      let expectedShort := match p,n with
+        | .inside,"никам" => f.marked
+        | .below,"кам" => f.explicitTime.full
+        | _,_ => f.short
+      let risk := expected.contains (heard f.full)
+      requireCheck (pick == some expectedShort &&
+        standalone == some (if risk then f.explicitTime.full else f.full))
+        s!"unsafe or excessive answer {f.full}, {pick}, {standalone}"
+      let some answer := pick | throw (IO.userError "missing spoken answer")
+      words := words + answer.length
+      letters := letters + (String.join f.full).length
+      beats := beats + wordCost f.full
+      shortLetters := shortLetters + (String.join answer).length
+      shortBeats := shortBeats + wordCost answer
+  requireCheck (words == 3294 && letters == 21704 && beats == 10644 &&
+    shortLetters == 13252 && shortBeats == 6418) "recheck answer costs in the reference"
+  IO.println s!"Location costs: {names.length * 16}/{words} words, {letters}/{shortLetters} letters, {beats}/{shortBeats} beats"
+  let water : Fact := ⟨q,.inside,"ил"⟩
+  requireCheck ((suggest accepted qs {} water).isNone &&
+    (suggest (fun _ => false) qs both water).isNone &&
+    heard water.full == heard ["со","ри","ни","ил"] &&
+    heard water.explicitTime.full != heard ["со","ри","лэ","ни","ил"]) "location safety"
+  IO.println s!"Object locations: {pairs} active dialogues, {total} trial facts, {names.length} nouns, {shortOnly.size} short and {fullOnly.size} full sound keys"
 
 /- These proposals stay outside Morphology.nouns and the active parser.
    Check families together, including the effect on previously intact words. -/
@@ -1550,7 +1670,7 @@ private def checkBreakfast : IO Unit := do
   for (discarded, split) in [("мэна", ["мэн","а"]), ("поми", ["пом","и"]), ("пэлу", ["пэ","лу"])] do
     requireCheck (String.join split == discarded && split.all (fun w => stock.contains w || roots.contains w))
       s!"recheck tentative split: {discarded}"
-  let [offer, yes, cup, onTable, spoon, inBowl, passBread] := turns
+  let [offer, yes, cup, onTable, spoon, bowl, passBread] := turns
     | throw (IO.userError "missing breakfast turns")
   for ws in turns do
     requireCheck (ws.all (fun w => stock.contains w || roots.contains w) &&
@@ -1558,15 +1678,7 @@ private def checkBreakfast : IO Unit := do
   requireCheck (offer == ["ми","мупу","эм"] && yes == ["ла","малу"] &&
     passBread == ["мо","му","пом","куа","и"] &&
     sharedVowelBoundaries ["ми","пулэ","эм"] == [("пулэ","эм")]) "breakfast request"
-  let restore := fun (question answer : List String) => match question, answer with
-    | ["эмбо", n, "ри"], [p, landmark] =>
-        if roots.contains n && roots.contains landmark && ["ин","ба"].contains p then
-          some [n,"ри",p,landmark] else none
-    | _, _ => none
-  requireCheck (restore cup onTable == some ["пулэ","ри","ба","тул"] &&
-    restore spoon inBowl == some ["вэс","ри","ин","сув"] &&
-    restore spoon onTable == some ["вэс","ри","ба","тул"] &&
-    (restore [] onTable).isNone) "wrong location or missing question"
+  checkWhere roots cup onTable spoon bowl
   IO.println s!"Breakfast trial: {existing.length} previous forms, {family.length} candidates, {turns.length} lines"
 
 def main : IO Unit := do

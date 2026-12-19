@@ -30,6 +30,7 @@ import Laiu.Morphology
 import Laiu.MorphemeSemantics
 import Laiu.Numbers
 import Laiu.NumberWords
+import Laiu.ObjectLocations
 import Laiu.OpenQuestions
 import Laiu.Particles
 import Laiu.Phonology

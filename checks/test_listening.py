@@ -308,6 +308,55 @@ class ListeningReportTests(TestCase):
             with self.assertRaisesRegex(ValueError, "идентификатор"):
                 check_voice(path, self.trial)
 
+    def test_locations_training_must_exclude_the_test_clips(self):
+        trial, predictions = load_listening_material(study="locations")
+        self.assertNotIn("audio", trial)
+        phrases = listening_phrases(trial)
+        self.assertEqual(len(phrases), 18)
+        self.assertEqual(phrases[:6], [item["phrase"] for item in trial["training"]])
+        self.assertTrue(set(phrases[:6]).isdisjoint(phrases[6:]))
+        self.assertEqual(list(predictions.values()), ["теряется"] + ["сохраняется"] * 5)
+        result = self.make_result({**trial, "audioSet": "e" * 64})
+        result.update(source="human", pace="natural")
+        # Older studies preview every tested clip. That would leak answers here.
+        with self.assertRaisesRegex(ValueError, "знакомства"):
+            check_result(result, trial)
+        result["familiarizationOrder"] = list(reversed(trial["training"]))
+        for invalid in [dict(version=4), dict(familiarizationOrder=trial["training"][:-1]),
+                        dict(source="synthetic", pace=None)]:
+            with self.assertRaises(ValueError):
+                check_result({**result, **invalid}, trial)
+        result["answers"][0]["plays"] = 2
+        result["answers"][3]["answer"] = "ил."
+        checked = check_result(result, trial)
+        self.assertEqual(tuple(map(len, checked)), (12, 16))
+        groups = {("human", result["audioSet"], "Милота", True, "natural"): [checked]}
+        report = "\n".join(render_report(trial, predictions, groups, set(), 0))
+        self.assertIn("только примеры с домом", report)
+        self.assertNotIn("услышать каждую фразу", report)
+        self.assertIn("| В воде · кратко | 0 | 0 | 1 | 0 |", report)
+        self.assertIn("| Ниже воды · кратко | 0 | 1 | 0 | 0 |", report)
+        self.assertIn("| В воде · пауза | 0 | 0 | 1 | 0 |", report)
+
+    def test_location_timing_uses_all_eight_same_meaning_comparisons(self):
+        trial, _ = load_listening_material(study="locations")
+        phrases = listening_phrases(trial)
+        audio = {phrase: pcm_fixture([0] + [900 + i] * 4 + [0]) for i, phrase in enumerate(phrases)}
+        digest = listening_fingerprint(audio, phrases, "fast")
+        with TemporaryDirectory() as folder:
+            path = Path(folder) / "fixture.json"
+            path.write_text(json.dumps(dict(version=1, phrases=phrases, pace="fast",
+                                            audioSet=digest, audio=audio)), encoding="utf-8")
+            timing = subprocess.check_output(
+                [sys.executable, "-X", "utf8", str(Path(__file__).with_name("report_listening.py")),
+                 "--locations", "--voice", str(path)], encoding="utf-8")
+            self.assertIn("Где камень? · замер без ответов слушателей", timing)
+            self.assertIn("| `со ри ин ил.` | 0 / 0 / 0 | 0 / 0 / 0 |", timing)
+            self.assertIn("| `со ри ни ил.` | 0 / 0 / 0 | 0 / 0 / 0 |", timing)
+            self.assertIn("Быстрый темп", timing)
+            self.assertEqual(timing.count("| 60 / 40 | 60 / 40 | +0 / +0 / +0 |"), 8)
+            self.assertNotIn("прозвищ", timing)
+
     def test_comfort_contrasts_scope_and_keeps_courtesy_in_both_lengths(self):
         trial, predictions = load_listening_material(study="comfort")
         phrases = listening_phrases(trial)
@@ -456,11 +505,20 @@ def pcm_fixture(levels, rate=1000):
     buffer = io.BytesIO()
     with wave.open(buffer, "wb") as wav:
         wav.setparams((1, 2, rate, 0, "NONE", "NONE"))
-        wav.writeframes(b"".join(struct.pack("<hh", n, -n) * (rate // 200) for n in levels))
+        # A 10 ms window at 44.1 kHz has 441 samples, including the odd one.
+        frames = round(rate / 100)
+        wav.writeframes(b"".join((struct.pack("<hh", n, -n) * ((frames + 1) // 2))[:frames * 2]
+                                 for n in levels))
     return "data:audio/wav;base64," + base64.b64encode(buffer.getvalue()).decode("ascii")
 
 
 class RecordingTimingTests(TestCase):
+    def test_internal_quiet_run_excludes_padding_and_varies_by_threshold(self):
+        for rate in (1000, 44100, 48000):
+            clip = measure(pcm_fixture([0]*6 + [1000, 0, 12, 45, 1000, 0, 1000] + [0]*7, rate))
+            self.assertEqual(clip.quiet_ms, (10, 20, 30))
+            self.assertEqual(measure(pcm_fixture([0, 1000, 0], rate)).quiet_ms, (0, 0, 0))
+
     def test_padding_is_trimmed_but_internal_pause_is_preserved(self):
         for rate in (1000, 48000):
             clip = measure(pcm_fixture([0, 0, 900, 0, 0, 700, 0], rate))

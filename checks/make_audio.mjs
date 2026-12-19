@@ -123,7 +123,19 @@ const comfort = meaningStudy(
   },
   "Разборчивость ответов на просьбу", "Милота ответов на просьбу",
 );
+const locationIntro = notes.split("\n### Знакомство с местом\n")[1]?.split("\n#", 1)[0] ?? "";
+const locations = meaningStudy(
+  {
+    file: "locations.js", global: "laiuLocations", study: "locations", recordingOnly: true,
+    primaryRating: "Милота",
+    studyNote: "Представьте, что вы спросили «Где камень?». Слушайте ответ и выбирайте место.",
+    training: [...locationIntro.matchAll(/^\| `([^`\n]+)` \| ([^|\n]+) \|$/gmu)]
+      .map(([, phrase, meaning]) => ({phrase, meaning})),
+  },
+  "Разборчивость ответов о месте", "Милота ответов о месте",
+);
 const shortStudies = new Map([
+  ["--locations", locations],
   ["--comfort", comfort],
   ["--echo", echo],
   ["--warm", warm],
@@ -134,6 +146,7 @@ const shortStudies = new Map([
 
 function recordingFiles(trial) {
   const recordings = new Map();
+  trial.training?.forEach(({phrase}, i) => recordings.set(phrase, `intro-${i+1}.wav`));
   for (const { id, phrases } of [
     ...trial.pairs.map(pair => ({ ...pair, id: `pair-${pair.id}` })),
     ...trial.preference,
@@ -280,9 +293,10 @@ async function writeExamples(examples) {
 
 async function writeTrial({
   file, global, study, pairs, preference, recordingOnly,
-  primaryRating, studyNote, controlForms,
+  primaryRating, studyNote, controlForms, training,
 }) {
   const metadata = {
+    ...(training === undefined ? {} : { training }),
     ...(primaryRating === undefined ? {} : { primaryRating }),
     ...(studyNote === undefined ? {} : { studyNote }),
     ...(controlForms === undefined ? {} : { controlForms }),
@@ -293,7 +307,7 @@ async function writeTrial({
     console.log(`${file}: пар — ${pairs.length}, реплик для записи — ${recordingFiles(data).size}.`);
     return;
   }
-  const recordings = recordingFiles({ pairs, preference });
+  const recordings = recordingFiles({ training, pairs, preference });
   const audio = {};
   const fingerprint = createHash("sha256");
   for (const [phrase, filename] of recordings) {

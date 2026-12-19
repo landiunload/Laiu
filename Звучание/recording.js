@@ -65,7 +65,7 @@
     return Array.from(hash, byte => byte.toString(16).padStart(2, '0')).join('');
   }
 
-  window.enableLaiuRecording = (phrases, { show, showMessage, downloadJson, setListeningAudio, bundleName, pace }) => {
+  window.enableLaiuRecording = (phrases, { show, showMessage, downloadJson, setListeningAudio, bundleName, pace, distinctClips = false }) => {
     const element = id => document.getElementById(id);
     const capture = element('capture');
     const accept = element('acceptTake');
@@ -258,6 +258,10 @@
         }
         if (!keys.length || !keys.every(phrase => phrases.includes(phrase)) ||
             bundle.audioSet !== await fingerprint(phrases, bundle.audio, bundle.pace)) throw new Error('Invalid voice bundle.');
+        if (distinctClips && new Set(Object.values(bundle.audio)).size !== keys.length) {
+          showMessage('В наборе повторяется одна запись для разных фраз. Проверьте примеры и задания.');
+          return;
+        }
         audio = bundle.audio;
         bundlePace = bundle.pace;
         if (keys.length === phrases.length) {

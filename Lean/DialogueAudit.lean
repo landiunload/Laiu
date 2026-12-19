@@ -1548,6 +1548,11 @@ private def checkWhere (roots : List String) (cup onTable spoon bowl : List Stri
   let qs := [q.ask]
   let mut fullOnly : Index := {}
   let mut shortOnly : Index := {}
+  -- Compare the same 1,880 standalone present facts three ways. A retained
+  -- pause isolates the marked suffix from the identical subject and copula.
+  let mut unmarked : Std.HashSet String := {}
+  let mut paused : Std.HashSet String := {}
+  let mut explicitNow : Std.HashSet String := {}
   for n in names do
     for p in positions do
       for t in times do
@@ -1556,6 +1561,11 @@ private def checkWhere (roots : List String) (cup onTable spoon bowl : List Stri
         requireCheck (r == f) s!"full reading {f.full}"
         fullOnly := fullOnly.alter (heard f.full) (fun hits => some (r :: hits.getD []))
       let f : Fact := ⟨q,p,n⟩
+      requireCheck (f.full == [q.subject,"ри"] ++ f.marked &&
+        f.explicitTime.meaning == f.meaning) s!"pause or tense changed {f.full}"
+      unmarked := unmarked.insert (heard f.full)
+      paused := paused.insert (heard f.marked)
+      explicitNow := explicitNow.insert (heard f.explicitTime.full)
       for ws in [f.short,f.marked].eraseDups do
         let some r := recover accepted qs ws | throw (IO.userError s!"unparsed {ws}")
         requireCheck (r == f) s!"short reading {ws}"
@@ -1565,6 +1575,11 @@ private def checkWhere (roots : List String) (cup onTable spoon bowl : List Stri
   let risky := ["ил","илам","или","илиам","ир","ирам","иру","ируам"]
   let expected := heard ["со","ри","ни","кам"] :: risky.map (fun n => heard ["со","ри","ин",n])
   let longConflicts := conflicts fullOnly
+  let presentFacts := names.length * positions.length
+  requireCheck (unmarked.size + expected.length == presentFacts &&
+    paused.size == presentFacts && explicitNow.size == presentFacts)
+    "revisit the pause and explicit-time alternatives"
+  IO.println s!"Present locations: plain {unmarked.size}, retained pause {paused.size}, explicit time {explicitNow.size}"
   requireCheck (conflicts shortOnly == ["никам"] && longConflicts.length == expected.length &&
     expected.all longConflicts.contains && names.length == 470 &&
     shortOnly.size == 2349 && fullOnly.size == 7511) s!"revisit location collisions {longConflicts}"

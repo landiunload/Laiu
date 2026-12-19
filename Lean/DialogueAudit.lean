@@ -195,12 +195,52 @@ private def checkWarmExamples : IO Unit := do
   IO.println s!"{count} warm examples, {before} vs {after} beats in replies"
 
 open WarmTurns in
-private def checkHeardAnswers : IO Unit := do
+private def checkOwnerLoss (nouns : List String) (report : String) : IO Unit := do
+  let mut losses := []
+  for form in OwnerSpeech.forms do
+    let mut vowels := 0
+    let mut consonants := 0
+    for noun in nouns do
+      let some v := OwnerSpeech.risks noun form .vowel | throw (IO.userError s!"bad owner: {form}")
+      let some c := OwnerSpeech.risks noun form .consonant | throw (IO.userError s!"bad owner: {form}")
+      if !v.isEmpty then vowels := vowels + 1
+      if !c.isEmpty then consonants := consonants + 1
+    losses := losses ++ [(form,vowels,consonants)]
+  requireCheck (losses == [([],0,0), (["сули"],0,0), (["сула"],0,0),
+    (["сулила"],462,0), (["си","и"],33,36), (["си","а"],462,0), (["си","ила"],0,462)])
+    s!"recheck possessor after deletion: {losses}"
+  let [_, part] := report.splitOn "#### Если пропал один звук"
+    | throw (IO.userError "missing owner loss section")
+  let rows := ((part.splitOn "\n").takeWhile (!·.startsWith "#")).filter (·.startsWith "| ")
+  let expectedRows := losses.map fun (form,v,c) =>
+    let label := if form.isEmpty then "Без владельца" else "`" ++ String.intercalate " " form ++ "`"
+    s!"| {label} | {v} | {c} |"
+  requireCheck ((rows.drop 2).map (·.trimAscii.toString) == expectedRows)
+    "stale table of possessor losses"
+  for noun in nouns do
+    for mode in [OwnerSpeech.Loss.vowel, .consonant, .either] do
+      for p in OwnerSpeech.owners do
+        let actual := OwnerSpeech.suggest noun p mode
+        if p == .inclusive && mode == .either then
+          requireCheck actual.isNone s!"no single form covers both losses: {noun}"
+          continue
+        let some choice := actual | throw (IO.userError s!"missing owner choice: {noun}")
+        let expected := if p == .inclusive && mode == .vowel then
+            Possessives.renderFull p else Possessives.renderShort p
+        let question := [(questionTurn, ["эмас","а","мэло"])]
+        requireCheck (choice == expected && Possessives.parse choice == some p &&
+          objectReply question replyTurn (noun :: choice) == some (["и","мэло",noun] ++ choice))
+          s!"changed owner in answer: {noun} {choice}"
+  IO.println s!"{nouns.length} nouns: deletion before a second collapse, same noun, seven endings"
+
+open WarmTurns in
+private def checkHeardAnswers (report : String) : IO Unit := do
   let mut profiles : Std.HashMap String Words := {}
   let nouns := Morphology.reservedForms.eraseDups.filter (fun s => (Morphology.readNounForm s).isSome)
   let place := [(questionTurn, ["эмас","а","мэло"])]
+  checkOwnerLoss nouns report
   for noun in nouns do
-    for owner in [[], ["сули"], ["сула"], ["сулила"], ["си","и"], ["си","а"], ["си","ила"]] do
+    for owner in OwnerSpeech.forms do
       let reply := noun :: owner
       let some full := objectReply place replyTurn reply
         | throw (IO.userError s!"unreadable noun answer: {reply}")
@@ -622,7 +662,8 @@ private def checkFamilies : IO Unit := do
 def main : IO Unit := do
   checkWarmExamples
   checkContexts
-  checkHeardAnswers
+  let report ← IO.FS.readFile "../Ревизия языка.md"
+  checkHeardAnswers report
   checkFamilies
   checkDialogues
   requireCheck (candidates.length == 2 * actions.length * Morphology.nouns.length &&
@@ -636,7 +677,6 @@ def main : IO Unit := do
       s!"recheck boundary after {reply}"
   for root in ["лум", "вэл"] do checkTrialVerb root
   IO.println s!"{candidates.length} compounds per layout"
-  let report ← IO.FS.readFile "../Ревизия языка.md"
   for order in [.patientFirst, .verbFirst, .agentFirst] ++
       Lexicon.vowels.map (fun v => Order.linked (String.singleton v)) do
     checkOrder report order

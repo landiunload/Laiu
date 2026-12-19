@@ -195,4 +195,69 @@ theorem object_preserved {history : History} {now : Turn} {short full : Words}
 example : Phonology.withoutSoundLength (String.join ["ли","ил"]) =
     Phonology.withoutSoundLength "лиил" := by decide
 
+/-! A missing possessor is a supported bare answer. A malformed possessor
+    has no reading. Keep these cases separate in the sound experiment. -/
+namespace OwnerSpeech
+
+open Phonology
+
+inductive Owner where
+  | bare
+  | named (p : Person)
+  deriving DecidableEq, Repr
+
+def owners : List Person := [.speaker, .listener, .inclusive]
+
+def forms : List Words :=
+  [[]] ++ owners.map Possessives.renderShort ++ owners.map Possessives.renderFull
+
+def read (ws : Words) : Option Owner := do
+  if ws.isEmpty then return .bare
+  let p ← Possessives.parse ws
+  if owners.contains p then some (.named p) else none
+
+inductive Loss where
+  | vowel | consonant | either
+  deriving DecidableEq, Repr
+
+def sound (noun : String) (form : Words) : String :=
+  withoutSoundLength (String.join (noun :: form))
+
+/-- Drop exactly one segment after removing length and boundaries.
+    Collapse any newly adjacent identical sounds afterwards. -/
+def drops (mode : Loss) (surface : String) : List String :=
+  let cs := surface.toList
+  (List.range cs.length).filterMap fun i => do
+    let c ← cs[i]?
+    if mode == .either || (mode == .vowel) == isVowel c then
+      some (withoutSoundLength (String.ofList (cs.eraseIdx i)))
+    else none
+
+/-- Only consider rivals with the *same* noun. The receiving end hears
+    an otherwise intact competing form. Never infer a unique correction. -/
+def risks (noun : String) (form : Words) (mode : Loss) : Option (List Words) := do
+  let _ ← Morphology.readNounForm noun
+  let original ← read form
+  let heard := drops mode (sound noun form)
+  return forms.filter fun other =>
+    (read other).any fun candidate =>
+      original != candidate && heard.contains (sound noun other)
+
+/-- Choose only among the two existing ways of saying the same thing. -/
+def suggest (noun : String) (person : Person) (mode : Loss) : Option Words :=
+  [Possessives.renderShort person, Possessives.renderFull person].find? fun form =>
+    read form == some (.named person) && risks noun form mode == some []
+
+theorem suggestion_keeps_owner {noun : String} {person : Person} {mode : Loss} {form : Words}
+    (ok : suggest noun person mode = some form) :
+    read form = some (.named person) ∧ risks noun form mode = some [] := by
+  simpa using List.find?_some ok
+
+example : risks "там" ["сулила"] .vowel = some [["сула"]] ∧
+    risks "там" ["си","ила"] .consonant = some [["си","а"]] ∧
+    suggest "там" .inclusive .either = none ∧
+    risks "там" ["си"] .vowel = none := by decide
+
+end OwnerSpeech
+
 end Laiu.WarmTurns

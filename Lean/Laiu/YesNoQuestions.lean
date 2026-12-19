@@ -64,7 +64,9 @@ def emotionCandidates (words : List String) : List Predicate := Id.run do
   if !body.any Modality.emotionalVerbs.contains then return []
   let some person := readPerson (Pronouns.normalizeWord subject) | return []
   let some (.simple a) := Modality.readAction person body | return []
-  if Modality.emotionalVerbs.contains a.verb.word && a.render == body then
+  -- The argument parser already accepts both spellings of a pronoun.
+  -- Check the entire rendered body in the same spelling, including the marker.
+  if Modality.emotionalVerbs.contains a.verb.word && a.render == Pronouns.normalize body then
     return [.emotion a]
   return []
 

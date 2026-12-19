@@ -308,6 +308,42 @@ class ListeningReportTests(TestCase):
             with self.assertRaisesRegex(ValueError, "идентификатор"):
                 check_voice(path, self.trial)
 
+    def test_echo_matches_one_listener_and_excludes_repeated_controls(self):
+        trial, predictions = load_listening_material(study="echo")
+        phrases = listening_phrases(trial)
+        self.assertNotIn("audio", trial)
+        self.assertEqual(len(phrases), 13)
+        self.assertEqual(list(predictions.values()), ["сохраняется"] * 8)
+        self.assertEqual(trial["primaryRating"], "Милота")
+        audio = {phrase: pcm_fixture([0] + [900 + i] * 4 + [0]) for i, phrase in enumerate(phrases)}
+        for pace in ("natural", "fast"):
+            digest = listening_fingerprint(audio, phrases, pace)
+            result = self.make_result({**trial, "audioSet": digest})
+            with self.assertRaisesRegex(ValueError, "живую запись"):
+                check_result(result, trial)
+            result.update(source="human", pace=pace)
+            self.assertEqual(len(result["familiarizationOrder"]), 13)
+            result["answers"][1]["plays"] = 2  # control, outside the paired comparison
+            result["answers"][2]["plays"] = 2  # short love, correct only after replay
+            result["answers"][4]["answer"] = result["answers"][5]["played"]
+            result["answers"][8]["plays"] = result["answers"][10]["plays"] = 2
+            checked = check_result(result, trial)
+            self.assertEqual(tuple(map(len, checked)), (16, 10))
+            groups = {("human", digest, "Милота", True, pace): [checked]}
+            report = "\n".join(render_report(trial, predictions, groups, set(), 0))
+            for pair, cells in zip(trial["preference"], ["0100","0010","0001","1000","1000"], strict=True):
+                self.assertIn(f"| {pair['title']} | " + " | ".join(cells) + " |", report)
+            with TemporaryDirectory() as folder:
+                voice = Path(folder) / "voice.json"
+                bundle = dict(version=1, phrases=phrases, pace=pace, audioSet=digest, audio=audio)
+                voice.write_text(json.dumps(bundle), encoding="utf-8")
+                command = [sys.executable, "-X", "utf8", str(Path(__file__).with_name("report_listening.py")),
+                           "--echo", "--voice", str(voice)]
+                timing = subprocess.check_output(command, encoding="utf-8")
+                self.assertIn("Ответ на признание · замер без ответов слушателей", timing)
+                self.assertEqual(timing.count("| 60 / 40 | 60 / 40 | +0 / +0 / +0 |"), 5)
+                self.assertNotIn("Только короткий", timing)
+
     def test_warm_turns_separate_voice_timing_from_listener_judgments(self):
         trial, predictions = load_listening_material(study="warm")
         phrases = listening_phrases(trial)

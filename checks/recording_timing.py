@@ -73,8 +73,12 @@ def timing_rows(trial, timings):
            "Шаг около 10 мс. Порог равен −30 дБ относительно самого громкого окна этой записи. "
            "Фоновый шум и тихие звуки могут сместить границы.")
     yield ""
-    warm = trial.get("study") == "warm"
-    if warm:
+    scene = trial.get("study") in ("warm", "echo")
+    if trial.get("study") == "echo":
+        yield ("А — полная сценка, Б — та же сценка с коротким ответом. "
+               "Разность А минус Б включает и первую реплику, и обе паузы, если есть обращение. "
+               "Положительное число означает, что сценка Б короче.")
+    elif scene:
         yield ("Разность равна времени А минус время Б для всей сценки. Положительное число "
                "означает, что Б прозвучало быстрее. В просьбе об объятии меняется корень, "
                "поэтому эта пара не показывает выигрыш от сокращения.")
@@ -88,12 +92,12 @@ def timing_rows(trial, timings):
         yield ""
         yield f"### {labels[pace]} · `{digest}`"
         yield ""
-        header = "А | Б | А, мс | Б, мс" if warm else "С мэли | С прозвищем | мэли, мс | -ун, мс"
+        header = "А | Б | А, мс | Б, мс" if scene else "С мэли | С прозвищем | мэли, мс | -ун, мс"
         yield f"| {header} | Разность при −40 / −30 / −20 дБ, мс |"
         yield "| --- | --- | ---: | ---: | ---: |"
         for pair in trial["preference"]:
             a, b = pair["phrases"]
-            if not warm and not a.startswith("мэли "):
+            if not scene and not a.startswith("мэли "):
                 continue
             full, short = clips[a].spans, clips[b].spans
             differences = " / ".join(f"{x-y:+d}" for x, y in zip(full, short, strict=True))

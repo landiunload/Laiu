@@ -70,6 +70,8 @@
         <a href="?study=modal-time">Что сделать сейчас?</a>
         <a href="?study=group-time">Общее время действий</a>
         <a href="?study=quantifiers">Все или кто-то?</a>
+        <a href="?study=echo&amp;pace=natural">Ответ на признание · обычный темп</a>
+        <a href="?study=echo&amp;pace=fast">Ответ на признание · быстрый темп</a>
         <a href="?study=warm&amp;pace=natural">Мне тоже · обычный темп</a>
         <a href="?study=warm&amp;pace=fast">Мне тоже · быстрый темп</a>
         <a href="?study=affection&amp;pace=natural">Ласковые обращения · обычный темп</a>
@@ -163,7 +165,7 @@
     const query = new URLSearchParams(location.search);
     const studyId = query.get('study');
     const paceParam = query.get('pace');
-    const paced = ['affection', 'warm'].includes(studyId);
+    const paced = ['affection', 'warm', 'echo'].includes(studyId);
     const pace = paced ? (paceParam ?? 'natural') : undefined;
     const studies = new Map([
       ['time', { file: 'timing.js', key: 'laiuTiming', title: 'Скоро и недавно', count: 'восьми' }],
@@ -174,12 +176,14 @@
       ['modal-time', { file: 'modal-time.js', key: 'laiuModalTime', title: 'Что сделать сейчас?' }],
       ['group-time', { file: 'group-time.js', key: 'laiuGroupTime', title: 'Общее время действий' }],
       ['quantifiers', { file: 'quantifiers.js', key: 'laiuQuantifiers', title: 'Все или кто-то?' }],
+      ['echo', { file: 'echo.js', key: 'laiuEcho', title: 'Ответ на признание', primaryRating: 'Милота' }],
       ['warm', { file: 'warm.js', key: 'laiuWarm', title: 'Мне тоже', primaryRating: 'Милота' }],
       ['affection', { file: 'affection.js', key: 'laiuAffection', title: 'Луночка, спи', primaryRating: 'Милота' }],
     ]);
     const study = studies.get(studyId);
     const suffix = study ? `-${studyId}` : '';
     const primaryRatingLabel = study?.primaryRating ?? 'Мягкость';
+    const ratingObject = primaryRatingLabel === 'Милота' ? 'милоту' : 'мягкость';
     const primaryRatingAdverb = primaryRatingLabel === 'Милота' ? 'мило' : 'мягко';
     let trials, answers, ratingPairs, ratingIndex, preference, order, result, heard, firstHeard, received, attempt;
     let familiarizationItems = [], familiarizationIndex = 0, familiarizationHeard = false;
@@ -505,19 +509,24 @@
             ? 'Для быстрого набора читайте немного быстрее обычного разговорного темпа. Сохраняйте громкость, интонацию и короткую паузу после обращения; не пропускайте слоги.'
             : 'Для обычного набора читайте в своём естественном разговорном темпе. Сохраняйте громкость, интонацию и короткую паузу после обращения.';
         }
-        if (studyId === 'warm') {
+        if (studyId === 'warm' || studyId === 'echo') {
           $('recordingInstructions').textContent = (pace === 'fast'
             ? 'Прочитайте чуть быстрее обычного.'
             : 'Читайте в своём обычном темпе.') +
             ' Озвучьте обе роли без смены голоса. Делайте короткую паузу после точки и вопроса. Сохраняйте естественное ударение.';
+          if (studyId === 'echo') $('recordingInstructions').textContent +=
+            ' После прозвища сделайте паузу. Начинать следующее слово нужно отчётливо, без особого нажима.';
         }
         $('instructions').textContent = studyId === 'affection'
           ? 'Сначала услышите каждую фразу со смысловой подсказкой без написания. Затем выберите значение услышанного, а в конце оцените милоту и приятность звучания каждого варианта.'
           : prepared.length
-          ? `Сначала услышите каждую фразу со смысловой подсказкой без написания. Затем выберите значение услышанного, а в конце оцените ${primaryRatingLabel.toLowerCase()} и приятность вариантов с одинаковым смыслом.`
+          ? `Сначала услышите каждую фразу со смысловой подсказкой без написания. Затем выберите значение услышанного, а в конце оцените ${ratingObject} и приятность вариантов с одинаковым смыслом.`
           : data.pairs.some(pair => pair.meanings)
-            ? `Выберите смысл услышанного. Заданий — ${data.pairs.length * 2}. Затем оцените ${primaryRatingLabel.toLowerCase()} и приятность вариантов с одинаковым смыслом.`
-            : `Выберите услышанную фразу в ${study.count} заданиях. Затем оцените ${primaryRatingLabel.toLowerCase()} и приятность двух пар.`;
+            ? `Выберите смысл услышанного. Заданий — ${data.pairs.length * 2}. Затем оцените ${ratingObject} и приятность вариантов с одинаковым смыслом.`
+            : `Выберите услышанную фразу в ${study.count} заданиях. Затем оцените ${ratingObject} и приятность двух пар.`;
+      }
+      if (studyId === 'echo') {
+        $('instructions').textContent = `Сначала познакомьтесь со звучанием сценок без написания. Затем выберите смысл ответа в ${data.pairs.length * 2} заданиях. В конце оцените милоту и приятность звучания в каждой из пяти пар.`;
       }
       $('primaryLabelA').textContent = primaryRatingLabel;
       $('primaryLabelB').textContent = primaryRatingLabel;

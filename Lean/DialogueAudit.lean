@@ -851,6 +851,7 @@ private def checkEcho : IO Unit := do
   let times := [[],["ло"],["лэ"],["лу"]]
   let mut total := 0
   let mut rivals := 0
+  let mut clearObjects := 0
   -- Same verb and four tenses. Compare an intact reply with a damaged
   -- alternative, then admit damage on both sides. Count each alternative once.
   let mut hits := [0,0,0,0,0]
@@ -910,6 +911,12 @@ private def checkEcho : IO Unit := do
         for neg in [[],["ли"]] do
           for time in times do
             let ws := [subject.clearWord] ++ neg ++ [v] ++ time ++ obj
+            if v != "мил" && Pronouns.normalize obj != obj then
+              let some reference := YesNoQuestions.readPredicate (Pronouns.normalize ws)
+                | throw (IO.userError s!"unreadable pronoun reference: {ws}")
+              requireCheck (YesNoQuestions.readPredicate ws == some reference)
+                s!"clear object missing or changed: {ws}"
+              clearObjects := clearObjects + 1
             if ws == ["и",v,"а"] || (YesNoQuestions.readPredicate ws).isNone then continue
             rivals := rivals + 1
             let readings := ClearFeelings.possible ws
@@ -924,7 +931,8 @@ private def checkEcho : IO Unit := do
     requireCheck (pairs.length == 21 && !pairs.any (fun (x,y) =>
       ["ну","вим"].contains x || ["ну","вим"].contains y))
       s!"recheck the selected nicknames with {v}"
-  requireCheck (total == 720 && identities.size == 180 && rivals == 5410 &&
+  requireCheck (total == 720 && identities.size == 180 && rivals == 8530 &&
+    clearObjects == 5 * 13 * 6 * 2 * 4 && report.contains "8 530 фраз" &&
     hits == [35,18,46,0,19] && shared == [35,53,74,48,83])
     s!"revisit echo alternatives: {total}, {identities.size}, {rivals}, {hits}, {shared}"
   for (label,a,b) in List.zip ["глагол","глагол а","и глагол","на глагол","и глагол а"]
@@ -1063,13 +1071,89 @@ private def checkNumberSpeech (report : String) : IO Unit := do
     let trial := String.intercalate " " (SpokenBlock.words n)
     requireCheck (report.contains ("`" ++ trial ++ "`")) s!"missing trial {trial}"
 
+open QuestionSpeech in
+private def checkSpeechObjects (report : String) : IO Unit := do
+  let idx := buildIndex forms
+  let mut valid := 0
+  let mut countSpelling := 0
+  let mut blocked := 0
+  let mut counts := Array.replicate 12 0
+  -- One map for BOTH ways of reading. Never trust a count of distinct sounds
+  -- alone: the same sound may recur only with the very same content.
+  let mut seen : Std.HashMap Sound YesNoQuestions.Utterance := {}
+  for f in forms do
+    let x := f.words false
+    let y := f.words true
+    let some u := QuestionSpeech.read x | do
+      requireCheck ((QuestionSpeech.read y).isNone) s!"only marked object parses: {y}"
+      continue
+    valid := valid + 1
+    requireCheck (QuestionSpeech.read y == some u) s!"object marker changed the question: {x}"
+    let regular := Pronouns.normalize x
+    if regular != x then
+      requireCheck (QuestionSpeech.read regular == some u &&
+        QuestionSpeech.read (Pronouns.normalize y) == some u)
+        s!"pronoun spelling changed question: {x}"
+      countSpelling := countSpelling + 1
+    if f.object.isNone && (select idx f true).isNone then blocked := blocked + 1
+    for brief in [false,true] do
+      let some c := rehearse idx f brief
+        | throw (IO.userError s!"unresolved object: {x}")
+      let ws := f.words c.marked
+      let key := sound ws c.suffix
+      requireCheck (c.suffix < ws.length && QuestionSpeech.read ws == some u &&
+        (unwantedResemblance ws).isNone && (f.object.isNone || decode idx key == some u))
+        s!"unreadable choice: {ws}"
+      if let some prev := seen[key]? then
+        requireCheck (prev == u) s!"mixed reading strategies collide: {ws}, {key}"
+      seen := seen.insert key u
+      let k := (if brief then 6 else 0) + (if c.marked then 3 else 0) + c.suffix
+      counts := counts.modify k (· + 1)
+  IO.println s!"{valid} questions, {countSpelling} alternative spellings, {blocked} need shared context, {counts}, {seen.size} readings"
+  requireCheck (forms.length == 21312 && valid == 19152 && blocked == 108 &&
+    countSpelling == 1584 && seen.size == 19594 &&
+    counts == #[18238,348,102,456,8,0,18238,430,462,14,8,0])
+    "revisit object marking and speech boundaries"
+  for (label,k) in [("Сначала пробовать слитно",0),("Сначала пробовать без `ас`",6)] do
+    let plain := (toString counts[k]!).toList
+    let splitAt := plain.length - 3
+    let joined := String.ofList (plain.take splitAt) ++ " " ++ String.ofList (plain.drop splitAt)
+    let pause := counts[k+1]! + counts[k+2]!
+    let both := counts[k+4]! + counts[k+5]!
+    requireCheck (report.contains s!"| {label} | {joined} | {pause} | {counts[k+3]!} | {both} |")
+      s!"outdated reading strategy in the speech report: {label}"
+  for (left,right) in [("би и эм","би э эм"),("пи ас и лам","пи ас ил лам"),
+      ("пи ло ас о эм","пи ло ас со эм"),("мэло эм","мэло о эм"),
+      ("мэло эм","мэло э эм"),("нэм эм","нэм э эм"),("рэл эм","рэл лэ эм")] do
+    let x := left.splitOn " "
+    let y := right.splitOn " "
+    let some a := QuestionSpeech.read x | throw (IO.userError left)
+    let some b := QuestionSpeech.read y | throw (IO.userError right)
+    requireCheck (a != b && sound x 0 == sound y 0 && (decode idx (sound x 0)).isNone)
+      s!"lost sound contrast: {left} / {right}"
+  for (phrase,flow,brief) in [("би и эм",(true,0),(false,2)),("пи и эм",(true,0),(false,2)),
+      ("ли би и эм",(true,0),(false,2)),("би э эм",(true,0),(false,1)),
+      ("бис и эм",(false,0),(false,0)),("пи ил лам",(false,1),(false,1)),
+      ("пи и лам",(false,1),(false,1)),("рэл э эм",(true,0),(true,0)),
+      ("мил ил лам",(true,1),(true,1)),("пи ло о эм",(false,2),(false,2)),
+      ("мэло имэ эм",(false,0),(false,0)),("мэло и эм",(false,0),(false,0)),
+      ("мэло инэ эм",(false,0),(false,0)),("мэло о эм",(false,2),(false,2))] do
+    let some f := forms.find? (fun row => row.words false == phrase.splitOn " ")
+      | throw (IO.userError phrase)
+    requireCheck (select idx f false == some ⟨flow.1,flow.2⟩ &&
+      select idx f true == some ⟨brief.1,brief.2⟩) s!"wrong speech choice: {phrase}"
+  for s in ["мэло а эм","мэло ас ас имэ эм","мэло ас эм","би ас эм","пи и эм эм",
+      "мэло мэ эм","мэло имэ имэ эм","мэло ли ли имэ эм"] do
+    requireCheck ((QuestionSpeech.read (s.splitOn " ")).isNone) s!"accepted invalid question {s}"
+
 def main : IO Unit := do
+  let report ← IO.FS.readFile "../Ревизия языка.md"
+  checkSpeechObjects report
   checkConversationModel
   checkWarmExamples
   checkClearFeelings
   checkEcho
   checkContexts
-  let report ← IO.FS.readFile "../Ревизия языка.md"
   checkNumberSpeech report
   checkHeardAnswers report
   checkFamilies

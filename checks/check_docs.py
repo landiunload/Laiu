@@ -191,6 +191,8 @@ LISTENING_STUDIES = {
         "Разборчивость общего времени", "Мягкость общего времени")),
     "quantifiers": ("quantifiers.js", "laiuQuantifiers", lambda: meaning_listening_rows(
         "Разборчивость кванторов", "Мягкость кванторов")),
+    "warm": ("warm.js", "laiuWarm", lambda: meaning_listening_rows(
+        "Разборчивость тёплых ответов", "Милота тёплых ответов")),
     "affection": ("affection.js", "laiuAffection", lambda: meaning_listening_rows(
         "Распознавание ласковых обращений после знакомства", "Милота ласковых обращений")),
 }
@@ -214,6 +216,8 @@ def load_listening_material(*, study=None):
     trial = read_trial_script(ROOT / "Звучание" / filename, target)
     if trial.get("study") != study:
         raise ValueError("Набор относится к другой пробе")
+    if study == "warm" and (trial.get("primaryRating") != "Милота" or not trial.get("studyNote")):
+        raise ValueError("Для тёплых ответов нужны шкала милоты и пояснение для слушателя")
     if study == "affection":
         if trial.get("primaryRating") != "Милота":
             raise ValueError("В пробе ласковых обращений главным показателем должна быть милота")
@@ -230,7 +234,7 @@ def load_listening_material(*, study=None):
     if not pairs or trial["pairs"] != pairs or trial["preference"] != preference:
         raise ValueError("Фразы пробы расходятся с фонологией")
     phrases = listening_phrases(trial)
-    if study in ("quantifiers", "affection"):
+    if study in ("quantifiers", "affection", "warm"):
         if {"source", "audio", "audioSet"} & trial.keys():
             raise ValueError("Для этой пробы предусмотрена запись живого голоса")
     else:

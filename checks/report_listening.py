@@ -13,6 +13,9 @@ from recording_timing import measure_sets, timing_rows
 from check_docs import LISTENING_STUDIES, listening_fingerprint, listening_phrases, load_listening_material, read_trial_script
 
 
+PACED = {"affection": "Луночка, спи", "warm": "Мне тоже"}
+
+
 def load_voice(path, trial):
     phrases = listening_phrases(trial)
     if path.suffix == ".js":
@@ -28,8 +31,8 @@ def load_voice(path, trial):
         if type(bundle["version"]) is not int or bundle["version"] != 1 or bundle["phrases"] != phrases:
             raise ValueError("нужен набор с фразами из той же пробы")
     pace = bundle.get("pace")
-    if pace is not None and (trial.get("study") != "affection" or pace not in ("natural", "fast")):
-        raise ValueError("темп можно указать только для пробы ласковых обращений")
+    if pace is not None and (trial.get("study") not in PACED or pace not in ("natural", "fast")):
+        raise ValueError("темп можно указать только для пробы с двумя темпами")
     digest = listening_fingerprint(bundle["audio"], phrases, pace)
     if digest != bundle["audioSet"] or digest == trial.get("audioSet"):
         raise ValueError("записи не совпадают с идентификатором или дублируют демонстрационный набор")
@@ -66,9 +69,9 @@ def check_result(result, trial):
     if source not in ("human", "synthetic") or not re.fullmatch("[0-9a-f]{64}", digest):
         raise ValueError("неизвестный источник записи или неверный идентификатор набора")
     pace = result.get("pace")
-    if pace is not None and (trial.get("study") != "affection" or source != "human"
+    if pace is not None and (trial.get("study") not in PACED or source != "human"
                              or pace not in ("natural", "fast")):
-        raise ValueError("темп можно указать только для живой записи ласковых обращений")
+        raise ValueError("темп можно указать только для живой записи в пробе с двумя темпами")
     if source == "synthetic" and "audioSet" not in trial:
         raise ValueError("Для этой пробы нужны ответы на живую запись")
     if (source == "synthetic") != (digest == trial.get("audioSet")):
@@ -201,11 +204,11 @@ def render_report(trial, predictions, groups, voices, copies):
              "dialogue": "Реплики в разговоре", "invitation": "Скоро погуляем?",
              "conditions": "Два действия в условии",
              "modal-time": "Что сделать сейчас?", "group-time": "Общее время действий",
-             "quantifiers": "Все или кто-то?", "affection": "Луночка, спи"}.get(study, "Звучание Laiu")
+             "quantifiers": "Все или кто-то?", **PACED}.get(study, "Звучание Laiu")
     yield f"# {title} · результаты"
     yield ""
     yield "В отчёте посчитаны прохождения. Один слушатель может пройти пробу несколько раз."
-    if study == "affection":
+    if study in PACED:
         yield "Подпись темпа берётся из режима записи; фактическая скорость речи отдельно не измерялась."
     if copies:
         yield f"Повторных копий экспортов пропущено — {copies}."
@@ -213,7 +216,7 @@ def render_report(trial, predictions, groups, voices, copies):
     for index, ((source, digest, primary_label, familiarized, pace), runs) in enumerate(
             sorted(groups.items(), key=sort_key), 1):
         label = "Демонстрация" if source == "synthetic" else "Запись голоса"
-        if study == "affection" and source == "human":
+        if study in PACED and source == "human":
             label += {
                 "natural": " · обычный темп",
                 "fast": " · быстрый темп",
@@ -232,7 +235,7 @@ def render_report(trial, predictions, groups, voices, copies):
         yield ""
         yield "### Распознавание после знакомства со звучанием" if familiarized else "### Разборчивость"
         yield ""
-        if study in ("love", "conditions", "modal-time", "group-time", "quantifiers", "affection"):
+        if study in ("love", "conditions", "modal-time", "group-time", "quantifiers", *PACED):
             yield "Модель предполагает слияние одинаковых гласных и согласных."
             yield ""
         yield "| А | Б | Различие в модели | А принято за Б | Б принято за А | Верно с первого раза | С повтором |"
@@ -268,6 +271,8 @@ def main():
                        help="проба «Общее время действий»")
     study.add_argument("--quantifiers", dest="study", action="store_const", const="quantifiers",
                        help="проба «Все или кто-то?»")
+    study.add_argument("--warm", dest="study", action="store_const", const="warm",
+                       help="проба «Мне тоже»")
     study.add_argument("--affection", dest="study", action="store_const", const="affection",
                        help="проба «Луночка, спи»")
     parser.add_argument("--voice", type=Path, action="append", default=[], help="готовый набор голоса JSON или JS, собранный из WAV")
@@ -276,14 +281,14 @@ def main():
     try:
         trial, predictions = load_listening_material(study=options.study)
         voices = dict(load_voice(path, trial) for path in options.voice)
-        timings = measure_sets(voices) if options.study == "affection" else {}
+        timings = measure_sets(voices) if options.study in PACED else {}
         if not options.results and not timings:
-            raise ValueError("нужны ответы или набор --affection --voice для замера реплик")
+            raise ValueError("нужны ответы или набор --voice c --affection или --warm для замера реплик")
         groups, copies = collect_results(options.results, trial)
         if groups and voices.keys() - {(digest, pace) for _, digest, _, _, pace in groups}:
             raise ValueError("для одного из приложенных наборов нет ответов")
         report = ("\n".join(render_report(trial, predictions, groups, voices, copies))
-                  if groups else "# Луночка, спи · замер без ответов слушателей")
+                  if groups else f"# {PACED[options.study]} · замер без ответов слушателей")
         if timings:
             report += "\n\n" + "\n".join(timing_rows(trial, timings))
         if options.output:

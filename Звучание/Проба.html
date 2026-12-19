@@ -78,6 +78,8 @@
         <a href="?study=warm&amp;pace=fast">Мне тоже · быстрый темп</a>
         <a href="?study=affection&amp;pace=natural">Ласковые обращения · обычный темп</a>
         <a href="?study=affection&amp;pace=fast">Ласковые обращения · быстрый темп</a>
+        <a href="?study=locations&amp;pace=natural">Где камень? · обычный темп</a>
+        <a href="?study=locations&amp;pace=fast">Где камень? · быстрый темп</a>
       </nav>
     </section>
     <section id="familiarization" hidden aria-labelledby="familiarizationTitle">
@@ -167,7 +169,7 @@
     const query = new URLSearchParams(location.search);
     const studyId = query.get('study');
     const paceParam = query.get('pace');
-    const paced = ['affection', 'warm', 'echo', 'comfort'].includes(studyId);
+    const paced = ['affection', 'warm', 'echo', 'comfort', 'locations'].includes(studyId);
     const pace = paced ? (paceParam ?? 'natural') : undefined;
     const studies = new Map([
       ['time', { file: 'timing.js', key: 'laiuTiming', title: 'Скоро и недавно', count: 'восьми' }],
@@ -182,6 +184,7 @@
       ['echo', { file: 'echo.js', key: 'laiuEcho', title: 'Ответ на признание', primaryRating: 'Милота' }],
       ['warm', { file: 'warm.js', key: 'laiuWarm', title: 'Мне тоже', primaryRating: 'Милота' }],
       ['affection', { file: 'affection.js', key: 'laiuAffection', title: 'Луночка, спи', primaryRating: 'Милота' }],
+      ['locations', { file: 'locations.js', key: 'laiuLocations', title: 'Где камень?', primaryRating: 'Милота' }],
     ]);
     const study = studies.get(studyId);
     const suffix = study ? `-${studyId}` : '';
@@ -240,6 +243,7 @@
     }
 
     function makeFamiliarizationItems() {
+      if (studyId === 'locations') return [...data.training];
       const unique = new Map();
       for (const pair of data.pairs) {
         if (!Array.isArray(pair.meanings)) continue;
@@ -457,11 +461,12 @@
     $('start').onclick = start;
     let data;
     function setListeningAudio(recordings) {
-      data = { ...data, ...recordings };
+      // Older voice files have no pace. Never inherit it from a previous import.
+      data = { ...data, ...recordings, pace: recordings.pace };
       $('about').textContent = data.source === 'human'
         ? paced
-          ? `В этой пробе звучит живая речь; ${data.pace === 'natural' ? 'темп обычный' : data.pace === 'fast' ? 'темп быстрый' : 'темп не указан'}. Ответы сохраняются на вашем устройстве.`
-          : 'В этой пробе звучат записи живой речи. Ответы сохраняются на вашем устройстве.'
+          ? `Набор загружен, ${data.pace === 'natural' ? 'темп обычный' : data.pace === 'fast' ? 'темп быстрый' : 'темп не указан'}. Ответы сохраняются на вашем устройстве.`
+          : 'Набор записей загружен. Ответы сохраняются на вашем устройстве.'
         : 'В этой пробе звучит синтетический голос. Результат относится к этим записям. Ответы остаются у вас.';
       $('start').disabled = false;
     }
@@ -497,6 +502,16 @@
         $('about').textContent = 'Откройте страницу и файлы записей из одного выпуска Laiu.';
         return;
       }
+      if (studyId === 'locations') {
+        const intro = data.training;
+        const targets = data.pairs.flatMap(pair => pair.phrases);
+        if (!Array.isArray(intro) || intro.length !== 6 || targets.length !== 12 ||
+            intro.some(item => !item?.phrase || !item.meaning) ||
+            new Set([...intro.map(item => item.phrase), ...targets]).size !== 18) {
+          $('about').textContent = 'Для знакомства нужны шесть отдельных записей с домом. Проверьте набор.';
+          return;
+        }
+      }
       if (data.audio) {
         setListeningAudio(data);
       } else {
@@ -531,6 +546,14 @@
       if (studyId === 'echo' || studyId === 'comfort') {
         $('instructions').textContent = `Сначала познакомьтесь со звучанием сценок без написания. Затем выберите смысл ответа в ${data.pairs.length * 2} заданиях. В конце оцените милоту и приятность звучания в каждой паре.`;
       }
+      if (studyId === 'locations') {
+        $('instructions').textContent = 'Сначала послушайте шесть примеров с домом. В проверке прозвучат 12 других записей. Затем оцените милоту и приятность каждого варианта в восьми парах.';
+        $('recordingInstructions').textContent = (pace === 'fast'
+          ? 'Читайте чуть быстрее обычного, сохраняя долготу.'
+          : 'Читайте в своём обычном темпе.') +
+          ' Запишите только ответы на «Где камень?». На знаке · сделайте короткую паузу. В других местах читайте слитно. Не подсказывайте ответ ударением.';
+        $('recognitionTitle').textContent = 'Где камень?';
+      }
       $('primaryLabelA').textContent = primaryRatingLabel;
       $('primaryLabelB').textContent = primaryRatingLabel;
       if (data.studyNote) {
@@ -545,8 +568,12 @@
       $('studyLinks').hidden = false;
       if (window.enableLaiuRecording) {
         const bundleName = `laiu-voice${suffix}${pace ? `-${pace}` : ''}`;
-        const phrases = [...new Set([...data.pairs, ...data.preference].flatMap(pair => pair.phrases))];
-        window.enableLaiuRecording(phrases, { show, showMessage, downloadJson, setListeningAudio, bundleName, pace });
+        const phrases = [...new Set([
+          ...(data.training ?? []).map(item => item.phrase),
+          ...[...data.pairs, ...data.preference].flatMap(pair => pair.phrases),
+        ])];
+        window.enableLaiuRecording(phrases, { show, showMessage, downloadJson, setListeningAudio,
+          bundleName, pace, distinctClips: studyId === 'locations' });
       }
     });
   </script>

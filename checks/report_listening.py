@@ -14,7 +14,7 @@ from check_docs import LISTENING_STUDIES, listening_fingerprint, listening_phras
 
 
 PACED = {"affection": "Луночка, спи", "warm": "Мне тоже", "echo": "Ответ на признание",
-         "comfort": "Можно тебя обнять?"}
+         "comfort": "Можно тебя обнять?", "locations": "Где камень?"}
 
 
 def load_voice(path, trial):
@@ -22,7 +22,7 @@ def load_voice(path, trial):
     if path.suffix == ".js":
         _, target, _ = LISTENING_STUDIES[trial.get("study")]
         bundle = read_trial_script(path, target)
-        metadata = ("primaryRating", "studyNote", "controlForms")
+        metadata = ("primaryRating", "studyNote", "controlForms", "training")
         if (bundle["source"] != "human" or bundle["pairs"] != trial["pairs"]
                 or bundle["preference"] != trial["preference"] or bundle.get("study") != trial.get("study")
                 or any(bundle.get(key) != trial.get(key) for key in metadata)):
@@ -81,6 +81,8 @@ def check_result(result, trial):
         raise ValueError("неверный идентификатор прохождения")
 
     primary_label = trial.get("primaryRating", "Мягкость")
+    if "training" in trial and version != 5:
+        raise ValueError("для отдельного знакомства нужен формат с порядком примеров")
     if version == 5:
         if result.get("primaryLabel") != primary_label:
             raise ValueError("ответы относятся к другой шкале оценки")
@@ -90,6 +92,8 @@ def check_result(result, trial):
             if pair.get("meanings") is not None
             for phrase, meaning in zip(pair["phrases"], pair["meanings"], strict=True)
         }
+        if "training" in trial:
+            expected_familiarization = {(item["phrase"], item["meaning"]) for item in trial["training"]}
         order = result.get("familiarizationOrder")
         if not isinstance(order, list):
             raise ValueError("нет записи о знакомстве со звучанием")
@@ -158,12 +162,19 @@ def collect_results(paths, trial):
 
 def echo_comparison(trial, runs):
     """Compare the same listener's targets, excluding repeated distractor clips."""
-    yield "### Полный и короткий ответы"
+    locations = trial.get("study") == "locations"
+    yield "### Место по первому прослушиванию" if locations else "### Полный и короткий ответы"
     yield ""
     yield ("Засчитан верный выбор без повтора в самом задании, после знакомства со звучанием. "
            "Сравниваем два ответа в одном прохождении. Повторяющиеся контрольные записи исключены.")
     yield ""
-    yield "| Смысл | Оба | Только полный | Только короткий | Ни один |"
+    if locations:
+        yield ("А — полная фраза, Б — способ из названия строки. У каждого ответа о воде "
+               "одна и та же базовая запись А участвует в трёх строках. Складывать их нельзя.")
+        yield ""
+        yield "| Смысл и способ | Оба | Только А | Только Б | Ни один |"
+    else:
+        yield "| Смысл | Оба | Только полный | Только короткий | Ни один |"
     yield "| --- | ---: | ---: | ---: | ---: |"
     first_pass = [{phrase for (_, phrase), entry in answers.items()
                    if entry["plays"] == 1 and entry["answer"] == phrase} for answers, _ in runs]
@@ -246,7 +257,9 @@ def render_report(trial, predictions, groups, voices, copies):
         yield f"## {label} · набор {index}"
         yield ""
         yield f"Идентификатор `{digest}`. Прохождений — {len(runs)}."
-        if familiarized:
+        if familiarized and "training" in trial:
+            yield "До проверки звучали только примеры с домом. Записи заданий при знакомстве не использовались."
+        elif familiarized:
             yield "Перед проверкой участник мог услышать каждую фразу со смысловой подсказкой; написание не показывалось."
         if (digest, pace) in voices:
             yield "Идентификатор сверён с приложенным файлом записей."
@@ -255,14 +268,17 @@ def render_report(trial, predictions, groups, voices, copies):
         yield ""
         yield "### Распознавание после знакомства со звучанием" if familiarized else "### Разборчивость"
         yield ""
-        if study in ("love", "conditions", "modal-time", "group-time", "quantifiers", *PACED):
+        if study == "locations":
+            yield "Модель сливает одинаковые звуки внутри группы. Знак · обозначает сохранённую паузу."
+            yield ""
+        elif study in ("love", "conditions", "modal-time", "group-time", "quantifiers", *PACED):
             yield "Модель предполагает слияние одинаковых гласных и согласных."
             yield ""
         yield "| А | Б | Различие в модели | А принято за Б | Б принято за А | Верно с первого раза | С повтором |"
         yield "| --- | --- | --- | ---: | ---: | ---: | ---: |"
         yield from recognition_rows(trial, predictions, runs)
         yield ""
-        if study in ("echo", "comfort"):
+        if study in ("echo", "comfort", "locations"):
             yield from echo_comparison(trial, runs)
         yield f"### {primary_label} и приятность"
         yield ""
@@ -293,6 +309,8 @@ def main():
                        help="проба «Общее время действий»")
     study.add_argument("--quantifiers", dest="study", action="store_const", const="quantifiers",
                        help="проба «Все или кто-то?»")
+    study.add_argument("--locations", dest="study", action="store_const", const="locations",
+                       help="проба «Где камень?»")
     study.add_argument("--comfort", dest="study", action="store_const", const="comfort",
                        help="сравнить полные и краткие ответы на просьбу")
     study.add_argument("--echo", dest="study", action="store_const", const="echo",
@@ -309,7 +327,7 @@ def main():
         voices = dict(load_voice(path, trial) for path in options.voice)
         timings = measure_sets(voices) if options.study in PACED else {}
         if not options.results and not timings:
-            raise ValueError("нужны ответы или набор --voice с --affection, --warm, --echo или --comfort для замера реплик")
+            raise ValueError("нужны ответы или набор --voice для пробы с замером длительности")
         groups, copies = collect_results(options.results, trial)
         if groups and voices.keys() - {(digest, pace) for _, digest, _, _, pace in groups}:
             raise ValueError("для одного из приложенных наборов нет ответов")

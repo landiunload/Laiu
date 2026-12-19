@@ -717,6 +717,60 @@ private def hearComfort (text : String) : Option (Prompt × Echo.Line × Echo.Li
   if identify past now target != some q then none
   return (q,response,target)
 
+/-- A middle dot directs the speaker to pause. It never enters the grammar.
+    Keep separate sound groups at the pause even if duration is lost. -/
+private def hearLocation (s : String) : IO (ObjectLocations.Fact × List String) := do
+  let groups := ((s.dropEnd 1).toString.splitOn " · ").map (·.splitOn " ")
+  require (s.endsWith "." && (groups.length == 1 ||
+    (groups.length == 2 && groups.head? == some ["со","ри"]))) s!"Неожиданная пауза в «{s}»."
+  let some fact := ObjectLocations.interpret ObjectLocations.canonical
+    [["эмбо","со","ри"]] groups.flatten | throw (IO.userError s!"Неподдерживаемый ответ «{s}».")
+  require (fact.topic.subject == "со" && fact.topic.time.resolved == .present)
+    s!"Изменился предмет или время в «{s}»."
+  return (fact, groups.map ObjectLocations.heard)
+
+private def checkLocationListening (markdown : String) : IO Unit := do
+  let intro ← strictTableValues (sectionLines markdown "### Знакомство с местом") 2 fun row => do
+    let [phrase,_] := row | none
+    codeWord phrase
+  let readings ← recognitionRows markdown "### Разборчивость ответов о месте"
+  let ratings ← listeningRatingRows markdown "### Милота ответов о месте"
+  let tested := readings.flatMap fun (a,b,_) => [a,b]
+  require (intro.length == 6 && readings.length == 6 && ratings.length == 8 &&
+    (intro ++ tested).eraseDups.length == 18) "Раздели знакомство с домом и проверку места."
+  let mut practice := []
+  for text in intro do
+    let (f, sound) ← hearLocation text
+    require (f.landmark == "там") "При знакомстве нужен другой ориентир."
+    practice := sound :: practice
+  let mut merged := 0
+  for ((a,b,label),i) in readings.zipIdx do
+    let (x,s) ← hearLocation a
+    let (y,t) ← hearLocation b
+    let target : ObjectLocations.Position × ObjectLocations.Position × String :=
+      if i < 4 then (.inside,.below,"ил") else (.onTop,.above,"са")
+    let shape := fun (f : ObjectLocations.Fact) =>
+      let base := {f with topic.time := .implicit}
+      let words := match i with
+        | 1 | 5 => base.short
+        | 2 => base.explicitTime.full
+        | 3 => [base.topic.subject,"ри","·"] ++ base.marked
+        | _ => base.full
+      String.intercalate " " words ++ "."
+    require ((x.position,y.position,x.landmark) == target && a == shape x && b == shape y)
+      s!"Проверь место, время и форму ответа в паре {i+1}."
+    let expected := if s == t then "теряется" else "сохраняется"
+    require (x.landmark == y.landmark && x.position != y.position && label == expected &&
+      !practice.contains s && !practice.contains t) s!"Неверный контраст «{a} / {b}»."
+    if s == t then merged := merged + 1
+  require (merged == 1) "Проверь потерю различия в полных ответах о воде."
+  for (code,a,b) in ratings do
+    let (x,s) ← hearLocation a
+    let (y,t) ← hearLocation b
+    require (tested.contains a && tested.contains b && s != t && x.meaning == y.meaning)
+      s!"Сопоставление разных мест или одинакового звучания в {code}."
+  IO.println "Ответы о месте: 6 примеров для знакомства, 6 контрастов, 8 пар оценки."
+
 private def checkComfortListening (markdown : String) : IO Unit := do
   let readings ← recognitionRows markdown "### Разборчивость ответов на просьбу"
   let ratings ← listeningRatingRows markdown "### Милота ответов на просьбу"
@@ -4616,6 +4670,7 @@ def main (args : List String) : IO Unit := do
   checkAddressSpeech (← IO.FS.readFile (vault / "Формальный анализ.md"))
   checkAffectionListening sounds
   checkWarmListening sounds
+  checkLocationListening sounds
   checkComfortListening sounds
   checkEchoListening sounds
   checkSoundRatings sounds

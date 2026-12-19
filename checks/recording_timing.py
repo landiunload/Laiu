@@ -13,6 +13,7 @@ class Timing:
     file_ms: int
     # Spans at -40, -30 and -20 dB relative to the strongest window.
     spans: tuple[int, int, int]
+    quiet_ms: tuple[int, int, int] = (0, 0, 0)
 
 
 def measure(uri: str) -> Timing:
@@ -39,13 +40,19 @@ def measure(uri: str) -> Timing:
         energy.append(sum((sample - offset) ** 2 for sample in samples) / (len(block) // width))
     peak = max(energy)
 
-    def span(divisor):
-        active = [i for i, power in enumerate(energy) if power >= peak / divisor]
-        first = active[0] * step
-        last = min(frames, (active[-1] + 1) * step)
-        return round(1000 * (last - first) / rate)
+    def boundaries(divisor):
+        threshold = peak / divisor
+        active = (i for i, power in enumerate(energy) if power >= threshold)
+        first = last = next(active)
+        gap = 0
+        for i in active:
+            gap = max(gap, i - last - 1)
+            last = i
+        span = min(frames, (last + 1) * step) - first * step
+        return round(1000 * span / rate), round(1000 * gap * step / rate)
 
-    return Timing(identity, round(1000 * frames / rate), tuple(span(d) for d in (10000, 1000, 100)))
+    spans, quiet = zip(*(boundaries(d) for d in (10000, 1000, 100)), strict=True)
+    return Timing(identity, round(1000 * frames / rate), spans, quiet)
 
 
 def measure_sets(voices):
@@ -73,8 +80,12 @@ def timing_rows(trial, timings):
            "Шаг около 10 мс. Порог равен −30 дБ относительно самого громкого окна этой записи. "
            "Фоновый шум и тихие звуки могут сместить границы.")
     yield ""
-    scene = trial.get("study") in ("warm", "echo", "comfort")
-    if trial.get("study") in ("echo", "comfort"):
+    scene = trial.get("study") in ("warm", "echo", "comfort", "locations")
+    if trial.get("study") == "locations":
+        yield ("А — полный ответ без отмеченной паузы. Б — краткий ответ, вариант с лэ или с паузой. "
+               "Вопрос не входит в запись. Положительная разность означает, что вариант Б короче. "
+               "Длительность сама по себе не подтверждает наличие паузы.")
+    elif trial.get("study") in ("echo", "comfort"):
         yield ("А — полная сценка, Б — та же сценка с коротким ответом. "
                "Разность А минус Б включает и первую реплику, и обе паузы, если есть обращение. "
                "Положительное число означает, что сценка Б короче.")
@@ -103,3 +114,20 @@ def timing_rows(trial, timings):
             differences = " / ".join(f"{x-y:+d}" for x, y in zip(full, short, strict=True))
             yield (f"| `{a}` | `{b}` | {clips[a].file_ms} / {full[1]} | "
                    f"{clips[b].file_ms} / {short[1]} | {differences} |")
+        if trial.get("study") == "locations":
+            yield ""
+            yield "#### Тихий участок внутри ответа"
+            yield ""
+            yield ("Самый длинный непрерывный участок ниже порога между активными окнами. "
+                   "Тишина по краям исключена. Участок может приходиться на согласный. "
+                   "Положение паузы после ри нужно проверить на слух.")
+            yield ""
+            yield "| Реплика | Без пометки, мс | С пометкой ·, мс |"
+            yield "| --- | ---: | ---: |"
+            for pair in trial["preference"]:
+                a, b = pair["phrases"]
+                if " · " in b:
+                    values = [" / ".join(map(str, clips[w].quiet_ms)) for w in (a, b)]
+                    yield f"| `{a}` | {values[0]} | {values[1]} |"
+            yield ""
+            yield "В каждой ячейке три порога в порядке −40 / −30 / −20 дБ."

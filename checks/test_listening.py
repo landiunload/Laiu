@@ -308,6 +308,36 @@ class ListeningReportTests(TestCase):
             with self.assertRaisesRegex(ValueError, "идентификатор"):
                 check_voice(path, self.trial)
 
+    def test_comfort_contrasts_scope_and_keeps_courtesy_in_both_lengths(self):
+        trial, predictions = load_listening_material(study="comfort")
+        phrases = listening_phrases(trial)
+        self.assertNotIn("audio", trial)
+        self.assertEqual(len(phrases), 12)
+        self.assertEqual(list(predictions.values()), ["сохраняется"] * 6)
+        self.assertEqual(trial["pairs"][-1]["phrases"], ["и ли тал вэл а эм? ла.", "и тал ли вэл а эм? ла."])
+        audio = {phrase: pcm_fixture([0] + [900 + i] * 4 + [0]) for i, phrase in enumerate(phrases)}
+        for pace in ("natural", "fast"):
+            digest = listening_fingerprint(audio, phrases, pace)
+            result = self.make_result({**trial, "audioSet": digest})
+            with self.assertRaisesRegex(ValueError, "живую запись"):
+                check_result(result, trial)
+            result.update(source="human", pace=pace)
+            checked = check_result(result, trial)
+            self.assertEqual(tuple(map(len, checked)), (12, 8))
+            groups = {("human", digest, "Милота", True, pace): [checked]}
+            report = "\n".join(render_report(trial, predictions, groups, set(), 0))
+            for pair in trial["preference"]:
+                self.assertIn(f"| {pair['title']} | 1 | 0 | 0 | 0 |", report)
+            with TemporaryDirectory() as folder:
+                voice = Path(folder) / "voice.json"
+                voice.write_text(json.dumps(dict(version=1, phrases=phrases, pace=pace,
+                                                 audioSet=digest, audio=audio)), encoding="utf-8")
+                command = [sys.executable, "-X", "utf8", str(Path(__file__).with_name("report_listening.py")),
+                           "--comfort", "--voice", str(voice)]
+                timing = subprocess.check_output(command, encoding="utf-8")
+                self.assertIn("Можно тебя обнять? · замер без ответов слушателей", timing)
+                self.assertEqual(timing.count("| 60 / 40 | 60 / 40 | +0 / +0 / +0 |"), 4)
+
     def test_echo_matches_one_listener_and_excludes_repeated_controls(self):
         trial, predictions = load_listening_material(study="echo")
         phrases = listening_phrases(trial)

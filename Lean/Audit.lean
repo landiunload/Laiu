@@ -699,6 +699,53 @@ private def hearEcho (text : String) : Option (List String × Echo.Line) := do
       (YesNoQuestions.readPredicate target.body).isNone then none
   return (first,target)
 
+open ContactPermission in
+private def hearComfort (text : String) : Option (Prompt × Echo.Line × Echo.Line) := do
+  let [source,reply] := text.splitOn "? " | none
+  let [body,""] := reply.splitOn "." | none
+  let q ← readPrompt (tokens source)
+  let response : Echo.Line ← match body.splitOn ", " with
+    | [ws] => some ⟨none,tokens ws⟩
+    | [x,y] =>
+      if (Morphology.readAffectionateAddress [x]).isSome then some ⟨some x,tokens y⟩
+      else if courtesy [y] then some ⟨none,tokens x ++ [y]⟩
+      else none
+    | _ => none
+  let past := [(EmotionalReplies.Turn.mk 1 2 0,q.words)]
+  let now : EmotionalReplies.Turn := ⟨2,1,0⟩
+  let target := (expand past now response).getD response
+  if identify past now target != some q then none
+  return (q,response,target)
+
+private def checkComfortListening (markdown : String) : IO Unit := do
+  let readings ← recognitionRows markdown "### Разборчивость ответов на просьбу"
+  let ratings ← listeningRatingRows markdown "### Милота ответов на просьбу"
+  let profile := Phonology.withoutSoundLength ∘ String.join ∘ spokenTokens
+  let recordings := readings.flatMap fun (a,b,_) => [a,b]
+  require (readings.length == 6 && (recordings.map profile).eraseDups.length == 12 &&
+    ratings.map (·.1) == ["heartyes","heartno","thanksyes","thanksno"])
+    "Проверь состав пробы с объятием."
+  for ((a,b,label),i) in readings.zipIdx do
+    let some (q,l,x) := hearComfort a | throw (IO.userError a)
+    let some (r,m,y) := hearComfort b | throw (IO.userError b)
+    let different := if i < 4 then q == r && l.address == m.address &&
+        (ContactPermission.variants q .confirm).contains l.body &&
+        (ContactPermission.variants r .deny).contains m.body &&
+        ContactPermission.safe q .confirm l.body == (i % 2 == 0) &&
+        ContactPermission.safe r .deny m.body == (i % 2 == 0)
+      else l == m && (if i == 4 then q.claim.verb == .hug && r.claim.verb == .help
+        else q.claim.outer && !q.claim.inner && !r.claim.outer && r.claim.inner)
+    require (different && x != y && label == "сохраняется" && profile a != profile b)
+      s!"Проверь различие в сценках {a} / {b}."
+  for (code,a,b) in ratings do
+    let some (q,l,x) := hearComfort a | throw (IO.userError a)
+    let some (r,m,y) := hearComfort b | throw (IO.userError b)
+    require (q == r && l == x && x == y && recordings.contains a && recordings.contains b &&
+      ContactPermission.compact [(⟨1,2,0⟩,q.words)] ⟨2,1,0⟩ l == some m &&
+      WarmTurns.beats (spokenTokens b) < WarmTurns.beats (spokenTokens a))
+      s!"Изменился смысл или обращение в паре {code}."
+  IO.println "Просьба о разрешении: 12 сценок для двух темпов, 6 различий и 4 сокращения."
+
 private def checkEchoListening (markdown : String) : IO Unit := do
   let readings ← recognitionRows markdown "### Разборчивость ответов на признание"
   let ratings ← listeningRatingRows markdown "### Милота ответов на признание"
@@ -4569,6 +4616,7 @@ def main (args : List String) : IO Unit := do
   checkAddressSpeech (← IO.FS.readFile (vault / "Формальный анализ.md"))
   checkAffectionListening sounds
   checkWarmListening sounds
+  checkComfortListening sounds
   checkEchoListening sounds
   checkSoundRatings sounds
   checkMovementProfiles

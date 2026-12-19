@@ -191,6 +191,8 @@ LISTENING_STUDIES = {
         "Разборчивость общего времени", "Мягкость общего времени")),
     "quantifiers": ("quantifiers.js", "laiuQuantifiers", lambda: meaning_listening_rows(
         "Разборчивость кванторов", "Мягкость кванторов")),
+    "comfort": ("comfort.js", "laiuComfort", lambda: meaning_listening_rows(
+        "Разборчивость ответов на просьбу", "Милота ответов на просьбу")),
     "echo": ("echo.js", "laiuEcho", lambda: meaning_listening_rows(
         "Разборчивость ответов на признание", "Милота ответов на признание")),
     "warm": ("warm.js", "laiuWarm", lambda: meaning_listening_rows(
@@ -218,7 +220,7 @@ def load_listening_material(*, study=None):
     trial = read_trial_script(ROOT / "Звучание" / filename, target)
     if trial.get("study") != study:
         raise ValueError("Набор относится к другой пробе")
-    if study in ("warm", "echo") and (trial.get("primaryRating") != "Милота" or not trial.get("studyNote")):
+    if study in ("warm", "echo", "comfort") and (trial.get("primaryRating") != "Милота" or not trial.get("studyNote")):
         raise ValueError("Для тёплых ответов нужны шкала милоты и пояснение для слушателя")
     if study == "affection":
         if trial.get("primaryRating") != "Милота":
@@ -235,6 +237,16 @@ def load_listening_material(*, study=None):
                 raise ValueError(f"Контрольную псевдоформу «{control}» нельзя считать словом в проверке смысла")
     if not pairs or trial["pairs"] != pairs or trial["preference"] != preference:
         raise ValueError("Фразы пробы расходятся с фонологией")
+    if study == "comfort":
+        if len(pairs) != 6 or len({p for pair in pairs for p in pair["phrases"]}) != 12:
+            raise ValueError("Для пробы с объятием нужны шесть пар без повторных предъявлений")
+        for i in (0, 2):
+            if pairs[i]["meanings"] != pairs[i+1]["meanings"]:
+                raise ValueError("Смысл ответа поменялся при сокращении")
+        targets = [[pairs[i]["phrases"][side], pairs[i+1]["phrases"][side]]
+                   for i in (0, 2) for side in (0, 1)]
+        if [item["phrases"] for item in preference] != targets:
+            raise ValueError("В оценку милоты входят четыре пары полных и кратких ответов")
     if study == "echo":
         if len(pairs) != 8 or len(preference) != 5:
             raise ValueError("Для ответов на признание нужны восемь пар и пять сравнений")
@@ -251,7 +263,7 @@ def load_listening_material(*, study=None):
         if len(set(recordings)) != 13 or any(recordings.count(p) != 1 for pair in targets for p in pair):
             raise ValueError("В сравнении ответов одно целевое предъявление на каждую форму")
     phrases = listening_phrases(trial)
-    if study in ("quantifiers", "affection", "warm", "echo"):
+    if study in ("quantifiers", "affection", "warm", "echo", "comfort"):
         if {"source", "audio", "audioSet"} & trial.keys():
             raise ValueError("Для этой пробы предусмотрена запись живого голоса")
     else:

@@ -1146,8 +1146,117 @@ private def checkSpeechObjects (report : String) : IO Unit := do
       "мэло мэ эм","мэло имэ имэ эм","мэло ли ли имэ эм"] do
     requireCheck ((QuestionSpeech.read (s.splitOn " ")).isNone) s!"accepted invalid question {s}"
 
+open ContactPermission in
+private def checkPermission (report : String) : IO Unit := do
+  let old : EmotionalReplies.Turn := ⟨7,13,5⟩
+  let now : EmotionalReplies.Turn := ⟨13,7,5⟩
+  let mut total := 0
+  let mut words := 0
+  let mut beats := 0
+  let mut letters := 0
+  let mut prompts := #[]
+  for v in DialogueTrial.contacts do
+    for future in [false,true] do
+      for outer in [false,true] do
+        for inner in [false,true] do
+          for marker in [Particles.Question.neutral,.biased .confirm,.biased .deny] do
+            let q : Prompt := ⟨⟨outer,inner,v,future⟩,marker⟩
+            let past := [(old,q.words)]
+            requireCheck (readPrompt q.words == some q && (unwantedResemblance q.words).isNone)
+              s!"lost permission scope: {q.words}"
+            for op in [Modality.Operator.permission,.desire,.ability,.obligation,.attempt] do
+              let ws := render true op q.claim ++ [marker.word]
+              requireCheck (readModal true ws.dropLast == some (op,q.claim) &&
+                ((readPrompt ws).isSome == (op == .permission))) s!"lost operator: {ws}"
+              prompts := prompts.push (op,q,ClearFeelings.possible ws)
+            for a in [Particles.Answer.confirm,.deny] do
+              let result := q.claim.reply a
+              let answer := full result
+              requireCheck (readModal false answer == some (.permission,result) &&
+                result.outer == (outer != (a == .deny)) && result.inner == inner &&
+                result.verb == v && result.future == future)
+                s!"scope or participants changed: {answer}"
+              for tail in tails do
+                let brief := a.word :: tail
+                requireCheck (!safe q a brief && safe q a (answer ++ tail))
+                  s!"revisit damaged replies: {q.words} {brief}"
+                for name in none :: Morphology.affectionateForms.map some do
+                  let short : Echo.Line := ⟨name,brief⟩
+                  let long : Echo.Line := ⟨name,answer ++ tail⟩
+                  requireCheck (expand past now short == some long &&
+                    compact past now long == some short &&
+                    (unwantedResemblance long.body).isNone && (unwantedResemblance brief).isNone)
+                    s!"lost answer, politeness or address: {q.words} {short.body}"
+                  total := total + 1
+                  words := words + (long.body.length - brief.length)
+                  beats := beats + (wordCost long.body - wordCost brief)
+                  letters := letters + ((String.join long.body).length - (String.join brief).length)
+  let mut distinct := 0
+  let mut damaged := 0
+  let mut intact := 0
+  for (op,q,sounds) in prompts do
+    if op != .permission then continue
+    for (m,p,_) in prompts do
+      if m != .permission then continue
+      let past := [(old,q.words),(old,p.words)]
+      let different := (q.claim.verb,q.claim.future,q.claim.inner) !=
+        (p.claim.verb,p.claim.future,p.claim.inner)
+      if different then distinct := distinct + 1
+      for a in [Particles.Answer.confirm,.deny] do
+        let l : Echo.Line := ⟨some "вимун",full (q.claim.reply a)⟩
+        let expected := if different then some q else none
+        requireCheck (identify past now l == expected && identify past.reverse now l == expected &&
+          (compact past now l).isNone && (expand past now ⟨some "вимун",[a.word]⟩).isNone)
+          "an ambiguous answer picked a topic or lost an explicit contrast"
+    let others := prompts.filter fun (m,p,_) => m != op || p != q
+    if others.any (fun (_,_,s) => s.contains sounds.head!) then intact := intact + 1
+    if others.any (fun (_,_,s) => AddressSpeech.overlaps sounds s) then damaged := damaged + 1
+  IO.println s!"Permission: {prompts.size} prompts, {intact}/{damaged} at risk, {total} answers; saved {words} words, {beats} beats and {letters} letters"
+  requireCheck (prompts.size == 360 && distinct == 4752 && total == 13392 &&
+    words == 60264 && beats == 60264 && letters == 120528 && damaged == 72 && intact == 57 &&
+    report.contains s!"У {intact} из {damaged} вопросов" && report.contains "4 752" &&
+    report.contains "13 392") "recheck permission dialogues and report"
+  let q := ["и","тал","вэл","а","эм"]
+  let past := [(old,q)]
+  let yes : Echo.Line := ⟨none,["ла"]⟩
+  for s in ["и вэл а эм","и лип вэл а эм","и ми вэл а эм","и тал вэл а",
+      "тал вэл а эм","и тал вэл эм","и тал вэл и эм","а тал вэл и эм","и тал вэл а эм эм",
+      "и ли ли тал вэл а эм","и тал ли ли вэл а эм","мо вэл и","и тал вэл у эм"] do
+    requireCheck ((expand [(old,s.splitOn " ")] now yes).isNone) s!"false permission: {s}"
+  for s in ["ла ли","малу","малэ","мо вэл и","а тал пум и","а тал ли вэл и","а тал вэл лу и",
+      "и тал вэл а","а тил вэл и","а тал вэл и малэ малу"] do
+    let l : Echo.Line := ⟨none,s.splitOn " "⟩
+    requireCheck ((expand past now l).isNone && (compact past now l).isNone)
+      s!"changed request or unsupported reply: {s}"
+  for bad in [[],past ++ past,past ++ [(old,["и","тал","пум","а","эм"])],
+      [(old,["нэм","эм"])] ++ past] do
+    requireCheck ((expand bad now yes).isNone) "ambiguous source"
+  for bad in [old,⟨13,7,6⟩,⟨13,9,5⟩,⟨9,7,5⟩] do
+    requireCheck ((expand past bad yes).isNone) "stale or foreign answer"
+  requireCheck ((expand past now ⟨some "вим",["ла"]⟩).isNone &&
+    (expand [(⟨7,7,5⟩,q)] ⟨7,7,5⟩ yes).isNone) "invalid address or self-dialogue"
+  for (x,y,t) in [("ла малу","ли малу","лмалу"),("вимун ла","вимун ли","вимунл"),
+      ("и тал вэл а эм","и тал ли вэл а эм","италвэлаэм"),
+      ("и тал вэл а эм","и ли тал вэл а эм","италвэлаэм"),
+      ("и тал вэл а эм","и тил вэл а эм","итлвэлаэм")] do
+    requireCheck ([x,y].all (fun s => (ClearFeelings.possible (s.splitOn " ")).contains t))
+      s!"missing damage witness {t}"
+  requireCheck (ClearFeelings.separate (["ла","малэ"],["ли","малу"]) &&
+    safe ⟨⟨false,false,.hug,false⟩,.neutral⟩ .deny ["а","ли","тал","вэл","и"])
+    "revisit courtesy contrasts"
+  let lesson ← IO.FS.readFile "../Чувства и короткая речь.md"
+  for (request,short,answer) in [("и тал вэл а эм","ла малэ","а тал вэл и малэ"),
+      ("и тал вэл а эм","ли малу","а ли тал вэл и малу"),
+      ("и ли тал вэл а эм","ла","а ли тал вэл и"),
+      ("и тал ли вэл а эм","ла","а тал ли вэл и")] do
+    let response : Echo.Line := ⟨none,short.splitOn " "⟩
+    requireCheck (expand [(old,request.splitOn " ")] now response ==
+      some ⟨none,answer.splitOn " "⟩ && lesson.contains (request ++ "?"))
+      s!"lost contrast or example: {request}"
+
 def main : IO Unit := do
   let report ← IO.FS.readFile "../Ревизия языка.md"
+  checkPermission report
   checkSpeechObjects report
   checkConversationModel
   checkWarmExamples

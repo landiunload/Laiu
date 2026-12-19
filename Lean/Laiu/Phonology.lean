@@ -61,6 +61,28 @@ theorem same_continuation_iff (a b : String) (c : Char) (rest : String) :
     String.toList_append, String.toList_singleton, List.append_assoc, List.singleton_append]
   rw [collapse_after_sound a.toList, collapse_after_sound b.toList, List.append_cancel_right_eq]
 
+/-- When two words already have no repeated sounds, a distinct
+    boundary preserves their full concatenation under loss of length. -/
+theorem join_unchanged {a b : String}
+    (left : withoutSoundLength a = a) (right : withoutSoundLength b = b)
+    (boundary : a.toList.getLast? ≠ b.toList.head?) :
+    withoutSoundLength (a ++ b) = a ++ b := by
+  simp only [← String.toList_inj, withoutSoundLength, String.toList_ofList, String.toList_append] at *
+  cases last : a.toList.getLast? with
+  | none => simpa [List.getLast?_eq_none_iff.mp last] using right
+  | some c =>
+    obtain ⟨xs, eq⟩ := List.getLast?_eq_some_iff.mp last
+    rw [eq] at left ⊢
+    rw [List.append_assoc, List.singleton_append, collapse_after_sound, left]
+    rw [last] at boundary
+    cases ys : b.toList with
+    | nil => simp [collapseRuns]
+    | cons h t =>
+      rw [ys] at boundary right
+      simp at boundary
+      simp [collapseRuns, boundary] at right ⊢
+      exact right
+
 private theorem collapse_prefix (xs ys : List Char) (prev : Option Char) :
     collapseRuns (fun _ => true) prev xs <+:
       collapseRuns (fun _ => true) prev (xs ++ ys) := by

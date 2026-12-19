@@ -47,7 +47,7 @@ example : readFullName ["ир", "тэ", "тэр", "мил", "ну"] = none ∧
     readFullName ["ир", "тэ", "тэр", "мил", "нулун", "эт"] = none := by decide
 
 inductive Order where
-  | patientFirst | verbFirst | agentFirst | linked (vowel : Char)
+  | patientFirst | verbFirst | agentFirst | linked (link : String)
   deriving DecidableEq, Repr
 
 def encode (order : Order) (a : Actor) : String :=
@@ -56,7 +56,7 @@ def encode (order : Order) (a : Actor) : String :=
     | .patientFirst => a.patient ++ v ++ agentSuffix
     | .verbFirst => v ++ a.patient ++ agentSuffix
     | .agentFirst => v ++ agentSuffix ++ a.patient
-    | .linked c => a.patient ++ String.singleton c ++ v ++ agentSuffix
+    | .linked link => a.patient ++ link ++ v ++ agentSuffix
   (NounForm.mk stem a.number).word
 
 /-- Only one analysis in the tested vocabulary, and no existing word. -/
@@ -135,18 +135,17 @@ private theorem beats_append (x y : String) :
 
 /-- In the fully closed relative phrase the head, opener, reference and
     closer cost four beats. The linker and agent suffix cost two. -/
-theorem linked_saves_two (a : Actor) :
+theorem linked_saves_two (a : Actor) (link : String) (one : Phonology.vowelBeats link = 1) :
     ((fullName a).map Phonology.vowelBeats).sum =
-      Phonology.vowelBeats (encode (.linked 'э') a) + 2 := by
+      Phonology.vowelBeats (encode (.linked link) a) + 2 := by
   have head : Phonology.vowelBeats "ир" = 1 := by decide
   have opener : Phonology.vowelBeats "тэ" = 1 := by decide
   have ref : Phonology.vowelBeats "тэр" = 1 := by decide
   have closer : Phonology.vowelBeats "эт" = 1 := by decide
-  have linker : Phonology.vowelBeats (String.singleton 'э') = 1 := by decide
   have suffix : Phonology.vowelBeats agentSuffix = 1 := by decide
   simp only [fullName, show References.spell 0 = ["тэр"] by rfl, encode, NounForm.word,
     List.cons_append, List.nil_append, List.map_cons, List.map_nil, List.sum_cons, List.sum_nil,
-    beats_append, head, opener, ref, closer, linker, suffix]
+    beats_append, head, opener, ref, closer, one, suffix]
   omega
 
 theorem water_boundary :

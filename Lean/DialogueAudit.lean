@@ -336,8 +336,161 @@ private def checkContexts : IO Unit := do
         objects := objects + 1
   IO.println s!"{total} exchanges, {objects} object answers with context controls"
 
-private def checkDialogues : IO Unit := do
+/-- Recover a proposed omission without looking at the row number. Afterwards
+    compare the result to the intended scene, including the inner subject. -/
+private def additionalPolar : List (Nat × String) :=
+  [(2,"а ри ин там эм"), (16,"а ву ло эм"), (18,"а ри вэн эм"),
+   (68,"тумлу а роки эм"), (72,"лэлэ а ки эм"), (80,"а та тэ эмбо у ри эт эм"),
+   (86,"а пи ир тэ тэр мил ну эт эм"), (87,"а та ир тэ тэр ко там эт эм"), (93,"а бис бис эм")]
+
+private def checkOmission (trial : Bool) (q : List String) (reading : Conversation.Reading) : IO Unit := do
+  let full := reading.render
+  requireCheck (Conversation.explicit trial full == some reading &&
+    Conversation.compact trial (some .one) full == some q &&
+    Conversation.options trial q == [reading] && reading.subject == "а" &&
+    q.length + 1 == full.length && wordCost q + 1 == wordCost full)
+    s!"incomplete or ambiguous addressee recovery: {q}"
+  for ctx in [none, some Directives.Addressee.group, some .polite] do
+    requireCheck ((Conversation.restore trial ctx q).isNone &&
+      (Conversation.compact trial ctx full).isNone) s!"unlicensed addressee: {q}"
+  if trial then
+    requireCheck (Conversation.restore false (some .one) q).isNone s!"trial leak: {q}"
+
+private def openTurns := [3,4,23,36,85]
+
+private def checkOpenTurn (i : Nat) (q r : List String) : IO (List String × List String) := do
+  let past := [(questionTurn, q)]
+  requireCheck (r.length == 1) s!"{i}: expected a one-word answer"
+  for stale in [[],past ++ [(questionTurn,["?"])],[(⟨7,9,2⟩,q)],[(replyTurn,q)]] do
+    requireCheck ((Conversation.route stale replyTurn r).isNone &&
+      (Conversation.who stale replyTurn r).isNone) s!"{i}: stale answer"
+  if [36,85].contains i then
+    let some answer := Conversation.who past replyTurn r
+      | throw (IO.userError s!"{i}: answer has no agent")
+    let obj := if i == 36 then "ариам" else "ну"
+    requireCheck (answer == Conversation.fillActor .speaker .love obj &&
+      q == ["эмир","мил",obj] && r == ["и"]) s!"{i}: wrong object or experiencer"
+    return (q,answer.render)
+  let some answer := Conversation.route past replyTurn r
+    | throw (IO.userError s!"{i}: no route")
+  let expected := match i with
+    | 3 => ["и","ки","куа","там"]
+    | 4 => ["и","ки","эн","тив"]
+    | _ => ["ила","ки","лу","куа","или"]
+  let explicitQ := OpenQuestions.restore (some .one) q
+  requireCheck (answer.render == expected && Conversation.route [(questionTurn,explicitQ)] replyTurn r ==
+    some answer) s!"{i}: lost place, role or time"
+  if i != 23 then
+    let some context := SpatialAnswers.readQuestion q (some .one)
+      | throw (IO.userError s!"{i}: ordinary spatial reading missing")
+    requireCheck (SpatialAnswers.compactQuestion (some .one) explicitQ == q &&
+        SpatialAnswers.recover (some context) r == some expected &&
+        (SpatialAnswers.readQuestion q none).isNone &&
+        SpatialAnswers.compact (some context) expected == r) s!"{i}: spatial readers disagree"
+  return (if i == 4 then explicitQ else q, [answer.relation.word,answer.place])
+
+private def written (ws : List String) := (ws.map String.length).sum
+
+private def russian (text : String) : Nat × Nat × Nat := Id.run do
+  let isLetter := fun c => ('а' ≤ c && c ≤ 'я') || c == 'ё' || ('А' ≤ c && c ≤ 'Я') || c == 'Ё'
+  let words := (text.toList.splitOnP (!isLetter ·)).filter (!·.isEmpty)
+  let letters := words.flatten
+  let vowels := letters.filter fun c => "аеиоуыэюяёАЕИОУЫЭЮЯЁ".toList.contains c
+  return (words.length, letters.length, vowels.length)
+
+private def compareDialogues (rows : List (List String × List String × String)) (report : String) : IO Unit := do
+  let mut count := 0
+  let mut full := (0,0,0)
+  let mut compact := (0,0,0)
+  let mut all := (0,0,0)
+  let mut ru := (0,0,0)
+  let mut less := (0,0,0)
+  let add := fun (a b : Nat × Nat × Nat) => (a.1+b.1, a.2.1+b.2.1, a.2.2+b.2.2)
+  for (old,now,text) in rows do
+    let reference := russian text
+    let cost := (now.length, written now, wordCost now)
+    all := add all cost
+    ru := add ru reference
+    less := add less ((decide (cost.1 < reference.1)).toNat,
+      (decide (cost.2.1 < reference.2.1)).toNat, (decide (cost.2.2 < reference.2.2)).toNat)
+    if old != now then
+      count := count + 1
+      full := add full (old.length, written old, wordCost old)
+      compact := add compact cost
+  requireCheck (count == additionalPolar.length + openTurns.length) "missing measured scene"
+  IO.println s!"{count} dialogues: {full} vs {compact}, all {all}, Russian {ru}, shorter {less}"
+  for (label,t) in [("С развёрнутыми репликами",full),("С короткими репликами",compact),
+      ("Laiu",all),("Русский",ru),("Сценки, где Laiu короче",less)] do
+    requireCheck (report.contains s!"| {label} | {t.1} | {t.2.1} | {t.2.2} |")
+      s!"outdated dialogue metrics: {label} {t}"
+
+open Conversation in
+private def checkConversationModel : IO Unit := do
+  let mut polar := 0
+  let mut routes := 0
+  let mut actors := 0
+  for (row, sentence) in additionalPolar do
+    let trial := trialsA.contains row
+    let body := (sentence.splitOn " ").dropLast
+    for marker in ["эм","лам","лим"] do
+      let long := body ++ [marker]
+      let some result := Conversation.compact trial (some .one) long
+        | throw (IO.userError s!"not compact: {long}")
+      let some parsed := restore trial (some .one) result
+        | throw (IO.userError s!"not restored: {result}")
+      requireCheck (parsed.render == long && result.getLast? == some marker)
+        s!"lost question bias: {long}"
+      checkOmission trial result parsed
+      for wrong in [result.dropLast, result ++ [marker],long] do
+        requireCheck (restore trial (some .one) wrong).isNone s!"extra addressee: {wrong}"
+      polar := polar + 1
+  for s in ["а ву ло эм","ила ву ло эм","амэ ри ин там эм","авэ ри ин там эм",
+            "пи ир тэ мил ну эт эм","пи ир тэ тэр мил ну эм","та тэ эмбо ри эт эм",
+            "та тэ эмбо у ри эм","лэлэ ки ло эм","тумлу роки ло эм","ми ми эм",
+            "ри эм эм","ри ин там","ки эм","тим и эм","ро мон сули эм"] do
+    requireCheck (restore true (some .one) (s.splitOn " ")).isNone s!"unsafe recovery: {s}"
+  for person in Syntax.Person.all do
+    for v in actions do
+      for n in Morphology.nouns do
+        let question := ["эмир",v.word,n]
+        let reply := [person.clearWord]
+        let expected := fillActor person v n
+        requireCheck (who [(questionTurn,question)] replyTurn reply == some expected &&
+            expected.render == [person.word,v.word,n]) s!"lost question slot: {question} {reply}"
+        actors := actors + 1
+  for q in ["эмир мил эмир","эмир мил а","эмир мил и","эмир мил","эмир ли мил ну",
+            "эмир мил ну эм","эмас мил ну","эмир тэ мил ну эт"] do
+    requireCheck (who [(questionTurn,q.splitOn " ")] replyTurn ["и"]).isNone s!"unfilled gap: {q}"
+  for reply in [[], ["ии"],["и","а"],["ла"]] do
+    requireCheck (who [(questionTurn,["эмир","мил","ну"])] replyTurn reply).isNone
+      s!"indistinct actor: {reply}"
+  for (word,rel) in [("эмкуа",Syntax.Relation.direction),("эмэн",.source)] do
+    for v in [Syntax.Travel.go,.move,.returnTo] do
+      for time in [Syntax.Time.implicit,.past,.present,.future] do
+        for phase in [Syntax.Phase.neutral,.starts,.stops] do
+          for p in [Syntax.Person.listener,.inclusive] do
+            let clause : Syntax.Phrase := ⟨p,false,phase,v,time,false,none⟩
+            let asked := word :: Syntax.render clause
+            let short := if p == .listener then word :: asked.drop 2 else asked
+            let agent := if p == .listener then Syntax.Person.speaker else .inclusive
+            let target := {clause with person := agent}
+            for place in ["там","тив","ти","или","сок"] do
+              let wanted : Route := ⟨target,rel,place⟩
+              for q in [asked,short].eraseDups do
+                requireCheck (route [(questionTurn,q)] replyTurn [place] == some wanted)
+                  s!"lost movement: {q}, {place}"
+              routes := routes + 1
+  for q in ["эмкуа ии ки","эмкуа инэ ки","эмкуа аа ки","эмкуа и ки",
+            "эмкуа ми ки","эмкуа ки ин тив","эмэн ли ки","эмкуа му ил","эмбо ки"] do
+    requireCheck (route [(questionTurn,q.splitOn " ")] replyTurn ["тив"]).isNone
+      s!"unresolved or competing place slot: {q}"
+  for r in [[],["эн","тив"],["сули"],["ил"],["ир"],["ну"]] do
+    requireCheck (route [(questionTurn,["эмкуа","ки"])] replyTurn r).isNone s!"invalid target: {r}"
+  IO.println s!"{polar} polar, {routes} routes, {actors} agent answers"
+
+private def checkDialogues (report : String) : IO Unit := do
   let file ← IO.FS.readFile "../Корпус/Сто разговоров.md"
+  let mut comparisons := []
   let mut rows := 0
   let mut complete := 0
   let mut supplied := 0
@@ -350,6 +503,8 @@ private def checkDialogues : IO Unit := do
   let mut explicit := []
   let mut relatives := []
   let mut omitted := 0
+  let mut recovered := []
+  let mut contacts := []
   let mut nicknames := 0
   let mut trialTurns := 0
   let mut trialRows := 0
@@ -394,6 +549,22 @@ private def checkDialogues : IO Unit := do
       savedBeats := savedBeats + (wordCost restored - wordCost r)
     if rows == 54 then requireCheck (r == ["ли","и","нэм","ил"]) "054: protect water boundary"
     if rows == 96 then requireCheck (r == ["ла","вимун","и","мил","а"]) "096: keep the reassurance"
+    let restored := Conversation.restore trialA (some .one) q
+    if restored.isSome || openTurns.contains rows then
+      requireCheck (u == "`" ++ String.intercalate " " q ++ "?`") s!"{id}: bad question boundary"
+    if openTurns.contains rows then
+      requireCheck (v == "`" ++ String.intercalate " " r ++ ".`") s!"{id}: bad answer boundary"
+    let (longQ, longR) ← if openTurns.contains rows then checkOpenTurn rows q r
+      else if let some reading := restored then do
+        checkOmission trialA q reading
+        pure (reading.render,r)
+      else pure (q,r)
+    if let some (_,original) := additionalPolar.find? (fun p => p.1 == rows) then
+      requireCheck (restored.isSome && longQ == original.splitOn " ")
+        s!"{id}: missing or changed outer subject"
+    else requireCheck restored.isNone s!"{id}: unexpected extra reading"
+    comparisons := (longQ ++ longR, q ++ r, a ++ " " ++ b) :: comparisons
+    let q := if restored.isSome then longQ else q
     checkScene rows q r
     let both := !q.isEmpty && !r.isEmpty
     requireCheck (!note.isEmpty && both) s!"{id}: missing translation"
@@ -405,6 +576,12 @@ private def checkDialogues : IO Unit := do
     let body := if address then q.drop 1 else q
     if u.endsWith "?`" && !u.contains '.' && (!u.contains ',' || address) &&
         (body.getLast?.bind Particles.readQuestion).isSome then
+      if restored.isSome then recovered := rows :: recovered
+      if let some action := DialogueTrial.parseAsk (some .one) body then
+        if DialogueTrial.ask false action != body then
+          requireCheck (body == DialogueTrial.ask true action &&
+            (DialogueTrial.parseAsk none body).isNone) s!"{id}: ambiguous contact subject"
+          contacts := rows :: contacts
       if [7,9,18,29,59,68,80,89,90].contains rows then
         sceneChecked := rows :: sceneChecked
       else if let some (detail, marker) := DialogueDetails.parseAddressed (some .one) body then
@@ -473,11 +650,18 @@ private def checkDialogues : IO Unit := do
       total := total + wordCost answer
       short := short + wordCost r
   IO.println s!"{rows} dialogues, {complete} complete, {supplied} translated turns"
+  compareDialogues comparisons report
   IO.println s!"{trialTurns} trial turns in {trialRows} dialogues"
   requireCheck (trialTurns == 24 && trialRows == 20) "check trial labels and update the overview"
   IO.println s!"all roles: {words} words, {beats} beats; five expansions add {savedWords} words, {savedBeats} beats"
   requireCheck (savedWords == 9 && savedBeats == 10) "recheck the five full turns"
   IO.println s!"{questions.length} question round trips, {omitted} omitted subjects, {nicknames} vocatives"
+  let polar := questions.length + details.length + copular.length + timed.length +
+    explicit.length + relatives.length + sceneChecked.length
+  let missing := omitted + details.length + recovered.length + contacts.length
+  requireCheck (polar == 55 && missing == 45 && omitted == 32 && contacts.reverse == [9,89] &&
+    recovered.reverse == additionalPolar.map Prod.fst &&
+    report.contains s!"В {missing} из {polar} вопросов опущено `а`") "recheck addressee count"
   IO.println s!"unsupported polar questions: {uncovered.reverse}"
   IO.println s!"modifier parses {details.reverse}; scenario checks {sceneChecked.reverse}"
   IO.println s!"copular {copular.reverse}, timed {timed.reverse}, action clauses {explicit.reverse}"
@@ -660,12 +844,13 @@ private def checkFamilies : IO Unit := do
     !canSplit (.ofList ["абв"]) "абв" true) "invalid boundary search"
 
 def main : IO Unit := do
+  checkConversationModel
   checkWarmExamples
   checkContexts
   let report ← IO.FS.readFile "../Ревизия языка.md"
   checkHeardAnswers report
   checkFamilies
-  checkDialogues
+  checkDialogues report
   requireCheck (candidates.length == 2 * actions.length * Morphology.nouns.length &&
     !candidates.isEmpty && candidates.all (fun a => readFullName (fullName a) == some a))
     "missing candidates or invalid relative phrase"

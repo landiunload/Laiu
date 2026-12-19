@@ -683,6 +683,50 @@ private def warmReading (text : String) : Option (List (List String)) := do
     return [source, read.answer, read.follow.render]
   | _ => none
 
+/-- A common first turn and the respondent's own nickname. Expand only
+    the trial form. Require one existing parse for the resulting reply. -/
+private def hearEcho (text : String) : Option (List String × Echo.Line) := do
+  let [source,reply,""] := text.splitOn "." | none
+  let first := tokens source
+  let line : Echo.Line ← match reply.trimAscii.toString.splitOn ", " with
+    | [body] => some ⟨none,tokens body⟩
+    | [nick,body] => some ⟨some nick,tokens body⟩
+    | _ => none
+  let history : Echo.History := [(⟨1,2,0⟩,⟨none,first⟩)]
+  let target ← if line.body.head? == some "на" then
+      Echo.expand history ⟨2,1,0⟩ line else some line
+  if !target.valid || (YesNoQuestions.readPredicate first).isNone ||
+      (YesNoQuestions.readPredicate target.body).isNone then none
+  return (first,target)
+
+private def checkEchoListening (markdown : String) : IO Unit := do
+  let readings ← recognitionRows markdown "### Разборчивость ответов на признание"
+  let ratings ← listeningRatingRows markdown "### Милота ответов на признание"
+  let profile := Phonology.withoutSoundLength ∘ String.join ∘ spokenTokens
+  let recordings := (readings.flatMap fun (a,b,_) => [a,b]).eraseDups
+  require (readings.length == 8 && recordings.length == 13 &&
+    (recordings.map profile).eraseDups.length == 13 &&
+    ratings.map (·.1) == ["love","miss","trust","moon","heart"])
+    "Проверь состав пробы «Ответ на признание»."
+  for (a,b,label) in readings do
+    let some (q,x) := hearEcho a | throw (IO.userError s!"Не разобрана сценка {a}")
+    let some (r,y) := hearEcho b | throw (IO.userError s!"Не разобрана сценка {b}")
+    require (q == r && x != y && label == "сохраняется" && profile a != profile b)
+      s!"Проверь различие ответов {a} / {b}."
+  for (code,a,b) in ratings do
+    let some (q,x) := hearEcho a | throw (IO.userError s!"Не разобрана полная сценка {a}")
+    let some (r,y) := hearEcho b | throw (IO.userError s!"Не разобрана короткая сценка {b}")
+    let some short := Echo.compact [(⟨1,2,0⟩,⟨none,q⟩)] ⟨2,1,0⟩ x
+      | throw (IO.userError s!"Нет допустимого сокращения {a}")
+    let render := fun line : Echo.Line =>
+      String.intercalate " " q ++ ". " ++ (line.address.map (· ++ ", ")).getD "" ++
+        String.intercalate " " line.body ++ "."
+    require (q == r && x == y && a == render x && b == render short &&
+      recordings.contains a && recordings.contains b &&
+      WarmTurns.beats (spokenTokens b) < WarmTurns.beats (spokenTokens a))
+      s!"Изменились адресат, время, обращение или длина пары {code}."
+  IO.println "Ответ на признание: 13 записей для двух темпов, 8 различий и 5 сокращений."
+
 private def checkWarmListening (markdown : String) : IO Unit := do
   let readings ← recognitionRows markdown "### Разборчивость тёплых ответов"
   let ratings ← listeningRatingRows markdown "### Милота тёплых ответов"
@@ -4525,6 +4569,7 @@ def main (args : List String) : IO Unit := do
   checkAddressSpeech (← IO.FS.readFile (vault / "Формальный анализ.md"))
   checkAffectionListening sounds
   checkWarmListening sounds
+  checkEchoListening sounds
   checkSoundRatings sounds
   checkMovementProfiles
   checkClearPronounProfiles

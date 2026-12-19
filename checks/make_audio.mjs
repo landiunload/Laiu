@@ -107,7 +107,16 @@ const warm = meaningStudy(
   },
   "Разборчивость тёплых ответов", "Милота тёплых ответов",
 );
+const echo = meaningStudy(
+  {
+    file: "echo.js", global: "laiuEcho", study: "echo", recordingOnly: true,
+    primaryRating: "Милота",
+    studyNote: "Слушайте обе роли. Выбирайте смысл ответа второго человека, включая обращение, если варианты отличаются им. Здесь есть пробные сокращения.",
+  },
+  "Разборчивость ответов на признание", "Милота ответов на признание",
+);
 const shortStudies = new Map([
+  ["--echo", echo],
   ["--warm", warm],
   ["--time", timing], ["--love", love], ["--dialogue", dialogue], ["--invitation", invitation],
   ["--conditions", conditions], ["--modal-time", modalTime], ["--group-time", groupTime],

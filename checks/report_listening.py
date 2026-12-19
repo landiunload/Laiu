@@ -13,7 +13,7 @@ from recording_timing import measure_sets, timing_rows
 from check_docs import LISTENING_STUDIES, listening_fingerprint, listening_phrases, load_listening_material, read_trial_script
 
 
-PACED = {"affection": "Луночка, спи", "warm": "Мне тоже"}
+PACED = {"affection": "Луночка, спи", "warm": "Мне тоже", "echo": "Ответ на признание"}
 
 
 def load_voice(path, trial):
@@ -155,6 +155,25 @@ def collect_results(paths, trial):
     return groups, copies
 
 
+def echo_comparison(trial, runs):
+    """Compare the same listener's targets, excluding repeated distractor clips."""
+    yield "### Полный и короткий ответы"
+    yield ""
+    yield ("Засчитан верный выбор без повтора в самом задании, после знакомства со звучанием. "
+           "Сравниваем два ответа в одном прохождении. Повторяющиеся контрольные записи исключены.")
+    yield ""
+    yield "| Смысл | Оба | Только полный | Только короткий | Ни один |"
+    yield "| --- | ---: | ---: | ---: | ---: |"
+    first_pass = [{phrase for (_, phrase), entry in answers.items()
+                   if entry["plays"] == 1 and entry["answer"] == phrase} for answers, _ in runs]
+    for pair in trial["preference"]:
+        full, short = pair["phrases"]
+        counts = [sum((full in heard, short in heard) == outcome for heard in first_pass)
+                  for outcome in [(True, True), (True, False), (False, True), (False, False)]]
+        yield f"| {pair['title']} | " + " | ".join(map(str, counts)) + " |"
+    yield ""
+
+
 def recognition_rows(trial, predictions, runs):
     for pair in trial["pairs"]:
         code = pair["id"]
@@ -242,6 +261,8 @@ def render_report(trial, predictions, groups, voices, copies):
         yield "| --- | --- | --- | ---: | ---: | ---: | ---: |"
         yield from recognition_rows(trial, predictions, runs)
         yield ""
+        if study == "echo":
+            yield from echo_comparison(trial, runs)
         yield f"### {primary_label} и приятность"
         yield ""
         yield (f"Слева от `·` стоят срединные оценки А и Б по шкале от 1 до 5. "
@@ -271,6 +292,8 @@ def main():
                        help="проба «Общее время действий»")
     study.add_argument("--quantifiers", dest="study", action="store_const", const="quantifiers",
                        help="проба «Все или кто-то?»")
+    study.add_argument("--echo", dest="study", action="store_const", const="echo",
+                       help="проба «Ответ на признание»")
     study.add_argument("--warm", dest="study", action="store_const", const="warm",
                        help="проба «Мне тоже»")
     study.add_argument("--affection", dest="study", action="store_const", const="affection",
@@ -283,7 +306,7 @@ def main():
         voices = dict(load_voice(path, trial) for path in options.voice)
         timings = measure_sets(voices) if options.study in PACED else {}
         if not options.results and not timings:
-            raise ValueError("нужны ответы или набор --voice c --affection или --warm для замера реплик")
+            raise ValueError("нужны ответы или набор --voice с --affection, --warm или --echo для замера реплик")
         groups, copies = collect_results(options.results, trial)
         if groups and voices.keys() - {(digest, pace) for _, digest, _, _, pace in groups}:
             raise ValueError("для одного из приложенных наборов нет ответов")

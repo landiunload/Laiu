@@ -133,6 +133,107 @@ private def checkScene (i : Nat) (q r : List String) : IO Unit := do
   | 7 => guardScene (alreadyHere q == some (.listener, "тоу", .neutral))
   | _ => pure ()
 
+private def questionTurn : EmotionalReplies.Turn := ⟨7, 9, 1⟩
+private def replyTurn : EmotionalReplies.Turn := ⟨9, 7, 1⟩
+
+open WarmTurns in
+private def expandWarm (source short : Words) (cell : String) : IO Words := do
+  let past := [(questionTurn,source)]
+  if short == ["на","и"] then
+    let some full := also past replyTurn short | throw (IO.userError s!"no shared feeling: {source}")
+    return full
+  if let answer :: follow := short then
+    if follow == prompt then
+      requireCheck (cell == "`" ++ answer ++ ". на эм?`") "missing pause or question marker"
+      let some result := askBack past replyTurn [answer] follow
+        | throw (IO.userError s!"no exchange: {source}")
+      requireCheck (compact past replyTurn [answer] result == some prompt)
+        s!"no gain over the ordinary short question: {source}"
+      return answer :: result.follow.render
+  let some full := objectReply past replyTurn short
+    | throw (IO.userError s!"cannot recover object answer: {source}")
+  return full
+
+private def checkWarmExamples : IO Unit := do
+  let doc ← IO.FS.readFile "../Чувства и короткая речь.md"
+  let [_, part] := doc.splitOn "### Три способа убрать повтор"
+    | throw (IO.userError "missing warm dialogue section")
+  let mut count := 0
+  let mut before := 0
+  let mut after := 0
+  let mut examples := []
+  for line in (part.splitOn "\n").takeWhile (fun l => !l.startsWith "## ") do
+    if !line.startsWith "| `" then continue
+    let ["", source, full, short, _, ""] := (line.splitOn "|").map (·.trimAscii.toString)
+      | throw (IO.userError "bad warm dialogue example")
+    let question ← wordsOf "warm" source false
+    let expected ← wordsOf "warm" full false
+    let reply ← wordsOf "warm" short false
+    let result ← expandWarm question reply short
+    requireCheck (result == expected && wordCost reply < wordCost expected &&
+      !examples.contains question) s!"changed or repeated example: {line}"
+    examples := question :: examples
+    count := count + 1
+    before := before + wordCost expected
+    after := after + wordCost reply
+  requireCheck (count == 9) "missing warm dialogue example"
+  IO.println s!"{count} warm examples, {before} vs {after} beats in replies"
+
+open WarmTurns in
+private def checkContexts : IO Unit := do
+  let first := questionTurn
+  let now := replyTurn
+  let mut total := 0
+  for verb in ["тим","ро","мэло","рэл","нэм","мил","пи","би","бис"] do
+    for time in [[], ["ло"], ["лу"]] do
+      for obj in ["и","ну","там"] do
+        let question := [verb] ++ time ++ [obj, "эм"]
+        let past := [(first, question)]
+        let target := if obj == "и" then "а" else obj
+        for answer in ["ла", "ли"] do
+          let some read := askBack past now [answer] prompt
+            | throw (IO.userError s!"unsupported warm test: {question}")
+          let negative := if answer == "ли" then ["ли"] else []
+          let fullAnswer := ["и"] ++ negative ++ [verb] ++ time ++ [target]
+          let some original := YesNoQuestions.parse ("а" :: question)
+            | throw (IO.userError s!"missing full question: {question}")
+          requireCheck (read.follow == original && read.answer == fullAnswer &&
+            compact past now [answer] read == some prompt &&
+            (compact past now [answer] { read with answer := [] }).isNone)
+            s!"reversal, tense, object or polarity: {question}, {answer}, {read.answer}"
+          for wrong in [first, ⟨9,7,2⟩, ⟨9,8,1⟩, ⟨8,7,1⟩] do
+            requireCheck (askBack past wrong [answer] prompt).isNone "stale exchange"
+          requireCheck ((askBack [] now [answer] prompt).isNone &&
+            (askBack (past ++ [(first,["неизвестно"])]) now [answer] prompt).isNone)
+            "missing or competing source"
+          total := total + 1
+  for s in ["ли нэм эм","тим и лам","мил ну лим","и тим а эм","мэло у эм",
+            "рэл и","а мэу тэ и роки лу эт эм","аа мил ну эм","мэло и эла тим и эм"] do
+    requireCheck (askBack [(first,s.splitOn " ")] now ["ла"] prompt).isNone s!"overreach: {s}"
+  for s in ["и мил а","и мэло а","и мэло и","и мэу тэ а роки лу эт","и ли нэм"] do
+    requireCheck (also [(first,s.splitOn " ")] now ["на","и"]).isNone s!"shifted participant: {s}"
+  let pending := [(first,["нэм","эм"])]
+  let some equalCost := askBack pending now ["ла"] prompt | throw (IO.userError "bare fear")
+  requireCheck (compact pending now ["ла"] equalCost).isNone "equal cost must keep the original"
+  let memory := [(first,["эмас","а","ро"])]
+  for bad in [["мон","сули","сула"],["вимун"],["мон","си"],["и"]] do
+    requireCheck (objectReply memory now bad).isNone s!"invalid object {bad}"
+  let mut objects := 0
+  for verb in ["тим","ро","мэло","рэл","нэм"] do
+    let past := [(first,["эмас","а",verb])]
+    for noun in Morphology.nouns do
+      let statement := ["и",verb,noun]
+      let spoken := [(first,statement)]
+      requireCheck (also spoken now ["на","и"] == some ("на" :: statement) &&
+        (also (spoken ++ spoken) now ["на","и"]).isNone) s!"shared feeling: {statement}"
+      for owner in [[], ["сули"], ["сула"], ["сулила"], ["си","и"], ["си","а"], ["си","ила"]] do
+        let short := noun :: owner
+        requireCheck (objectReply past now short == some (statement ++ owner) &&
+          (objectReply (past ++ past) now short).isNone &&
+          (objectReply past first short).isNone) s!"lost referent: {verb}, {short}"
+        objects := objects + 1
+  IO.println s!"{total} exchanges, {objects} object answers with context controls"
+
 private def checkDialogues : IO Unit := do
   let file ← IO.FS.readFile "../Корпус/Сто разговоров.md"
   let mut rows := 0
@@ -154,6 +255,10 @@ private def checkDialogues : IO Unit := do
   let mut total := 0
   let mut short := 0
   let mut seen := #[]
+  let mut words := 0
+  let mut beats := 0
+  let mut savedWords := 0
+  let mut savedBeats := 0
   for line in file.splitOn "\n" do
     if !line.startsWith "| " || line.startsWith "| № " || line.startsWith "| --- " then continue
     let ["", id, a, u, b, v, note, ""] :=
@@ -164,14 +269,29 @@ private def checkDialogues : IO Unit := do
       !seen.contains (a, b)) s!"{id}: duplicate, incomplete or out of sequence"
     seen := seen.push (a, b)
     let trialA := trialsA.contains rows
-    let trialB := trialsB.contains rows
+    let warmReply := [5,35,62].contains rows
+    let trialB := trialsB.contains rows || warmReply
     if trialA || trialB then trialRows := trialRows + 1
     trialTurns := trialTurns + trialA.toNat + trialB.toNat
     let flag := if trialA then (if trialB then "АБ" else "А") else "Б"
     requireCheck (if trialA || trialB then note.startsWith s!"Проба {flag} · "
                   else !note.startsWith "Проба") s!"{id}: wrong trial scope"
     let q ← wordsOf id u trialA
-    let r ← wordsOf id v trialB
+    let r ← wordsOf id v (trialsB.contains rows)
+    words := words + q.length + r.length
+    beats := beats + wordCost q + wordCost r
+    if warmReply then
+      let restored ← expandWarm q r v
+      let expected := match rows with
+        | 5 => ["ла","а","пи","ас","и","эм"]
+        | 35 => ["ла","а","мил","ну","эм"]
+        | _ => ["и","мэло","там","сулила"]
+      requireCheck (restored == expected && wordCost restored > wordCost r)
+        s!"{id}: lost content in short turn"
+      savedWords := savedWords + (restored.length - r.length)
+      savedBeats := savedBeats + (wordCost restored - wordCost r)
+    if rows == 54 then requireCheck (r == ["ли","и","нэм","ил"]) "054: protect water boundary"
+    if rows == 96 then requireCheck (r == ["ла","вимун","и","мил","а"]) "096: keep the reassurance"
     checkScene rows q r
     let both := !q.isEmpty && !r.isEmpty
     requireCheck (!note.isEmpty && both) s!"{id}: missing translation"
@@ -185,11 +305,18 @@ private def checkDialogues : IO Unit := do
         (body.getLast?.bind Particles.readQuestion).isSome then
       if [7,9,18,29,59,68,80,89,90].contains rows then
         sceneChecked := rows :: sceneChecked
-      else if let some (detail, marker) := DialogueDetails.parse body then
+      else if let some (detail, marker) := DialogueDetails.parseAddressed (some .one) body then
+        let explicitBody := "а" :: body
         requireCheck ((YesNoQuestions.parseCandidates body.dropLast).isEmpty &&
           marker == .neutral && (DialogueDetails.parse (DialogueDetails.write false detail marker) ==
-          some (detail,marker)) && DialogueDetails.write true detail marker == body)
+          some (detail,marker)) && DialogueDetails.write true detail marker == explicitBody &&
+          DialogueDetails.parse explicitBody == some (detail,marker) &&
+          (DialogueDetails.parseAddressed none body).isNone &&
+          (DialogueDetails.parseAddressed (some .group) body).isNone &&
+          (DialogueDetails.parseAddressed (some .polite) body).isNone)
           s!"{id}: ambiguous or lossy modifier"
+        savedWords := savedWords + 1
+        savedBeats := savedBeats + (wordCost explicitBody - wordCost body)
         if rows == 26 then
           requireCheck (detail == .motion ⟨.listener,false,.neutral,.go,.implicit,false,none⟩ .fast &&
             DialogueDetails.readDetail r.tail ==
@@ -245,7 +372,9 @@ private def checkDialogues : IO Unit := do
       short := short + wordCost r
   IO.println s!"{rows} dialogues, {complete} complete, {supplied} translated turns"
   IO.println s!"{trialTurns} trial turns in {trialRows} dialogues"
-  requireCheck (trialTurns == 21 && trialRows == 17) "check trial labels and update the overview"
+  requireCheck (trialTurns == 24 && trialRows == 20) "check trial labels and update the overview"
+  IO.println s!"all roles: {words} words, {beats} beats; five expansions add {savedWords} words, {savedBeats} beats"
+  requireCheck (savedWords == 9 && savedBeats == 10) "recheck the five full turns"
   IO.println s!"{questions.length} question round trips, {omitted} omitted subjects, {nicknames} vocatives"
   IO.println s!"unsupported polar questions: {uncovered.reverse}"
   IO.println s!"modifier parses {details.reverse}; scenario checks {sceneChecked.reverse}"
@@ -321,7 +450,18 @@ private def checkOrder (report : String) (order : Order) : IO Unit := do
     requireCheck (sounds.size == candidates.length && pairs == 0 && clauses == 0)
       "reassess the linker experiment"
 
+/-- A single substituted segment after loss of length. This is a lexical
+    neighbourhood, not a model of perception or a test of verb valency. -/
+private def adjacentSound (a b : String) : Bool :=
+  a.length == b.length && ((a.toList.zip b.toList).filter fun (x,y) => x != y).length == 1
+
 private def checkTrialVerb (root : String) : IO Unit := do
+  for (left, right) in [(["и"],["а","эм"]), (["мо"],["и"])] do
+    let say := fun v => withoutSoundLength (String.join (left ++ [v] ++ right))
+    let near := (Morphology.verbs ++ ["тун","пум"]).filter fun v =>
+      adjacentSound (say root) (say v)
+    requireCheck (near == (if root == "вэл" then ["рэл"] else ["нум","сум","пум"]))
+      s!"recheck near neighbours of {left} {root} {right}: {near}"
   let family := verbFamily root
   let heard := family.map withoutSoundLength
   requireCheck (heard.eraseDups.length == family.length &&
@@ -388,6 +528,11 @@ private def checkFamilies : IO Unit := do
     let active := Std.HashSet.ofList normalized
     let mixedVocab := Std.HashSet.ofList (normalized ++ flat)
     let allowed := candidates.filter (fun a => (shorten active mixedVocab link a).isSome)
+    let noisy := fun c => ['п','б','т','к','с','в'].contains c
+    let clusters := allowed.filter fun a =>
+      link.toList.getLast?.any noisy && a.verb.word.toList.head?.any noisy
+    requireCheck (clusters.length == (if link == "эр" then 0 else 135))
+      s!"recheck obstruent pairs with {link}: {clusters.length}"
     requireCheck (allowed.length == 162 && allowed.all (·.number == .singular) &&
       shorten active mixedVocab link ⟨"ну",.love,.singular⟩ == some ("ну" ++ link ++ "милур") &&
       (shorten active mixedVocab link ⟨"лиил",.love,.singular⟩).isNone &&
@@ -413,11 +558,19 @@ private def checkFamilies : IO Unit := do
     !canSplit (.ofList ["абв"]) "абв" true) "invalid boundary search"
 
 def main : IO Unit := do
+  checkWarmExamples
+  checkContexts
   checkFamilies
   checkDialogues
   requireCheck (candidates.length == 2 * actions.length * Morphology.nouns.length &&
     !candidates.isEmpty && candidates.all (fun a => readFullName (fullName a) == some a))
     "missing candidates or invalid relative phrase"
+  for reply in ["ла","ли"] do
+    let bare := [reply, "а", "эм"]
+    let marked := reply :: WarmTurns.prompt
+    requireCheck (wordCost bare == wordCost marked && (sharedVowelBoundaries marked).isEmpty &&
+      sharedVowelBoundaries bare == (if reply == "ла" then [("ла","а")] else []))
+      s!"recheck boundary after {reply}"
   for root in ["лум", "вэл"] do checkTrialVerb root
   IO.println s!"{candidates.length} compounds per layout"
   let report ← IO.FS.readFile "../Ревизия языка.md"

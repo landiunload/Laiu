@@ -4,7 +4,7 @@ from unittest import TestCase
 
 from report_pud_baseline import (
     DEFAULT_SNAPSHOT, marker_counts, parse_conllu, percentile, render_markdown,
-    render_markers, review_digest, review_rows, sentence_markers,
+    LANGUAGE_ORDER, render_markers, review_digest, review_rows, sentence_markers, verify_pilot,
 )
 
 
@@ -17,6 +17,20 @@ def row(token_id, form, upos):
 
 
 class PUDBaselineTests(TestCase):
+    def test_pilot_rejects_reordering_missing_data_and_cross_language_drift(self):
+        data = {k: [dict(sent_id=f"s{i}", ud_tokens_excluding_punctuation=j)
+                    for i in range(1000)] for j, k in enumerate(LANGUAGE_ORDER)}
+        lines = [f"| {i+1} | `s{i}` | 0 · 1 · 2 · 3 · 4 · 5 | Проверить |" for i in range(0, 1000, 50)]
+        doc = "\n### Что сохранить при переводе\n| заголовок |\n| --- |\n" + "\n".join(lines)
+        verify_pilot(data, doc)
+        for bad in (doc.replace(lines[0], lines[1]), doc.replace("0 · 1", "1 · 0"),
+                    doc.replace(lines[-1], ""), doc.replace("Проверить", "")):
+            with self.assertRaises(ValueError):
+                verify_pilot(data, bad)
+        data["ja"][950]["sent_id"] = "s951"
+        with self.assertRaisesRegex(ValueError, "951"):
+            verify_pilot(data, doc)
+
     def test_surface_is_nfc_and_ud_multiword_rows_are_not_counted(self):
         source = "\n".join(
             [

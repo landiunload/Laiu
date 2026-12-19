@@ -278,6 +278,24 @@ theorem summary_preserves_both_directions {α : Type} {x y : α} (distinct : x �
     exact ⟨rfl, rfl, p, p, hp, hq, Binding.reciprocal_pair distinct _⟩
   · contradiction
 
+/-- Keep a contextually fixed noun. A pronoun shifts only when the
+    participants identify the same referent from the other point of view. -/
+def shiftReferent : OwnedAction.Referent → Option OwnedAction.Referent
+  | .pronoun p => (replyPerson p).map .pronoun
+  | .noun n => some (.noun n)
+
+def answerOwned (r : OwnedAction.Reading) (a : Particles.Answer) : Option OwnedAction.Reading := do
+  return ⟨← shiftReferent r.actor, {r.predicate with negative := a.correct r.predicate.negative},
+    r.item, ← shiftReferent r.owner⟩
+
+theorem shift_referent_twice {r s : OwnedAction.Referent} (h : shiftReferent r = some s) :
+    shiftReferent s = some r := by
+  cases r with
+  | noun n => simp [shiftReferent] at h; subst s; rfl
+  | pronoun p =>
+    obtain ⟨q,hq,rfl⟩ := Option.map_eq_some_iff.mp h
+    simp [shiftReferent,shift_twice hq]
+
 /-- The answer changes perspective, not the binding of the object.
     Denial takes scope over the entire relation. -/
 def answerBound (c : Binding.Clause) (answer : Particles.Answer) : Option Binding.Clause := do
@@ -309,6 +327,7 @@ def relationAnswer (active : Option Directives.Addressee) (question reply : List
   let u ← parseAddressed active question
   let answer ← PolarityAnswers.readAnswer reply
   let target ← match u.predicate with
+    | .owned r => (answerOwned r answer).map Predicate.owned
     | .bound b => (answerBound b answer).map Predicate.bound
     | .event (.quantified q) => do
       let shifted ← q.renameArguments replyName

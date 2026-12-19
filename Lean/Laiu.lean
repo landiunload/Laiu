@@ -33,6 +33,8 @@ import Laiu.NumberWords
 import Laiu.OpenQuestions
 import Laiu.Particles
 import Laiu.Phonology
+import Laiu.OwnObject
+import Laiu.OwnedAction
 import Laiu.Possessives
 import Laiu.PolarityAnswers
 import Laiu.Preference

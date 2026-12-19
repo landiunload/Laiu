@@ -1254,8 +1254,186 @@ private def checkPermission (report : String) : IO Unit := do
       some ⟨none,answer.splitOn " "⟩ && lesson.contains (request ++ "?"))
       s!"lost contrast or example: {request}"
 
+open OwnObject Morphology in
+private def checkOwner (report : String) : IO Unit := do
+  let mut idx : Index := {}
+  let mut tails := 0
+  let mut sounds := 0
+  for n in nounForms do
+    for form in spellings do
+      for edge in edges do
+        let some e := readTail n form edge | throw (IO.userError s!"bad owner: {form}")
+        tails := tails + 1
+        let ws := n.word :: (form ++ edge)
+        for cut in [:ws.length] do
+          idx := idx.alter (heard ws cut) (fun prev => some (e :: prev.getD []))
+          sounds := sounds + 1
+  requireCheck (spellings.length == 101 && spellings.Nodup && edges.Nodup &&
+    tails == 121200 && sounds == 451140 && idx.size == 392205) "revisit possessive inventory"
+  let mut ambiguous := []
+  for edge in edges do
+    let mut bad := 0
+    for n in nounForms do
+      let target : Endpoint := ⟨n,some .localSubject,edge⟩
+      let full := [n.word,extended] ++ edge
+      let short := [n.word,possessivePrefix] ++ edge
+      requireCheck (clear idx (heard full 0) target && (unwantedResemblance full).isNone &&
+        (unwantedResemblance short).isNone) s!"unresolved full possessive: {full}"
+      if !clear idx (heard short 0) target then
+        bad := bad + 1
+        requireCheck (!edge.isEmpty && clear idx (heard short edge.length) target)
+          s!"one boundary insufficient: {short}"
+    if bad > 0 then
+      requireCheck (bad == nounForms.length) s!"recheck which nouns are affected: {edge}"
+      ambiguous := ambiguous ++ edge
+  requireCheck (ambiguous == ["эм","лим","эу","эла","им","оту","эна","эни","эт","ин","эн"] &&
+    report.contains (String.intercalate ", " (ambiguous.map (fun x => "`" ++ x ++ "`"))) &&
+    report.contains "121 200") "recheck the list of lost possessive boundaries"
+  for w in [possessivePrefix,extended] do
+    requireCheck (!reservedForms.contains w && !DialogueTrial.proposed.contains w &&
+      !(reservedForms.map withoutSoundLength).contains (withoutSoundLength w) &&
+      !DialogueTrial.canSplit (.ofList (reservedForms.map withoutSoundLength))
+        (withoutSoundLength w) true) s!"possessive root collision {w}"
+  let split := reservedForms.filter (fun w => w.startsWith possessivePrefix &&
+    reservedForms.contains (w.drop possessivePrefix.length).toString)
+  requireCheck (split.length == 19 && personal.all (fun s => split.contains (possessivePrefix ++ s)) &&
+    extended == possessivePrefix ++ "сии") "recheck the new word splits"
+  let old : EmotionalReplies.Turn := ⟨1,2,7⟩
+  let now : EmotionalReplies.Turn := ⟨2,1,7⟩
+  let mut count := 0
+  let mut saved := 0
+  for verb in [Voice.Verb.love,.see,.hear,.listen,.build,.know] do
+    for phase in [Syntax.Phase.neutral,.starts,.stops] do
+      for time in [Syntax.Time.implicit,.past,.present,.future] do
+        for neg in [false,true] do
+          for result in [false,true] do
+            let pred : Voice.Predicate := ⟨verb,neg,phase,time,result,none⟩
+            for marked in [false,true] do
+              let n : NounForm := ⟨"мон",.singular⟩
+              let body := Voice.predicateWords pred false ++
+                (if marked then [Voice.patientMarker] else []) ++ [n.word]
+              for q in [Particles.Question.neutral,.biased .confirm,.biased .deny] do
+                let full := body ++ [extended,q.word]
+                let short := body ++ [possessivePrefix,q.word]
+                let expected : OwnObject.Clause := ⟨.pronoun .listener,pred,n,.localSubject,some q⟩
+                requireCheck (OwnObject.parse (some .one) short == some expected &&
+                  OwnObject.parse none ("а" :: full) == some expected &&
+                  (OwnObject.parse none short).isNone && (OwnObject.parse (some .group) short).isNone &&
+                  (OwnObject.parse (some .polite) short).isNone)
+                  s!"lost actor or scope: {short}"
+                count := count + 1
+                let choice := shorten idx (some .one) full
+                requireCheck (choice == (if ambiguous.contains q.word then none else some short))
+                  s!"incorrect contraction: {full}"
+                if choice.isSome then saved := saved + 1
+                for a in [Particles.Answer.confirm,.deny] do
+                  let target := {pred with negative := neg != (a == .deny)}
+                  let reply := ["и"] ++ Voice.predicateWords target false ++ [n.word,possessivePrefix]
+                  let r : OwnObject.Clause := ⟨.pronoun .speaker,target,n,.localSubject,none⟩
+                  requireCheck (respond [(old,full)] now a == some r &&
+                    respond [(old,short)] now a == some r && OwnObject.parse none reply == some r)
+                    s!"lost local reference in answer: {reply}"
+  IO.println s!"Own object: {tails} tails, {ambiguous}, {count} questions, {saved} shorter in joined speech"
+  requireCheck (count == 1728 && saved == 576) "recheck the question inventory"
+  let q := ["мил","мон","сул","эм"]
+  let other := ["мил","мон","сулэ","эм"]
+  let plural := ["мил","мон","сулээ","эм"]
+  let yes := ["и","мил","мон","сул"]
+  let no := ["и","ли","мил","мон","сул"]
+  let some mine := OwnObject.parse (some .one) q | throw (IO.userError "missing own voice")
+  for ws in [other,plural] do
+    let some another := OwnObject.parse (some .one) ws | throw (IO.userError "missing owner")
+    requireCheck (another.owner != mine.owner && heard ws 0 == heard q 0 &&
+      heard ws 1 != heard q 1 && (respond [(old,ws)] now .confirm).isNone)
+      "other voices incorrectly bound to the listener"
+  for (a,reply) in [(Particles.Answer.confirm,yes),(.deny,no)] do
+    let some c := OwnObject.parse none reply | throw (IO.userError "missing reply")
+    requireCheck (respond [(old,q)] now a == some c &&
+      (respond [(old,q),(old,other)] now a).isNone && (respond [(old,q)] old a).isNone &&
+      (respond [(old,q)] ⟨2,1,8⟩ a).isNone && (respond [] now a).isNone)
+      "question context missing or changed"
+  let lesson ← IO.FS.readFile "../Обладание и передача.md"
+  for (s,owner) in [("о мил мон сул",Owner.localSubject),
+      ("о мил мон суло",.explicit (.pronoun .woman)),
+      ("и мил мон сула",.explicit (.pronoun .listener)),
+      ("ирам мил са сул",.localSubject),("ирам мил са сулэмэ",.explicit (.pronoun .neutralPlural))] do
+    let some c := OwnObject.parse none (s.splitOn " ") | throw (IO.userError s)
+    requireCheck (c.owner == owner && lesson.contains s) s!"lost ownership example: {s}"
+  for w in personal ++ nounForms.map NounForm.word do
+    for n in nounForms do
+      let long := [w,"мил",n.word,extended]
+      let short := [w,"мил",n.word,possessivePrefix]
+      let some c := OwnObject.parse none long | throw (IO.userError s!"unparsed: {long}")
+      requireCheck (c.owner == .localSubject && OwnObject.parse none short == some c &&
+        shorten idx none long == some short && (String.join short).length + 3 == (String.join long).length &&
+        (short.map vowelBeats).sum + 2 == (long.map vowelBeats).sum)
+        s!"wrong shortened statement: {long}"
+  for s in ["мон сул","мон сулсии","мил мон сул","о мил сул","о мил сии сул",
+      "о мил мон сул и","о мил мон суло сул","а мил мон си сул","о мил мон сул эм эм",
+      "мон сул сэ мил рэн о","и ми тэ а мил мон сул эт","и мил мон сул на а мил мон сул"] do
+    requireCheck ((OwnObject.parse (some .one) (s.splitOn " ")).isNone) s!"unsupported scope: {s}"
+  for s in ["о мил мон суло","о мил мон си о","эмэ мил са сулэмэ","мил мон сулсии эм",
+      "мил мон сулсии лим","и мил мон сули"] do
+    requireCheck ((shorten idx (some .one) (s.splitOn " ")).isNone) s!"unsafe owner deletion: {s}"
+
+open Morphology WarmTurns in
+private def checkOvertOwners : IO Unit := do
+  let old : EmotionalReplies.Turn := ⟨7,13,9⟩
+  let now : EmotionalReplies.Turn := ⟨13,7,9⟩
+  let mut count := 0
+  let mut declined := 0
+  for v in [Voice.Verb.love,.see,.hear,.listen,.build,.know] do
+    for time in [Syntax.Time.implicit,.past,.present,.future] do
+      for neg in [false,true] do
+        let p : Voice.Predicate := ⟨v,neg,.neutral,time,false,none⟩
+        let body := Voice.predicateWords p false ++ ["мон"]
+        for owner in Syntax.Person.all do
+          for q in [Particles.Question.neutral,.biased .confirm,.biased .deny] do
+            let expected : OwnedAction.Reading :=
+              ⟨.pronoun .listener,p,⟨"мон",.singular⟩,.pronoun owner⟩
+            let target : YesNoQuestions.Utterance := ⟨.owned expected,q⟩
+            let short := body ++ [clearPossessiveForm owner,q.word]
+            let marked := Voice.predicateWords p false ++ ["ас","мон","си",owner.clearWord,q.word]
+            requireCheck (YesNoQuestions.parseAddressed (some .one) short == some target &&
+              YesNoQuestions.parseAddressed (some .one) marked == some target &&
+              YesNoQuestions.parse ("а" :: body ++ [possessiveForm owner,q.word]) == some target &&
+              YesNoQuestions.parse target.render == some target && (YesNoQuestions.parse short).isNone)
+              s!"lost overt subject or owner: {short}"
+            count := count + 1
+            let shifted := match owner with
+              | .speaker => some Syntax.Person.listener
+              | .listener => some Syntax.Person.speaker
+              | .we | .exclusive | .youPlural | .polite => none
+              | x => some x
+            if shifted.isNone then declined := declined + 1
+            for a in [Particles.Answer.confirm,.deny] do
+              let result := answerOwnedTurn [(old,short)] now [a.word]
+              if let some who := shifted then
+                let full := ["и"] ++ (if neg != (a == .deny) then ["ли"] else []) ++
+                  [v.word] ++ time.words ++ ["мон",clearPossessiveForm who]
+                requireCheck (result == some full) s!"wrong voice or polarity: {short} {a.word}"
+              else requireCheck result.isNone s!"unresolved group was guessed: {short}"
+  let ws := ["мил","мон","сула","эм"]
+  let history := [(old,ws)]
+  requireCheck (count == 1872 && declined == 576 &&
+    answerOwnedTurn history now ["ли"] == some ["и","ли","мил","мон","сули"] &&
+    answerOwnedTurn [(old,["мил","мон","сули","эм"])] now ["ла"] == some ["и","мил","мон","сула"] &&
+    answerOwnedTurn [(old,["мил","мон","си","ир","эм"])] now ["ла"] ==
+      some ["и","мил","мон","си","ир"] &&
+    (answerOwnedTurn history old ["ла"]).isNone && (answerOwnedTurn history ⟨13,7,10⟩ ["ла"]).isNone &&
+    (answerOwnedTurn (history ++ history) now ["ла"]).isNone &&
+    (answerOwnedTurn history now ["ла","ли"]).isNone)
+    "overt possession dialogue or context regression"
+  for bad in ["мил мон сул эм","мил мон сулсии эм","мил мон си эм","мил мон сула сули эм",
+      "мил мон си а сула эм","мил мон си сул эм","мил мон си си эм"] do
+    requireCheck ((YesNoQuestions.parseAddressed (some .one) (bad.splitOn " ")).isNone)
+      s!"trial or malformed possessive in canon: {bad}"
+  IO.println s!"Overt owners: {count} questions, {declined} need a group reference"
+
 def main : IO Unit := do
   let report ← IO.FS.readFile "../Ревизия языка.md"
+  checkOvertOwners
+  checkOwner report
   checkPermission report
   checkSpeechObjects report
   checkConversationModel

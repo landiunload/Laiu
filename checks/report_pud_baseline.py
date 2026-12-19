@@ -251,6 +251,23 @@ def load_rows(source_root: Path, lock: dict) -> dict:
     return rows_by_language
 
 
+def verify_pilot(rows_by_language: dict, notes: str) -> None:
+    """Bind the existing 1, 51, ..., 951 sample to the locked aligned sources."""
+    _, heading, body = notes.partition("\n### Что сохранить при переводе\n")
+    table = [line for line in body.split("\n\n> ", 1)[0].splitlines() if line.startswith("|")]
+    if not heading or len(table) != 22 or any(len(rows_by_language[k]) != 1000 for k in LANGUAGE_ORDER):
+        raise ValueError("Expected 20 pilot rows in the 1000-sentence benchmark")
+    for pos, line in zip(range(0, 1000, 50), table[2:], strict=True):
+        alignment = [rows_by_language[k][pos] for k in LANGUAGE_ORDER]
+        sid = alignment[0]["sent_id"]
+        counts = " · ".join(str(entry["ud_tokens_excluding_punctuation"]) for entry in alignment)
+        cells = [s.strip() for s in line.split("|")]
+        if (any(entry["sent_id"] != sid for entry in alignment)
+                or len(cells) != 6 or cells[-1] or not cells[4]
+                or cells[1:4] != [str(pos + 1), f"`{sid}`", counts]):
+            raise ValueError(f"Check pilot position {pos + 1} ({sid}) and six UD counts")
+
+
 def analyze_rows(rows_by_language: dict, lock: dict) -> dict:
     expected_count = lock["sentences_per_language"]
     language_info = {
@@ -401,6 +418,11 @@ def main() -> None:
             fail(f"Cannot read PUD snapshot {args.check_snapshot}: {error}")
         if existing != report:
             fail(f"PUD baseline differs from committed snapshot: {args.check_snapshot}")
+        try:
+            verify_pilot(rows, (ROOT / "Корпус" / "Бенчмарк PUD.md").read_text(encoding="utf-8"))
+        except ValueError as error:
+            fail(str(error))
+        print("PUD pilot matches 20 locked positions and 120 token counts.")
         print(f"PUD baseline matches snapshot: {args.check_snapshot}")
     else:
         print(render_markdown(report))

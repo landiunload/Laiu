@@ -843,6 +843,111 @@ private def checkFamilies : IO Unit := do
     canSplit (.ofList ["аб", "бв"]) "абв" true &&
     !canSplit (.ofList ["абв"]) "абв" true) "invalid boundary search"
 
+open Echo in
+private def checkEcho : IO Unit := do
+  let doc ← IO.FS.readFile "../Чувства и короткая речь.md"
+  let report ← IO.FS.readFile "../Ревизия языка.md"
+  let verbs := ["мил","мэло","тим","рэл","ро","нэм"]
+  let times := [[],["ло"],["лэ"],["лу"]]
+  let mut total := 0
+  let mut rivals := 0
+  -- Same verb and four tenses. Compare an intact reply with a damaged
+  -- alternative, then admit damage on both sides. Count each alternative once.
+  let mut hits := [0,0,0,0,0]
+  let mut shared := [0,0,0,0,0]
+  let mut identities : Std.HashSet String := {}
+  for v in verbs do
+    let short : Line := ⟨none,["на",v]⟩
+    for time in times do
+      let ws := ["и",v] ++ time ++ ["а"]
+      let source : Line := ⟨none,ws⟩
+      let past := [(questionTurn,source)]
+      requireCheck (expand past replyTurn short == some source &&
+        compact past replyTurn source == some short &&
+        (TurnReplies.expand [ws] ["на","и"]).isNone)
+        s!"wrong echo direction: {ws}"
+      for other in verbs do
+        if other != v then
+          requireCheck ((expand past replyTurn ⟨none,["на",other]⟩).isNone)
+            s!"unexpected change of verb: {v} / {other}"
+      for other in times do
+        if other != time then
+          requireCheck ((compact past replyTurn ⟨none,["и",v] ++ other ++ ["а"]⟩).isNone)
+            s!"echo changed time: {v}"
+      for root in Morphology.nouns do
+        let w := Morphology.affectionateForm root
+        let src : Line := ⟨some "нулун",ws⟩
+        let named := [(questionTurn,src)]
+        let spoken := {short with address := some w}
+        let full := {source with address := some w}
+        requireCheck (expand named replyTurn spoken == some full &&
+          compact named replyTurn full == some spoken &&
+          (unwantedResemblance (w :: short.body)).isNone &&
+          sharedConsonantBoundaries (w :: short.body) == [(w,"на")])
+          s!"lost nickname or pause: {w}, {v}"
+        if time.isEmpty then
+          let signature := AddressSpeech.profile true root (String.join short.body)
+          requireCheck (!identities.contains signature) s!"merged echo: {w}, {v}"
+          identities := identities.insert signature
+        total := total + 1
+      for bad in [[],past ++ past,[(replyTurn,source)],[(questionTurn,{source with address := some "ну"})]] do
+        requireCheck ((expand bad replyTurn short).isNone) "invalid preceding turn"
+      for bad in [⟨7,9,1⟩,⟨9,7,2⟩,⟨9,8,1⟩,⟨8,7,1⟩] do
+        requireCheck ((expand past bad short).isNone) "speaker or reference time changed"
+      for bad in [[v],["на","и"],["на","а"],["наа"],["на",v,"а"],["на",v,"эм"]] do
+        requireCheck ((expand past replyTurn ⟨none,bad⟩).isNone) s!"invalid echo {bad}"
+      requireCheck ((expand past replyTurn ⟨some "ну",short.body⟩).isNone)
+        "bare noun accepted as a nickname"
+    for bad in [["и","ли",v,"а"],["и",v,"о"],["и",v,"там"],["и",v,"а","эм"],
+        ["а",v,"и"],["и",v,v,"а"],["и",v,"ка","а"],["и",v],["и",v,"имэ"],
+        ["и","ми","тэ","и",v,"а","эт"]] do
+      requireCheck ((expand [(questionTurn,⟨none,bad⟩)] replyTurn short).isNone)
+        s!"unlicensed echo of {bad}"
+    let forms := [[v],[v,"а"],["и",v],short.body,["и",v,"а"]]
+    let profiles := forms.map ClearFeelings.possible
+    for subject in Syntax.Person.all do
+      for obj in [[]] ++ Syntax.Person.all.map (fun p => [p.clearWord]) do
+        for neg in [[],["ли"]] do
+          for time in times do
+            let ws := [subject.clearWord] ++ neg ++ [v] ++ time ++ obj
+            if ws == ["и",v,"а"] || (YesNoQuestions.readPredicate ws).isNone then continue
+            rivals := rivals + 1
+            let readings := ClearFeelings.possible ws
+            hits := hits.zipWith (fun k ss => if readings.contains ss.head! then k+1 else k) profiles
+            shared := shared.zipWith (fun k ss => if AddressSpeech.overlaps readings ss then k+1 else k) profiles
+    -- Removing the consonant of the negation can merge the two adjacent vowels.
+    let neg := ["и","ли",v,"а"]
+    requireCheck ((YesNoQuestions.readPredicate neg).isSome &&
+      (ClearFeelings.possible neg).contains (withoutSoundLength ("и" ++ v ++ "а")))
+      s!"revisit the damaged source for {v}"
+    let pairs := AddressSpeech.conflicts true ("на" ++ v)
+    requireCheck (pairs.length == 21 && !pairs.any (fun (x,y) =>
+      ["ну","вим"].contains x || ["ну","вим"].contains y))
+      s!"recheck the selected nicknames with {v}"
+  requireCheck (total == 720 && identities.size == 180 && rivals == 5410 &&
+    hits == [35,18,46,0,19] && shared == [35,53,74,48,83])
+    s!"revisit echo alternatives: {total}, {identities.size}, {rivals}, {hits}, {shared}"
+  for (label,a,b) in List.zip ["глагол","глагол а","и глагол","на глагол","и глагол а"]
+      (hits.zip shared) do
+    requireCheck (report.contains s!"| {label} | {a} | {b} |") s!"wrong echo counts: {label}"
+  for (src,w,root) in [("и мил а","мил","вим"),("и мэло лу а","мэло","ну")] do
+    let name := Morphology.affectionateForm root
+    let line : Line := ⟨none,src.splitOn " "⟩
+    let answer : Line := ⟨some name,["на",w]⟩
+    requireCheck (doc.contains s!"`{src}.`" && doc.contains s!"`{name}, на {w}.`" &&
+      expand [(questionTurn,line)] replyTurn answer == some {line with address := some name})
+      s!"changed exercise: {name}, на {w}"
+  requireCheck ((ClearFeelings.possible ["на","мэло"]).contains "амэло" &&
+    (ClearFeelings.possible ["а","мэло","э"]).contains "амэло" &&
+    (YesNoQuestions.readPredicate ["а","мэло","э"]).isSome &&
+    (TurnReplies.summarize ["и","мил","а"] ["и","мил","а"]).map (·.render) ==
+      some ["ила","мил","наа"]) "check reciprocal report and noisy reply"
+  IO.println s!"{total} named echoes, {identities.size} signatures, {rivals} rivals, hits {hits}/{shared}"
+  for v in Morphology.verbs do
+    let past : Echo.History := [(questionTurn,⟨none,["и",v,"а"]⟩)]
+    requireCheck ((expand past replyTurn ⟨none,["на",v]⟩).isSome == verbs.contains v)
+      s!"revisit scope of echo for {v}"
+
 open ClearFeelings in
 private def checkClearFeelings : IO Unit := do
   let doc ← IO.FS.readFile "../Чувства и короткая речь.md"
@@ -962,6 +1067,7 @@ def main : IO Unit := do
   checkConversationModel
   checkWarmExamples
   checkClearFeelings
+  checkEcho
   checkContexts
   let report ← IO.FS.readFile "../Ревизия языка.md"
   checkNumberSpeech report

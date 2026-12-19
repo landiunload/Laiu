@@ -11,8 +11,7 @@ private def stock : Std.HashSet String := .ofList Morphology.reservedForms
 private def wordCost (ws : List String) : Nat := (ws.map vowelBeats).sum
 
 /-- Lexical screen only. A written comma marks the required vocative pause. -/
-private def wordsOf (id cell : String) : IO (List String) := do
-  if cell == "—" then return []
+private def wordsOf (id cell : String) (trial : Bool) : IO (List String) := do
   requireCheck (cell.startsWith "`" && cell.endsWith "`") s!"{id}: bad quoting {cell}"
   let text := ((cell.drop 1).dropEnd 1).toString
   let mut words := []
@@ -23,7 +22,8 @@ private def wordsOf (id cell : String) : IO (List String) := do
     for (part, i) in parts.zipIdx do
       let ws := part.trimAscii.toString.splitOn " "
       for w in ws do
-        requireCheck (stock.contains w) s!"{id}: unknown word {w}"
+        requireCheck (stock.contains w || (trial && DialogueTrial.proposed.contains w))
+          s!"{id}: unknown or unmarked word {w}"
         if Morphology.affectionateForms.contains w then
           let some root := Morphology.readAffectionateAddress ws
             | throw (IO.userError s!"{id}: no pause after {w}")
@@ -73,6 +73,66 @@ private def relativeObject (body : List String) : Option (Syntax.Person × Voice
   if actor.number != .singular || fullName actor != rest then none
   return (subject, verb, actor)
 
+/-- Experimental licensing is per turn. An unmarked slot always uses the stock lexicon. -/
+private def trialsA := [7,9,18,29,38,47,59,68,78,89,94,97,98,100]
+private def trialsB := [2,13,28,59,68,94,100]
+
+open DialogueTrial in
+private def checkScene (i : Nat) (q r : List String) : IO Unit := do
+  let guardScene := fun ok => requireCheck ok s!"{i}: changed scene roles or content"
+  match i with
+  | 2 => guardScene (r.take 3 == ["ли","и","ри"] && readRoles (r.drop 3) == some [(.beside,"или")])
+  | 9 | 59 | 89 =>
+    let some a := parseAsk (some .one) q | throw (IO.userError s!"{i}: contact question")
+    let wanted : Action := match i with
+      | 9 => ⟨.listener, .waitFor, true, .speaker⟩
+      | 59 => ⟨.speaker, .hug, false, .listener⟩
+      | _ => ⟨.listener, .help, true, .speaker⟩
+    guardScene (a == wanted && parseAsk none (ask false a) == some a &&
+      (i == 59 || ((parseAsk (some .polite) q).isNone && (parseAsk (some .group) q).isNone)))
+    if i == 59 then guardScene (r == ["ла", "малэ"])
+    if i == 89 then guardScene (r == ["ла","эмас","и","тил","ко"])
+  | 13 => guardScene (choices r == some ("пар","нар"))
+  | 18 =>
+    guardScene (q == ["а","ри",trialAdjective,"эм"] && r.take 3 == ["ла","и","ми"] &&
+      Syntax.parse (["и"] ++ (r.drop 3).dropLast) ==
+        some ⟨.speaker,false,.neutral,.move,.implicit,false,some (.direction,.house)⟩ &&
+      Possessives.parse (r.drop 6) == some .speaker)
+  | 28 => guardScene (readRoles r == some [(.behind,"тив")])
+  | 29 => guardScene (q.take 3 == ["и","тал","ки"] && q.getLast? == some "эм" &&
+      readRoles (q.drop 3).dropLast == some [(.companion,"а")])
+  | 38 => guardScene (selectFrom q == some ("ари",.listener,.see))
+  | 47 => guardScene (repeatRequest q == some .near)
+  | 68 =>
+    guardScene (q.head?.bind readDay == some .tomorrow &&
+      Syntax.parse q.tail.dropLast == some ⟨.listener,false,.neutral,.returnTo,.implicit,false,none⟩ &&
+      q.getLast? == some "эм" && r.head? == some "ли" && r.tail.head?.bind readDay == some .today &&
+      r.drop 2 == ["нуу"])
+  | 78 => guardScene (askPair q == some .love && (Binding.parse r).isSome)
+  | 80 => guardScene (placeQuestion q == some (.listener, .man, .neutral))
+  | 90 =>
+    let some a := explicitAction q | throw (IO.userError "090: no shared action")
+    guardScene (a.subject == .inclusive && a.verb.word == "ко" && a.time == .future &&
+      a.result && !a.negative && a.arguments.isEmpty && q.getLast? == some "эм")
+  | 94 => guardScene (q.take 3 == ["мо","мит","мэра"] &&
+      readRoles (q.drop 3) == some [(.recipient,"и")] &&
+      r.getLast? == some "эм" && readRoles r.dropLast == some [(.topic,"ну")])
+  | 97 => guardScene (q.head? == some "мо" &&
+      readAction .listener q.tail == some ⟨.listener,.hug,false,.speaker⟩)
+  | 98 => guardScene (q.take 2 == ["мо","ри"] &&
+      readRoles (q.drop 2) == some [(.companion,"и"),(.until,"пур")])
+  | 100 =>
+    let some w := readWish q.tail | throw (IO.userError "100: missing wish")
+    let first : EmotionalReplies.Turn := ⟨1,2,0⟩
+    let second : EmotionalReplies.Turn := ⟨2,1,0⟩
+    let prior := [(first,w)]
+    guardScene (q.head? == some (Morphology.affectionateForm "ар") && w == ⟨"ал","мэми"⟩ &&
+      w.words == q.tail && echo prior second r == some (w,1) && (echo [] second r).isNone &&
+      (echo prior first r).isNone && (echo (prior ++ prior) second r).isNone &&
+      (echo prior ⟨2,1,1⟩ r).isNone)
+  | 7 => guardScene (alreadyHere q == some (.listener, "тоу", .neutral))
+  | _ => pure ()
+
 private def checkDialogues : IO Unit := do
   let file ← IO.FS.readFile "../Корпус/Сто разговоров.md"
   let mut rows := 0
@@ -80,12 +140,16 @@ private def checkDialogues : IO Unit := do
   let mut supplied := 0
   let mut questions := []
   let mut uncovered := []
+  let mut details := []
+  let mut sceneChecked := []
   let mut copular := []
   let mut timed := []
   let mut explicit := []
   let mut relatives := []
   let mut omitted := 0
   let mut nicknames := 0
+  let mut trialTurns := 0
+  let mut trialRows := 0
   let mut checkedReplies := 0
   let mut total := 0
   let mut short := 0
@@ -99,10 +163,18 @@ private def checkDialogues : IO Unit := do
     requireCheck (id.length == 3 && id.toNat? == some rows && !a.isEmpty && !b.isEmpty &&
       !seen.contains (a, b)) s!"{id}: duplicate, incomplete or out of sequence"
     seen := seen.push (a, b)
-    let q ← wordsOf id u
-    let r ← wordsOf id v
+    let trialA := trialsA.contains rows
+    let trialB := trialsB.contains rows
+    if trialA || trialB then trialRows := trialRows + 1
+    trialTurns := trialTurns + trialA.toNat + trialB.toNat
+    let flag := if trialA then (if trialB then "АБ" else "А") else "Б"
+    requireCheck (if trialA || trialB then note.startsWith s!"Проба {flag} · "
+                  else !note.startsWith "Проба") s!"{id}: wrong trial scope"
+    let q ← wordsOf id u trialA
+    let r ← wordsOf id v trialB
+    checkScene rows q r
     let both := !q.isEmpty && !r.isEmpty
-    requireCheck (!note.isEmpty && (note == "—") == both) s!"{id}: unlabelled gap"
+    requireCheck (!note.isEmpty && both) s!"{id}: missing translation"
     if both then complete := complete + 1
     for ws in [q, r] do
       if !ws.isEmpty then supplied := supplied + 1
@@ -111,7 +183,24 @@ private def checkDialogues : IO Unit := do
     let body := if address then q.drop 1 else q
     if u.endsWith "?`" && !u.contains '.' && (!u.contains ',' || address) &&
         (body.getLast?.bind Particles.readQuestion).isSome then
-      if let some reading := YesNoQuestions.parseAddressed (some .one) body then
+      if [7,9,18,29,59,68,80,89,90].contains rows then
+        sceneChecked := rows :: sceneChecked
+      else if let some (detail, marker) := DialogueDetails.parse body then
+        requireCheck ((YesNoQuestions.parseCandidates body.dropLast).isEmpty &&
+          marker == .neutral && (DialogueDetails.parse (DialogueDetails.write false detail marker) ==
+          some (detail,marker)) && DialogueDetails.write true detail marker == body)
+          s!"{id}: ambiguous or lossy modifier"
+        if rows == 26 then
+          requireCheck (detail == .motion ⟨.listener,false,.neutral,.go,.implicit,false,none⟩ .fast &&
+            DialogueDetails.readDetail r.tail ==
+              some (.motion ⟨.speaker,false,.neutral,.go,.implicit,false,none⟩ .slow) &&
+            r.head? == some "ли") "026: pace or roles changed"
+        if rows == 46 then
+          requireCheck (detail == .remember .listener ⟨"мон",.singular⟩ .speaker &&
+            Possessives.parse ((r.drop 2).take 1) == some .listener &&
+            r.take 2 == ["ла","мон"] && r.drop 3 == ["ри","сим"]) "046: owner changed"
+        details := rows :: details
+      else if let some reading := YesNoQuestions.parseAddressed (some .one) body then
         let reduced := YesNoQuestions.renderAddressed (some .one) reading
         requireCheck (reduced == body &&
           YesNoQuestions.parseAddressed (some .one) reading.render == some reading)
@@ -155,13 +244,17 @@ private def checkDialogues : IO Unit := do
       total := total + wordCost answer
       short := short + wordCost r
   IO.println s!"{rows} dialogues, {complete} complete, {supplied} translated turns"
+  IO.println s!"{trialTurns} trial turns in {trialRows} dialogues"
+  requireCheck (trialTurns == 21 && trialRows == 17) "check trial labels and update the overview"
   IO.println s!"{questions.length} question round trips, {omitted} omitted subjects, {nicknames} vocatives"
   IO.println s!"unsupported polar questions: {uncovered.reverse}"
+  IO.println s!"modifier parses {details.reverse}; scenario checks {sceneChecked.reverse}"
   IO.println s!"copular {copular.reverse}, timed {timed.reverse}, action clauses {explicit.reverse}"
   IO.println s!"relative objects {relatives.reverse}"
   IO.println s!"{checkedReplies} contextual replies, {total} vs {short} vowel beats"
-  requireCheck (rows == 100 && checkedReplies == targets.length && supplied >= 175 &&
-    complete >= 81 && nicknames >= 7) "missing dialogue cases"
+  requireCheck (rows == 100 && checkedReplies == targets.length && supplied == 200 &&
+    complete == 100 && nicknames >= 8 && uncovered.isEmpty && [26,46].all details.contains &&
+    sceneChecked.reverse == [7,9,18,29,59,68,80,89,90]) "missing dialogue cases"
   let covered := [5,10,11,12,17,19,21,30,32,35,37,41,43,44,45,50,51,52,53,54,55,56,58,
     61,63,64,66,71,75,76,77,84,91,96]
   requireCheck (covered.all questions.contains) "lost question coverage"
@@ -224,7 +317,7 @@ private def checkOrder (report : String) (order : Order) : IO Unit := do
   if order == .patientFirst then
     requireCheck (clauses == candidates.length && pairs == candidates.length)
       "recheck the boundary counterexamples"
-  if order == .linked 'э' then
+  if order == .linked "э" then
     requireCheck (sounds.size == candidates.length && pairs == 0 && clauses == 0)
       "reassess the linker experiment"
 
@@ -246,7 +339,81 @@ private def checkTrialVerb (root : String) : IO Unit := do
   if root == "лум" then
     requireCheck (hits == [["лу", "ми"], ["лу", "ма"]]) "recheck лум"
 
+open DialogueTrial (canSplit)
+
+private def countSplits (existing group : List String) (loss mixed : Bool) : Nat :=
+  let vocab := Std.HashSet.ofList (if mixed then existing ++ group else existing)
+  (group.filter (fun word => canSplit vocab word loss)).length
+
+open DialogueTrial in
+private def checkFamilies : IO Unit := do
+  let allWords := Morphology.reservedForms.eraseDups ++ proposed
+  let normalized := allWords.map withoutSoundLength
+  let mut reduced : Std.HashSet String := reducedStock
+  for w in proposed do
+    requireCheck (!stock.contains w && hasSyllableShape w && fitsRepeatMarks w &&
+      (unwantedResemblance [w]).isNone) s!"unavailable trial form {w}"
+    let heard := withoutSoundLength w
+    if w == Morphology.superlative trialAdjective then
+      requireCheck (heard == trialAdjective) "revisit the degree contrast"
+    else
+      requireCheck (!reduced.contains heard) s!"trial length conflict {w}"
+    reduced := reduced.insert heard
+  requireCheck (proposed.eraseDups.length == proposed.length && proposed.length == 66)
+    "duplicate or missing trial form"
+  let notes ← IO.FS.readFile "../Деривация.md"
+  let some glossary := (notes.splitOn "## Слова для диалогов").tail.head?
+    | throw (IO.userError "missing trial glossary")
+  for w in trialNouns ++ trialVerbs ++ [trialAdjective] ++ standalone ++ days.map Day.word do
+    requireCheck (glossary.contains ("`" ++ w ++ "`")) s!"missing glossary item {w}"
+  IO.println s!"{proposed.length} trial forms, length-dependent degree: {Morphology.superlative trialAdjective}"
+  let objects := Morphology.nouns ++ trialNouns
+  let verbs := (actions.map Voice.Verb.word) ++ trialVerbs
+  for link in ["эр", "ос"] do
+    let mut group := []
+    for n in objects do
+      for v in verbs do
+        for num in [Morphology.NounNumber.singular, .plural] do
+          let w := (Morphology.NounForm.mk (n ++ link ++ v ++ Morphology.agentSuffix) num).word
+          requireCheck (hasSyllableShape w && fitsRepeatMarks w &&
+            (unwantedResemblance [w]).isNone && !reduced.contains (withoutSoundLength w))
+            s!"unusable form {w}"
+          group := w :: group
+    for a in candidates do
+      let w := encode (.linked link) a
+      requireCheck (group.contains w && decode (.linked link) w == some a &&
+        wordCost (fullName a) == vowelBeats w + 2) s!"bad conversion: {w}"
+    let flat := group.map withoutSoundLength
+    requireCheck (flat.eraseDups.length == group.length) s!"collision within {link}"
+    let active := Std.HashSet.ofList normalized
+    let mixedVocab := Std.HashSet.ofList (normalized ++ flat)
+    let allowed := candidates.filter (fun a => (shorten active mixedVocab link a).isSome)
+    requireCheck (allowed.length == 162 && allowed.all (·.number == .singular) &&
+      shorten active mixedVocab link ⟨"ну",.love,.singular⟩ == some ("ну" ++ link ++ "милур") &&
+      (shorten active mixedVocab link ⟨"лиил",.love,.singular⟩).isNone &&
+      (shorten active mixedVocab link ⟨"ну",.love,.plural⟩).isNone)
+      s!"check shortening decisions for {link}"
+    IO.println s!"{link}: {allowed.length}/{candidates.length} optional shortenings"
+    let basic := countSplits allWords group false false
+    let collapsed := countSplits normalized flat true false
+    let mixed := countSplits allWords group false true
+    let mixedLoss := countSplits normalized flat true true
+    IO.println s!"{link}: {group.length} distinct, splits {basic}/{collapsed}, with peers {mixed}/{mixedLoss}"
+    requireCheck (basic == 0 && collapsed == 0 && mixed == 315 && mixedLoss == 333)
+      s!"revisit the boundary analysis of {link}"
+    let extra := if link == "эр" then ("лап", "ла", "пэ") else ("вус", "ву", "со")
+    for (w, pre, remainder) in [("лиил", "ли", "ил"), extra, ("рари", "ра", "ари")] do
+      let suffix := link ++ "милур"
+      requireCheck (group.contains (w ++ suffix) && group.contains (remainder ++ suffix) &&
+        stock.contains pre && withoutSoundLength (w ++ suffix) ==
+          withoutSoundLength (pre ++ remainder ++ suffix)) s!"lost boundary witness {w}"
+  requireCheck (canSplit (.ofList ["а", "б", "в", "г"]) "абвг" false &&
+    !canSplit (.ofList ["аб", "бв"]) "абв" false &&
+    canSplit (.ofList ["аб", "бв"]) "абв" true &&
+    !canSplit (.ofList ["абв"]) "абв" true) "invalid boundary search"
+
 def main : IO Unit := do
+  checkFamilies
   checkDialogues
   requireCheck (candidates.length == 2 * actions.length * Morphology.nouns.length &&
     !candidates.isEmpty && candidates.all (fun a => readFullName (fullName a) == some a))
@@ -254,5 +421,6 @@ def main : IO Unit := do
   for root in ["лум", "вэл"] do checkTrialVerb root
   IO.println s!"{candidates.length} compounds per layout"
   let report ← IO.FS.readFile "../Ревизия языка.md"
-  for order in [.patientFirst, .verbFirst, .agentFirst] ++ Lexicon.vowels.map Order.linked do
+  for order in [.patientFirst, .verbFirst, .agentFirst] ++
+      Lexicon.vowels.map (fun v => Order.linked (String.singleton v)) do
     checkOrder report order

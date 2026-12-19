@@ -843,11 +843,87 @@ private def checkFamilies : IO Unit := do
     canSplit (.ofList ["аб", "бв"]) "абв" true &&
     !canSplit (.ofList ["абв"]) "абв" true) "invalid boundary search"
 
+private def checkRankLayout (endings : List String) (expectedCost expectedEdges : Nat) : IO Unit := do
+  let fields := endings.zipIdx |>.flatMap fun (s,r) =>
+    Morphology.digits.map fun d => (r,d ++ s)
+  let mut edges := 0
+  for (r,x) in fields do
+    for (t,y) in fields do
+      if t < r && (!(sharedVowelBoundaries [x,y]).isEmpty ||
+          !(sharedConsonantBoundaries [x,y]).isEmpty) then edges := edges + 1
+  requireCheck (fields.length == 63 && wordCost (fields.map Prod.snd) == expectedCost &&
+    edges == expectedEdges) s!"revisit rank cost and adjacent repeats for {endings}"
+
+private def checkNumberSpeech (report : String) : IO Unit := do
+  checkRankLayout Morphology.rankSuffixes 153 189
+  checkRankLayout ["","м","мэ","н","нэ","л","лэ"] 153 0
+  checkRankLayout SpokenBlock.endings 144 0
+  checkRankLayout ["","м","н","р","в","л","с"] 126 0
+  for bad in ["","нэнэ","катикати","катимкатин","катимкатим","катили","катирэнэг"] do
+    requireCheck ((SpokenBlock.read bad).isNone) s!"invalid numeral accepted: {bad}"
+  for (s,n) in [("нэ",0),("кати",1),("катим",10),("катин",100),("катирэкати",10001),
+      ("катилэ",1000000),("атилэатилатирэатиратинатимати",9999999)] do
+    requireCheck (SpokenBlock.read s == some n && SpokenBlock.heard n == s)
+      s!"unexpected rank or boundary in {s}"
+  let fields := (List.range NumberWords.width).flatMap fun r =>
+    (List.range 9).map fun d => (r,d)
+  let sounds : Std.HashSet String := .ofList (Morphology.reservedForms.map withoutSoundLength)
+  let mut pairs := 0
+  for f in fields do
+    let x := SpokenBlock.token f
+    requireCheck (hasSyllableShape x && fitsRepeatMarks x && (unwantedResemblance [x]).isNone &&
+      (x == NumberWords.canonicalField f || !sounds.contains (withoutSoundLength x)))
+      s!"recheck experimental number field {x}"
+    for g in fields do
+      if f.1 ≤ g.1 then continue
+      let ws := [x,SpokenBlock.token g]
+      requireCheck ((sharedVowelBoundaries ws).isEmpty && (sharedConsonantBoundaries ws).isEmpty &&
+        (unwantedResemblance ws).isNone) s!"recheck experimental number boundary {ws}"
+      pairs := pairs + 1
+  let mut plain : Std.HashSet String := {}
+  let mut vowels : Std.HashSet String := {}
+  let mut consonants : Std.HashSet String := {}
+  let mut flat : Std.HashSet String := {}
+  let mut clashes : Std.HashSet String := {}
+  let mut saved := 0
+  for n in [:10000] do
+    let ws := NumberWords.spell n
+    let s := String.join ws
+    let key := withoutSoundLength s
+    plain := plain.insert s
+    vowels := vowels.insert (withoutVowelLength s)
+    consonants := consonants.insert (withoutConsonantLength s)
+    if flat.contains key then clashes := clashes.insert key
+    flat := flat.insert key
+    let trial := SpokenBlock.words n
+    requireCheck (NumberWords.parse ws == some n && SpokenBlock.read (SpokenBlock.heard n) == some n)
+      s!"failed numeral round trip {n}"
+    saved := saved + (wordCost ws - wordCost trial)
+  let affected := 10000 - flat.size + clashes.size
+  IO.println s!"Number fields {fields.length}, pairs {pairs}, distinct canonical joins {plain.size}/{vowels.size}/{consonants.size}/{flat.size}, ambiguous values {affected}, saved vowel beats {saved}"
+  requireCheck (pairs == 1701 && plain.size == 10000 && vowels.size == 9910 &&
+    consonants.size == 8002 && flat.size == 7930 && affected == 4104 && saved == 9000)
+    "revisit the numeral collision study"
+  let lesson ← IO.FS.readFile "../Числа.md"
+  for (a,b) in [(17,107),(1001,1009),(1179,1979),(2015,2095)] do
+    let x := NumberWords.spell a
+    let y := NumberWords.spell b
+    requireCheck (withoutSoundLength (String.join x) == withoutSoundLength (String.join y) &&
+      SpokenBlock.heard a != SpokenBlock.heard b) s!"lost numeral witness {a}/{b}"
+    if a < 1100 then
+      for ws in [x,y] do
+        requireCheck (lesson.contains ("`" ++ String.intercalate " " ws ++ "`"))
+          s!"missing spoken numeral example {ws}"
+  for n in [17,107,1001,1009] do
+    let trial := String.intercalate " " (SpokenBlock.words n)
+    requireCheck (report.contains ("`" ++ trial ++ "`")) s!"missing trial {trial}"
+
 def main : IO Unit := do
   checkConversationModel
   checkWarmExamples
   checkContexts
   let report ← IO.FS.readFile "../Ревизия языка.md"
+  checkNumberSpeech report
   checkHeardAnswers report
   checkFamilies
   checkDialogues report

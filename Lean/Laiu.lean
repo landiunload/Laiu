@@ -43,6 +43,7 @@ import Laiu.Restriction
 import Laiu.Script
 import Laiu.Shortening
 import Laiu.SpatialAnswers
+import Laiu.SpokenBlock
 import Laiu.Syntax
 import Laiu.TemporalAdverbs
 import Laiu.TimeAnswers

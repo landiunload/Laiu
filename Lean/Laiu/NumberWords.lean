@@ -340,4 +340,49 @@ theorem spell_quantity_injective : Function.Injective spellQuantity := by
 #guard parseQuantity ["ит", "кати", "катим"] == none
 #guard parseQuantity ["тэл", "кити"] == none
 
+/-- Public view of the existing seven-place encoder for speech experiments.
+    The canonical spelling and its parser do not use experimental suffixes. -/
+def blockFields (n : Nat) := (fields width n).reverse
+
+def blockValue (ds : List Field) := value ds.reverse
+
+theorem block_value (n : Nat) (bound : n < Numbers.radix) :
+    blockValue (blockFields n) = n := by
+  simpa [blockFields, blockValue] using value_fields width n bound
+
+theorem block_bounds {d : Field} {n : Nat} (h : d ∈ blockFields n) :
+    d.1 < width ∧ d.2 < 9 :=
+  fields_bounded width n d (List.mem_reverse.mp h)
+
+private theorem increasing (k n : Nat) :
+    (fields k n).Pairwise (fun a b => a.1 < b.1) := by
+  induction k generalizing n with
+  | zero => simp [fields]
+  | succ k ih =>
+    have lifted : ((fields k (n / 10)).map liftRank).Pairwise (fun a b => a.1 < b.1) := by
+      simpa [List.pairwise_map, liftRank] using ih (n / 10)
+    rw [fields]
+    split
+    · exact lifted
+    · apply List.pairwise_cons.mpr
+      refine ⟨?_, lifted⟩
+      intro b h
+      obtain ⟨f,_,rfl⟩ := List.mem_map.mp h
+      simp [liftRank]
+
+theorem block_decreases (n : Nat) :
+    (blockFields n).Pairwise (fun a b => b.1 < a.1) :=
+  List.pairwise_reverse.mpr (increasing width n)
+
+def canonicalField (d : Field) := word d
+
+theorem canonical_block (n : Nat) (bound : n < Numbers.radix) :
+    spell n = if n = 0 then ["нэ"] else (blockFields n).map canonicalField := by
+  have one : Numbers.encode n = [n] := by
+    unfold Numbers.encode
+    rw [Numbers.encodeLowFirst]
+    simp [bound]
+  simp [spell, one, spellBlock, blockFields]
+  rfl
+
 end Laiu.NumberWords

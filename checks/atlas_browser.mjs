@@ -56,6 +56,11 @@ try{
   assert(!before.equals(await p.locator('#sky').screenshot()));
   await click('[data-tab=map]');await click('[data-tab=net]');
   assert.equal(await p.locator('#scale').innerText(),pct);
+  for(const [term,id,meaning] of [['trust','рэлри','доверие'],['cold water','ил','нар ил — холодная вода'],['звездочка','арилун','Сделай паузу']]){
+    await search(term);
+    assert.equal(decodeURIComponent(new URL(p.url()).hash),'#'+id);
+    assert((await p.locator('#inspector').innerText()).includes(meaning));
+  }
   await search('moon');
   assert.equal(decodeURIComponent(new URL(p.url()).hash),'#ну');
   await click('[data-act=connect]');await search('мэли');

@@ -95,6 +95,7 @@ window.createNetwork=function({$,t,esc,tr,kind,gloss,glyph,choose,accent,chip,co
       (parts?'<div class="path">'+parts.map(chip).join('<span>+</span>')+'</div>':'')+
       (details?'<div class="analysis">'+esc(details)+'</div>':'')+
       (r?.derived?'<p class="note">'+t('Чтение выведено из состава.','Reading inferred from its parts.')+'</p>':'')+
+      n.usage.map(a=>'<p class="note">'+esc(t(...a))+'</p>').join('')+
       (n.notes.length?'<details><summary>'+t('Почему так','Why this form')+'</summary>'+n.notes.map(a=>'<p>'+esc(t(...a))+'</p>').join('')+'</details>':'')+
       (splits.has(n.id)?'<details '+(split?'open':'')+'><summary>'+t('Где может исчезнуть пробел','Possible missing spaces')+' · '+splits.get(n.id).length+'</summary><small>'+t('Совпадает только запись. Грамматическую допустимость нужно проверять отдельно.','Only the spelling matches. Grammatical validity requires a separate check.')+'</small>'+
         splits.get(n.id).map(([a,b])=>'<div class="path">'+chip(a)+' + '+chip(b)+'</div><small>'+esc(gloss(nodes.get(a))+' · '+gloss(nodes.get(b)))+'</small>').join('')+action('split',split?t('Вернуться к связям','Back to links'):t('Показать стыки','Show splits'))+'</details>':'')+

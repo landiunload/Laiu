@@ -1430,7 +1430,148 @@ private def checkOvertOwners : IO Unit := do
       s!"trial or malformed possessive in canon: {bad}"
   IO.println s!"Overt owners: {count} questions, {declined} need a group reference"
 
+/- Rebuild the printed derivation, requiring a unique inverse meaning at
+    every step. The linker is printed explicitly but is not a suffix. -/
+open MorphemeSemantics in
+private def dailyForm (base : String) (ops : List String) : Option String := do
+  let mut word := base
+  let mut linked := false
+  guard (!ops.isEmpty)
+  for s in ops do
+    if s == "-л-" then
+      guard (!linked)
+      linked := true
+      continue
+    let op ← if s == "долгота" then some Operator.superlative
+      else if s.startsWith "-" then Operator.fromSuffix (s.drop 1).toString else none
+    let needsLink := op == .affectionate && word.toList.getLast?.any Lexicon.vowels.contains
+    guard (linked == needsLink)
+    let (next, _) ← derive word op
+    linked := false
+    word := next
+  if linked then none else some word
+
+private def checkDailyWords : IO Unit := do
+  let doc ← IO.FS.readFile "../Слова на каждый день.md"
+  let mut entries := []
+  let mut phrases := []
+  let mut lines := 0
+  for line in doc.splitOn "\n" do
+    if line.startsWith "> **`" then
+      let some cell := (line.splitOn "**")[1]? | throw (IO.userError line)
+      let _ ← wordsOf "daily example" cell false
+      lines := lines + 1
+    if !line.startsWith "| " || line.startsWith "| Русский " || line.startsWith "| ---" then continue
+    match (line.splitOn "|").map (·.trimAscii.toString) with
+    | ["", _, cell, _, parts, ""] =>
+      let [w] ← wordsOf "daily word" cell false | throw (IO.userError line)
+      let base :: ops := ((parts.drop 1).dropEnd 1).toString.splitOn " "
+        | throw (IO.userError line)
+      let some word := dailyForm base ops | throw (IO.userError s!"bad derivation: {line}")
+      requireCheck (word == w && hasSyllableShape w && fitsRepeatMarks w) line
+      entries := w :: entries
+    | ["", _, cell, _, ""] =>
+      let ws ← wordsOf "daily phrase" cell false
+      let some phrase := Morphology.readNounPhrase ws | throw (IO.userError line)
+      requireCheck (phrase.words == ws && phrase.adjectives.length == 1 &&
+        (MorphemeSemantics.NounPhrase.adjectiveMeanings phrase).isSome &&
+        (MorphemeSemantics.meaningOfLexeme phrase.noun.word).isSome) line
+      phrases := ws :: phrases
+    | _ => throw (IO.userError s!"malformed daily entry: {line}")
+  requireCheck (entries.length == 137 && entries.eraseDups.length == entries.length &&
+    phrases.length == 24 && phrases.eraseDups.length == phrases.length && lines == 15)
+    s!"daily coverage: {entries.length} words, {phrases.length} phrases, {lines} examples"
+  for (base, ops) in [("ари", ["-ун"]), ("вим", ["-л-", "-ун"]), ("ил", ["-ри"]),
+      ("мэу", ["-ри", "-ам", "-ам"]), ("ко", ["-л-"]), ("мит", ["-ам"])] do
+    requireCheck (dailyForm base ops).isNone s!"invalid chain accepted: {base} {ops}"
+  IO.println s!"Daily vocabulary: {entries.length} words, {phrases.length} phrases, {lines} examples"
+
+/- These proposals stay outside Morphology.nouns and the active parser.
+   Check families together, including the effect on previously intact words. -/
+private def checkBreakfast : IO Unit := do
+  let doc ← IO.FS.readFile "../Деривация.md"
+  let [_, tail] := doc.splitOn "### За столом" | throw (IO.userError "missing breakfast")
+  let part := (tail.splitOn "### ").headD ""
+  let mut roots := []
+  let mut turns := []
+  for line in part.splitOn "\n" do
+    if line.startsWith "| " && line.contains "`" then
+      let ["", _, _, base, plural, address, _, ""] := (line.splitOn "|").map (·.trimAscii.toString)
+        | throw (IO.userError line)
+      let n := ((base.drop 1).dropEnd 1).toString
+      let quote := fun (s : String) => "`" ++ s ++ "`"
+      requireCheck (base == quote n && plural == quote (n ++ Morphology.pluralSuffix) &&
+        address == quote (Morphology.affectionateForm n)) line
+      roots := n :: roots
+    if line.startsWith "> **`" then
+      let some text := (line.splitOn "`")[1]? | throw (IO.userError line)
+      turns := turns ++ [((text.dropEnd 1).toString.replace "," "").splitOn " "]
+  let existing := Morphology.reservedForms.eraseDups ++ DialogueTrial.proposed
+  let nouns := roots.flatMap fun n => [n, n ++ Morphology.pluralSuffix, Morphology.affectionateForm n]
+  let adj := "мэлэ"
+  let degree := Morphology.superlative adj
+  let quality := adj ++ Morphology.qualitySuffix
+  let family := nouns ++ [adj, degree, quality, quality ++ Morphology.pluralSuffix,
+    adj ++ Morphology.mannerSuffix]
+  requireCheck (roots.length == 8 && family.all (fun w => hasSyllableShape w && fitsRepeatMarks w &&
+    (unwantedResemblance [w]).isNone)) "breakfast forms"
+  for loss in [false, true] do
+    let norm := if loss then withoutSoundLength else id
+    let old := Std.HashSet.ofList (existing.map norm)
+    let extended := Std.HashSet.ofList ((existing ++ family).map norm)
+    let distinct := if loss then family.erase degree else family
+    requireCheck (extended.size == old.size + distinct.length &&
+      ((norm adj == norm degree) == loss)) "breakfast collision"
+    requireCheck (!canSplit extended (norm adj) loss && !canSplit extended (norm degree) loss)
+      "unexpected split in the tactile adjective"
+    for n in roots do
+      for w in [n, Morphology.affectionateForm n] do
+        requireCheck (!canSplit extended (norm w) loss) s!"breakfast split {w}, loss={loss}"
+      -- Every plural also has the lexical cut noun | ам. Keep that fact visible.
+      let pl := norm (n ++ Morphology.pluralSuffix)
+      requireCheck (canSplit extended pl loss && !canSplit (extended.erase (norm n)) pl loss)
+        s!"plural cut without the noun: {n}"
+    for w in old do
+      if !canSplit old w loss then
+        requireCheck (!canSplit extended w loss) s!"new cut in old word {w}, loss={loss}"
+  let plural := "пува" ++ Morphology.pluralSuffix
+  let tea := "нэпу"
+  let first := ["том", "ри", adj, plural, "си", "‹France›"]
+  let more := ["мо", "ролу", "ву", "том", "виу"]
+  let drink := ["мо", "нум", tea]
+  -- The quoted name and the relation to the country are outside this model.
+  requireCheck (roots.contains "пува" && roots.contains tea &&
+    part.contains ("`" ++ degree ++ " пува`") &&
+    part.contains ("`" ++ String.intercalate ". " ([first,more,drink].map (String.intercalate " ")) ++ ".`"))
+    "check the roll and tea example"
+  for ws in [first.dropLast, more, drink] do
+    requireCheck (ws.all (fun w => stock.contains w || family.contains w) &&
+      (unwantedResemblance ws).isNone) s!"unavailable food expression {ws}"
+  for (discarded, split) in [("мэна", ["мэн","а"]), ("поми", ["пом","и"]), ("пэлу", ["пэ","лу"])] do
+    requireCheck (String.join split == discarded && split.all (fun w => stock.contains w || roots.contains w))
+      s!"recheck tentative split: {discarded}"
+  let [offer, yes, cup, onTable, spoon, inBowl, passBread] := turns
+    | throw (IO.userError "missing breakfast turns")
+  for ws in turns do
+    requireCheck (ws.all (fun w => stock.contains w || roots.contains w) &&
+      (unwantedResemblance ws).isNone) s!"breakfast words {ws}"
+  requireCheck (offer == ["ми","мупу","эм"] && yes == ["ла","малу"] &&
+    passBread == ["мо","му","пом","куа","и"] &&
+    sharedVowelBoundaries ["ми","пулэ","эм"] == [("пулэ","эм")]) "breakfast request"
+  let restore := fun (question answer : List String) => match question, answer with
+    | ["эмбо", n, "ри"], [p, landmark] =>
+        if roots.contains n && roots.contains landmark && ["ин","ба"].contains p then
+          some [n,"ри",p,landmark] else none
+    | _, _ => none
+  requireCheck (restore cup onTable == some ["пулэ","ри","ба","тул"] &&
+    restore spoon inBowl == some ["вэс","ри","ин","сув"] &&
+    restore spoon onTable == some ["вэс","ри","ба","тул"] &&
+    (restore [] onTable).isNone) "wrong location or missing question"
+  IO.println s!"Breakfast trial: {existing.length} previous forms, {family.length} candidates, {turns.length} lines"
+
 def main : IO Unit := do
+  checkBreakfast
+  checkDailyWords
   let report ← IO.FS.readFile "../Ревизия языка.md"
   checkOvertOwners
   checkOwner report

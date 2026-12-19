@@ -16,6 +16,7 @@ import Laiu.DialogueDetails
 import Laiu.DialogueTrial
 import Laiu.Directives
 import Laiu.EmotionalContent
+import Laiu.Echo
 import Laiu.EmotionalReplies
 import Laiu.EmotionalCorrectionExperiment
 import Laiu.Frames

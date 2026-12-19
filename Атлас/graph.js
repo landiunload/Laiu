@@ -4,7 +4,7 @@ const nodes=new Map();
 const strokes={л:'Two lines meet in a lower loop.',р:'An open spiral curls inward like an unseen force.',т:'A straight top and tight lower curl suggest order.',к:'A diagonal rises into a loop.',с:'A diagonal links two layers of earth.',б:'An arch opens to the right, leaving space for air.',п:'A tall, narrow loop resembles a flame.',н:'A small loop flows into a wave.',в:'A shoot rises from a low loop.',м:'An open bowl suggests fullness.'};
 function make(id,kind,label,ru,english,glyph=''){
   if(nodes.has(id)||!ru||!english)throw Error('Missing or duplicate entry '+id);
-  nodes.set(id,{id,kind,label,ru,english,glyph,edges:[],notes:[]});
+  nodes.set(id,{id,kind,label,ru,english,glyph,edges:[],notes:[],usage:[]});
 }
 const edges=[];
 function pair(a,b,relation,inverse=relation){
@@ -48,6 +48,9 @@ for(const t of ties){
   for(const l of t)pair('='+t,'@'+l,'letter','tie');
 }
 for(const [w,r] of Object.entries(words)){
+  const usage=nodes.get(w).usage;
+  if(r.op==='-ун')usage.push(['Ласковое обращение. Сделай паузу после него. Малый размер передаёт отдельное слово ви.','An affectionate form of address. Pause after it. Use a separate ви for small size.']);
+  for(const [phrase,ru,english] of r.phrases||[])usage.push([phrase+' — '+ru,phrase+' — '+english]);
   const theme='#'+r.theme;
   if(!nodes.has(theme))make(theme,'theme','',r.theme==='Единицы (1–9)'?'Числа':r.theme,r.theme==='Единицы (1–9)'?'Numbers':en[r.theme]);
   pair(w,theme,'theme','member');
@@ -139,18 +142,22 @@ for(const [w,images] of Object.entries({
 nodes.get('эм-').notes.push(['В вопросительном слове э и м передают желание узнать неизвестное. Отдельная частица эм стоит в конце общего вопроса.',
   'In question words, э and м evoke a wish to know the unknown. The independent particle эм ends a yes-or-no question.']);
 const fields=[
- ['ночное небо','night sky','ну ари боа нуу нулун'],
+ ['ночное небо','night sky','ну ари боа нуу нулун ариам арилун'],
  ['свет','light','ар лап пи пэ пэлун аруу'],
- ['вода','water','ил или нум'],
+ ['вода','water','ил или нум нумри нумас нумив нумум'],
+ ['за столом','at the table','ву вус вури вуив вуас вуум нум ил нумас'],
+ ['сон и отдых','sleep and rest','но нори ноур ноив ноас нуу'],
+ ['мастерская','workshop','ко коур коив коас коум кори коэвэ'],
+ ['зрение и восприятие','sight and perception','пэ пи пири пиур пиум пиас пиив рис рисри рисум'],
  ['время и повтор','time and repetition','лури ло лу лэ лоло лулу лэлэ ролу нэлу катии вилу луви'],
- ['слышать и говорить','hearing and speech','мон бэ би бис мит митум рис тим'],
- ['привязанность','affection','мил мэли вим мэло рэл -ун'],
- ['чувство и память','feeling and memory','мэу нэм мэло ми мири ро ра рари'],
- ['движение','motion','ки киур киив кири роки ру ник куа'],
+ ['слышать и говорить','hearing and speech','мон бэ би бири биум биур бис бисри бисур мит митри митур митум рис тим'],
+ ['привязанность','affection','мил милри мэли вим мэло рэл рэлри -ун'],
+ ['чувство и память','feeling and memory','мэу мэури нэм нэмри мэло мэлори ми мири ро рори роум ра рари'],
+ ['движение','motion','ки киур киив кири роки рокири рокиур ру рури ник куа'],
  ['собеседники','conversation','и а ила инэ мали малу'],
  ['сравнение','comparison','ув ов нал эн долгота'],
  ['выбор','choice','эла эу на бу'],
- ['передача','transfer','кэ му сум си сул- куа эн'],
+ ['передача','transfer','кэ кэур кэум му муур муум муив сум сумур си сул- куа эн'],
  ['ответ','answer','ла ли эм лам лим'],
  ['количество','quantity','ам мэви иам нэ эмки -ам'],
  ['возможность и воля','possibility and intention','лип ми мэру эли тал тил'],

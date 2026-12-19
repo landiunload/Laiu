@@ -106,6 +106,39 @@ assert(Object.values(ext).every(x=>x.d));
 const lore=phono.split('## Домен силы')[1].split('## Примеры композиции')[0].split('\n')
   .filter(line=>line.trim()).map(line=>clean(line.split('[[')[0]));
 const en=JSON.parse(read('Атлас/en.json'));
+// Reading aids for existing forms. Never create a root or a new analysis here.
+const daily=new Map();
+for(const cells of rows(read('Слова на каждый день.md'))){
+  const [ru,w,english,analysis]=cells;
+  if(ru==='Русский'||ru==='---')continue;
+  assert(ru && w && english && !daily.has(w),w);
+  if(cells.length===3){
+    const [adj,noun,...tail]=w.split(' ');
+    assert(!tail.length && words[adj] && words[noun],w);
+    daily.set(w,{id:noun,ru,english});
+    (words[noun].phrases??=[]).push([w,ru,english]);
+    continue;
+  }
+  const entry=words[w];
+  assert(cells.length===4 && entry?.derived && !Object.hasOwn(en,w),w);
+  const [base,...ops]=analysis.split(' ');
+  let head=w;
+  while(ops.length){
+    const parts=words[head]?.parts;
+    assert(parts?.length>1 && ops.length>=parts.length-1,w);
+    assert.deepEqual(ops.splice(1-parts.length),parts.slice(1),w);
+    head=parts[0];
+  }
+  assert.equal(head,base,w);
+  assert(!words[head].base,'Incomplete derivation: '+w);
+  daily.set(w,{id:w,ru,english});
+  entry.d=ru;
+  en[w]=english;
+}
+// A gloss on the singular must also reach unlisted regular plurals.
+for(const [w,r] of Object.entries(words)){
+  if(r.derived && !daily.has(w) && daily.has(r.base))r.d=affixes[r.op]+' · '+words[r.base].d;
+}
 const glosses={
   'действие':'action','исток движения':'start of motion','движущая сила':'driving force','память о прежнем':'memory of the past',
   'идти':'walk','сила':'force','вперёд':'forward','ночь':'night','спад, покой':'decline, rest','вода':'water','рост':'growth',
@@ -141,7 +174,7 @@ for(const [w,r] of Object.entries(words)){
   if(r.alias)en[w]=en[r.alias];
   if(r.d.startsWith('число '))en[w]=r.d.replace('число ','number ');
   if(r.d.startsWith('повторений · '))en[w]=r.d.replace('повторений','repetitions');
-  if(r.derived)en[w]=en[r.op]+' · '+en[r.base];
+  if(r.derived && !daily.has(w))en[w]=en[r.op]+' · '+en[r.base];
   assert(en[w]&&!en[w].includes('undefined'),w);
 }
 const data={words,sounds,shapes,affixes,ext,ipa,letters,lore,en};
@@ -174,6 +207,11 @@ assert(nodes.get('эмас').edges.some(e=>e.id==='эм-'));
 assert(nodes.get('киив').edges.some(e=>e.id==='=ии'));
 assert(!nodes.get('киив').edges.some(e=>e.id==='=ки'));
 assert.equal(route('нулун','пэлун').length,3);
+for(const [v,n] of [['но','нори'],['мил','милри'],['рэл','рэлри'],['нэм','нэмри'],['мэу','мэури']]){
+  assert.equal(en[v],'to '+en[n]);
+  assert.equal(words[n].base,v);
+}
+assert(splits.get('милур').some(([a,b])=>a==='мил'&&b==='ур'));
 assert.deepEqual(route('мэли','нулун',true).map(p=>p.id),['мэли',':привязанность','-ун','нулун']);
 assert.deepEqual(route('@и','@л',true),[]);
 assert.equal(roman('мэли'),'meli');
@@ -265,6 +303,23 @@ if(process.argv.includes('--check')){
       elements.find.value=term;
       elements.find.oninput();
       assert(elements.results.innerHTML.includes('data-id="нулун"'));
+    }
+    for(const [term,id] of [['доверие','рэлри'],['listener','бисур'],['нар ил','ил'],
+      ['холодная вода','ил'],['cold water','ил'],['звездочка','арилун'],['memories','роумам']]){
+      elements.find.value=term;
+      elements.find.oninput();
+      assert(elements.results.innerHTML.includes('data-id="'+id+'"'),term);
+    }
+    click({id:'ил'});
+    assert(elements.view.innerHTML.includes(lang==='ru'?'холодная вода':'cold water'));
+    click({id:'арилун'});
+    assert(elements.view.innerHTML.includes(lang==='ru'?'Сделай паузу':'Pause after it'));
+    for(const [w,{id,ru,english}] of daily){
+      for(const query of [w,roman(w),ru,english]){
+        elements.find.value=query;
+        elements.find.oninput();
+        assert(elements.results.innerHTML.includes('data-id="'+id+'"'),query+' / '+id);
+      }
     }
     click({id:'мэли'});click({},'connect');click({id:'нулун'});
     assert(elements.view.innerHTML.includes(':привязанность'));

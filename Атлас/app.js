@@ -92,7 +92,7 @@ function map(n){
     if(!same)html+='<div class="path"><b>'+t('Смысл и состав','Meaning and structure')+'</b>'+(alternative.length?show(alternative):'<span>'+t('В карте такой путь не найден.','No such path in this map.')+'</span>')+'</div>';
   }
   html+='<div class="graph"><svg aria-hidden="true"></svg>'+branch(ls.slice(0,4))+'<div class="core" style="--accent:'+accent(n)+'"><small>'+esc(kind(n))+'</small>'+glyph(n)+'<h2>'+esc(n.label||gloss(n))+reading+'</h2>'+(n.label?'<p>'+esc(gloss(n))+'</p>':'')+'</div>'+branch(rs.slice(0,4))+'</div>';
-  const notes=n.notes.map(pair=>pair[+english]);
+  const notes=[...n.usage,...n.notes].map(pair=>pair[+english]);
   if(r?.detailEn)notes.unshift(t(r.detail,r.detailEn));
   if(r?.derived)notes.unshift(t('Значение выведено по составу.','This reading is inferred from the parts.'));
   if(n.kind==='letter'||n.kind==='image')notes.push(t('Образ помогает запомнить слово. Сам по себе он не задаёт перевод.','Sound imagery is a memory aid. It does not determine the translation.'));
@@ -143,7 +143,12 @@ function draw(){
 const observer=new ResizeObserver(()=>requestAnimationFrame(draw));
 document.fonts.addEventListener('loadingdone',draw);
 const norm=s=>s.toLowerCase().replaceAll('ё','е').trim();
-const index=all.map(n=>[n,[n.label,roman(n.label),n.ru,n.english,n.kind==='letter'?ipa[letters.indexOf(n.label)]:''].map(norm)]);
+const index=all.map(n=>{
+  const terms=[n.label,roman(n.label),n.ru,n.english];
+  if(n.kind==='letter')terms.push(ipa[letters.indexOf(n.label)]);
+  for(const [phrase,ru,en] of words[n.id]?.phrases||[])terms.push(phrase,roman(phrase),ru,en);
+  return [n,terms.map(norm)];
+});
 function search(){
   const q=norm($('find').value),box=$('results');
   box.hidden=!q;if(!q)return;

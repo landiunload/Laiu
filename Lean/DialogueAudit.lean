@@ -843,6 +843,46 @@ private def checkFamilies : IO Unit := do
     canSplit (.ofList ["аб", "бв"]) "абв" true &&
     !canSplit (.ofList ["абв"]) "абв" true) "invalid boundary search"
 
+open ClearFeelings in
+private def checkClearFeelings : IO Unit := do
+  let doc ← IO.FS.readFile "../Чувства и короткая речь.md"
+  let mut total := 0
+  let mut examples := 0
+  for (v,obj) in [("нэм",[]),("мэло",["и"]),("ро",["и"]),("рэл",["и"]),("тим",["и"]),("мэу",[])] do
+    for subj in [[],["а"]] do
+      for neg in [false,true] do
+        for time in [[],["ло"],["лу"]] do
+          for marker in ["эм","лам","лим"] do
+            let question := subj ++ (if neg then ["ли"] else []) ++ [v] ++ time ++ obj ++ [marker]
+            let past := [(questionTurn,question)]
+            let objects := if obj.isEmpty then [] else ["а"]
+            let positive := ["и",v] ++ time ++ objects
+            let negative := ["и","ли",v] ++ time ++ objects
+            let expected := if neg then (["ла"],positive) else (positive,["ли"])
+            let some m := meanings past replyTurn
+              | throw (IO.userError s!"missing emotional reading: {question}")
+            requireCheck (m == (if neg then (negative,positive) else (positive,negative)) &&
+              (choices m).length == 9 && ((choices m).filter separate).length == (if neg then 6 else 5) &&
+              shortest m == [expected] && cost expected == wordCost positive + 1 &&
+              !separate m && !separate (["ла"],["ли"]) &&
+              (hear m (["ла"],["ли"]) "л").isNone &&
+              (hear m m (withoutSoundLength (String.join positive))).isNone)
+              s!"revisit the shortest distinct answers: {question}"
+            for stale in [[],past ++ past,[(replyTurn,question)]] do
+              requireCheck ((meanings stale replyTurn).isNone) s!"stale question: {question}"
+            if subj.isEmpty && time.isEmpty && marker == "эм" && (v == "нэм" || (v == "мэло" && !neg)) then
+              let showWords := fun ws => String.intercalate " " ws
+              let row := s!"| `{showWords question}?` | `{showWords expected.1}.` | `{showWords expected.2}.` |"
+              requireCheck (doc.contains row)
+                s!"exercise out of sync: {question}"
+              examples := examples + 1
+            total := total + 1
+  for q in ["мил и эм","бис и эм","эмас а нэм"] do
+    requireCheck ((meanings [(questionTurn,q.splitOn " ")] replyTurn).isNone)
+      s!"unsupported structure in the emotional model: {q}"
+  requireCheck (total == 216 && examples == 3) "incomplete emotional question matrix"
+  IO.println s!"{total} emotion questions, nine response pairs each, {examples} rehearsals"
+
 private def checkRankLayout (endings : List String) (expectedCost expectedEdges : Nat) : IO Unit := do
   let fields := endings.zipIdx |>.flatMap fun (s,r) =>
     Morphology.digits.map fun d => (r,d ++ s)
@@ -921,6 +961,7 @@ private def checkNumberSpeech (report : String) : IO Unit := do
 def main : IO Unit := do
   checkConversationModel
   checkWarmExamples
+  checkClearFeelings
   checkContexts
   let report ← IO.FS.readFile "../Ревизия языка.md"
   checkNumberSpeech report

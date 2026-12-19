@@ -13,7 +13,8 @@ from recording_timing import measure_sets, timing_rows
 from check_docs import LISTENING_STUDIES, listening_fingerprint, listening_phrases, load_listening_material, read_trial_script
 
 
-PACED = {"affection": "Луночка, спи", "warm": "Мне тоже", "echo": "Ответ на признание"}
+PACED = {"affection": "Луночка, спи", "warm": "Мне тоже", "echo": "Ответ на признание",
+         "comfort": "Можно тебя обнять?"}
 
 
 def load_voice(path, trial):
@@ -261,7 +262,7 @@ def render_report(trial, predictions, groups, voices, copies):
         yield "| --- | --- | --- | ---: | ---: | ---: | ---: |"
         yield from recognition_rows(trial, predictions, runs)
         yield ""
-        if study == "echo":
+        if study in ("echo", "comfort"):
             yield from echo_comparison(trial, runs)
         yield f"### {primary_label} и приятность"
         yield ""
@@ -292,6 +293,8 @@ def main():
                        help="проба «Общее время действий»")
     study.add_argument("--quantifiers", dest="study", action="store_const", const="quantifiers",
                        help="проба «Все или кто-то?»")
+    study.add_argument("--comfort", dest="study", action="store_const", const="comfort",
+                       help="сравнить полные и краткие ответы на просьбу")
     study.add_argument("--echo", dest="study", action="store_const", const="echo",
                        help="проба «Ответ на признание»")
     study.add_argument("--warm", dest="study", action="store_const", const="warm",
@@ -306,7 +309,7 @@ def main():
         voices = dict(load_voice(path, trial) for path in options.voice)
         timings = measure_sets(voices) if options.study in PACED else {}
         if not options.results and not timings:
-            raise ValueError("нужны ответы или набор --voice с --affection, --warm или --echo для замера реплик")
+            raise ValueError("нужны ответы или набор --voice с --affection, --warm, --echo или --comfort для замера реплик")
         groups, copies = collect_results(options.results, trial)
         if groups and voices.keys() - {(digest, pace) for _, digest, _, _, pace in groups}:
             raise ValueError("для одного из приложенных наборов нет ответов")

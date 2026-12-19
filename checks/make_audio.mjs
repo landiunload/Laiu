@@ -115,7 +115,16 @@ const echo = meaningStudy(
   },
   "Разборчивость ответов на признание", "Милота ответов на признание",
 );
+const comfort = meaningStudy(
+  {
+    file: "comfort.js", global: "laiuComfort", study: "comfort", recordingOnly: true,
+    primaryRating: "Милота",
+    studyNote: "Слушайте вопрос и ответ вместе. Выберите, что разрешили или запретили. В этой пробе есть экспериментальные слова.",
+  },
+  "Разборчивость ответов на просьбу", "Милота ответов на просьбу",
+);
 const shortStudies = new Map([
+  ["--comfort", comfort],
   ["--echo", echo],
   ["--warm", warm],
   ["--time", timing], ["--love", love], ["--dialogue", dialogue], ["--invitation", invitation],

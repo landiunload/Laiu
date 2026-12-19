@@ -8,6 +8,7 @@ import Laiu.ConditionalReplies
 import Laiu.Compositional
 import Laiu.CompoundExperiment
 import Laiu.ClearFeelings
+import Laiu.ContactPermission
 import Laiu.Conversation
 import Laiu.CopularQuestions
 import Laiu.Deixis

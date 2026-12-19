@@ -85,4 +85,21 @@ example : parse ["а", "ро", "мон", "сули", "сула", "эм"] = none 
     parse ["а", "ро", "мон", "си", "эм"] = none ∧
     parse ["а", "ки", "сиу"] = none := by decide
 
+/-- Only restore a subject after checking for an independent reading of
+    the fragment. Keep the explicit version when other parsers compete. -/
+def parseAddressed (active : Option Directives.Addressee) (ws : List String) :
+    Option (Detail × Question) := do
+  if let some reading := parse ws then return reading
+  if active != some .one || !YesNoQuestions.canRestore ws ||
+      (YesNoQuestions.parseAddressed active ws).isSome || (CopularQuestions.parse ws).isSome ||
+      !(YesNoQuestions.parseCandidates ("а" :: ws.dropLast)).isEmpty then none
+  parse ("а" :: ws)
+
+theorem restored_question {active : Option Directives.Addressee} {ws : List String}
+    {reading : Detail × Question} (missing : parse ws = none)
+    (h : parseAddressed active ws = some reading) :
+    active = some .one ∧ parse ("а" :: ws) = some reading := by
+  simp [parseAddressed, missing] at h
+  exact ⟨h.1.1.1.1.1, h.2⟩
+
 end Laiu.DialogueDetails

@@ -99,7 +99,16 @@ const affection = meaningStudy(
   },
   "Распознавание ласковых обращений после знакомства", "Милота ласковых обращений",
 );
+const warm = meaningStudy(
+  {
+    file: "warm.js", global: "laiuWarm", study: "warm", recordingOnly: true,
+    primaryRating: "Милота",
+    studyNote: "Слушайте обе роли. Выбирайте смысл ответа второго человека. Варианты просьбы об объятии пробные.",
+  },
+  "Разборчивость тёплых ответов", "Милота тёплых ответов",
+);
 const shortStudies = new Map([
+  ["--warm", warm],
   ["--time", timing], ["--love", love], ["--dialogue", dialogue], ["--invitation", invitation],
   ["--conditions", conditions], ["--modal-time", modalTime], ["--group-time", groupTime],
   ["--quantifiers", quantifiers], ["--affection", affection],

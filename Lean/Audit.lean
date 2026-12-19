@@ -656,6 +656,57 @@ private def checkAddressSpeech (markdown : String) : IO Unit := do
     "Проверь восстановление прозвища по списку всех возможных основ."
   IO.println s!"Обращения: {collidingRows.length} совпадений с мэли, проверено {risk.length} условий выпадения звука."
 
+/-- Compare the two spoken scenes through their readings. The question and
+    its answer stay separate so that a negative answer cannot negate the echo. -/
+private def warmReading (text : String) : Option (List (List String)) := do
+  let first : EmotionalReplies.Turn := ⟨7, 9, 1⟩
+  let now : EmotionalReplies.Turn := ⟨9, 7, 1⟩
+  match dialogueParts text with
+  | [source, reply] =>
+    let history := [(first, source)]
+    if reply.head? == some "на" then
+      let .emotion target ← YesNoQuestions.readPredicate reply.tail <|>
+        TurnReplies.recover [source] reply | none
+      let short := AdditionReplies.short .actor target.subject
+      let full ← WarmTurns.also history now short
+      if reply != short && reply != full then none
+      return [source, full]
+    let ["эмас","а",verb] := source | none
+    let short := if reply.take 2 == ["и",verb] then reply.drop 2 else reply
+    let full ← WarmTurns.objectReply history now short
+    if reply != short && reply != full then none
+    return [source, full]
+  | [source, answer, follow] =>
+    let read ← WarmTurns.askBack [(first,source)] now answer WarmTurns.prompt
+    if follow != WarmTurns.prompt &&
+        YesNoQuestions.parseAddressed (some .one) follow != some read.follow then none
+    return [source, read.answer, read.follow.render]
+  | _ => none
+
+private def checkWarmListening (markdown : String) : IO Unit := do
+  let readings ← recognitionRows markdown "### Разборчивость тёплых ответов"
+  let ratings ← listeningRatingRows markdown "### Милота тёплых ответов"
+  let profile := Phonology.withoutSoundLength ∘ String.join ∘ spokenTokens
+  let beats := fun s => WarmTurns.beats (spokenTokens s)
+  let phrases := readings.flatMap (fun (a,b,_) => [a,b]) ++ ratings.flatMap (fun (_,a,b) => [a,b])
+  require (readings.length == 5 && ratings.map (·.1) == ["fear","garden","home","return","hug"] &&
+    phrases.eraseDups.length == 16 && (phrases.map profile).eraseDups.length == 16)
+    "В пробе «Мне тоже» нужны 16 разных речевых цепочек."
+  for (a,b,label) in readings do
+    let some x := warmReading a | throw (IO.userError s!"Не разобрана сценка {a}")
+    let some y := warmReading b | throw (IO.userError s!"Не разобрана сценка {b}")
+    require (x != y && label == "сохраняется" && profile a != profile b)
+      s!"Проверь различие смыслов и звучания «{a} / {b}»."
+  for (code,a,b) in ratings do
+    if code == "hug" then
+      require (spokenTokens a == ["мо","лум","и"] && spokenTokens b == ["мо","вэл","и"] &&
+        beats a == beats b) "В просьбе сравниваются два пробных корня одной длины."
+      continue
+    let some x := warmReading a | throw (IO.userError s!"Не разобрана полная сценка {a}")
+    let some y := warmReading b | throw (IO.userError s!"Не разобрана короткая сценка {b}")
+    require (x == y && beats b < beats a) s!"Изменился смысл или длина пары {code}."
+  IO.println "Мне тоже: 5 пар на слух, 4 сокращения и 1 пара корней."
+
 private def checkAffectionListening (markdown : String) : IO Unit := do
   let readings ← recognitionRows markdown "### Распознавание ласковых обращений после знакомства"
   let ratings ← listeningRatingRows markdown "### Милота ласковых обращений"
@@ -4473,6 +4524,7 @@ def main (args : List String) : IO Unit := do
   checkQuantifierListening sounds
   checkAddressSpeech (← IO.FS.readFile (vault / "Формальный анализ.md"))
   checkAffectionListening sounds
+  checkWarmListening sounds
   checkSoundRatings sounds
   checkMovementProfiles
   checkClearPronounProfiles

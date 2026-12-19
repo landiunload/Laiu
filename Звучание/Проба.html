@@ -70,6 +70,8 @@
         <a href="?study=modal-time">Что сделать сейчас?</a>
         <a href="?study=group-time">Общее время действий</a>
         <a href="?study=quantifiers">Все или кто-то?</a>
+        <a href="?study=warm&amp;pace=natural">Мне тоже · обычный темп</a>
+        <a href="?study=warm&amp;pace=fast">Мне тоже · быстрый темп</a>
         <a href="?study=affection&amp;pace=natural">Ласковые обращения · обычный темп</a>
         <a href="?study=affection&amp;pace=fast">Ласковые обращения · быстрый темп</a>
       </nav>
@@ -161,7 +163,8 @@
     const query = new URLSearchParams(location.search);
     const studyId = query.get('study');
     const paceParam = query.get('pace');
-    const pace = studyId === 'affection' ? (paceParam ?? 'natural') : undefined;
+    const paced = ['affection', 'warm'].includes(studyId);
+    const pace = paced ? (paceParam ?? 'natural') : undefined;
     const studies = new Map([
       ['time', { file: 'timing.js', key: 'laiuTiming', title: 'Скоро и недавно', count: 'восьми' }],
       ['love', { file: 'love.js', key: 'laiuLove', title: 'Люблю и любил', count: 'четырёх' }],
@@ -171,6 +174,7 @@
       ['modal-time', { file: 'modal-time.js', key: 'laiuModalTime', title: 'Что сделать сейчас?' }],
       ['group-time', { file: 'group-time.js', key: 'laiuGroupTime', title: 'Общее время действий' }],
       ['quantifiers', { file: 'quantifiers.js', key: 'laiuQuantifiers', title: 'Все или кто-то?' }],
+      ['warm', { file: 'warm.js', key: 'laiuWarm', title: 'Мне тоже', primaryRating: 'Милота' }],
       ['affection', { file: 'affection.js', key: 'laiuAffection', title: 'Луночка, спи', primaryRating: 'Милота' }],
     ]);
     const study = studies.get(studyId);
@@ -448,7 +452,7 @@
     function setListeningAudio(recordings) {
       data = { ...data, ...recordings };
       $('about').textContent = data.source === 'human'
-        ? studyId === 'affection'
+        ? paced
           ? `В этой пробе звучит живая речь; ${data.pace === 'natural' ? 'темп обычный' : data.pace === 'fast' ? 'темп быстрый' : 'темп не указан'}. Ответы сохраняются на вашем устройстве.`
           : 'В этой пробе звучат записи живой речи. Ответы сохраняются на вашем устройстве.'
         : 'В этой пробе звучит синтетический голос. Результат относится к этим записям. Ответы остаются у вас.';
@@ -468,8 +472,8 @@
         $('about').textContent = 'Откройте страницу из папки «Звучание» скачанного репозитория.';
         return;
       }
-      if (paceParam !== null && (studyId !== 'affection' || !['natural', 'fast'].includes(paceParam))) {
-        $('about').textContent = 'Для ласковой пробы выберите обычный или быстрый темп записи.';
+      if (paceParam !== null && (!paced || !['natural', 'fast'].includes(paceParam))) {
+        $('about').textContent = 'Для этой пробы выберите обычный или быстрый темп записи.';
         return;
       }
       if (!Array.isArray(data.pairs) || !data.pairs.length ||
@@ -492,7 +496,7 @@
         $('about').textContent = 'Чтобы начать, запишите фразы или откройте готовый набор живой речи.';
       }
       if (study) {
-        $('studyTitle').textContent = studyId === 'affection'
+        $('studyTitle').textContent = paced
           ? `${study.title} · ${pace === 'fast' ? 'быстрый темп' : 'обычный темп'} · Laiu`
           : `${study.title} · Laiu`;
         const prepared = makeFamiliarizationItems();
@@ -500,6 +504,12 @@
           $('recordingInstructions').textContent = pace === 'fast'
             ? 'Для быстрого набора читайте немного быстрее обычного разговорного темпа. Сохраняйте громкость, интонацию и короткую паузу после обращения; не пропускайте слоги.'
             : 'Для обычного набора читайте в своём естественном разговорном темпе. Сохраняйте громкость, интонацию и короткую паузу после обращения.';
+        }
+        if (studyId === 'warm') {
+          $('recordingInstructions').textContent = (pace === 'fast'
+            ? 'Прочитайте чуть быстрее обычного.'
+            : 'Читайте в своём обычном темпе.') +
+            ' Озвучьте обе роли без смены голоса. Делайте короткую паузу после точки и вопроса. Сохраняйте естественное ударение.';
         }
         $('instructions').textContent = studyId === 'affection'
           ? 'Сначала услышите каждую фразу со смысловой подсказкой без написания. Затем выберите значение услышанного, а в конце оцените милоту и приятность звучания каждого варианта.'
@@ -516,8 +526,8 @@
         $('studyNote').hidden = false;
       }
       $('quantifierGuide').hidden = studyId !== 'quantifiers';
-      const activeLink = studyId === 'affection'
-        ? `?study=affection&pace=${pace}`
+      const activeLink = paced
+        ? `?study=${studyId}&pace=${pace}`
         : study ? `?study=${studyId}` : 'Проба.html';
       $('studyLinks').querySelectorAll('a').forEach(link => { link.hidden = link.getAttribute('href') === activeLink; });
       $('studyLinks').hidden = false;

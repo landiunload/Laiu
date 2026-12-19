@@ -308,7 +308,40 @@ class ListeningReportTests(TestCase):
             with self.assertRaisesRegex(ValueError, "идентификатор"):
                 check_voice(path, self.trial)
 
-    def test_recording_pace_is_bound_to_fingerprint_and_affection_only(self):
+    def test_warm_turns_separate_voice_timing_from_listener_judgments(self):
+        trial, predictions = load_listening_material(study="warm")
+        phrases = listening_phrases(trial)
+        self.assertNotIn("audio", trial)
+        self.assertEqual(len(phrases), 16)
+        self.assertEqual(list(predictions.values()), ["сохраняется"] * 5)
+        self.assertEqual(trial["pairs"][0]["phrases"], ["и нэм. на и.", "и нэм. на имэ."])
+        self.assertEqual(trial["pairs"][1]["phrases"], ["и ро тив. на имэ.", "и ро тив. на инэ."])
+        self.assertEqual([p["id"] for p in trial["preference"]], ["fear", "garden", "home", "return", "hug"])
+        audio = {phrase: pcm_fixture([0] + [900 + i] * 4 + [0]) for i, phrase in enumerate(phrases)}
+        digest = listening_fingerprint(audio, phrases, "fast")
+        result = self.make_result({**trial, "audioSet": digest})
+        with self.assertRaisesRegex(ValueError, "живую запись"):
+            check_result(result, trial)
+        result.update(source="human", pace="fast")
+        checked = check_result(result, trial)
+        self.assertEqual(tuple(map(len, checked)), (10, 10))
+        with TemporaryDirectory() as folder:
+            voice = Path(folder) / "voice.json"
+            bundle = dict(version=1, phrases=phrases, pace="fast", audioSet=digest, audio=audio)
+            voice.write_text(json.dumps(bundle), encoding="utf-8")
+            command = [sys.executable, "-X", "utf8", str(Path(__file__).with_name("report_listening.py")),
+                       "--warm", "--voice", str(voice)]
+            timing = subprocess.check_output(command, encoding="utf-8")
+            self.assertIn("Мне тоже · замер без ответов слушателей", timing)
+            self.assertNotIn("мэли", timing)
+            self.assertEqual(timing.count("| 60 / 40 | 60 / 40 | +0 / +0 / +0 |"), 5)
+            answers = Path(folder) / "results.json"
+            answers.write_text(json.dumps(result), encoding="utf-8")
+            report = subprocess.check_output([*command, str(answers)], encoding="utf-8")
+            for label in ("быстрый темп", "Милота и приятность", "мо вэл и.", "Идентификатор сверён"):
+                self.assertIn(label, report)
+
+    def test_recording_pace_is_bound_to_fingerprint_and_study(self):
         trial, predictions = load_listening_material(study="affection")
         phrases = listening_phrases(trial)
         sample = next(iter(self.trial["audio"].values()))

@@ -162,7 +162,7 @@ private def checkWarmExamples : IO Unit := do
   let mut before := 0
   let mut after := 0
   let mut examples := []
-  for line in (part.splitOn "\n").takeWhile (fun l => !l.startsWith "## ") do
+  for line in (part.splitOn "\n").takeWhile (fun l => !l.startsWith "#") do
     if !line.startsWith "| `" then continue
     let ["", source, full, short, _, ""] := (line.splitOn "|").map (·.trimAscii.toString)
       | throw (IO.userError "bad warm dialogue example")
@@ -177,7 +177,69 @@ private def checkWarmExamples : IO Unit := do
     before := before + wordCost expected
     after := after + wordCost reply
   requireCheck (count == 9) "missing warm dialogue example"
+  let [_, group] := doc.splitOn "### Я тоже, мы тоже"
+    | throw (IO.userError "missing number contrasts")
+  let mut replies := []
+  for line in (group.splitOn "\n").takeWhile (fun l => !l.startsWith "#") do
+    if !line.startsWith "| `" then continue
+    let ["", short, full, _, ""] := (line.splitOn "|").map (·.trimAscii.toString)
+      | throw (IO.userError "bad group dialogue example")
+    let reply ← wordsOf "group" short false
+    let expected ← wordsOf "group" full false
+    let pending := [(questionTurn, ["и","мэло","лу","там"])]
+    requireCheck (WarmTurns.also pending replyTurn reply == some expected &&
+      wordCost reply < wordCost expected) s!"lost speaker group: {line}"
+    replies := replies ++ [reply]
+  requireCheck (replies == TurnReplies.experiencers.map (AdditionReplies.short .actor))
+    "missing, repeated or reordered speaker group"
   IO.println s!"{count} warm examples, {before} vs {after} beats in replies"
+
+open WarmTurns in
+private def checkHeardAnswers : IO Unit := do
+  let mut profiles : Std.HashMap String Words := {}
+  let nouns := Morphology.reservedForms.eraseDups.filter (fun s => (Morphology.readNounForm s).isSome)
+  let place := [(questionTurn, ["эмас","а","мэло"])]
+  for noun in nouns do
+    for owner in [[], ["сули"], ["сула"], ["сулила"], ["си","и"], ["си","а"], ["си","ила"]] do
+      let reply := noun :: owner
+      let some full := objectReply place replyTurn reply
+        | throw (IO.userError s!"unreadable noun answer: {reply}")
+      requireCheck (full == ["и","мэло"] ++ reply) s!"lost owner: {reply}"
+      let key := withoutSoundLength (String.join reply)
+      if let some prev := profiles[key]? then
+        throw (IO.userError s!"lost boundary or length: {prev} / {reply}")
+      profiles := profiles.insert key reply
+  requireCheck (nouns.length == 462 && profiles.size == 3234) "recheck the noun inventory"
+  for p in TurnReplies.experiencers do
+    let token := AdditionReplies.short .actor p
+    requireCheck (!profiles.contains (TurnReplies.heardActor p) &&
+      AdditionReplies.clearInSpeech token) s!"unclear echo: {token}"
+  let mut count := 0
+  for verb in ["тим","ро","мэло","рэл","нэм"] do
+    for noun in Morphology.nouns do
+      for time in [[], ["ло"], ["лу"]] do
+        let body := [verb] ++ time ++ [noun]
+        let statement := "и" :: body
+        for p in TurnReplies.experiencers do
+          let reply := AdditionReplies.short .actor p
+          let expected := "на" :: p.clearWord :: body
+          let some parsed := YesNoQuestions.readPredicate expected.tail
+            | throw (IO.userError s!"unsupported expansion: {expected}")
+          requireCheck (also [(questionTurn,statement)] replyTurn reply == some expected &&
+            TurnReplies.expand [statement] reply == some expected &&
+            TurnReplies.compact [statement] parsed == some reply && beats reply < beats expected)
+            s!"lost person, time or object: {statement}, {reply}"
+          count := count + 1
+  for s in ["и нэм","и мэу","и ро тив"] do
+    for w in ["ии","ила","а","эм","и мэ","на и"] do
+      let bad := "на" :: w.splitOn " "
+      requireCheck (also [(questionTurn,s.splitOn " ")] replyTurn bad).isNone s!"overreach: {bad}"
+  for p in TurnReplies.experiencers do
+    for s in ["и мил а","и мэло а","и мэло и","и мэу тэ а роки лу эт","и ли нэм","и нэм эм"] do
+      let token := AdditionReplies.short .actor p
+      requireCheck (also [(questionTurn,s.splitOn " ")] replyTurn token).isNone
+        s!"unsafe echo {s} / {token}"
+  IO.println s!"{count} shared feelings, {profiles.size} distinct object answers without spaces or length"
 
 open WarmTurns in
 private def checkContexts : IO Unit := do
@@ -560,6 +622,7 @@ private def checkFamilies : IO Unit := do
 def main : IO Unit := do
   checkWarmExamples
   checkContexts
+  checkHeardAnswers
   checkFamilies
   checkDialogues
   requireCheck (candidates.length == 2 * actions.length * Morphology.nouns.length &&

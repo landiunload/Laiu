@@ -133,14 +133,28 @@ theorem askBack_preserves_question {past : History} {now : Turn} {r f : Words} {
 /-- Add the second speaker to a shared feeling. Never transfer "you" to
     a different person. The reply retains the additive operator. -/
 def also (history : History) (now : Turn) (reply : Words) : Option Words := do
-  if reply != ["на", "и"] then none
   let ws ← single history now
-  let .emotion a ← readPredicate ws | none
-  if a.subject != .speaker then none
-  let f ← emotionFocus a
-  if f == .questioner then none
-  if a.subject.word :: a.render != ws then none
-  return "на" :: ws
+  let .emotion target ← TurnReplies.recover [ws] reply | none
+  let explicit := target.subject.clearWord :: target.render
+  if parseCandidates explicit == [.emotion target] then some ("на" :: explicit) else none
+
+theorem also_unique {history : History} {now : Turn} {reply full : Words}
+    (h : also history now reply = some full) :
+    ∃ ws action, single history now = some ws ∧
+      TurnReplies.recover [ws] reply = some (.emotion action) ∧
+      parseCandidates full.tail = [.emotion action] := by
+  unfold also at h
+  obtain ⟨words, source, h⟩ := Option.bind_eq_some_iff.mp h
+  obtain ⟨predicate, got, h⟩ := Option.bind_eq_some_iff.mp h
+  cases predicate <;> try contradiction
+  rename_i a
+  change (if parseCandidates (a.subject.clearWord :: a.render) == [.emotion a] then
+    some ("на" :: a.subject.clearWord :: a.render) else none) = some full at h
+  split at h
+  · rename_i ok
+    obtain rfl := Option.some.inj h
+    exact ⟨words, a, source, got, eq_of_beq ok⟩
+  · contradiction
 
 /-- What the respondent misses, fears, remembers, understands or trusts.
     The possessor is read from the answer, never copied from the question. -/

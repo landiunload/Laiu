@@ -92,8 +92,92 @@ private def separateRoles (r : Restriction.Reading) : Bool :=
   let roles := event.actor :: event.source.toList ++ event.recipient.toList
   roles.eraseDups.length == roles.length
 
+/-- Only people on the respondent's side. The ordinary plural says
+    nothing about inclusion. The explicitly exclusive form says more. -/
+def experiencers : List Person := [.speaker, .we, .exclusive]
+
+def heardActor (p : Person) : String :=
+  Phonology.withoutSoundLength (String.join (AdditionReplies.short .actor p))
+
+/-- The same short subject forms as in movement and transfer replies. -/
+def hearActor (surface : String) : Option Person :=
+  match experiencers.filter (fun p => heardActor p == surface) with
+  | [p] => some p
+  | _ => none
+
+theorem hear_actor_roundtrip (p : Person) (ok : p ∈ experiencers) :
+    hearActor (heardActor p) = some p := by
+  simp [experiencers] at ok
+  rcases ok with rfl | rfl | rfl <;> decide
+
+theorem number_survives (p q : Person) (hp : p ∈ experiencers) (hq : q ∈ experiencers)
+    (same : heardActor p = heardActor q) : p = q :=
+  Option.some.inj ((hear_actor_roundtrip p hp).symm.trans
+    ((congrArg hearActor same).trans (hear_actor_roundtrip q hq)))
+
+/-- Deleting a sound from a reduced form never produces a different valid
+    echo. It need not be possible to reconstruct the missing sound. -/
+def omissions (p : Person) : List String :=
+  let cs := (heardActor p).toList
+  (List.range cs.length).map fun i =>
+    Phonology.withoutSoundLength (String.ofList (cs.eraseIdx i))
+
+theorem reject_damaged_actor (p : Person) (ok : p ∈ experiencers) :
+    (omissions p).all (fun s => (hearActor s).isNone) = true := by
+  simp [experiencers] at ok
+  rcases ok with rfl | rfl | rfl <;> decide
+
+example : "наиэ" ∈ omissions .we ∧ "наиэ" ∈ omissions .exclusive ∧
+    hearActor "наиэ" = none := by decide
+
+/-- The length-only plural would break the spoken round trip. -/
+example : Phonology.withoutSoundLength (String.join ["на", Person.we.word]) =
+    heardActor .speaker := by decide
+
+def sharedFeeling (a : Modality.SimpleAction) : Bool :=
+  a.subject == .speaker && !a.negative && !a.again && !a.continuing &&
+    !a.result && a.phase == .neutral &&
+    match a.arguments with
+    | [] => ["нэм","мэу"].contains a.verb.word
+    | [.object (.nominal n) _] => n.adjectives.isEmpty
+    | _ => false
+
+def echoFeeling (a : Modality.SimpleAction) (reply : List String) : Option Modality.SimpleAction := do
+  let person ← hearActor (Phonology.withoutSoundLength (String.join reply))
+  if sharedFeeling a && reply == AdditionReplies.short .actor person &&
+      AdditionReplies.clearInSpeech reply then some { a with subject := person }
+  else none
+
+/-- All operators, the verb and its arguments stay in the original order.
+    A named referent must already be shared in the interpretation. -/
+theorem echo_feeling_content {a b : Modality.SimpleAction} {reply : List String}
+    (h : echoFeeling a reply = some b) :
+    sharedFeeling a = true ∧ reply = AdditionReplies.short .actor b.subject ∧
+    b = { a with subject := b.subject } ∧ b.render = a.render := by
+  unfold echoFeeling at h
+  obtain ⟨person, _, h⟩ := Option.bind_eq_some_iff.mp h
+  split at h
+  · rename_i ok
+    obtain rfl := Option.some.inj h
+    simp only [Bool.and_eq_true, beq_iff_eq] at ok
+    exact ⟨ok.1.1, ok.1.2, rfl, rfl⟩
+  · contradiction
+
+/-- Evaluate the second experience in the respondent's frame. All time,
+    phase and aspect operators are those of the source assertion. -/
+theorem echo_feeling_meaning {a b : Modality.SimpleAction} {reply : List String}
+    (h : echoFeeling a reply = some b) (i : Modality.Interpretation) :
+    b.denotation i ↔
+      i.time a.time (i.phase a.phase (i.aspect a.again a.continuing
+        (i.simplePredicate b.subject a.verb (a.arguments.map Modality.Argument.semantic)))) := by
+  obtain ⟨ok, _, eq, _⟩ := echo_feeling_content h
+  simp only [sharedFeeling, Bool.and_eq_true, Bool.not_eq_true'] at ok
+  conv => lhs; rw [eq]
+  simp [Modality.SimpleAction.denotation, ok.1.1.1.1.1.2, ok.1.1.2]
+
 private def add (statement : Predicate) (reply : List String) : Option Predicate := do
   match statement with
+  | .emotion action => return .emotion (← echoFeeling action reply)
   | .event (.movement phrase) =>
     let person ← replyPerson phrase.person
     return .event (← AdditionReplies.recover [.movement { phrase with person }] reply)
@@ -122,10 +206,17 @@ def recover (previous : List (List String)) (reply : List String) : Option Predi
   if parseCandidates target.render == [target] then some target else none
 
 def expand (previous : List (List String)) (reply : List String) : Option (List String) :=
-  (recover previous reply).map fun p => "на" :: p.render
+  (recover previous reply).map fun p =>
+    match p with
+    | .emotion a => "на" :: a.subject.clearWord :: a.render
+    | _ => "на" :: p.render
+
+private def suggestedActor : Predicate → Person
+  | .emotion a => a.subject
+  | _ => .speaker
 
 def compact (previous : List (List String)) (target : Predicate) : Option (List String) :=
-  let reply := AdditionReplies.short .actor .speaker
+  let reply := AdditionReplies.short .actor (suggestedActor target)
   if recover previous reply == some target && reply.length < 1 + target.render.length then
     some reply else none
 

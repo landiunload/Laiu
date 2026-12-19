@@ -28,6 +28,13 @@ theorem single_roles {pending : History} {now : Turn} {ws : Words}
     exact ⟨earlier, rfl, reversed_roles ok⟩
   | [] | _ :: _ :: _ => simp [single] at h
 
+/-- A conversation supplies a single live question. Bind both participants
+    to this exchange before trying to answer a canonical possession question. -/
+def answerOwnedTurn (past : History) (now : Turn) (reply : Words) : Option Words := do
+  let ws ← single past now
+  let some ⟨.owned _,_⟩ := YesNoQuestions.parseAddressed (some .one) ws | none
+  TurnReplies.relationAnswer (some .one) ws reply
+
 /-- Only simple positive predicates. An unchanged noun requires a shared
     referent supplied by the interlocutors. No silent choice of a third party. -/
 inductive Focus where

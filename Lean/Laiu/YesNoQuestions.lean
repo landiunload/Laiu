@@ -1,6 +1,7 @@
 import Laiu.Binding
 import Laiu.Dialogue
 import Laiu.Modality
+import Laiu.OwnedAction
 import Laiu.Particles
 import Laiu.Pronouns
 
@@ -37,6 +38,7 @@ private def possessionCandidates (words : List String) : List Possession :=
     (Morphology.nounPhraseCandidates tail).map fun item => ⟨owner, negative, phase, time, result, item⟩
 
 inductive Predicate where
+  | owned (reading : OwnedAction.Reading)
   | bound (clause : Binding.Clause)
   | event (clause : Dialogue.Clause)
   | possession (reading : Possession)
@@ -45,6 +47,7 @@ inductive Predicate where
   deriving DecidableEq, Repr
 
 def Predicate.render : Predicate → List String
+  | .owned reading => reading.render
   | .bound clause => clause.render
   | .event clause => clause.render
   | .possession reading => reading.render
@@ -73,12 +76,13 @@ def emotionCandidates (words : List String) : List Predicate := Id.run do
 def parseCandidates (words : List String) : List Predicate :=
   boundCandidates words ++ (eventCandidates words).map .event ++
     (possessionCandidates words).map .possession ++
-    (Modality.parseCandidates words).map .modal ++ emotionCandidates words
+    (Modality.parseCandidates words).map .modal ++ emotionCandidates words ++
+    (OwnedAction.parse words).toList.map .owned
 
 theorem candidate_count (words : List String) :
     (parseCandidates words).length = (boundCandidates words).length + (eventCandidates words).length +
       (possessionCandidates words).length + (Modality.parseCandidates words).length +
-      (emotionCandidates words).length := by
+      (emotionCandidates words).length + (OwnedAction.parse words).toList.length := by
   simp [parseCandidates, Nat.add_assoc]
 
 /-- A question has a reading only when exactly one complete clause parser accepts it. -/

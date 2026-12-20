@@ -167,6 +167,23 @@ private def checkDictionary (markdown : String) : IO Unit := do
     throw (IO.userError s!"Лексика.md: {entries.length} строк, в Lean {Lexicon.entries.length}. Первое расхождение: {repr mismatch}")
   IO.println s!"Лексика: {entries.length} записей совпадают с Lean, включая значения."
   IO.println s!"Словарь и продуктивные формы: {Morphology.reservedForms.eraseDups.length} различных форм."
+  let stock := Morphology.reservedForms.eraseDups.map Phonology.withoutSoundLength
+  let peers := Std.HashSet.ofList stock
+  let cries := ["кэс", "вэкта"]
+  let nouns := ["савак", "тусар", "пэкат"]
+  for w in cries do
+    unless (Morphology.readNounForm w).isNone do
+      throw (IO.userError s!"Междометие разобрано как имя: {w}")
+  for w in nouns do
+    unless Morphology.readNounForm w == some ⟨w, .singular⟩ &&
+        Morphology.readNounForm (w ++ "ам") == some ⟨w, .plural⟩ &&
+        Morphology.readAffectionateAddress [w ++ "ун"] == some w do
+      throw (IO.userError s!"Не восстановлена основа: {w}")
+  -- The plural deliberately segments as stem + ам. Only check uniqueness there.
+  for w in cries ++ nouns ++ nouns.map Morphology.affectionateForm ++ nouns.map (· ++ "ам") do
+    let heard := Phonology.withoutSoundLength w
+    unless stock.count heard == 1 && (w.endsWith "ам" || !DialogueTrial.canSplit peers heard true) do
+      throw (IO.userError s!"Неоднозначная форма грубой речи: {w}")
 
 private def tokens (text : String) : List String :=
   (text.splitOn " ").filter (!·.isEmpty)
@@ -628,7 +645,7 @@ private def checkAddressSpeech (markdown : String) : IO Unit := do
     let onset := String.singleton c
     (AddressSpeech.collisions onset).map fun (a, b) =>
       (onset, a, b, Morphology.affectionateForm a, Morphology.affectionateForm b)
-  require (sounds.length == 15 && Morphology.nouns.length == 30 &&
+  require (sounds.length == 15 && Morphology.nouns.length == 33 &&
       AddressSpeech.pairs.length == Morphology.nouns.length * (Morphology.nouns.length - 1) / 2 &&
       AddressSpeech.pairs.eraseDups.length == AddressSpeech.pairs.length &&
       (AddressSpeech.collisions "").isEmpty && rows == collidingRows)
@@ -646,6 +663,11 @@ private def checkAddressSpeech (markdown : String) : IO Unit := do
     "Проверь список фраз с выпадением звука."
   for (message, short, long) in risk do
     let tail := String.join (tokens message)
+    for affectionate in [true, false] do
+      let marked := ["савак", "тусар", "пэкат"]
+      let rivals := (AddressSpeech.conflicts affectionate tail).filter fun (x,y) =>
+        marked.contains x || marked.contains y
+      require rivals.isEmpty s!"Грубое обращение при потере звука: {rivals}"
     require ((AddressSpeech.conflicts true tail).length == short &&
       (AddressSpeech.conflicts false tail).length == long)
       s!"Изменилось число пересечений перед «{message}»."

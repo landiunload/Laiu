@@ -207,7 +207,7 @@ private def checkOwnerLoss (nouns : List String) (report : String) : IO Unit := 
       if !c.isEmpty then consonants := consonants + 1
     losses := losses ++ [(form,vowels,consonants)]
   requireCheck (losses == [([],0,0), (["сули"],0,0), (["сула"],0,0),
-    (["сулила"],462,0), (["си","и"],33,36), (["си","а"],462,0), (["си","ила"],0,462)])
+    (["сулила"],468,0), (["си","и"],33,36), (["си","а"],468,0), (["си","ила"],0,468)])
     s!"recheck possessor after deletion: {losses}"
   let [_, part] := report.splitOn "#### Если пропал один звук"
     | throw (IO.userError "missing owner loss section")
@@ -249,7 +249,7 @@ private def checkHeardAnswers (report : String) : IO Unit := do
       if let some prev := profiles[key]? then
         throw (IO.userError s!"lost boundary or length: {prev} / {reply}")
       profiles := profiles.insert key reply
-  requireCheck (nouns.length == 462 && profiles.size == 3234) "recheck the noun inventory"
+  requireCheck (nouns.length == 468 && profiles.size == 3276) "recheck the noun inventory"
   for p in TurnReplies.experiencers do
     let token := AdditionReplies.short .actor p
     requireCheck (!profiles.contains (TurnReplies.heardActor p) &&
@@ -804,8 +804,8 @@ private def checkTrialVerb (root : String) : IO Unit := do
 
 open DialogueTrial (canSplit)
 
-private def countSplits (existing group : List String) (loss mixed : Bool) : Nat :=
-  let vocab := Std.HashSet.ofList (if mixed then existing ++ group else existing)
+private def countSplits (existing group : List String) (loss : Bool) : Nat :=
+  let vocab := Std.HashSet.ofList (existing ++ group)
   (group.filter (fun word => canSplit vocab word loss)).length
 
 open DialogueTrial in
@@ -854,20 +854,31 @@ private def checkFamilies : IO Unit := do
     let noisy := fun c => ['п','б','т','к','с','в'].contains c
     let clusters := allowed.filter fun a =>
       link.toList.getLast?.any noisy && a.verb.word.toList.head?.any noisy
-    requireCheck (clusters.length == (if link == "эр" then 0 else 135))
+    requireCheck (clusters.length == (if link == "эр" then 0 else 150))
       s!"recheck obstruent pairs with {link}: {clusters.length}"
-    requireCheck (allowed.length == 162 && allowed.all (·.number == .singular) &&
+    let blocked := ["лиил", "рари"] ++ (if link == "эр" then ["лап", "пэкат"] else ["вус"])
+    let expected := candidates.filter fun a => a.number == .singular && !blocked.contains a.patient
+    requireCheck (allowed == expected && allowed.length == (if link == "эр" then 174 else 180) &&
       shorten active mixedVocab link ⟨"ну",.love,.singular⟩ == some ("ну" ++ link ++ "милур") &&
       (shorten active mixedVocab link ⟨"лиил",.love,.singular⟩).isNone &&
       (shorten active mixedVocab link ⟨"ну",.love,.plural⟩).isNone)
       s!"check shortening decisions for {link}"
     IO.println s!"{link}: {allowed.length}/{candidates.length} optional shortenings"
-    let basic := countSplits allWords group false false
-    let collapsed := countSplits normalized flat true false
-    let mixed := countSplits allWords group false true
-    let mixedLoss := countSplits normalized flat true true
-    IO.println s!"{link}: {group.length} distinct, splits {basic}/{collapsed}, with peers {mixed}/{mixedLoss}"
-    requireCheck (basic == 0 && collapsed == 0 && mixed == 315 && mixedLoss == 333)
+    -- Check the exact set of rejected strings, even if a new split would
+    -- otherwise be hidden by another one disappearing from the counts.
+    let plain := Std.HashSet.ofList allWords
+    let basic := group.filter (fun w => canSplit plain w false)
+    let collapsed := flat.filter (fun w => canSplit active w true)
+    let splitForms := if link == "эр" then group.filter (·.startsWith "пэкатэр") else []
+    requireCheck (basic == splitForms && collapsed == splitForms.map withoutSoundLength &&
+      splitForms.length == (if link == "эр" then 18 else 0) &&
+      ["пэ","ка","тэр","милур"].all plain.contains &&
+      (shorten active mixedVocab link ⟨"пэкат",.love,.singular⟩).isNone == (link == "эр"))
+      s!"unexpected segmentation or unsafe shortening with {link}"
+    let mixed := countSplits allWords group false
+    let mixedLoss := countSplits normalized flat true
+    IO.println s!"{link}: {group.length} distinct, splits {basic.length}/{collapsed.length}, with peers {mixed}/{mixedLoss}"
+    requireCheck ((mixed, mixedLoss) == (if link == "эр" then (351,369) else (342,360)))
       s!"revisit the boundary analysis of {link}"
     let extra := if link == "эр" then ("лап", "ла", "пэ") else ("вус", "ву", "со")
     for (w, pre, remainder) in [("лиил", "ли", "ил"), extra, ("рари", "ра", "ари")] do
@@ -968,7 +979,7 @@ private def checkEcho : IO Unit := do
     requireCheck (pairs.length == 21 && !pairs.any (fun (x,y) =>
       ["ну","вим"].contains x || ["ну","вим"].contains y))
       s!"recheck the selected nicknames with {v}"
-  requireCheck (total == 720 && identities.size == 180 && rivals == 8530 &&
+  requireCheck (total == 792 && identities.size == 198 && rivals == 8530 &&
     clearObjects == 5 * 13 * 6 * 2 * 4 && report.contains "8 530 фраз" &&
     hits == [35,18,46,0,19] && shared == [35,53,74,48,83])
     s!"revisit echo alternatives: {total}, {identities.size}, {rivals}, {hits}, {shared}"
@@ -1147,9 +1158,9 @@ private def checkSpeechObjects (report : String) : IO Unit := do
       let k := (if brief then 6 else 0) + (if c.marked then 3 else 0) + c.suffix
       counts := counts.modify k (· + 1)
   IO.println s!"{valid} questions, {countSpelling} alternative spellings, {blocked} need shared context, {counts}, {seen.size} readings"
-  requireCheck (forms.length == 21312 && valid == 19152 && blocked == 108 &&
-    countSpelling == 1584 && seen.size == 19594 &&
-    counts == #[18238,348,102,456,8,0,18238,430,462,14,8,0])
+  requireCheck (forms.length == 23040 && valid == 20736 && blocked == 108 &&
+    countSpelling == 1584 && seen.size == 21202 &&
+    counts == #[19798,348,102,480,8,0,19798,430,486,14,8,0])
     "revisit object marking and speech boundaries"
   for (label,k) in [("Сначала пробовать слитно",0),("Сначала пробовать без `ас`",6)] do
     let plain := (toString counts[k]!).toList
@@ -1249,10 +1260,10 @@ private def checkPermission (report : String) : IO Unit := do
     if others.any (fun (_,_,s) => s.contains sounds.head!) then intact := intact + 1
     if others.any (fun (_,_,s) => AddressSpeech.overlaps sounds s) then damaged := damaged + 1
   IO.println s!"Permission: {prompts.size} prompts, {intact}/{damaged} at risk, {total} answers; saved {words} words, {beats} beats and {letters} letters"
-  requireCheck (prompts.size == 360 && distinct == 4752 && total == 13392 &&
-    words == 60264 && beats == 60264 && letters == 120528 && damaged == 72 && intact == 57 &&
+  requireCheck (prompts.size == 360 && distinct == 4752 && total == 14688 &&
+    words == 66096 && beats == 66096 && letters == 132192 && damaged == 72 && intact == 57 &&
     report.contains s!"У {intact} из {damaged} вопросов" && report.contains "4 752" &&
-    report.contains "13 392") "recheck permission dialogues and report"
+    report.contains "14 688") "recheck permission dialogues and report"
   let q := ["и","тал","вэл","а","эм"]
   let past := [(old,q)]
   let yes : Echo.Line := ⟨none,["ла"]⟩
@@ -1305,8 +1316,8 @@ private def checkOwner (report : String) : IO Unit := do
         for cut in [:ws.length] do
           idx := idx.alter (heard ws cut) (fun prev => some (e :: prev.getD []))
           sounds := sounds + 1
-  requireCheck (spellings.length == 101 && spellings.Nodup && edges.Nodup &&
-    tails == 121200 && sounds == 451140 && idx.size == 392205) "revisit possessive inventory"
+  requireCheck (spellings.length == 107 && spellings.Nodup && edges.Nodup &&
+    tails == 141240 && sounds == 527538 && idx.size == 462711) "revisit possessive inventory"
   let mut ambiguous := []
   for edge in edges do
     let mut bad := 0
@@ -1325,7 +1336,7 @@ private def checkOwner (report : String) : IO Unit := do
       ambiguous := ambiguous ++ edge
   requireCheck (ambiguous == ["эм","лим","эу","эла","им","оту","эна","эни","эт","ин","эн"] &&
     report.contains (String.intercalate ", " (ambiguous.map (fun x => "`" ++ x ++ "`"))) &&
-    report.contains "121 200") "recheck the list of lost possessive boundaries"
+    report.contains "141 240") "recheck the list of lost possessive boundaries"
   for w in [possessivePrefix,extended] do
     requireCheck (!reservedForms.contains w && !DialogueTrial.proposed.contains w &&
       !(reservedForms.map withoutSoundLength).contains (withoutSoundLength w) &&
@@ -1585,7 +1596,7 @@ private def checkWhere (roots : List String) (cup onTable spoon bowl : List Stri
   let qs := [q.ask]
   let mut fullOnly : Index := {}
   let mut shortOnly : Index := {}
-  -- Compare the same 1,880 standalone present facts three ways. A retained
+  -- Compare the same 1,904 standalone present facts three ways. A retained
   -- pause isolates the marked suffix from the identical subject and copula.
   let mut unmarked : Std.HashSet String := {}
   let mut paused : Std.HashSet String := {}
@@ -1618,8 +1629,8 @@ private def checkWhere (roots : List String) (cup onTable spoon bowl : List Stri
     "revisit the pause and explicit-time alternatives"
   IO.println s!"Present locations: plain {unmarked.size}, retained pause {paused.size}, explicit time {explicitNow.size}"
   requireCheck (conflicts shortOnly == ["никам"] && longConflicts.length == expected.length &&
-    expected.all longConflicts.contains && names.length == 470 &&
-    shortOnly.size == 2349 && fullOnly.size == 7511) s!"revisit location collisions {longConflicts}"
+    expected.all longConflicts.contains && names.length == 476 &&
+    shortOnly.size == 2379 && fullOnly.size == 7607) s!"revisit location collisions {longConflicts}"
   let mut both := fullOnly
   for (k,fs) in shortOnly do
     both := both.alter k (fun hits => some (fs ++ hits.getD []))
@@ -1648,8 +1659,8 @@ private def checkWhere (roots : List String) (cup onTable spoon bowl : List Stri
       beats := beats + wordCost f.full
       shortLetters := shortLetters + (String.join answer).length
       shortBeats := shortBeats + wordCost answer
-  requireCheck (words == 3294 && letters == 21704 && beats == 10644 &&
-    shortLetters == 13252 && shortBeats == 6418) "recheck answer costs in the reference"
+  requireCheck (words == 3336 && letters == 21992 && beats == 10776 &&
+    shortLetters == 13432 && shortBeats == 6496) "recheck answer costs in the reference"
   IO.println s!"Location costs: {names.length * 16}/{words} words, {letters}/{shortLetters} letters, {beats}/{shortBeats} beats"
   let water : Fact := ⟨q,.inside,"ил"⟩
   requireCheck ((suggest accepted qs {} water).isNone &&
@@ -2006,7 +2017,7 @@ private def checkDesireSpeech : IO Unit := do
         if keys.contains key then rivals := ws :: rivals
         if objectKeys.contains key then objectRivals := ws :: objectRivals
   checkHeardDesires objectRivals
-  requireCheck (count == 584489 && keys.size == 22 && rivals.length == 26 &&
+  requireCheck (count == 592055 && keys.size == 22 && rivals.length == 26 &&
     rivals.all (fun ws => (readDesire ws).isSome)) "desire rivals changed"
   for b in cases do
     let ws := question b

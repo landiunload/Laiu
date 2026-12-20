@@ -23,7 +23,7 @@ for(const [left,right] of [["first","first"],["last","last"],["first","last"],["
  for(const v of eligible)for(const o of nouns){let key=accented(v,left)+accented(o,right);for(const n of index.get(key)||[])pairs.push({v,o,n})}
  rows.push({left,right,collisions:pairs.length,examples:pairs.slice(0,8)});
 }
-assert.equal(nouns.length,462);
+assert.equal(nouns.length,468);
 assert.equal(eligible.length,21);
 assert.deepEqual(rows.map(r=>r.collisions),[0,0,0,0,21,56,54,52]);
 assert(rows.slice(0,4).every(r=>r.collisions===0));

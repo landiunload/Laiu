@@ -24,7 +24,7 @@ for(const [mode,profile] of Object.entries(modes)){
  }
  results.push({mode,collisions:collisions.length,ur:collisions.filter(x=>["ур","урам"].includes(x.o)).length,frameConflicts:collisions.filter(x=>x.frameConflicts.length).length,markedConflicts:collisions.filter(x=>x.markedConflicts.length).length,selected,examples:collisions});
 }
-assert.equal(nouns.length,462);
+assert.equal(nouns.length,468);
 assert.equal(eligible.length,21);
 assert.deepEqual(results.map(x=>x.collisions),[56,65,93,57,0]);
 assert.equal(results[2].markedConflicts,3);

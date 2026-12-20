@@ -255,7 +255,30 @@ def checkPointedNouns : IO Unit := do
   IO.println s!"pointed {total}, stems {stems.length}, shorter {saved}"
   unless stems.length == 234 && total == 4 * stems.length && saved == 928 do throw (IO.userError "pointed count")
 
+def checkTailRelative : IO Unit := do
+  let mut count := 0
+  for head in ["ир","ирам","иру","ор","ур"] do
+    for v in ["пи","би","бис","ко","мил","та"] do
+      for neg in [[], ["ли"]] do
+        for phase in [[], ["тиа"], ["нэо"]] do
+          for time in [[], ["ло"], ["лу"]] do
+            for result in [[], ["ка"]] do
+              let body := neg ++ phase ++ [v] ++ time ++ result ++ ["ну"]
+              let full := [head,"тэ","тэр"] ++ body ++ ["эт"]
+              let short := [head,"тэр"] ++ body
+              let some r := TailRelative.parse true full | throw (IO.userError s!"no reading {full}")
+              unless TailRelative.parse true short == some r &&
+                  TailRelative.parse false short == none &&
+                  TailRelative.parse true (short ++ ["эт"]) == none &&
+                  TailRelative.parse true ([head,"тэр","кити"] ++ body) == none &&
+                  Coordination.syllables full == Coordination.syllables short + 2 do
+                throw (IO.userError s!"bad relative {full}")
+              count := count + 1
+  unless count == 1080 do throw (IO.userError "relative count")
+  IO.println s!"terminal relatives {count}"
+
 def main : IO Unit := do
+  checkTailRelative
   checkPointedNouns
   checkSharedObject
   checkHope

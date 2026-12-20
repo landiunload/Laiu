@@ -33,6 +33,7 @@ import Laiu.ModalReplies
 import Laiu.DesireSpeech
 import Laiu.Morphology
 import Laiu.MorphemeSemantics
+import Laiu.PointedNoun
 import Laiu.Numbers
 import Laiu.NumberWords
 import Laiu.ObjectLocations

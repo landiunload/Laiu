@@ -332,7 +332,74 @@ def checkDestinations : IO Unit := do
       shortSounds.toList.all (fun s => !longSounds.contains s) do
     throw (IO.userError "unexpected direction counts")
 
+def checkGoalQuestions : IO Unit := do
+  let mut count := 0
+  let mut questions := 0
+  let mut requests := 0
+  let mut sounds : Std.HashSet String := {}
+  let mut originals : Std.HashSet String := {}
+  for v in [Syntax.Travel.go,.move,.returnTo] do
+    for phase in [Syntax.Phase.neutral,.starts,.stops] do
+      for time in [Syntax.Time.implicit,.past,.present,.future] do
+        for neg in [false,true] do
+          for result in [false,true] do
+            let motion : Syntax.Phrase := ⟨.listener,neg,phase,v,time,result,none⟩
+            for place in [Syntax.Place.house,.tree,.garden] do
+              for role in [Syntax.Relation.direction,.location,.source] do
+                let event := {motion with spatial := some (role,place)}
+                for q in [Particles.Question.neutral,.biased .confirm,.biased .deny] do
+                  let full := (Syntax.render event).tail ++ [q.word]
+                  let short := GoalQuestions.shorten (some .one) full
+                  let expected : YesNoQuestions.Utterance := ⟨.event (.movement event),q⟩
+                  unless YesNoQuestions.parseAddressed (some .one) full == some expected &&
+                      GoalQuestions.ask (some .one) short == some expected do
+                    throw (IO.userError s!"question changed {full}")
+                  originals := originals.insert (Phonology.withoutSoundLength (String.join full))
+                  if short != full then
+                    let sound := Phonology.withoutSoundLength (String.join short)
+                    unless role == .direction && !sounds.contains sound &&
+                        Coordination.syllables full == Coordination.syllables short + 2 do
+                      throw (IO.userError s!"unsafe question {short}")
+                    sounds := sounds.insert sound
+                    questions := questions + 1
+                  count := count + 1
+            for place in ["там","тив","ти","сок","или"] do
+              let full := Directives.renderShort motion ++ ["куа",place]
+              let short := GoalQuestions.shortenRequest (some .one) full
+              originals := originals.insert (Phonology.withoutSoundLength (String.join full))
+              unless GoalQuestions.request (some .one) full == some (motion,place) &&
+                  GoalQuestions.request (some .one) short == some (motion,place) do
+                throw (IO.userError s!"directive changed {full}")
+              if short != full then
+                let sound := Phonology.withoutSoundLength (String.join short)
+                unless !sounds.contains sound &&
+                    Coordination.syllables full == Coordination.syllables short + 2 do
+                  throw (IO.userError s!"unsafe directive {short}")
+                sounds := sounds.insert sound
+                requests := requests + 1
+              count := count + 1
+  IO.println s!"goal turns {questions} questions, {requests} requests / {count}"
+  let mut locations := 0
+  let mut subjects : Std.HashSet String := {}
+  for word in Morphology.nouns ++ Syntax.Person.all.map Syntax.Person.clearWord do
+    let full := ["эмбо",word,"ри"]
+    let short := GoalQuestions.compactLocation true full
+    if short != full then
+      let sound := Phonology.withoutSoundLength (String.join short)
+      let some subject := GoalQuestions.locate false full | throw (IO.userError "bad subject")
+      unless GoalQuestions.locate true short == some subject &&
+          Coordination.syllables full == Coordination.syllables short + 1 &&
+          !subjects.contains sound && sound != "эмбори" do
+        throw (IO.userError s!"location conflict {word}")
+      subjects := subjects.insert sound
+      locations := locations + 1
+  IO.println s!"locations {locations} / {Morphology.nouns.length + Syntax.Person.all.length}"
+  unless count == 4608 && questions == 1062 && requests == 630 && locations == 43 &&
+      sounds.toList.all (fun s => !originals.contains s) do
+    throw (IO.userError "overlapping goal turns")
+
 def main : IO Unit := do
+  checkGoalQuestions
   checkDestinations
   checkPlainStates
   checkTailRelative

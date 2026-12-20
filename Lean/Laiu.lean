@@ -13,6 +13,7 @@ import Laiu.Conversation
 import Laiu.CopularQuestions
 import Laiu.Deixis
 import Laiu.Destination
+import Laiu.GoalQuestions
 import Laiu.Dialogue
 import Laiu.DialogueDetails
 import Laiu.DialogueTrial

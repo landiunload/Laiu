@@ -126,6 +126,36 @@ def checkIndependent : IO Unit := do
   unless total == 8112 && shorter == 624 && saved == 720 do
     throw (IO.userError "independent counts")
 
+def checkPluralInside : IO Unit := do
+  let mut seen : Std.HashMap String PluralInside.Group := {}
+  let mut controls : Std.HashSet String := {}
+  let mut total := 0
+  let mut cut := 0
+  let key := fun ws => Phonology.withoutSoundLength (String.join ws)
+  for n in Morphology.nounForms do
+    for place in Morphology.nounForms do
+      for prep in ["ин","эн","кун","куа","си",""] do
+        controls := controls.insert (key [n.word,prep,place.word])
+      if n.number != .plural then continue
+      total := total + 1
+      let long := [n.word,"ин",place.word]
+      let expected : PluralInside.Group := ⟨n.stem,place⟩
+      unless PluralInside.full long == some expected && PluralInside.compact false long == long do
+        throw (IO.userError s!"bad plural group {long}")
+      let short := PluralInside.compact true long
+      if short == long then continue
+      unless PluralInside.read true short == some expected && expected.sense.isSome &&
+          Coordination.syllables short + 1 == Coordination.syllables long do
+        throw (IO.userError s!"lost plural head {short}")
+      if let some prev := seen[key short]? then
+        unless prev == expected do throw (IO.userError s!"ambiguous number {short}")
+      seen := seen.insert (key short) expected
+      cut := cut + 1
+  for (k,_) in seen do
+    if controls.contains k then throw (IO.userError s!"competing relation {k}")
+  IO.println s!"plural inside {cut} of {total}"
+  unless total == 2178 && cut == 690 do throw (IO.userError "plural inside counts")
+
 def checkAfterIf : IO Unit := do
   let mut total := 0
   let mut saved := 0
@@ -652,6 +682,7 @@ def main : IO Unit := do
   checkFinalManner
   checkHighDegree
   checkAfterIf
+  checkPluralInside
   checkIndependent
   checkChains
   checkScopes

@@ -126,6 +126,38 @@ def checkIndependent : IO Unit := do
   unless total == 8112 && shorter == 624 && saved == 720 do
     throw (IO.userError "independent counts")
 
+def checkContrast : IO Unit := do
+  let mut seen : Std.HashMap String (List String) := {}
+  let mut tried := 0
+  let ctx : Contrast.Context := ⟨some 0,some 0⟩
+  for x in ["и","у","о"] do
+    for y in ["и","у","о"] do
+      for v in ["пи","би"] do
+        for noun in [["ну"],["мэли","мон"]] do
+          for t in [[],["ло"],["лу"]] do
+            for u in [[],["ло"],["лу"]] do
+              for a in [[],["ли"]] do
+                for b in [[],["ли"]] do
+                  tried := tried + 1
+                  let expected := [x] ++ a ++ [v] ++ t ++ noun ++ [",","эна",y] ++ b ++ [v] ++ u
+                  let full := expected ++ noun
+                  let short := Contrast.compact ctx full
+                  if x == y || a == b then
+                    unless short == full do throw (IO.userError s!"false opposition {full}")
+                    continue
+                  unless short == expected && (Contrast.parse ctx true short).isSome &&
+                      Contrast.parse ctx true short == Contrast.parse ctx false full do
+                    throw (IO.userError s!"lost contrast {full}")
+                  for other in [⟨none,none⟩,⟨some 1,none⟩,⟨some 1,some 0⟩] do
+                    unless Contrast.compact other full == full &&
+                        (Contrast.parse other true short).isNone do
+                      throw (IO.userError s!"invented target {short}")
+                  let k := Phonology.withoutSoundLength (String.join short)
+                  if seen.contains k then throw (IO.userError s!"ambiguous contrast {short}")
+                  seen := seen.insert k full
+  IO.println s!"shared perception {seen.size} of {tried}"
+  unless tried == 1296 && seen.size == 432 do throw (IO.userError "contrast counts")
+
 def checkPluralInside : IO Unit := do
   let mut seen : Std.HashMap String PluralInside.Group := {}
   let mut controls : Std.HashSet String := {}
@@ -682,6 +714,7 @@ def main : IO Unit := do
   checkFinalManner
   checkHighDegree
   checkAfterIf
+  checkContrast
   checkPluralInside
   checkIndependent
   checkChains

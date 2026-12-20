@@ -197,7 +197,39 @@ def checkHope : IO Unit := do
   IO.println s!"hope {total}, shared {shared}"
   unless total == 10816 && shared == 832 do throw (IO.userError "hope counts")
 
+def checkSharedObject : IO Unit := do
+  let mut total := 0
+  let mut shorter := 0
+  let mut saved := 0
+  for person in Syntax.Person.all do
+    for op in ["на","эу","эла"] do
+      for t in times do
+        for u in times do
+          for n in polarities do
+            for m in polarities do
+              let target := ["мэли","мон"]
+              let left := n ++ ["би"] ++ t
+              let right := m ++ ["бис"] ++ u
+              let old := [person.word] ++ left ++ target ++ [op] ++ right ++ target
+              let some chain := FlatSpeech.parse old | throw (IO.userError s!"bad object source {old}")
+              let candidate := [person.word,"тэ"] ++ left ++ [op] ++ m ++ ["бис"] ++
+                (if t == u then [] else u) ++ ["эт"] ++ target
+              let legal := u != [] || t == []
+              let got := SharedObject.shorten? chain [7,7]
+              unless SharedObject.shorten? chain [7,8] == none &&
+                  got == (if legal then some candidate else none) do
+                throw (IO.userError s!"shared object {old}: {got}")
+              total := total + 1
+              if let some words := got then
+                unless SharedObject.parse words == some chain do
+                  throw (IO.userError s!"object recovery {words}")
+                shorter := shorter + 1
+                saved := saved + (Coordination.syllables old - Coordination.syllables words)
+  IO.println s!"object {total}, shared {shorter}, saved {saved}"
+  unless total == 2496 && shorter == 2028 && saved == 2496 do throw (IO.userError "object counts")
+
 def main : IO Unit := do
+  checkSharedObject
   checkHope
   checkWhen
   checkIndependent

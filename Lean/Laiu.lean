@@ -31,6 +31,7 @@ import Laiu.SharedObject
 import Laiu.WhenClause
 import Laiu.IfClause
 import Laiu.AfterIf
+import Laiu.Addressee
 import Laiu.Contrast
 import Laiu.PluralInside
 import Laiu.FinalManner

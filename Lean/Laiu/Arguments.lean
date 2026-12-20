@@ -161,11 +161,26 @@ def readArguments (subject : Person) (verb : String) (time : Time) (words : List
   let (goal, rest) ← takeRole Relation.direction.word rest
   let (place, rest) ← takeRole Relation.location.word rest
   if verb == "ри" && obj.isEmpty && place.isNone then none
+  -- A spoken message has an addressee, not a spatial destination.
+  -- Keep source, place and bare speech outside this two-argument fragment.
+  if verb == "мит" && goal.isSome then
+    let [.object (.nominal _) false] := obj | none
+    let some (.person p) := goal | none
+    guard (source.isNone && place.isNone && rest.isEmpty)
+    return obj ++ [.transfer .recipient (.person p)] ++ extra
   if !rest.isEmpty || (!(motion || transfer) && goal.isSome) then none
   let roles := if transfer then
       source.toList.map (Argument.transfer .source) ++ goal.toList.map (Argument.transfer .recipient)
     else source.toList.map (Argument.spatial .source) ++ goal.toList.map (Argument.spatial .direction)
   return obj ++ roles ++ place.toList.map (Argument.spatial .location) ++ extra
+
+example : readArguments .speaker "мит" .implicit ["бэ","куа","а"] =
+    some [.object (.nominal ⟨[],⟨"бэ",.singular⟩⟩) false,
+      .transfer .recipient (.person .listener)] := by decide
+
+example : readArguments .speaker "мит" .implicit ["куа","а"] = none ∧
+    readArguments .speaker "мит" .implicit ["бэ","эн","у","куа","а"] = none ∧
+    readArguments .speaker "мит" .implicit ["бэ","куа","а","куа","о"] = none := by decide
 
 private def readPropertyMeaning (words : List String) : Option MorphemeSemantics.AnyMeaning :=
   (readArguments .speaker "ри" .implicit words).bind fun arguments =>

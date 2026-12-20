@@ -398,7 +398,33 @@ def checkGoalQuestions : IO Unit := do
       sounds.toList.all (fun s => !originals.contains s) do
     throw (IO.userError "overlapping goal turns")
 
+def checkNarration : IO Unit := do
+  let verb := fun w => ["ки","ру","роки"].contains w
+  let mut count := 0
+  let mut cuts := 0
+  for first in Syntax.Person.all do
+    let previous := NarrativeSubject.anchor verb [first.word,"ки","ло","."]
+    for person in Syntax.Person.all do
+      for travel in [Syntax.Travel.go,.move,.returnTo] do
+        for phase in [Syntax.Phase.neutral,.starts,.stops] do
+          for time in [Syntax.Time.implicit,.past,.present,.future] do
+            for neg in [false,true] do
+              for result in [false,true] do
+                let event : Syntax.Phrase := ⟨person,neg,phase,travel,time,result,none⟩
+                let full := Syntax.render event ++ ["."]
+                let short := NarrativeSubject.compact verb previous full true
+                let restored := NarrativeSubject.restore verb previous short
+                unless NarrativeSubject.compact verb previous full false == full &&
+                    restored == full && Syntax.parse restored.dropLast == some event &&
+                    (full != short) == (person == first && [Syntax.Person.man,.woman,.neutral].contains person) do
+                  throw (IO.userError s!"bad continuation {first.word} / {full}")
+                if full != short then cuts := cuts + 1
+                count := count + 1
+  IO.println s!"narration {cuts} / {count}"
+  unless count == 24336 && cuts == 432 do throw (IO.userError "unexpected continuation count")
+
 def main : IO Unit := do
+  checkNarration
   checkGoalQuestions
   checkDestinations
   checkPlainStates

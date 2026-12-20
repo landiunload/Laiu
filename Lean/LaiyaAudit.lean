@@ -126,6 +126,31 @@ def checkIndependent : IO Unit := do
   unless total == 8112 && shorter == 624 && saved == 720 do
     throw (IO.userError "independent counts")
 
+def checkSharedReport : IO Unit := do
+  let mut frames := []
+  for a in ["и","а","у","о"] do
+    for b in ["и","а","у","о"] do
+      if a == b then continue
+      for t in [[],["ло"],["лу"]] do
+        frames := (a :: "мит" :: t ++ ["куа",b]) :: frames
+  let mut total := 0
+  let mut cuts := 0
+  for left in frames do
+    for right in frames do
+      let xs := (left ++ ["тэ","о","ли","ки","лу","эт"],right ++ ["тэ","у","ру","ло","эт"])
+      for bound in [true,false] do
+        total := total + 1
+        let ys := SharedReport.compact bound xs
+        let expected := bound && left == right
+        unless (ys != xs) == expected do throw (IO.userError s!"shared report {xs}")
+        if expected then
+          let some pair := SharedReport.read bound false xs | throw (IO.userError "missing report")
+          unless SharedReport.read bound true ys == some pair && SharedReport.restore ys == xs &&
+              SharedReport.cost ys < SharedReport.cost xs do throw (IO.userError "report roles")
+          cuts := cuts + 1
+  IO.println s!"shared reports {cuts} of {total}"
+  unless total == 2592 && cuts == 36 do throw (IO.userError "shared report coverage")
+
 def checkInsidePlace : IO Unit := do
   let mut seen : Std.HashSet String := {}
   let mut total := 0
@@ -950,6 +975,7 @@ def main : IO Unit := do
   checkFinalManner
   checkHighDegree
   checkAfterIf
+  checkSharedReport
   checkInsidePlace
   checkSerialObject
   checkBoundOwner

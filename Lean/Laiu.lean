@@ -29,6 +29,7 @@ import Laiu.Frames
 import Laiu.FlatSpeech
 import Laiu.SharedObject
 import Laiu.WhenClause
+import Laiu.IfClause
 import Laiu.Lexicon
 import Laiu.GroupRestriction
 import Laiu.Logic

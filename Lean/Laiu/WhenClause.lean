@@ -11,18 +11,23 @@ structure Pair where
   main : Statement
   deriving DecidableEq, Repr
 
-def parse (words : List String) : Option Pair := do
-  let "луа" :: rest := words | none
-  let [left, right] := rest.splitOn "," | none
+def parseParts (left right : List String) : Option Pair := do
   let first ← EmotionalContent.parse left
   let completed ← Pronouns.restoreSubject (FlatSpeech.subjectOf first) right
   return ⟨first, ← EmotionalContent.parse completed⟩
 
-def render (p : Pair) (share : Bool) : List String :=
-  let right := if share then
+def parse (words : List String) : Option Pair := do
+  let "луа" :: rest := words | none
+  let [left, right] := rest.splitOn "," | none
+  parseParts left right
+
+def Pair.consequent (p : Pair) (share : Bool) : List String :=
+  if share then
       Pronouns.shareSubject (FlatSpeech.subjectOf p.anchor) (FlatSpeech.subjectOf p.main) p.main.render
     else p.main.render
-  ["луа"] ++ p.anchor.render ++ [","] ++ right
+
+def render (p : Pair) (share : Bool) : List String :=
+  ["луа"] ++ p.anchor.render ++ [","] ++ p.consequent share
 
 /-- Require a valid long form too. No inference across a missing comma. -/
 def compact? (p : Pair) : Option (List String) :=
@@ -43,7 +48,7 @@ theorem recovers {p : Pair} {s : List String} (ok : compact? p = some s) :
   · simp [compact?, full] at ok
 
 theorem never_longer (p : Pair) : (render p true).length ≤ (render p false).length := by
-  simp [render, Pronouns.shareSubject]
+  simp [render, Pair.consequent, Pronouns.shareSubject]
   split <;> simp
 
 def Pair.meaning {W : Type} (p : Pair) (model : Model W)

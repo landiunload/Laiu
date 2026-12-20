@@ -126,6 +126,40 @@ def checkIndependent : IO Unit := do
   unless total == 8112 && shorter == 624 && saved == 720 do
     throw (IO.userError "independent counts")
 
+def checkIf : IO Unit := do
+  let mut total := 0
+  let mut saved := 0
+  let mut readings : Std.HashMap String IfClause.Reading := {}
+  for p in ["у","о"] do
+    for q in ["у","о"] do
+      for t in times do
+        for u in times do
+          for n in polarities do
+            for m in polarities do
+              let left := p :: (n ++ ["ки"] ++ t)
+              let body := m ++ ["роки"] ++ u
+              let some a := EmotionalContent.parse left | throw (IO.userError "bad antecedent")
+              let some b := EmotionalContent.parse (q :: body) | throw (IO.userError "bad consequence")
+              for h in [Logic.Conditional.openCondition,.counterfactual] do
+                for s in [Attribution.Stance.plain,.possible,.impossible] do
+                  let expected : IfClause.Reading := ⟨h,s,⟨a,b⟩⟩
+                  let introWords := [h.word] ++ left ++ [","] ++ s.words
+                  let full := introWords ++ [q] ++ body
+                  let short := IfClause.compact true full
+                  let share := p == q && (s == .plain || m.isEmpty)
+                  unless IfClause.parse full == some expected && IfClause.parse short == some expected &&
+                      short == (if share then introWords ++ body else full) && IfClause.compact false full == full do
+                    throw (IO.userError s!"conditional mismatch {full} / {short}")
+                  for words in [short,full] do
+                    let key := Phonology.withoutSoundLength (String.join words)
+                    if let some prev := readings[key]? then
+                      unless prev == expected do throw (IO.userError s!"conditional collision {words}")
+                    readings := readings.insert key expected
+                  total := total + 1
+                  saved := saved + (full.length - short.length)
+  IO.println s!"conditional {total}, omitted {saved}"
+  unless total == 1536 && saved == 512 do throw (IO.userError "conditional counts")
+
 def checkWhen : IO Unit := do
   let mut total := 0
   let mut saved := 0
@@ -508,6 +542,7 @@ def main : IO Unit := do
   checkSharedObject
   checkHope
   checkWhen
+  checkIf
   checkIndependent
   checkChains
   checkScopes

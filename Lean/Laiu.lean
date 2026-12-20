@@ -27,6 +27,7 @@ import Laiu.GroupRestriction
 import Laiu.Logic
 import Laiu.Modality
 import Laiu.ModalSpeech
+import Laiu.ModalReplies
 import Laiu.DesireSpeech
 import Laiu.Morphology
 import Laiu.MorphemeSemantics

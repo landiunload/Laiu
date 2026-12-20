@@ -345,4 +345,12 @@ example : syllableCount "нэлу" = 2 ∧ closedSyllableCount "нэлу" = 0 :=
 example : syllableCount "мэви" = 2 ∧ closedSyllableCount "мэви" = 0 := by decide
 example : syllableCount "киэвэ" = 3 ∧ closedSyllableCount "киэвэ" = 0 := by decide
 
+/-- Fusing equal vowels erases the explicit third/first person in precisely
+    the proposed question shortcut, whatever predicate follows. -/
+theorem unsafe_questions (rest : String) :
+    withoutVowelLength ("эмлу" ++ rest) = withoutVowelLength ("эмлуу" ++ rest) ∧
+    withoutVowelLength ("эмри" ++ rest) = withoutVowelLength ("эмрии" ++ rest) ∧
+    withoutVowelLength ("эмти" ++ rest) = withoutVowelLength ("эмтии" ++ rest) := by
+  simp [withoutVowelLength, collapseRuns, isVowel, Lexicon.vowels]
+
 end Laiu.Phonology

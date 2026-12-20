@@ -277,7 +277,64 @@ def checkTailRelative : IO Unit := do
   unless count == 1080 do throw (IO.userError "relative count")
   IO.println s!"terminal relatives {count}"
 
+def checkPlainStates : IO Unit := do
+  let mut heard : Std.HashSet String := {}
+  let mut fullSounds : Std.HashSet String := {}
+  let mut reduced := 0
+  for person in Syntax.Person.all do
+    for adj in Morphology.adjectives do
+      let p := person.clearWord
+      let full := [p,"ри",adj]
+      let short := PlainState.compact full
+      let expected : PlainState.State := ⟨person,adj⟩
+      fullSounds := fullSounds.insert (Phonology.withoutSoundLength (String.join full))
+      unless PlainState.parse true full == some expected && PlainState.parse true short == some expected do
+        throw (IO.userError s!"state {full}")
+      if short != full then
+        let sound := Phonology.withoutSoundLength (String.join short)
+        unless short == [p,adj] && !heard.contains sound &&
+            Coordination.syllables full == Coordination.syllables short + 1 do
+          throw (IO.userError s!"bad state {short}")
+        heard := heard.insert sound
+        reduced := reduced + 1
+  IO.println s!"plain states {reduced} / {fullSounds.size}"
+  unless fullSounds.size == 156 && reduced == 144 && heard.toList.all (fun s => !fullSounds.contains s) do
+    throw (IO.userError "overlapping states")
+
+def checkDestinations : IO Unit := do
+  let mut count := 0
+  let mut shortSounds : Std.HashSet String := {}
+  let mut longSounds : Std.HashSet String := {}
+  for v in [Syntax.Travel.go,.move,.returnTo] do
+    for phase in [Syntax.Phase.neutral,.starts,.stops] do
+      for time in [Syntax.Time.implicit,.past,.present,.future] do
+        for neg in [false,true] do
+          for result in [false,true] do
+            for place in [Syntax.Place.house,.tree,.garden] do
+              for role in [Syntax.Relation.direction,.location,.source] do
+                let event : Syntax.Phrase := ⟨.speaker,neg,phase,v,time,result,some (role,place)⟩
+                let full := Syntax.render event
+                let short := Destination.compact full
+                longSounds := longSounds.insert (Phonology.withoutSoundLength (String.join full))
+                unless Destination.read full == some event && Destination.read short == some event do
+                  throw (IO.userError s!"bad direction {full}")
+                if role != .direction then
+                  unless short == full do throw (IO.userError "lost relation")
+                else if short != full then
+                  let sound := Phonology.withoutSoundLength (String.join short)
+                  unless !shortSounds.contains sound &&
+                      Coordination.syllables full == Coordination.syllables short + 2 do
+                    throw (IO.userError s!"direction collision {short}")
+                  shortSounds := shortSounds.insert sound
+                count := count + 1
+  IO.println s!"destinations {shortSounds.size} / {count}"
+  unless count == 1296 && shortSounds.size == 354 &&
+      shortSounds.toList.all (fun s => !longSounds.contains s) do
+    throw (IO.userError "unexpected direction counts")
+
 def main : IO Unit := do
+  checkDestinations
+  checkPlainStates
   checkTailRelative
   checkPointedNouns
   checkSharedObject

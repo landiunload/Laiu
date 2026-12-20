@@ -423,7 +423,42 @@ def checkNarration : IO Unit := do
   IO.println s!"narration {cuts} / {count}"
   unless count == 24336 && cuts == 432 do throw (IO.userError "unexpected continuation count")
 
+def checkActionPairs : IO Unit := do
+  let mut total := 0
+  let mut count := 0
+  let mut long : Std.HashSet String := {}
+  let mut short : Std.HashSet String := {}
+  for v in [Syntax.Travel.go,.move,.returnTo] do
+    for w in [Syntax.Travel.go,.move,.returnTo] do
+      for t in [Syntax.Time.implicit,.past,.present,.future] do
+        for u in [Syntax.Time.implicit,.past,.present,.future] do
+          for p in [Syntax.Phase.neutral,.starts,.stops] do
+            for n in [false,true] do
+              for m in [false,true] do
+                for result in [false,true] do
+                  let a : Syntax.Phrase := ⟨.speaker,n,.neutral,v,t,result,none⟩
+                  let b : Syntax.Phrase := ⟨.speaker,m,p,w,u,false,none⟩
+                  let full := Syntax.render a ++ ["на"] ++ (Syntax.render b).tail
+                  let pair : Coordination.Chain := ⟨a,b,[]⟩
+                  let brief := ActionPair.compact full
+                  long := long.insert (Phonology.withoutSoundLength (String.join full))
+                  unless Coordination.parse .all full == some pair do
+                    throw (IO.userError s!"bad full pair {full}")
+                  if brief != full then
+                    let sound := Phonology.withoutSoundLength (String.join brief)
+                    unless !n && !m && v != w && !short.contains sound &&
+                        ActionPair.read brief == some pair &&
+                        Coordination.syllables brief + 1 == Coordination.syllables full do
+                      throw (IO.userError s!"action pair collision {brief}")
+                    short := short.insert sound
+                    count := count + 1
+                  total := total + 1
+  IO.println s!"action pairs {count} / {total}"
+  unless total == 3456 && count == 372 && short.toList.all (fun s => !long.contains s) do
+    throw (IO.userError "overlapping action pairs")
+
 def main : IO Unit := do
+  checkActionPairs
   checkNarration
   checkGoalQuestions
   checkDestinations

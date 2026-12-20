@@ -126,6 +126,42 @@ def checkIndependent : IO Unit := do
   unless total == 8112 && shorter == 624 && saved == 720 do
     throw (IO.userError "independent counts")
 
+def checkFinalManner : IO Unit := do
+  let mut total := 0
+  let mut count := 0
+  let mut cuts : Std.HashMap String FinalManner.Reading := {}
+  let mut originals : Std.HashSet String := {}
+  for p in Syntax.Person.all do
+    for v in ["ки","ру","роки"] do
+      for t in times do
+        let stem := [p.clearWord,v] ++ t
+        for n in Morphology.nounForms do
+          for prep in ["","куа","ин","эн"] do
+            originals := originals.insert (Phonology.withoutSoundLength (String.join stem ++ prep ++ n.word))
+        for a in Morphology.adjectives do
+          let long := stem ++ [FinalManner.form a]
+          let short := FinalManner.compact true long
+          let some r := FinalManner.parse false long | throw (IO.userError s!"bad manner {long}")
+          unless r.motion.person == p && r.base == a &&
+              FinalManner.manner r == some (.mannerFromAdjective (.adjectiveRoot a)) &&
+              FinalManner.compact false long == long && FinalManner.parse true short == some r do
+            throw (IO.userError s!"changed manner {short}")
+          total := total + 1
+          originals := originals.insert (Phonology.withoutSoundLength (String.join long))
+          if short != long then
+            let key := Phonology.withoutSoundLength (String.join short)
+            unless FinalManner.expand short == long &&
+                Coordination.syllables short + 1 == Coordination.syllables long do
+              throw (IO.userError s!"bad cut {short}")
+            if let some prev := cuts[key]? then
+              unless prev == r do throw (IO.userError s!"manner collision {repr prev} {short}")
+            cuts := cuts.insert key r
+            count := count + 1
+  IO.println s!"final manner {count} / {total}"
+  unless total == 1872 && count == 1521 && cuts.size == count &&
+      cuts.toList.all (fun e => !originals.contains e.1) do
+    throw (IO.userError "overlapping manners")
+
 def checkIf : IO Unit := do
   let mut total := 0
   let mut saved := 0
@@ -543,6 +579,7 @@ def main : IO Unit := do
   checkHope
   checkWhen
   checkIf
+  checkFinalManner
   checkIndependent
   checkChains
   checkScopes

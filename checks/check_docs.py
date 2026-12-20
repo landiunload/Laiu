@@ -201,6 +201,8 @@ LISTENING_STUDIES = {
         "Разборчивость ответов о месте", "Милота ответов о месте")),
     "desire": ("desire.js", "laiuDesire", lambda: meaning_listening_rows(
         "Разборчивость вопросов о голосе", "Милота вопросов о голосе")),
+    "water": ("water.js", "laiuWater", lambda: meaning_listening_rows(
+        "Разборчивость ответов о воде", "Милота ответов о воде")),
     "affection": ("affection.js", "laiuAffection", lambda: meaning_listening_rows(
         "Распознавание ласковых обращений после знакомства", "Милота ласковых обращений")),
 }
@@ -212,8 +214,11 @@ def listening_phrases(trial):
                                        for phrase in row["phrases"]]))
 
 
+TRAINING_TOPICS = {"locations": "местом", "desire": "голосом", "water": "ответами о прогулке"}
+
+
 def check_separate_training(trial):
-    topic = "местом" if trial["study"] == "locations" else "голосом"
+    topic = TRAINING_TOPICS[trial["study"]]
     notes = (ROOT / "Фонология.md").read_text(encoding="utf-8")
     intro = notes.partition(f"\n### Знакомство с {topic}\n")[2].split("\n#", 1)[0]
     training = [dict(phrase=phrase, meaning=meaning) for phrase, meaning in re.findall(
@@ -221,10 +226,16 @@ def check_separate_training(trial):
     if len(training) != 6 or trial.get("training") != training:
         raise ValueError(f"Нужны шесть отдельных примеров для знакомства с {topic}")
     pairs = trial["pairs"]
-    if len(pairs) != 6 or len(listening_phrases(trial)) != 18:
-        raise ValueError("Нужны шесть пар и отдельные записи для знакомства")
+    water = trial["study"] == "water"
+    count = 8 if water else 6
+    clips = [s for pair in pairs for s in pair["phrases"]]
+    if len(pairs) != count or len(set(clips + [item["phrase"] for item in training])) != 6 + count * 2:
+        raise ValueError(f"Нужно пар без повторений — {count}, отдельно шесть записей для знакомства")
+    if water and any(p["meanings"] != ["Хочет воды.", "Не хочет воды."] for p in pairs):
+        raise ValueError("Сначала согласие на воду, затем отказ")
     targets = []
-    for base, other in [(0, 1), (0, 2), (0, 3), (4, 5)]:
+    comparisons = [(0, 1), (2, 3), (4, 5), (6, 7)] if water else [(0, 1), (0, 2), (0, 3), (4, 5)]
+    for base, other in comparisons:
         if pairs[base]["meanings"] != pairs[other]["meanings"]:
             raise ValueError("Между вариантами изменился смысл реплики")
         targets.extend([pairs[base]["phrases"][i], pairs[other]["phrases"][i]] for i in (0, 1))
@@ -246,7 +257,7 @@ def load_listening_material(*, study=None):
     trial = read_trial_script(ROOT / "Звучание" / filename, target)
     if trial.get("study") != study:
         raise ValueError("Набор относится к другой пробе")
-    if study in ("warm", "echo", "comfort", "locations", "desire") and (trial.get("primaryRating") != "Милота" or not trial.get("studyNote")):
+    if study in ("warm", "echo", "comfort", *TRAINING_TOPICS) and (trial.get("primaryRating") != "Милота" or not trial.get("studyNote")):
         raise ValueError("Для тёплых ответов нужны шкала милоты и пояснение для слушателя")
     if study == "affection":
         if trial.get("primaryRating") != "Милота":
@@ -263,7 +274,7 @@ def load_listening_material(*, study=None):
                 raise ValueError(f"Контрольную псевдоформу «{control}» нельзя считать словом в проверке смысла")
     if not pairs or trial["pairs"] != pairs or trial["preference"] != preference:
         raise ValueError("Фразы пробы расходятся с фонологией")
-    if study in ("locations", "desire"):
+    if study in TRAINING_TOPICS:
         check_separate_training(trial)
     elif "training" in trial:
         raise ValueError("В этой пробе отдельное знакомство не предусмотрено")
@@ -293,7 +304,7 @@ def load_listening_material(*, study=None):
         if len(set(recordings)) != 13 or any(recordings.count(p) != 1 for pair in targets for p in pair):
             raise ValueError("В сравнении ответов одно целевое предъявление на каждую форму")
     phrases = listening_phrases(trial)
-    if study in ("quantifiers", "affection", "warm", "echo", "comfort", "locations", "desire"):
+    if study in ("quantifiers", "affection", "warm", "echo", "comfort", *TRAINING_TOPICS):
         if {"source", "audio", "audioSet"} & trial.keys():
             raise ValueError("Для этой пробы предусмотрена запись живого голоса")
     else:

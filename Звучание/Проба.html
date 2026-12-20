@@ -70,6 +70,8 @@
         <a href="?study=modal-time">Что сделать сейчас?</a>
         <a href="?study=group-time">Общее время действий</a>
         <a href="?study=quantifiers">Все или кто-то?</a>
+        <a href="?study=water&amp;pace=natural">Хочешь воды? · обычный темп</a>
+        <a href="?study=water&amp;pace=fast">Хочешь воды? · быстрый темп</a>
         <a href="?study=comfort&amp;pace=natural">Можно тебя обнять? · обычный темп</a>
         <a href="?study=comfort&amp;pace=fast">Можно тебя обнять? · быстрый темп</a>
         <a href="?study=echo&amp;pace=natural">Ответ на признание · обычный темп</a>
@@ -171,7 +173,7 @@
     const query = new URLSearchParams(location.search);
     const studyId = query.get('study');
     const paceParam = query.get('pace');
-    const separateTraining = ['locations', 'desire'].includes(studyId);
+    const separateTraining = ['locations', 'desire', 'water'].includes(studyId);
     const paced = separateTraining || ['affection', 'warm', 'echo', 'comfort'].includes(studyId);
     const pace = paced ? (paceParam ?? 'natural') : undefined;
     const studies = new Map([
@@ -183,6 +185,7 @@
       ['modal-time', { file: 'modal-time.js', key: 'laiuModalTime', title: 'Что сделать сейчас?' }],
       ['group-time', { file: 'group-time.js', key: 'laiuGroupTime', title: 'Общее время действий' }],
       ['quantifiers', { file: 'quantifiers.js', key: 'laiuQuantifiers', title: 'Все или кто-то?' }],
+      ['water', { file: 'water.js', key: 'laiuWater', title: 'Хочешь воды?', primaryRating: 'Милота' }],
       ['comfort', { file: 'comfort.js', key: 'laiuComfort', title: 'Можно тебя обнять?', primaryRating: 'Милота' }],
       ['echo', { file: 'echo.js', key: 'laiuEcho', title: 'Ответ на признание', primaryRating: 'Милота' }],
       ['warm', { file: 'warm.js', key: 'laiuWarm', title: 'Мне тоже', primaryRating: 'Милота' }],
@@ -509,9 +512,10 @@
       if (separateTraining) {
         const intro = data.training;
         const targets = data.pairs.flatMap(pair => pair.phrases);
-        if (!Array.isArray(intro) || intro.length !== 6 || targets.length !== 12 ||
+        const expected = studyId === 'water' ? 16 : 12;
+        if (!Array.isArray(intro) || intro.length !== 6 || targets.length !== expected ||
             intro.some(item => !item?.phrase || !item.meaning) ||
-            new Set([...intro.map(item => item.phrase), ...targets]).size !== 18) {
+            new Set([...intro.map(item => item.phrase), ...targets]).size !== 6 + expected) {
           $('about').textContent = 'Для знакомства нужны шесть отдельных записей. Проверьте набор.';
           return;
         }
@@ -551,13 +555,15 @@
         $('instructions').textContent = `Сначала познакомьтесь со звучанием сценок без написания. Затем выберите смысл ответа в ${data.pairs.length * 2} заданиях. В конце оцените милоту и приятность звучания в каждой паре.`;
       }
       if (separateTraining) {
-        const voice = studyId === 'desire';
-        $('instructions').textContent = 'Сначала послушайте шесть примеров. В проверке прозвучат 12 других записей. Затем оцените милоту и приятность каждого варианта в восьми парах.';
+        const scene = studyId === 'water'
+          ? ' Озвучьте обе роли одним голосом. После вопроса и у запятой сделайте короткую паузу. В «ми ил» дайте прозвучать обеим «и».'
+          : (studyId === 'desire' ? ' Представьте, что предлагаете другу включить запись.' : ' Запишите только ответы на «Где камень?».') +
+            ' На знаке · сделайте короткую паузу. В других местах читайте слитно.';
+        $('instructions').textContent = `Сначала послушайте шесть примеров. В проверке прозвучат ${data.pairs.length * 2} других записей. Затем оцените милоту и приятность каждого варианта в восьми парах.`;
         $('recordingInstructions').textContent = (pace === 'fast'
           ? 'Читайте чуть быстрее обычного, сохраняя долготу.'
           : 'Читайте в своём обычном темпе.') +
-          (voice ? ' Представьте, что предлагаете другу включить запись.' : ' Запишите только ответы на «Где камень?».') +
-          ' На знаке · сделайте короткую паузу. В других местах читайте слитно. Не подсказывайте ответ ударением.';
+          scene + ' Не подсказывайте ответ ударением.';
         $('recognitionTitle').textContent = study.title;
       }
       $('primaryLabelA').textContent = primaryRatingLabel;

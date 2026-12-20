@@ -230,6 +230,41 @@ theorem every_hearing {old now : Turn} {hearings : List Words}
     simp [hs, List.all_eq_true] at good ⊢
     exact good
 
+/-- A single short reply must preserve the question's truth conditions
+    across *all* candidate hearings, even if they have different wording.
+    This is necessary, not sufficient: the compressor also checks form,
+    participants, time, place and the full reply. -/
+theorem compatible_questions {old now : Turn} {hearings : List Words}
+    {place : Bool} {full short x y : Words} {p q : Clause}
+    (ok : compactHeard [(old,hearings)] now place full = some short)
+    (hx : x ∈ hearings) (hy : y ∈ hearings)
+    (hp : prompt [(old,x)] now place = some p)
+    (hq : prompt [(old,y)] now place = some q)
+    (m : WorldSemantics.Interpretation) (w : m.World) :
+    formulaMeaningAt m p.formula w ↔ formulaMeaningAt m q.formula w := by
+  have all := (every_hearing ok).2
+  obtain ⟨c,r,hc,hr,er,_⟩ := compact_recovers (all x hx)
+  obtain ⟨d,s,hd,hs,es,_⟩ := compact_recovers (all y hy)
+  obtain ⟨_,a,px,ax,_,tx⟩ := expansion_meaning hr m w
+  obtain ⟨_,b,py,ay,_,ty⟩ := expansion_meaning hs m w
+  rw [hc] at hd
+  cases hd
+  rw [hp] at px
+  rw [hq] at py
+  rw [ax] at ay
+  cases px
+  cases py
+  cases ay
+  rw [er] at tx
+  rw [es] at ty
+  classical
+  cases a
+  · exact tx.symm.trans ty
+  · have h : ¬ formulaMeaningAt m p.formula w ↔ ¬ formulaMeaningAt m q.formula w :=
+      tx.symm.trans ty
+    exact ⟨fun a => Classical.byContradiction fun b => h.mpr b a,
+           fun b => Classical.byContradiction fun a => h.mp a b⟩
+
 /-- Two equally acceptable possibilities, one with the action and one
     without. Desire holds only if the action is preferred in both.
     This is a countermodel, not a lexical definition of ми. -/
@@ -293,6 +328,18 @@ private theorem kept {f : Words → Option Words} {input output : List Words}
   subst y
   obtain ⟨s,h,rfl⟩ := Option.map_eq_some_iff.mp ok
   exact ⟨false,x,s,rfl,rfl,h⟩
+
+/-- A thank-you cannot make incompatible questions safe to abbreviate. -/
+theorem compatible {old now : Turn} {hearings : List Words} {place : Bool}
+    {full short : List Words} {x y : Words} {p q : Clause}
+    (ok : shorten [(old,hearings)] now place full = some short)
+    (hx : x ∈ hearings) (hy : y ∈ hearings)
+    (hp : prompt [(old,x)] now place = some p)
+    (hq : prompt [(old,y)] now place = some q)
+    (m : WorldSemantics.Interpretation) (w : m.World) :
+    formulaMeaningAt m p.formula w ↔ formulaMeaningAt m q.formula w := by
+  obtain ⟨_,_,_,_,_,h⟩ := kept ok
+  exact compatible_questions h hx hy hp hq m w
 
 /-- Every surviving hearing gives the same answer in the respondent's
     perspective. The thank-you stays on its original side of the pause.

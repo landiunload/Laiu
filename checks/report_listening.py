@@ -14,6 +14,7 @@ from check_docs import LISTENING_STUDIES, listening_fingerprint, listening_phras
 
 
 PACED = {"affection": "Луночка, спи", "warm": "Мне тоже", "echo": "Ответ на признание",
+         "water": "Хочешь воды?",
          "comfort": "Можно тебя обнять?", "locations": "Где камень?", "desire": "Услышать или послушать?"}
 
 
@@ -193,6 +194,36 @@ def echo_comparison(trial, runs):
     yield ""
 
 
+def water_context(trial, runs):
+    """Compare interpretations of the same words after opposite questions."""
+    yield "### Одинаковые слова после разных вопросов"
+    yield ""
+    yield ("Один и тот же краткий ответ меняет смысл при смене вопроса. В каждой строке "
+           "учтена пара ответов одного прохождения. Если хотя бы одну сценку переслушали, "
+           "пара попадает только в последнюю колонку. По ошибке нельзя установить её причину.")
+    yield ""
+    yield "| Ответ | Оба верно | Оба раза хочет | Оба раза не хочет | Оба наоборот | С повтором |"
+    yield "| --- | ---: | ---: | ---: | ---: | ---: |"
+    by_reply = defaultdict(list)
+    brief = {pair["phrases"][1] for pair in trial["preference"]}
+    for pair in trial["pairs"]:
+        for side, phrase in enumerate(pair["phrases"]):
+            if phrase in brief:
+                by_reply[phrase.split("? ")[1]].append((side, pair["id"], phrase))
+    for reply, items in by_reply.items():
+        (_, yes_id, yes), (_, no_id, no) = sorted(items)
+        counts = [0] * 5
+        for answers, _ in runs:
+            a, b = answers[yes_id, yes], answers[no_id, no]
+            if a["plays"] > 1 or b["plays"] > 1:
+                counts[4] += 1
+                continue
+            # A wrong choice on the refusal alone means two offers accepted.
+            counts[2 * (a["answer"] != yes) + (b["answer"] != no)] += 1
+        yield f"| `{reply}` | " + " | ".join(map(str, counts)) + " |"
+    yield ""
+
+
 def recognition_rows(trial, predictions, runs):
     for pair in trial["pairs"]:
         code = pair["id"]
@@ -266,6 +297,8 @@ def render_report(trial, predictions, groups, voices, copies):
         yield f"Идентификатор `{digest}`. Прохождений — {len(runs)}."
         if familiarized and study == "desire":
             yield "Шесть примеров для знакомства с голосом не входят в задания на распознавание."
+        elif familiarized and study == "water":
+            yield "До проверки звучали шесть примеров про прогулку. Сценок про воду среди них нет."
         elif familiarized and "training" in trial:
             yield "До проверки звучали только примеры с домом. Записи заданий при знакомстве не использовались."
         elif familiarized:
@@ -287,7 +320,9 @@ def render_report(trial, predictions, groups, voices, copies):
         yield "| --- | --- | --- | ---: | ---: | ---: | ---: |"
         yield from recognition_rows(trial, predictions, runs)
         yield ""
-        if study in ("echo", "comfort", "locations", "desire"):
+        if study == "water":
+            yield from water_context(trial, runs)
+        if study in ("echo", "comfort", "locations", "desire", "water"):
             yield from echo_comparison(trial, runs)
         yield f"### {primary_label} и приятность"
         yield ""
@@ -318,6 +353,8 @@ def main():
                        help="проба «Общее время действий»")
     study.add_argument("--quantifiers", dest="study", action="store_const", const="quantifiers",
                        help="проба «Все или кто-то?»")
+    study.add_argument("--water", dest="study", action="store_const", const="water",
+                       help="сравнить ответы с благодарностью после разных вопросов о воде")
     study.add_argument("--desire", dest="study", action="store_const", const="desire",
                        help="проба «Услышать или послушать?»")
     study.add_argument("--locations", dest="study", action="store_const", const="locations",

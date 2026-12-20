@@ -29,7 +29,7 @@ def Chain.renderFull (c : Chain) : List String :=
 private def sharedTail (previous : Statement) : List Statement → List (List String)
   | [] => []
   | next :: rest =>
-    (if subjectOf previous == subjectOf next then next.render.tail else next.render) ::
+    Pronouns.shareSubject (subjectOf previous) (subjectOf next) next.render ::
       sharedTail next rest
 
 def Chain.renderShared (c : Chain) : List String :=
@@ -40,9 +40,7 @@ private def readRest (previous : Statement) :
     List (List String) → Option (List Statement)
   | [] => some []
   | words :: rest => do
-    let first :: _ := words | none
-    let explicit := (readPerson (Pronouns.normalizeWord first)).isSome
-    let full := if explicit then words else (subjectOf previous).word :: words
+    let full ← Pronouns.restoreSubject (subjectOf previous) words
     let next ← EmotionalContent.parse full
     return next :: (← readRest next rest)
 

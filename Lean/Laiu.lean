@@ -31,6 +31,7 @@ import Laiu.SharedObject
 import Laiu.WhenClause
 import Laiu.IfClause
 import Laiu.FinalManner
+import Laiu.EventTime
 import Laiu.Lexicon
 import Laiu.GroupRestriction
 import Laiu.Logic

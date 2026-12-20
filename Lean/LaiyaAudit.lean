@@ -126,6 +126,43 @@ def checkIndependent : IO Unit := do
   unless total == 8112 && shorter == 624 && saved == 720 do
     throw (IO.userError "independent counts")
 
+def checkHighDegree : IO Unit := do
+  let mut seen : Std.HashMap String (List String) := {}
+  let mut others : Std.HashSet String := {}
+  let mut states := 0
+  let mut groups := 0
+  let key := fun ws => Phonology.withoutSoundLength (String.join ws)
+  let mut inputs := []
+  for a in Morphology.adjectives do
+    for p in Syntax.Person.all do
+      inputs := [p.clearWord,"ри","ааму",a] :: inputs
+      for b in [a,Morphology.superlative a] do
+        for middle in [[], ["ри"], ["ри","ув"], ["ри","ов"]] do
+          others := others.insert (key (p.clearWord :: middle ++ [b]))
+    for n in Morphology.nounForms do
+      inputs := ["ааму",a,n.word] :: inputs
+      for b in [a,Morphology.superlative a] do
+        for marker in [[],["ув"],["ов"]] do
+          others := others.insert (key (marker ++ [b,n.word]))
+  for ws in inputs do
+    let some r := HighDegree.long ws | throw (IO.userError s!"bad degree {ws}")
+    others := others.insert (key ws)
+    unless HighDegree.compact false ws == ws do throw (IO.userError "unbounded modifier")
+    let xs := HighDegree.compact true ws
+    if xs == ws then continue
+    unless HighDegree.short true xs == some r && r.full == ws &&
+        Coordination.syllables xs + (ws.length - 2) == Coordination.syllables ws do
+      throw (IO.userError s!"lost degree {ws}")
+    if let some prev := seen[key xs]? then
+      throw (IO.userError s!"shared degree reading {prev} and {ws}")
+    seen := seen.insert (key xs) ws
+    if ws.length == 4 then states := states + 1 else groups := groups + 1
+  IO.println s!"high degree {states} states and {groups} groups of {inputs.length}"
+  for (sound,ws) in seen.toList do
+    if others.contains sound then throw (IO.userError s!"degree overlaps another form {ws}")
+  unless inputs.length == 948 && states == 76 && groups == 200 do
+    throw (IO.userError "high degree matrix")
+
 def checkFinalManner : IO Unit := do
   let mut total := 0
   let mut count := 0
@@ -580,6 +617,7 @@ def main : IO Unit := do
   checkWhen
   checkIf
   checkFinalManner
+  checkHighDegree
   checkIndependent
   checkChains
   checkScopes

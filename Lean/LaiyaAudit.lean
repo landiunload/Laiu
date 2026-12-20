@@ -126,6 +126,40 @@ def checkIndependent : IO Unit := do
   unless total == 8112 && shorter == 624 && saved == 720 do
     throw (IO.userError "independent counts")
 
+def checkPhaseJoin : IO Unit := do
+  let mut total := 0
+  let mut saved := 0
+  let mut seen : Std.HashSet String := {}
+  let mut original : Std.HashSet String := {}
+  for p in Syntax.Person.all do
+    for op in ["ролу","нэо"] do
+      for n in [[],["ли"]] do
+        for t in [[],["ло"],["лэ"],["лу"]] do
+          for q in [[],["эм"]] do
+            for z in [[],["ка"]] do
+              for v in [["ки"],["ру"],["пи","ну"],["но"]] do
+                let full := [p.clearWord] ++ n ++ [op] ++ v.take 1 ++ t ++ z ++ v.drop 1 ++ q
+                total := total + 1
+                let some r := PhaseJoin.parse false full | throw (IO.userError s!"missing phase {full}")
+                let a := r.action
+                unless a.subject == p && a.verb.word == v.head! && a.negative == !n.isEmpty &&
+                    a.time.words == t && a.phase == (if op == "нэо" then .stops else .neutral) &&
+                    a.result == !z.isEmpty && a.again == (op == "ролу") && r.question == !q.isEmpty &&
+                    a.arguments.flatMap Modality.Argument.words == v.drop 1 &&
+                    PhaseJoin.compact false full == full do throw (IO.userError s!"bad scope {full}")
+                original := original.insert (Phonology.withoutSoundLength (String.join full))
+                let short := PhaseJoin.compact true full
+                if short == full then continue
+                unless v != ["но"] && PhaseJoin.parse true short == some r do
+                  throw (IO.userError s!"phase changed {short}")
+                let key := Phonology.withoutSoundLength (String.join short)
+                if seen.contains key then throw (IO.userError s!"phase collision {short}")
+                seen := seen.insert key
+                saved := saved + 1
+  IO.println s!"bound phase {saved} of {total}"
+  unless seen.toList.all (fun s => !original.contains s) do throw (IO.userError "full phase collision")
+  unless total == 3328 && saved == 1848 do throw (IO.userError "phase coverage")
+
 def checkCompared : IO Unit := do
   let mut total := 0
   let mut cuts := 0
@@ -808,6 +842,7 @@ def main : IO Unit := do
   checkFinalManner
   checkHighDegree
   checkAfterIf
+  checkPhaseJoin
   checkCompared
   checkReported
   checkAddressee

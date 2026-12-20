@@ -126,6 +126,33 @@ def checkIndependent : IO Unit := do
   unless total == 8112 && shorter == 624 && saved == 720 do
     throw (IO.userError "independent counts")
 
+def checkBoundOwner : IO Unit := do
+  let mut total := 0
+  let mut saved := 0
+  let mut seen : Std.HashSet String := {}
+  for p in Syntax.Person.all do
+    for q in Syntax.Person.all do
+      for n in Morphology.nouns do
+        for verb in [["мил"],["ли","пи","ло"]] do
+          let stem := [p.clearWord] ++ verb ++ [n]
+          let xs := stem ++ (OwnedAction.Referent.pronoun q).possessive
+          total := total+1
+          let some r := OwnedAction.parse xs | throw (IO.userError s!"bad owner {xs}")
+          let ys := BoundOwner.compact BoundOwner.aligned xs
+          let other := BoundOwner.compact BoundOwner.another xs
+          unless r.render == xs && (if q == .woman then other == xs else other == ys) do
+            throw (IO.userError s!"wrong binding {xs}")
+          if ys == xs then continue
+          unless p == q && ys == stem ++ ["сул"] && BoundOwner.read ys ==
+              some {OwnObject.overt r with owner := .localSubject} do
+            throw (IO.userError s!"lost owner {ys}")
+          let key := Phonology.withoutSoundLength (String.join ys)
+          if seen.contains key then throw (IO.userError s!"ambiguous possessive {ys}")
+          seen := seen.insert key
+          saved := saved+1
+  IO.println s!"bound owners {saved} of {total}"
+  unless total == 11154 && saved == 351 do throw (IO.userError "bound owner coverage")
+
 def checkClauseLink : IO Unit := do
   let mut total := 0
   let mut causes := 0
@@ -871,6 +898,7 @@ def main : IO Unit := do
   checkFinalManner
   checkHighDegree
   checkAfterIf
+  checkBoundOwner
   checkClauseLink
   checkPhaseJoin
   checkCompared

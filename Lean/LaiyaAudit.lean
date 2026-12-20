@@ -126,6 +126,32 @@ def checkIndependent : IO Unit := do
   unless total == 8112 && shorter == 624 && saved == 720 do
     throw (IO.userError "independent counts")
 
+def checkInsidePlace : IO Unit := do
+  let mut seen : Std.HashSet String := {}
+  let mut total := 0
+  let mut saved := 0
+  for n in Morphology.nounForms do
+    for v in Morphology.verbs do
+      let place := v ++ Morphology.locationSuffix
+      let xs := [n.word,"ин",place]
+      total := total+1
+      let some g := InsidePlace.full xs | throw (IO.userError s!"bad place {xs}")
+      unless g.words == xs && g.base == v && g.head == n && g.sense.isSome &&
+          InsidePlace.compact false xs == xs do throw (IO.userError s!"place roles {xs}")
+      for other in ["эн","куа"] do
+        unless (InsidePlace.full [n.word,other,place]).isNone do throw (IO.userError "relation")
+      let ys := InsidePlace.compact true xs
+      if ys == xs then continue
+      unless InsidePlace.read true ys == some g && ys.length == 2 &&
+          Coordination.syllables ys+1 == Coordination.syllables xs &&
+          ["ноив","вуив","коив"].contains place do throw (IO.userError s!"location shift {ys}")
+      let key := Phonology.withoutSoundLength (String.join ys)
+      if seen.contains key then throw (IO.userError s!"location collision {ys}")
+      seen := seen.insert key
+      saved := saved+1
+  IO.println s!"inside place {saved} of {total}"
+  unless total == 2112 && saved == 178 do throw (IO.userError "inside place coverage")
+
 def checkSerialObject : IO Unit := do
   let mut total := 0
   let mut saved := 0
@@ -924,6 +950,7 @@ def main : IO Unit := do
   checkFinalManner
   checkHighDegree
   checkAfterIf
+  checkInsidePlace
   checkSerialObject
   checkBoundOwner
   checkClauseLink

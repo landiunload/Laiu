@@ -43,6 +43,7 @@ jobs:
         run: |
           python checks/fetch_pud.py "$RUNNER_TEMP/pud"
           python checks/check_pud_lock.py "$RUNNER_TEMP/pud"
+          python checks/sense_frequency.py "$RUNNER_TEMP/pud"
           python checks/report_pud_baseline.py "$RUNNER_TEMP/pud" --check-snapshot 'Корпус/pud-baseline.json'
       - name: Check speech, context and writing experiments
         run: |

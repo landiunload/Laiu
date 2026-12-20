@@ -9,7 +9,7 @@ from frequency import FIELDS, load, priority
 class FrequencyTest(unittest.TestCase):
     def test_external_words(self):
         rows = load()
-        self.assertEqual(len(rows), 39)
+        self.assertEqual(len(rows), 201)
         indexed = {r["laiu"]: r for r in rows}
         self.assertTrue(
             all(

@@ -457,7 +457,47 @@ def checkActionPairs : IO Unit := do
   unless total == 3456 && count == 372 && short.toList.all (fun s => !long.contains s) do
     throw (IO.userError "overlapping action pairs")
 
+def checkNounLinks : IO Unit := do
+  let mut total := 0
+  let mut shorts : Std.HashSet String := {}
+  let mut fulls : Std.HashSet String := {}
+  let mut sameSound := 0
+  let mut nounReadings : Std.HashMap String (List NounLink.Pair) := {}
+  for x in Morphology.nounForms do
+    for p in Syntax.Person.all do
+      for owner in [p.word,p.clearWord] do
+        fulls := fulls.insert (Phonology.withoutSoundLength (x.word ++ "си" ++ owner))
+        fulls := fulls.insert (Phonology.withoutSoundLength (x.word ++ "сул" ++ owner))
+    for y in Morphology.nounForms do
+      let long := [x.word,"си",y.word]
+      let some p := NounLink.read false long | throw (IO.userError s!"bad noun pair {long}")
+      let some sense := NounLink.interpret p | throw (IO.userError s!"no meaning {long}")
+      let short := NounLink.compact true long
+      let complete := Phonology.withoutSoundLength (String.join long)
+      nounReadings := nounReadings.insert complete (p :: nounReadings.getD complete [])
+      unless NounLink.compact false long == long && NounLink.read true short == some p &&
+          (NounLink.read true short).bind NounLink.interpret == some sense do
+        throw (IO.userError s!"changed nominal relation {short}")
+      if short != long then
+        let key := Phonology.withoutSoundLength (String.join short)
+        unless Coordination.syllables short + 1 == Coordination.syllables long &&
+            !shorts.contains key do throw (IO.userError s!"noun collision {short}")
+        shorts := shorts.insert key
+      total := total + 1
+  for (key,readings) in nounReadings do
+    if shorts.contains key then
+      let [p] := readings | throw (IO.userError s!"ambiguous possessive {key}")
+      unless Phonology.withoutSoundLength (p.head.form.word ++ p.owner.form.word) == key &&
+          NounLink.read true [p.head.form.word,p.owner.form.word] == some p do
+        throw (IO.userError s!"possessive changed after reduction {key}")
+      sameSound := sameSound + 1
+  IO.println s!"nominal links {shorts.size} / {total}, same sense after reduction {sameSound}"
+  unless total == 4356 && shorts.size == 3785 && sameSound == 8 &&
+      shorts.toList.all (fun s => !fulls.contains s) do
+    throw (IO.userError "overlapping possessives")
+
 def main : IO Unit := do
+  checkNounLinks
   checkActionPairs
   checkNarration
   checkGoalQuestions

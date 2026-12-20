@@ -15,6 +15,7 @@ import Laiu.Deixis
 import Laiu.Destination
 import Laiu.GoalQuestions
 import Laiu.ActionPair
+import Laiu.NounLink
 import Laiu.NarrativeSubject
 import Laiu.Dialogue
 import Laiu.DialogueDetails

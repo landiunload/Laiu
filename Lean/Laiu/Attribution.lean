@@ -25,7 +25,7 @@ def sourceWords : Option Syntax.Person → List String
 def render (claim : Claim) : List String :=
   sourceWords claim.source ++ claim.stance.words ++ Syntax.render claim.content
 
-private def readStance (words : List String) : Stance × List String :=
+def readStance (words : List String) : Stance × List String :=
   let (negative, body) := Syntax.takeNegation words
   match body with
   | "эли" :: content => (if negative then .impossible else .possible, content)

@@ -820,6 +820,54 @@ private def checkDesireListening (markdown : String) : IO Unit := do
       s!"Нельзя сравнить варианты в паре {code}."
   IO.println "Вопросы о голосе: 6 примеров для знакомства, 6 контрастов, 8 пар оценки."
 
+open ModalReplies in
+private def checkWaterListening (markdown : String) : IO Unit := do
+  let intro ← strictTableValues (sectionLines markdown "### Знакомство с ответами о прогулке") 2 fun row => do
+    let [phrase,meaning] := row | none
+    return (← codeWord phrase,meaning)
+  let readings ← recognitionRows markdown "### Разборчивость ответов о воде"
+  let ratings ← listeningRatingRows markdown "### Милота ответов о воде"
+  let tested := readings.flatMap fun (a,b,_) => [a,b]
+  let profile := ModalSpeech.profile ∘ spokenTokens
+  let all := intro.map Prod.fst ++ tested
+  require (intro.length == 6 && readings.length == 8 && ratings.length == 8 &&
+    (all.map profile).eraseDups.length == 22 &&
+    all.all (fun s => (Phonology.unwantedResemblance (spokenTokens s)).isNone))
+    "Проверь отдельные примеры и различимость сценок про воду."
+  let old : EmotionalReplies.Turn := ⟨7,8,2⟩
+  let now : EmotionalReplies.Turn := ⟨8,7,2⟩
+  let scene := fun (obj : String) (neg before wants short : Bool) => do
+    let positive := ["ми",obj,"эм"]
+    let negative := "ли" :: positive
+    let q := if neg then negative else positive
+    let body := if wants then ["и","ми",obj] else ["и","ли","ми",obj]
+    let full := Thanks.line before body
+    let some brief := Thanks.shorten [(old,[q])] now false full
+      | throw (IO.userError s!"Не получается сократить {full} после {q}.")
+    let cost := fun (ws : List String) => (ws.map Phonology.syllableCount).sum
+    require (Thanks.restore [(old,q)] now false brief == some full &&
+      (Thanks.shorten [(old,[positive,negative])] now false full).isNone &&
+      cost q == 3 + neg.toNat && cost brief.flatten == 3 &&
+      cost full.flatten == (if wants then 5 else 6))
+      s!"Потеря смысла или ошибка длины в {q} / {brief}."
+    let parts := if short then brief else full
+    return String.intercalate " " q ++ "? " ++ String.intercalate ", " (parts.map (String.intercalate " ")) ++ "."
+  for ((text,meaning),i) in intro.zipIdx do
+    let wants := [0,3,4].contains i
+    let expected ← scene "ки" ([2,3,5].contains i) (i % 2 == 0) wants (i < 4)
+    require (text == expected && meaning == (if wants then "Хочет пойти." else "Не хочет идти.")) text
+  for ((a,b,label),i) in readings.zipIdx do
+    let utterance := scene "ил" (i % 4 ≥ 2) (i < 4)
+    let yes ← utterance true (i % 2 == 1)
+    let no ← utterance false (i % 2 == 1)
+    require (a == yes && b == no && label == "сохраняется") s!"Проверь намерение в {a} / {b}."
+  for ((code,a,b),i) in ratings.zipIdx do
+    let utterance := scene "ил" (i % 4 ≥ 2) (i < 4) (i % 2 == 0)
+    let full ← utterance false
+    let short ← utterance true
+    require (a == full && b == short) s!"В паре {code} поменялся смысл или порядок."
+  IO.println "Вода: 6 примеров про прогулку, 16 сценок, 8 пар оценки."
+
 private def checkComfortListening (markdown : String) : IO Unit := do
   let readings ← recognitionRows markdown "### Разборчивость ответов на просьбу"
   let ratings ← listeningRatingRows markdown "### Милота ответов на просьбу"
@@ -4721,6 +4769,7 @@ def main (args : List String) : IO Unit := do
   checkWarmListening sounds
   checkLocationListening sounds
   checkDesireListening sounds
+  checkWaterListening sounds
   checkComfortListening sounds
   checkEchoListening sounds
   checkSoundRatings sounds

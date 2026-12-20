@@ -19,7 +19,7 @@ def bundle(phrases, pace=None, duplicate=False):
         data["pace"] = pace
     return data
 sets = {}
-for study in ("locations", "desire"):
+for study in ("locations", "desire", "water"):
     phrases = listening_phrases(load_listening_material(study=study)[0])
     sets[study] = dict(normal=bundle(phrases, "natural"), legacy=bundle(phrases),
                        duplicate=bundle(phrases, "natural", True), fast=bundle(phrases, "fast"))
@@ -32,6 +32,7 @@ try {
     [[study, 'natural', 1200], [study, 'fast', 360]]);
   for (const [study, pace, width] of scenarios) {
     const fixtures = fixtureSets[study];
+    const testCount = study === 'water' ? 16 : 12;
     const page = await browser.newPage({viewport:{width,height:800}});
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
@@ -65,7 +66,7 @@ try {
       await page.click('#familiarizationNext');
     }
     assert.equal(intro.size, 6);
-    for (let i=0; i<12; i++) {
+    for (let i=0; i<testCount; i++) {
       assert.ok(await page.locator('#first').isDisabled());
       await page.click('#play');
       await page.waitForSelector('#first:enabled');
@@ -74,7 +75,7 @@ try {
       test.add(clip);
       await page.click(i%2 ? '#first' : '#second');
     }
-    assert.equal(test.size, 12);
+    assert.equal(test.size, testCount);
     for (let i=0; i<8; i++) {
       for (const side of i%2 ? ['A','B'] : ['B','A']) {
         await page.click('#play'+side);
@@ -102,10 +103,10 @@ from report_listening import check_result, load_listening_material
 result = json.load(sys.stdin)
 trial, _ = load_listening_material(study=result["study"])
 answers, ratings = check_result(result, trial)
-assert len(answers) == 12 and len(ratings) == 16
+assert len(answers) == ${testCount} and len(ratings) == 16
 `], {cwd:resolve('checks'), input:JSON.stringify(result)});
     assert.deepEqual(errors, []);
-    console.log(study, pace, '6 separate examples, 12 test clips, 8 rating pairs');
+    console.log(study, pace, '6 separate examples,', testCount, 'test clips, 8 rating pairs');
     await page.close();
   }
 } finally {

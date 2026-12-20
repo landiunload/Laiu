@@ -360,6 +360,7 @@ class ListeningReportTests(TestCase):
         for study, title, first, second in (
             ("locations", "Где камень?", "со ри ин ил.", "со ри ни ил."),
             ("desire", "Услышать или послушать?", "ми би сим мон эм?", "ми бис сим мон эм?"),
+            ("water", "Хочешь воды?", "ми ил эм? малу, и ми ил.", "ми ил эм? малу, ла."),
         ):
             with self.subTest(study=study):
                 self.check_pause_timing(study, title, first, second)
@@ -377,11 +378,46 @@ class ListeningReportTests(TestCase):
                 [sys.executable, "-X", "utf8", str(Path(__file__).with_name("report_listening.py")),
                  f"--{study}", "--voice", str(path)], encoding="utf-8")
             self.assertIn(f"{title} · замер без ответов слушателей", timing)
-            for phrase in (first, second):
-                self.assertIn(f"| `{phrase}` | 0 / 0 / 0 | 0 / 0 / 0 |", timing)
+            if study == "water":
+                self.assertIn(f"| `{first}` | `{second}` | 60 / 40 | 60 / 40 |", timing)
+                self.assertNotIn("Одинаковые слова", timing)
+            else:
+                for phrase in (first, second):
+                    self.assertIn(f"| `{phrase}` | 0 / 0 / 0 | 0 / 0 / 0 |", timing)
             self.assertIn("Быстрый темп", timing)
             self.assertEqual(timing.count("| 60 / 40 | 60 / 40 | +0 / +0 / +0 |"), 8)
             self.assertNotIn("прозвищ", timing)
+
+    def test_water_distinguishes_question_scope_and_replays(self):
+        trial, predictions = load_listening_material(study="water")
+        self.assertNotIn("audio", trial)
+        self.assertEqual(len(listening_phrases(trial)), 22)
+        self.assertEqual(list(predictions.values()), ["сохраняется"] * 8)
+        self.assertEqual(trial["pairs"][1]["phrases"][0], "ми ил эм? малу, ла.")
+        self.assertEqual(trial["pairs"][3]["phrases"][1], "ли ми ил эм? малу, ла.")
+        result = self.make_result({**trial, "audioSet": "e" * 64})
+        with self.assertRaisesRegex(ValueError, "живую запись"):
+            check_result(result, trial)
+        result.update(source="human", pace="fast")
+        with self.assertRaisesRegex(ValueError, "знакомства"):
+            check_result(result, trial)
+        result["familiarizationOrder"] = trial["training"]
+        perfect = check_result(deepcopy(result), trial)
+        # A listener accepts both offers on hearing ла. A replay of ли
+        # must not be counted as either a first-pass success or an error.
+        result["answers"][7]["answer"] = result["answers"][6]["played"]
+        result["answers"][3]["plays"] = 2
+        result["answers"][11]["answer"] = result["answers"][10]["played"]
+        result["answers"][14]["answer"] = result["answers"][15]["played"]
+        checked = check_result(result, trial)
+        self.assertEqual(tuple(map(len, checked)), (16, 16))
+        groups = {("human", result["audioSet"], "Милота", True, "fast"): [perfect, checked]}
+        report = "\n".join(render_report(trial, predictions, groups, set(), 0))
+        self.assertIn("| `малу, ла.` | 1 | 1 | 0 | 0 | 0 |", report)
+        self.assertIn("| `малу, ли.` | 1 | 0 | 0 | 0 | 1 |", report)
+        self.assertIn("| `ла, малу.` | 2 | 0 | 0 | 0 | 0 |", report)
+        self.assertIn("| `ли, малу.` | 1 | 0 | 0 | 1 | 0 |", report)
+        self.assertNotIn("примеры с домом", report)
 
     def test_comfort_contrasts_scope_and_keeps_courtesy_in_both_lengths(self):
         trial, predictions = load_listening_material(study="comfort")

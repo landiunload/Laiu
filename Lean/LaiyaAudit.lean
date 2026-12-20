@@ -126,6 +126,32 @@ def checkIndependent : IO Unit := do
   unless total == 8112 && shorter == 624 && saved == 720 do
     throw (IO.userError "independent counts")
 
+def checkSerialObject : IO Unit := do
+  let mut total := 0
+  let mut saved := 0
+  let mut seen : Std.HashSet String := {}
+  for p in Syntax.Person.all do
+    for q in Syntax.Person.all do
+      for first in [["кэ","ил"],["нум","ло","ил"],["ву","ну"],["ко","ло","там"],
+          ["пи","ир"],["ли","кэ","ил"]] do
+        for second in [["ки"],["роки","лу"],["нум","ил"],["кэ","ил"],["ли","пи","ну"]] do
+          let xs := [p.clearWord] ++ first ++ ["на",q.clearWord] ++ second
+          total := total+1
+          let some pair := SerialObject.full xs | throw (IO.userError s!"bad actions {xs}")
+          unless pair.render false == xs && SerialObject.compact false xs == xs do
+            throw (IO.userError s!"unconfirmed subject {xs}")
+          let ys := SerialObject.compact true xs
+          if ys == xs then continue
+          unless p == q && first.head? != some "пи" && !xs.contains "ли" &&
+              ys == [p.clearWord] ++ first ++ second && SerialObject.candidates ys == [pair] &&
+              SerialObject.read ys == some pair do throw (IO.userError s!"serial object {ys}")
+          let key := Phonology.withoutSoundLength (String.join ys)
+          if seen.contains key then throw (IO.userError s!"ambiguous actions {ys}")
+          seen := seen.insert key
+          saved := saved+1
+  IO.println s!"serial object {saved} of {total}"
+  unless total == 5070 && saved == 156 do throw (IO.userError "serial object coverage")
+
 def checkBoundOwner : IO Unit := do
   let mut total := 0
   let mut saved := 0
@@ -898,6 +924,7 @@ def main : IO Unit := do
   checkFinalManner
   checkHighDegree
   checkAfterIf
+  checkSerialObject
   checkBoundOwner
   checkClauseLink
   checkPhaseJoin

@@ -13,6 +13,17 @@ def normalizeWord (word : String) : String :=
 
 def normalize (words : List String) : List String := words.map normalizeWord
 
+/- Only the previous subject crosses an independent clause boundary.
+   The caller has already separated the clauses at the current depth. -/
+def restoreSubject (previous : Person) (words : List String) : Option (List String) := do
+  let first :: tail := words | none
+  let normalized := normalizeWord first
+  if (readPerson normalized).isSome then return normalized :: tail
+  return previous.word :: words
+
+def shareSubject (previous next : Person) (words : List String) : List String :=
+  if previous == next then words.tail else words
+
 theorem normalize_standard (person : Person) : normalizeWord person.word = person.word := by
   cases person <;> decide
 

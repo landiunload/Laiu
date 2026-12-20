@@ -1,4 +1,5 @@
 import Laiu.PredicateContext
+import Laiu.Pronouns
 
 namespace Laiu.Coordination
 
@@ -42,8 +43,30 @@ private def parseShared (connector : Connector) : List String → Option Chain
       return ⟨clause, second, rest⟩
   | _ => none
 
+private def readIndependent (previous : Person) : List (List String) → Option (List Phrase)
+  | [] => some []
+  | words :: rest => do
+    let clause ← Syntax.parse (← Pronouns.restoreSubject previous words)
+    return clause :: (← readIndependent clause.person rest)
+
+private def parseIndependent (connector : Connector) (words : List String) : Option Chain := do
+  let first :: second :: rest := words.splitOn connector.word | none
+  let initial ← Syntax.parse (Pronouns.normalize first)
+  let next :: more ← readIndependent initial.person (second :: rest) | none
+  return ⟨initial, next, more⟩
+
 def parse (connector : Connector) (words : List String) : Option Chain :=
-  parseFull connector words <|> parseShared connector words
+  parseFull connector words <|> parseShared connector words <|> parseIndependent connector words
+
+private def independentRest (previous : Person) : List Phrase → List (List String)
+  | [] => []
+  | clause :: rest =>
+    Pronouns.shareSubject previous clause.person (Syntax.render clause) ::
+      independentRest clause.person rest
+
+def renderIndependent (connector : Connector) (chain : Chain) : List String :=
+  [connector.word].intercalate (Syntax.render chain.first ::
+    independentRest chain.first.person (chain.second :: chain.rest))
 
 private def renderRest (connector : Connector) (previous : Phrase) : List Phrase → List (List String)
   | [] => []
@@ -92,37 +115,55 @@ theorem parse_renderFull (connector : Connector) (chain : Chain) :
     parse connector (renderFull connector chain) = some chain := by
   simp [parse, parse_full_round_trip]
 
-private def preferred (connector : Connector) (chain : Chain) : Prop :=
-  let full := renderFull connector chain
-  let short := renderShared connector chain
-  let fullVowels := (Phonology.sharedVowelBoundaries full).length
-  let fullConsonants := (Phonology.sharedConsonantBoundaries full).length
-  let shortVowels := (Phonology.sharedVowelBoundaries short).length
-  let shortConsonants := (Phonology.sharedConsonantBoundaries short).length
-  parse connector short = some chain ∧ short.length ≤ full.length ∧
-    shortVowels ≤ fullVowels ∧ shortConsonants ≤ fullConsonants ∧
-    (short.length < full.length ∨ shortVowels < fullVowels ∨ shortConsonants < fullConsonants)
+def syllables (words : List String) : Nat := (words.map Phonology.syllableCount).sum
 
-private instance (connector : Connector) (chain : Chain) : Decidable (preferred connector chain) := by
-  unfold preferred
+/-- Only use a shorter surface after decoding the same tree. Count identical
+    vowel and consonant boundaries separately, including the connector. -/
+private def improves (connector : Connector) (chain : Chain) (before after : List String) : Prop :=
+  let v := fun ws => (Phonology.sharedVowelBoundaries ws).length
+  let k := fun ws => (Phonology.sharedConsonantBoundaries ws).length
+  parse connector after = some chain ∧ after.length ≤ before.length ∧
+    syllables after ≤ syllables before ∧ v after ≤ v before ∧ k after ≤ k before ∧
+    (after.length < before.length ∨ syllables after < syllables before ∨
+      v after < v before ∨ k after < k before)
+
+private instance (op : Connector) (c : Chain) (a b : List String) : Decidable (improves op c a b) := by
+  unfold improves
   infer_instance
 
+private def choose (op : Connector) (c : Chain) (a b : List String) :=
+  if improves op c a b then b else a
+
+private def safe (op : Connector) (c : Chain) (ws : List String) : Prop :=
+  parse op ws = some c ∧ ws.length ≤ (renderFull op c).length ∧
+    syllables ws ≤ syllables (renderFull op c)
+
+private theorem choose_safe (op : Connector) (c : Chain) (a b : List String)
+    (h : safe op c a) : safe op c (choose op c a b) := by
+  unfold choose
+  split
+  · have hb : improves op c a b := by assumption
+    exact ⟨hb.1, Nat.le_trans hb.2.1 h.2.1, Nat.le_trans hb.2.2.1 h.2.2⟩
+  · exact h
+
 def compact (connector : Connector) (chain : Chain) : List String :=
-  if preferred connector chain then renderShared connector chain else renderFull connector chain
+  let grouped := choose connector chain (renderFull connector chain) (renderShared connector chain)
+  choose connector chain grouped (renderIndependent connector chain)
+
+private theorem compact_safe (op : Connector) (c : Chain) : safe op c (compact op c) :=
+  choose_safe _ _ _ _ (choose_safe _ _ _ _ ⟨parse_renderFull op c, Nat.le_refl _, Nat.le_refl _⟩)
 
 theorem parse_compact (connector : Connector) (chain : Chain) :
-    parse connector (compact connector chain) = some chain := by
-  unfold compact
-  split
-  · exact (show preferred _ _ from ‹_›).1
-  · exact parse_renderFull _ _
+    parse connector (compact connector chain) = some chain :=
+  (compact_safe connector chain).1
 
 theorem compact_no_longer (connector : Connector) (chain : Chain) :
-    (compact connector chain).length ≤ (renderFull connector chain).length := by
-  unfold compact
-  split
-  · exact (show preferred _ _ from ‹_›).2.1
-  · exact Nat.le_refl _
+    (compact connector chain).length ≤ (renderFull connector chain).length :=
+  (compact_safe connector chain).2.1
+
+theorem compact_no_more_syllables (op : Connector) (c : Chain) :
+    syllables (compact op c) ≤ syllables (renderFull op c) :=
+  (compact_safe op c).2.2
 
 theorem compact_preserves_truth (connector : Connector) (truth : Phrase → Bool) (chain : Chain) :
     (parse connector (compact connector chain)).map
@@ -151,7 +192,10 @@ example : parse .all ["а", "ки"] = none := by decide
 example : parse .any ["а", "тэ", "ки", "лу", "эу", "о", "роки", "эт"] = none := by decide
 example : parse .one ["а", "тэ", "ки", "лу", "эла", "роки", "на", "ру", "эт"] = none := by decide
 example : parse .all ["а", "тэ", "ки", "лу", "на", "роки"] = none := by decide
-example : parse .all ["а", "ки", "лу", "на", "роки"] = none := by decide
+-- A missing frame never licenses inherited time.
+example : parseShared .all ["а", "ки", "лу", "на", "роки"] = none := by decide
+example : (parse .all ["а", "ки", "лу", "на", "роки"]).map (·.second.time.resolved) =
+    some .present := by decide
 example : parse .all ["а", "тэ", "ки", "лу", "эт"] = none := by decide
 example : Phonology.withoutSoundLength "акилунаароки" = Phonology.withoutSoundLength "акилунароки" := by decide
 

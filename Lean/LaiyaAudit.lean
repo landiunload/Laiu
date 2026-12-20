@@ -95,6 +95,38 @@ def checkScopes : IO Unit := do
   IO.println s!"{total} roundtrips incl {saved} reduced, {negatives} outside fragment"
   unless total == 15360 && saved == 3840 && negatives == 27648 do throw (IO.userError "counts")
 
+/-- Two separate grammars must agree on independent movement clauses.
+    Construct the reference from actors and local clocks, not by reparsing
+    the proposed abbreviation in the same grammar. -/
+def checkIndependent : IO Unit := do
+  let mut total := 0
+  let mut shorter := 0
+  let mut saved := 0
+  for op in [Logic.Connector.all, .any, .one] do
+    for p in Syntax.Person.all do
+      for q in Syntax.Person.all do
+        for t in [Syntax.Time.implicit, .past, .present, .future] do
+          for u in [Syntax.Time.implicit, .past, .present, .future] do
+            let a : Syntax.Phrase := ⟨p, false, .neutral, .go, t, false, none⟩
+            let b : Syntax.Phrase := ⟨q, false, .neutral, .returnTo, u, false, none⟩
+            let c : Coordination.Chain := ⟨a, b, []⟩
+            let full := Coordination.renderFull op c
+            let short := Coordination.compact op c
+            let expected := Syntax.render a ++ [op.word] ++
+              (if p == q then ["роки"] ++ u.words else Syntax.render b)
+            let some parsed := FlatSpeech.parse full | throw (IO.userError s!"full {full}")
+            unless short == expected && FlatSpeech.parse short == some parsed &&
+                Coordination.parse op short == some c &&
+                Compositional.readFormula op short == some (Compositional.chainFormula op c) do
+              throw (IO.userError s!"independent clauses {full} / {short}")
+            total := total + 1
+            if short.length < full.length then shorter := shorter + 1
+            saved := saved + (Coordination.syllables full - Coordination.syllables short)
+  IO.println s!"independent {total}, shorter {shorter}, saved {saved} syllables"
+  unless total == 8112 && shorter == 624 && saved == 720 do
+    throw (IO.userError "independent counts")
+
 def main : IO Unit := do
+  checkIndependent
   checkChains
   checkScopes

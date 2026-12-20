@@ -490,6 +490,8 @@ private def checkConversationModel : IO Unit := do
 
 private def checkDialogues (report : String) : IO Unit := do
   let file ← IO.FS.readFile "../Корпус/Сто разговоров.md"
+  let mut modalLong := []
+  let mut modalBrief := []
   let mut comparisons := []
   let mut rows := 0
   let mut complete := 0
@@ -574,6 +576,26 @@ private def checkDialogues (report : String) : IO Unit := do
       nicknames := nicknames + (ws.filter Morphology.affectionateForms.contains).length
     let address := q.head?.any Morphology.affectionateForms.contains
     let body := if address then q.drop 1 else q
+    if [10,11,17,21,58,91].contains rows then
+      let past : WarmTurns.History := [(⟨1,2,3⟩,body)]
+      let now : EmotionalReplies.Turn := ⟨2,1,3⟩
+      if rows == 17 then
+        requireCheck (ModalReplies.compact past now true r).isNone "017 changes the action"
+      else
+        let first := r.take 1
+        let some expanded := ModalReplies.expand past now true first
+          | throw (IO.userError s!"{id}: no modal answer")
+        let expected := match rows with
+          | 10 | 21 => ["и","ми","ки"]
+          | 11 => ["и","ми","ил"]
+          | 58 => ["и","ми","тэ","а","ри","тоу","эт"]
+          | _ => ["и","ли","ми","но"]
+        requireCheck (expanded.render == expected && ModalReplies.compact past now true expected == some first &&
+          (ModalReplies.compact past now true r.tail).isNone)
+          s!"{id}: missing polarity or lost continuation"
+        if rows != 21 then
+          modalLong := modalLong ++ q ++ expected ++ r.tail
+          modalBrief := modalBrief ++ q ++ r
     if u.endsWith "?`" && !u.contains '.' && (!u.contains ',' || address) &&
         (body.getLast?.bind Particles.readQuestion).isSome then
       if restored.isSome then recovered := rows :: recovered
@@ -650,6 +672,9 @@ private def checkDialogues (report : String) : IO Unit := do
       total := total + wordCost answer
       short := short + wordCost r
   IO.println s!"{rows} dialogues, {complete} complete, {supplied} translated turns"
+  for (label,ws) in [("Полный ответ на «хочешь?»",modalLong),("Ответ с ла или ли",modalBrief)] do
+    requireCheck (report.contains s!"| {label} | {ws.length} | {written ws} | {wordCost ws} |")
+      s!"outdated modal comparison {label}: {ws.length}, {written ws}, {wordCost ws}"
   compareDialogues comparisons report
   IO.println s!"{trialTurns} trial turns in {trialRows} dialogues"
   requireCheck (trialTurns == 24 && trialRows == 20) "check trial labels and update the overview"
@@ -1789,28 +1814,161 @@ private def checkBreakfast : IO Unit := do
   checkWhere roots cup onTable spoon bowl
   IO.println s!"Breakfast trial: {existing.length} previous forms, {family.length} candidates, {turns.length} lines"
 
+open ModalReplies in
+private def checkModalReplies : IO Unit := do
+  let old : EmotionalReplies.Turn := ⟨7,8,2⟩
+  let now : EmotionalReplies.Turn := ⟨8,7,2⟩
+  let times := [Syntax.Time.implicit,.past,.present,.future]
+  let neg := fun b => if b then ["ли"] else []
+  let mut count := 0
+  for op in [Modality.Operator.desire,.ability,.permission,.obligation,.attempt] do
+    for outer in [false,true] do
+      for inner in [false,true] do
+        for above in times do
+          for below in times do
+            let mid := [op.word] ++ above.words ++ neg inner ++ ["бис"] ++ below.words
+            for actor in [[],["а"]] do
+              for marker in ["эм","лам","лим"] do
+                let ws := actor ++ neg outer ++ mid ++ ["и",marker]
+                let past := [(old,ws)]
+                for answer in [Particles.Answer.confirm,.deny] do
+                  let short := [answer.word]
+                  let full := ["и"] ++ neg (if answer == .confirm then outer else !outer) ++ mid ++ ["а"]
+                  let some c := expand past now false short | throw (IO.userError s!"unhandled {ws}")
+                  requireCheck (c.render == full && compact past now false full == some short &&
+                    wordCost short < wordCost full && written short < written full)
+                    s!"modal scope changed {ws} {short} {c.render}"
+                  count := count + 1
+  IO.println s!"Modal turns: {count} scope and time checks"
+  requireCheck (count == 3840) "incomplete modal matrix"
+  let shared := ["ми","тэ","и","ри","тоу","эт","эм"]
+  let history := [(old,shared)]
+  let yes := ["ла"]
+  for stale in [old,⟨8,7,3⟩,⟨9,7,2⟩,⟨8,9,2⟩] do
+    requireCheck (expand history stale true yes).isNone "stale or different interlocutor"
+  for past in [[],history ++ history,history ++ [(old,["?"])]] do
+    requireCheck (expand past now true yes).isNone "unknown or multiple questions"
+  for invalid in [[],["малэ"],["ла","ли"],["ла","малу"],["ла","ла"]] do
+    requireCheck (expand history now true invalid).isNone "answer was not a single polarity word"
+  requireCheck ((expand history now false yes).isNone &&
+    (expand [(old,["ми","ри","воу","эм"])] now false yes).isNone &&
+    (compact history now true ["и","ми","ри","тоу"]).isNone) "deictic or embedded subject lost"
+  for bad in ["ми би имэ эм","ми би ии эм","авэ ми нум эм","ми эм","ми нум","ми тэ эт эм",
+      "ми тэ и мэло тэ а ли роки эт эт эм","ми би и и эм","ми би и ла эм"] do
+    requireCheck (expand [(old,bad.splitOn " ")] now true yes).isNone s!"unsupported {bad}"
+  for (question,full) in [
+      ("ми би сии эм","и ми би сии"),
+      ("ми тэ и мил а эт эм","и ми тэ а мил и эт"),
+      ("ми тэ и му ил куа а эт эм","и ми тэ а му ил куа и эт"),
+      ("ми тэ и ли лип би а эт эм","и ми тэ а ли лип би и эт"),
+      ("ми тэ и пи а на ли би а эт эм","и ми тэ а пи и на ли би и эт"),
+      ("ми тэ и ри ув лик эн а эт эм","и ми тэ а ри ув лик эн и эт"),
+      ("ми ув лик эн и там эм","и ми ув лик эн а там"),
+      ("ми ри ин тив эм","и ми ри ин тив"),
+      ("ми ролу ки лу ка эм","и ми ролу ки лу ка"),
+      ("ми бис ло бис и эм","и ми бис ло бис а"),
+      ("тиа ми тэ и роки лу эт эм","и тиа ми тэ а роки лу эт")] do
+    let past := [(old,question.splitOn " ")]
+    let target := full.splitOn " "
+    requireCheck ((expand past now false yes).map Modality.Clause.render == some target &&
+      compact past now false target == some yes) s!"role or scope in {question}"
+  for wrong in ["и ми ки","и ли ми ки","и ми ли ки лу","и ми ли роки","и ми ки ка"] do
+    requireCheck (compact [(old,["ми","ли","ки","эм"])] now false (wrong.splitOn " ")).isNone
+      s!"lossy short answer {wrong}"
+
+open ModalReplies in
+private def checkModalTable : IO Unit := do
+  let doc ← IO.FS.readFile "../Чувства и короткая речь.md"
+  let [_,tail] := doc.splitOn "### Когда отвечаешь на «хочешь?»"
+    | throw (IO.userError "missing modal answers")
+  let mut count := 0
+  for line in (tail.splitOn "\n#").headD "" |>.splitOn "\n" do
+    if !line.startsWith "| `" then continue
+    let ["",ask,pos,neg,""] := (line.splitOn "|").map (·.trimAscii.toString)
+      | throw (IO.userError line)
+    let ws ← wordsOf "modal" ask false
+    let past : WarmTurns.History := [(⟨1,2,3⟩,ws)]
+    let now : EmotionalReplies.Turn := ⟨2,1,3⟩
+    for (a,cell) in [("ла",pos),("ли",neg)] do
+      let full ← wordsOf "modal" cell false
+      requireCheck (ask.endsWith "?`" && cell.endsWith ".`" &&
+        (expand past now true [a]).map Modality.Clause.render == some full &&
+        compact past now true full == some [a]) s!"table disagrees with modal scope: {line}"
+      count := count + 1
+  requireCheck (count == 10) "missing modal table answer"
+  let modal ← IO.FS.readFile "../Модальность.md"
+  for (ws,full) in [(["ли","лип","ки","эм"],["и","ли","лип","ки"]),
+                   (["лип","ли","ки","эм"],["и","лип","ли","ки"])] do
+    let turns : WarmTurns.History := [(⟨1,2,3⟩,ws)]
+    requireCheck (modal.contains ("`" ++ String.intercalate " " ws ++ "?`") &&
+      (expand turns ⟨2,1,3⟩ false ["ла"]).map Modality.Clause.render == some full &&
+      (YesNoQuestions.parse ("а" :: ws.dropLast)).isNone) "missing neutral modal question marker"
+
+open DesireSpeech ModalReplies in
+private def checkHeardDesires (matches' : List (List String)) : IO Unit := do
+  let old : EmotionalReplies.Turn := ⟨7,8,2⟩
+  let now : EmotionalReplies.Turn := ⟨8,7,2⟩
+  let hearing := fun b cut => matches'.filter (competes ⟨question b,cut⟩)
+  requireCheck (matches'.length == 19 && matches'.all (fun ws => (readDesire ws).isSome))
+    "recheck object hearing set"
+  for v in ["би","пи","бис"] do
+    let body := [v,"и"]
+    let full := ["и","ми",v,"а"]
+    let alone := question body
+    let all := hearing body 0
+    let separated := hearing body 2
+    let plural := question [v,"имэ"]
+    let agreement := fun variants => compactHeard [(old,variants)] now false full
+    requireCheck (all.length == (if v == "бис" then 2 else 5) &&
+      separated.length == 2 && separated.contains alone && separated.contains (question [v,"ии"]) &&
+      hearing [v,"имэ"] 0 == [plural] && agreement [alone] == some ["ла"] &&
+      (agreement all).isNone && (agreement separated).isNone &&
+      (agreement [alone,["?"]]).isNone && (agreement [plural]).isNone &&
+      (compactHeard [(old,[alone]),(old,[alone])] now false full).isNone)
+      s!"lost distinction between singular and group with {v}"
+    -- Only if both people consistently choose clear plurals can и
+    -- be assumed to exclude ии. Keep every other competitor.
+    let clear := fun ws => !(ws.contains "ии" || ws.contains "ээ")
+    requireCheck (agreement (separated.filter clear) == some ["ла"] &&
+      (agreement (all.filter clear)).isSome == (v == "бис"))
+      s!"unexpected result under clear plurals {v}"
+    if v == "бис" then continue
+    let marked := hearing [v,"ас","и"] 0
+    requireCheck (marked.length == 2 && (agreement marked).isNone &&
+      agreement (marked.filter clear) == some ["ла"] &&
+      agreement [alone,question [v,"ас","и"]] == some ["ла"])
+      s!"the marker does not recover number {v}"
+
 open DesireSpeech in
 private def checkDesireSpeech : IO Unit := do
   let cases := [["пиур"],["пиурам"],["пи","ур"],["пи","урам"]] ++
     ["би","бис"].flatMap (fun v => [[v,"мон"],[v,"сим","мон"],[v,"мэли","мон"]])
   let deliveries := cases.flatMap (fun b => options b true)
   let keys := Std.HashSet.ofList (deliveries.map (fun d => ModalSpeech.profile d.words))
+  let objectCases := ["би","пи","бис"].flatMap (fun v =>
+    [[v,"и"],[v,"имэ"]] ++ if v == "бис" then [] else [[v,"ас","и"]])
+  let objectKeys := Std.HashSet.ofList (objectCases.map (ModalSpeech.profile ∘ question))
   let objects := (ModalSpeech.nouns.flatMap (fun n =>
     [n] :: Morphology.adjectives.map (fun d => [d,n]))) ++
     ((Syntax.Person.all.flatMap (fun p => [p.word,p.clearWord])).eraseDups.map (fun w => [w]))
   -- Filter by the first necessary condition of competes. Do not drop a
   -- matching form merely because a parser does not support it.
   let mut rivals := []
+  let mut objectRivals := []
   let mut count := 0
   for v in [""] ++ Morphology.verbs do
-    for obj in objects do
-      let bodies := if v.isEmpty then [obj] else
-        [v :: obj, v :: Voice.patientMarker :: obj, ["тэ",v] ++ obj ++ ["эт"]]
+    for obj in [] :: objects do
+      let bodies := if obj.isEmpty then (if v.isEmpty then [] else [[v],["тэ",v,"эт"]])
+        else if v.isEmpty then [obj] else
+          [v :: obj, v :: Voice.patientMarker :: obj, ["тэ",v] ++ obj ++ ["эт"]]
       for b in bodies do
         let ws := question b
         count := count + 1
-        if keys.contains (ModalSpeech.profile ws) then rivals := ws :: rivals
-  requireCheck (count == 584425 && keys.size == 22 && rivals.length == 26 &&
+        let key := ModalSpeech.profile ws
+        if keys.contains key then rivals := ws :: rivals
+        if objectKeys.contains key then objectRivals := ws :: objectRivals
+  checkHeardDesires objectRivals
+  requireCheck (count == 584489 && keys.size == 22 && rivals.length == 26 &&
     rivals.all (fun ws => (readDesire ws).isSome)) "desire rivals changed"
   for b in cases do
     let ws := question b
@@ -1845,6 +2003,8 @@ private def checkDesireSpeech : IO Unit := do
   IO.println s!"Desire: {count} surfaces, {rivals.length} rival questions, {keys.size} joined profiles"
 
 def main : IO Unit := do
+  checkModalTable
+  checkModalReplies
   checkDesireSpeech
   checkBreakfast
   checkDailyWords

@@ -103,6 +103,14 @@ def fail(message: str) -> None:
     raise SystemExit(message)
 
 
+def written_counts(surface: str) -> dict[str, int]:
+    visible = [c for c in unicodedata.normalize("NFC", surface) if not c.isspace()]
+    return {
+        "orthographic_codepoints_nonspace": len(visible),
+        "letters_numbers_marks": sum(unicodedata.category(c)[0] in "LNM" for c in visible),
+    }
+
+
 def parse_conllu(data: bytes, language_code: str) -> list[dict[str, int | str | frozenset[str]]]:
     """Read exact sentence surfaces and UD word rows from one CoNLL-U file."""
     try:
@@ -152,19 +160,13 @@ def parse_conllu(data: bytes, language_code: str) -> list[dict[str, int | str | 
         if surface is None:
             raise ValueError(f"{language_code}: missing # text for {sent_id}")
 
-        normalized = unicodedata.normalize("NFC", surface)
-        visible = [character for character in normalized if not character.isspace()]
-        letters_numbers_marks = sum(
-            unicodedata.category(character)[0] in "LNM" for character in visible
-        )
         sentences.append(
             {
                 "sent_id": sent_id,
                 "markers": sentence_markers(markers),
                 "syntactic_words": syntactic_words,
                 "ud_tokens_excluding_punctuation": tokens_excluding_punctuation,
-                "orthographic_codepoints_nonspace": len(visible),
-                "letters_numbers_marks": letters_numbers_marks,
+                **written_counts(surface),
             }
         )
 
@@ -251,21 +253,52 @@ def load_rows(source_root: Path, lock: dict) -> dict:
     return rows_by_language
 
 
+PILOT_POSITIONS = range(1, 1001, 50)
+
+
 def verify_pilot(rows_by_language: dict, notes: str) -> None:
     """Bind the existing 1, 51, ..., 951 sample to the locked aligned sources."""
     _, heading, body = notes.partition("\n### Что сохранить при переводе\n")
     table = [line for line in body.split("\n\n> ", 1)[0].splitlines() if line.startswith("|")]
     if not heading or len(table) != 22 or any(len(rows_by_language[k]) != 1000 for k in LANGUAGE_ORDER):
         raise ValueError("Expected 20 pilot rows in the 1000-sentence benchmark")
-    for pos, line in zip(range(0, 1000, 50), table[2:], strict=True):
-        alignment = [rows_by_language[k][pos] for k in LANGUAGE_ORDER]
+    for pos, line in zip(PILOT_POSITIONS, table[2:], strict=True):
+        alignment = [rows_by_language[k][pos - 1] for k in LANGUAGE_ORDER]
         sid = alignment[0]["sent_id"]
         counts = " · ".join(str(entry["ud_tokens_excluding_punctuation"]) for entry in alignment)
         cells = [s.strip() for s in line.split("|")]
         if (any(entry["sent_id"] != sid for entry in alignment)
                 or len(cells) != 6 or cells[-1] or not cells[4]
-                or cells[1:4] != [str(pos + 1), f"`{sid}`", counts]):
-            raise ValueError(f"Check pilot position {pos + 1} ({sid}) and six UD counts")
+                or cells[1:4] != [str(pos), f"`{sid}`", counts]):
+            raise ValueError(f"Check pilot position {pos} ({sid}) and six UD counts")
+
+
+def verify_draft(rows_by_language: dict, notes: str, position: int, sid: str) -> None:
+    """Measure draft text separately. Never add its counts to the locked baseline."""
+    if position not in PILOT_POSITIONS or any(len(rows_by_language.get(k, ())) < position
+                                              for k in LANGUAGE_ORDER):
+        raise ValueError(f"Invalid or missing pilot position {position}")
+    parts = notes.split(f"\n### Позиция {position}\n")
+    if len(parts) != 2:
+        raise ValueError(f"Missing or duplicate draft {position}")
+    section = parts[1].split("\n#", 1)[0].splitlines()
+    heading = f"> [!example] `{sid}` · пробный перевод"
+    texts = [line.removeprefix("> **`").removesuffix("`**") for line in section
+             if line.startswith("> **`") and line.endswith("`**")]
+    sources = [rows_by_language[k][position - 1] for k in LANGUAGE_ORDER]
+    if (heading not in section or len(texts) != 1 or not texts[0].strip()
+            or any(row["sent_id"] != sid for row in sources)):
+        raise ValueError(f"Check draft and alignment for {sid}")
+    rows = [written_counts(texts[0]), *sources]
+    table = [line for line in section if line.startswith("|")]
+    if len(table) != 4 or table[0] != "| Что считаем | Laiu | English | Русский | 中文 | Italiano | Français | 日本語 |":
+        raise ValueError(f"Check comparison columns for {sid}")
+    for label, key, line in [
+        ("Буквы, числа и комбинируемые знаки", "letters_numbers_marks", table[2]),
+        ("Все кодовые точки без пробелов", "orthographic_codepoints_nonspace", table[3]),
+    ]:
+        if line != "| " + " | ".join([label] + [str(row[key]) for row in rows]) + " |":
+            raise ValueError(f"Check {key} for {sid}")
 
 
 def analyze_rows(rows_by_language: dict, lock: dict) -> dict:
@@ -419,7 +452,9 @@ def main() -> None:
         if existing != report:
             fail(f"PUD baseline differs from committed snapshot: {args.check_snapshot}")
         try:
-            verify_pilot(rows, (ROOT / "Корпус" / "Бенчмарк PUD.md").read_text(encoding="utf-8"))
+            notes = (ROOT / "Корпус" / "Бенчмарк PUD.md").read_text(encoding="utf-8")
+            verify_pilot(rows, notes)
+            verify_draft(rows, notes, 101, "n01041018")
         except ValueError as error:
             fail(str(error))
         print("PUD pilot matches 20 locked positions and 120 token counts.")

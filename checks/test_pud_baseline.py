@@ -5,6 +5,7 @@ from unittest import TestCase
 from report_pud_baseline import (
     DEFAULT_SNAPSHOT, marker_counts, parse_conllu, percentile, render_markdown,
     LANGUAGE_ORDER, render_markers, review_digest, review_rows, sentence_markers, verify_pilot,
+    verify_draft,
 )
 
 
@@ -30,6 +31,25 @@ class PUDBaselineTests(TestCase):
         data["ja"][950]["sent_id"] = "s951"
         with self.assertRaisesRegex(ValueError, "951"):
             verify_pilot(data, doc)
+
+    def test_draft_keeps_name_punctuation_and_alignment(self):
+        notes = (ROOT / "Корпус" / "Бенчмарк PUD.md").read_text(encoding="utf-8")
+        rows = {k: [{}] * 100 + [dict(sent_id="n01041018", letters_numbers_marks=letters,
+                                      orthographic_codepoints_nonspace=visible)]
+                for k, letters, visible in zip(LANGUAGE_ORDER, (80, 74, 23, 84, 94, 42),
+                                               (86, 80, 26, 88, 99, 46), strict=True)}
+        verify_draft(rows, notes, 101, "n01041018")
+        for pos in (0, 100, 151):
+            with self.subTest(position=pos), self.assertRaisesRegex(ValueError, "pilot position"):
+                verify_draft(rows, notes.replace("### Позиция 101", f"### Позиция {pos}"),
+                             pos, "n01041018")
+        for bad in (notes.replace("‹Mailis›", "Mailis"), notes.replace("Mailis", "M"),
+                    notes.replace("74 | 23", "23 | 74"), notes + notes):
+            with self.assertRaises(ValueError):
+                verify_draft(rows, bad, 101, "n01041018")
+        rows["ja"][-1]["sent_id"] = "other"
+        with self.assertRaises(ValueError):
+            verify_draft(rows, notes, 101, "n01041018")
 
     def test_surface_is_nfc_and_ud_multiword_rows_are_not_counted(self):
         source = "\n".join(

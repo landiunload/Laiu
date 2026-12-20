@@ -1621,6 +1621,98 @@ private def checkWhere (roots : List String) (cup onTable spoon bowl : List Stri
     heard water.explicitTime.full != heard ["со","ри","лэ","ни","ил"]) "location safety"
   IO.println s!"Object locations: {pairs} active dialogues, {total} trial facts, {names.length} nouns, {shortOnly.size} short and {fullOnly.size} full sound keys"
 
+open MorphemeSemantics in
+private def checkCare (doc : String) (previous : List String) : IO Unit := do
+  let verbs := ["вэма","сивэ"]
+  let pad := "лэсу"
+  let newForms := verbs.flatMap verbFamily ++ [pad,pad ++ Morphology.pluralSuffix,
+    Morphology.affectionateForm pad]
+  requireCheck (newForms.length == 29 && newForms.all (fun w => hasSyllableShape w &&
+    fitsRepeatMarks w && (unwantedResemblance [w]).isNone)) "care: phonology"
+  for loss in [false,true] do
+    let norm := if loss then withoutSoundLength else id
+    let old := Std.HashSet.ofList (previous.map norm)
+    let extended := Std.HashSet.ofList ((previous ++ newForms).map norm)
+    requireCheck (extended.size == old.size + newForms.length) s!"care: form collision, {loss}"
+    for w in newForms do
+      requireCheck (!canSplit old (norm w) loss) s!"care: previous words spell {w}, {loss}"
+    for n in verbs ++ [pad,Morphology.affectionateForm pad] do
+      requireCheck (!canSplit extended (norm n) loss) s!"care: split in {n}, {loss}"
+    for w in old do
+      if !canSplit old w loss then
+        requireCheck (!canSplit extended w loss) s!"care: new segmentation of {w}, {loss}"
+  requireCheck (stock.contains "мэви" && stock.contains "и" && "мэв" ++ "и" == "мэви")
+    "care: recheck discarded stem"
+  let [_,tail] := doc.splitOn "### У врача" | throw (IO.userError "care glossary")
+  let part := (tail.splitOn "### ").headD ""
+  let mut entries := []
+  let mut turns := []
+  for line in part.splitOn "\n" do
+    if line.startsWith "> **`" then
+      let some t := (line.splitOn "`")[1]? | throw (IO.userError line)
+      turns := turns ++ [(t.dropEnd 1).toString.splitOn " "]
+    if !line.startsWith "| " || !line.contains "`" then continue
+    let ["",_,cell,_,analysis,""] := (line.splitOn "|").map (·.trimAscii.toString)
+      | throw (IO.userError line)
+    let ["",word,""] := cell.splitOn "`" | throw (IO.userError line)
+    if !verbs.contains word && word != pad then
+      let ["",chain,""] := analysis.splitOn "`" | throw (IO.userError line)
+      let base :: ops := chain.splitOn " " | throw (IO.userError line)
+      requireCheck (verbs.contains base && !ops.isEmpty) line
+      let mut meaning : AnyMeaning := ⟨.verb,.verbRoot base⟩
+      let mut form := base
+      for affix in ops do
+        let some op := Operator.fromSuffix (affix.drop 1).toString | throw (IO.userError line)
+        let some composed := op.apply meaning | throw (IO.userError line)
+        form := op.form form
+        meaning := composed
+        requireCheck (affix.startsWith "-" && newForms.contains form) line
+      requireCheck (form == word) line
+    entries := word :: entries
+  requireCheck (entries.length == 11 && entries.eraseDups.length == entries.length &&
+    ["вэмаурам","лэсу","сивэри","сивэас"].all entries.contains) "care coverage"
+  let doctor := Operator.agent.form "вэма"
+  requireCheck (previous.contains "ур" && doctor == "вэма" ++ "ур" &&
+    canSplit (Std.HashSet.ofList (previous ++ newForms)) doctor false)
+    "care: review the boundary between the verb and ур"
+  let facility := Operator.location.form "вэма"
+  let localNoun := fun w => w == pad || (newForms.contains w && !verbs.contains w &&
+    w != Morphology.affectionateForm pad) || ObjectLocations.canonical w
+  let [whereQ,place,ask,yes] := turns | throw (IO.userError "care dialogue")
+  let some fact := ObjectLocations.recover localNoun [whereQ] place
+    | throw (IO.userError "missing medical place")
+  requireCheck (fact.full == [doctor,"ри","ин",facility] && part.contains (String.intercalate " " fact.full) &&
+    ask == [doctor,"сум",pad,"эм"] && yes == ["ла"]) "care dialogue"
+  let pilot ← IO.FS.readFile "../Корпус/Бенчмарк PUD.md"
+  let [_,excerpt] := pilot.splitOn "### Позиция 101" | throw (IO.userError "pilot 101")
+  let some quoted := (excerpt.splitOn "`")[3]? | throw (IO.userError "missing quote")
+  let [intro,denial,rest] := quoted.splitOn ". " | throw (IO.userError "pilot segments")
+  let [group,speaker] := rest.splitOn "», " | throw (IO.userError "pilot attribution")
+  let some tools := dailyForm "ко" ["-ас","-ам"] | throw (IO.userError "tools")
+  let doctors := Operator.plural.form doctor
+  let injection := Operator.stateProcess.form "сивэ"
+  requireCheck (intro == "«том ри " ++ tools && denial == doctors ++ " ли сум том" &&
+    speaker == "‹Mailis› мит ло ка." && (quoted.splitOn " ").length == 19) "pilot frame"
+  let some pair := GroupRestriction.parse localNoun (group.splitOn " ")
+    | throw (IO.userError "missing common focus")
+  requireCheck (pair.holder == .neutralPlural && pair.first == pad && pair.second == injection &&
+    pair.words true == group.splitOn " " && withoutSoundLength pair.holder.word == Syntax.Person.neutral.word &&
+    withoutSoundLength pair.holder.clearWord != Syntax.Person.neutral.word) "care referent or item"
+  let groups := [((intro.drop 1).toString.splitOn " "),denial.splitOn " ",group.splitOn " ",["мит","ло","ка"]]
+  requireCheck (wordCost groups.flatten == 27 && (groups ++ turns).all (fun ws =>
+    ws.all (fun w => stock.contains w || entries.contains w) && (unwantedResemblance ws).isNone))
+    "care words or cost"
+  let sample := ["и","сум","тэ","ил","на","вус","эт","бу"]
+  let ownership ← IO.FS.readFile "../Обладание и передача.md"
+  requireCheck (ownership.contains (String.intercalate " " sample) &&
+    GroupRestriction.parse ObjectLocations.canonical sample == some ⟨.speaker,"ил","вус"⟩)
+    "supplies sample"
+  for bad in [["и","сум","ил","на","вус","бу"],["и","сум","тэ","ил","бу","на","вус","эт"],
+      ["и","сум","тэ","ил","на","ил","эт","бу"],["и","сум","тэ","ил","эу","вус","эт","бу"],
+      ["и","сум","тэ","ил","на","мо","эт","бу"],sample ++ ["бу"],sample.dropLast] do
+    requireCheck (GroupRestriction.parse localNoun bad).isNone s!"unsupported common focus {bad}"
+  IO.println s!"Care: {newForms.length} trial forms, {entries.length} glossary entries, {previous.length} prior forms, PUD 101"
+
 /- These proposals stay outside Morphology.nouns and the active parser.
    Check families together, including the effect on previously intact words. -/
 private def checkBreakfast : IO Unit := do
@@ -1693,6 +1785,7 @@ private def checkBreakfast : IO Unit := do
   requireCheck (offer == ["ми","мупу","эм"] && yes == ["ла","малу"] &&
     passBread == ["мо","му","пом","куа","и"] &&
     sharedVowelBoundaries ["ми","пулэ","эм"] == [("пулэ","эм")]) "breakfast request"
+  checkCare doc (existing ++ family)
   checkWhere roots cup onTable spoon bowl
   IO.println s!"Breakfast trial: {existing.length} previous forms, {family.length} candidates, {turns.length} lines"
 

@@ -123,18 +123,31 @@ const comfort = meaningStudy(
   },
   "Разборчивость ответов на просьбу", "Милота ответов на просьбу",
 );
-const locationIntro = notes.split("\n### Знакомство с местом\n")[1]?.split("\n#", 1)[0] ?? "";
+function trainingRows(heading) {
+  const intro = notes.split(`\n### ${heading}\n`)[1]?.split("\n#", 1)[0] ?? "";
+  return [...intro.matchAll(/^\| `([^`\n]+)` \| ([^|\n]+) \|$/gmu)]
+    .map(([, phrase, meaning]) => ({phrase, meaning}));
+}
+const desire = meaningStudy(
+  {
+    file: "desire.js", global: "laiuDesire", study: "desire", recordingOnly: true,
+    primaryRating: "Милота",
+    studyNote: "Вам предлагают включить запись. Что спрашивает собеседник?",
+    training: trainingRows("Знакомство с голосом"),
+  },
+  "Разборчивость вопросов о голосе", "Милота вопросов о голосе",
+);
 const locations = meaningStudy(
   {
     file: "locations.js", global: "laiuLocations", study: "locations", recordingOnly: true,
     primaryRating: "Милота",
     studyNote: "Представьте, что вы спросили «Где камень?». Слушайте ответ и выбирайте место.",
-    training: [...locationIntro.matchAll(/^\| `([^`\n]+)` \| ([^|\n]+) \|$/gmu)]
-      .map(([, phrase, meaning]) => ({phrase, meaning})),
+    training: trainingRows("Знакомство с местом"),
   },
   "Разборчивость ответов о месте", "Милота ответов о месте",
 );
 const shortStudies = new Map([
+  ["--desire", desire],
   ["--locations", locations],
   ["--comfort", comfort],
   ["--echo", echo],

@@ -771,6 +771,55 @@ private def checkLocationListening (markdown : String) : IO Unit := do
       s!"Сопоставление разных мест или одинакового звучания в {code}."
   IO.println "Ответы о месте: 6 примеров для знакомства, 6 контрастов, 8 пар оценки."
 
+private def hearDesire (s : String) : IO (Modality.Formula × QuestionSpeech.Sound) := do
+  let groups := ((s.dropEnd 1).toString.splitOn " · ").map (·.splitOn " ")
+  require (s.endsWith "?" && (groups.length == 1 || (groups.length == 2 &&
+    [["ми","би"],["ми","бис"]].contains groups[0]!))) s!"Проверь паузу в «{s}»."
+  let ws := groups.flatten
+  let some c := DesireSpeech.readDesire ws | throw (IO.userError s!"Не разобран вопрос «{s}».")
+  require (YesNoQuestions.parse ("а" :: ws) == some ⟨.modal c,.neutral⟩ &&
+    (Phonology.unwantedResemblance ws).isNone) s!"Проверь адресата или звучание «{s}»."
+  return (c.formula, QuestionSpeech.sound ws (groups[1]?.getD []).length)
+
+private def checkDesireListening (markdown : String) : IO Unit := do
+  let intro ← strictTableValues (sectionLines markdown "### Знакомство с голосом") 2 fun row => do
+    let [phrase,_] := row | none
+    codeWord phrase
+  let readings ← recognitionRows markdown "### Разборчивость вопросов о голосе"
+  let ratings ← listeningRatingRows markdown "### Милота вопросов о голосе"
+  let tested := readings.flatMap fun (a,b,_) => [a,b]
+  require (intro.length == 6 && readings.length == 6 && ratings.length == 8 &&
+    (intro ++ tested).eraseDups.length == 18) "Раздели знакомство с голосом и проверку глагола."
+  let mut practice := []
+  for text in intro do
+    if text.endsWith "?" then
+      let (_,sound) ← hearDesire text
+      practice := sound :: practice
+    else
+      require (text.endsWith "." &&
+        (Morphology.readNounPhrase ((text.dropEnd 1).toString.splitOn " ")).isSome) text
+  for ((a,b,label),i) in readings.zipIdx do
+    let (x,s) ← hearDesire a
+    let (y,t) ← hearDesire b
+    let shape := fun verb =>
+      let obj := [if i < 4 then "сим" else "мэли","мон"]
+      let body := match i with
+        | 1 => verb :: "·" :: obj
+        | 2 | 5 => verb :: Voice.patientMarker :: obj
+        | 3 => ["тэ",verb] ++ obj ++ ["эт"]
+        | _ => verb :: obj
+      String.intercalate " " (DesireSpeech.question body) ++ "?"
+    require (a == shape "би" && b == shape "бис" && x != y &&
+      !practice.contains s && !practice.contains t &&
+      label == (if s == t then "теряется" else "сохраняется"))
+      s!"Проверь различение глаголов в паре {i+1}."
+  for (code,a,b) in ratings do
+    let (x,s) ← hearDesire a
+    let (y,t) ← hearDesire b
+    require (tested.contains a && tested.contains b && s != t && x == y)
+      s!"Нельзя сравнить варианты в паре {code}."
+  IO.println "Вопросы о голосе: 6 примеров для знакомства, 6 контрастов, 8 пар оценки."
+
 private def checkComfortListening (markdown : String) : IO Unit := do
   let readings ← recognitionRows markdown "### Разборчивость ответов на просьбу"
   let ratings ← listeningRatingRows markdown "### Милота ответов на просьбу"
@@ -4671,6 +4720,7 @@ def main (args : List String) : IO Unit := do
   checkAffectionListening sounds
   checkWarmListening sounds
   checkLocationListening sounds
+  checkDesireListening sounds
   checkComfortListening sounds
   checkEchoListening sounds
   checkSoundRatings sounds

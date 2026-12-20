@@ -1789,7 +1789,63 @@ private def checkBreakfast : IO Unit := do
   checkWhere roots cup onTable spoon bowl
   IO.println s!"Breakfast trial: {existing.length} previous forms, {family.length} candidates, {turns.length} lines"
 
+open DesireSpeech in
+private def checkDesireSpeech : IO Unit := do
+  let cases := [["пиур"],["пиурам"],["пи","ур"],["пи","урам"]] ++
+    ["би","бис"].flatMap (fun v => [[v,"мон"],[v,"сим","мон"],[v,"мэли","мон"]])
+  let deliveries := cases.flatMap (fun b => options b true)
+  let keys := Std.HashSet.ofList (deliveries.map (fun d => ModalSpeech.profile d.words))
+  let objects := (ModalSpeech.nouns.flatMap (fun n =>
+    [n] :: Morphology.adjectives.map (fun d => [d,n]))) ++
+    ((Syntax.Person.all.flatMap (fun p => [p.word,p.clearWord])).eraseDups.map (fun w => [w]))
+  -- Filter by the first necessary condition of competes. Do not drop a
+  -- matching form merely because a parser does not support it.
+  let mut rivals := []
+  let mut count := 0
+  for v in [""] ++ Morphology.verbs do
+    for obj in objects do
+      let bodies := if v.isEmpty then [obj] else
+        [v :: obj, v :: Voice.patientMarker :: obj, ["тэ",v] ++ obj ++ ["эт"]]
+      for b in bodies do
+        let ws := question b
+        count := count + 1
+        if keys.contains (ModalSpeech.profile ws) then rivals := ws :: rivals
+  requireCheck (count == 584425 && keys.size == 22 && rivals.length == 26 &&
+    rivals.all (fun ws => (readDesire ws).isSome)) "desire rivals changed"
+  for b in cases do
+    let ws := question b
+    let some c := readDesire ws | throw (IO.userError s!"missing reading {ws}")
+    requireCheck (YesNoQuestions.parseAddressed none ws == none &&
+      YesNoQuestions.parse ("а"::ws) == some ⟨.modal c,.neutral⟩ &&
+      wordCost ("а"::ws) == wordCost ws + 1) s!"addressed question {ws}"
+    let collide := b.length == 2 && b.head? == some "пи" || b.contains "сим"
+    for pause in [false,true] do
+      let chosen := recommend rivals b pause
+      if b.length == 1 then
+        requireCheck chosen.isNone s!"cannot pause inside {b}"
+        continue
+      let some d := chosen | throw (IO.userError s!"unresolved {b} {pause}")
+      let expected := if collide && !pause then question (b.take 1 ++ ["ас"] ++ b.drop 1) else ws
+      requireCheck (d.words == expected && d.suffix == (if collide && pause then b.length else 0)
+        && safe rivals c d && wordCost d.words == wordCost ws + (if collide && !pause then 1 else 0))
+        s!"unexpected delivery {d.words} {d.suffix} for {b}"
+  for (x,y) in [(["пиур"],["пи","ур"]),(["пиурам"],["пи","урам"]),
+      (["би","сим","мон"],["бис","сим","мон"])] do
+    let some a := readDesire (question x) | throw (IO.userError "missing first reading")
+    let some b := readDesire (question y) | throw (IO.userError "missing second reading")
+    requireCheck (a.formula != b.formula && competes ⟨question x,0⟩ (question y))
+      s!"lost ambiguous pair {x}, {y}"
+  requireCheck ((recommend [] ["пи","ур"] true).isNone &&
+    (recommend rivals ["неизвестно"] true).isNone) "unsupported desire"
+  let clear := question ["би","мон"]
+  let some heard := readDesire clear | throw (IO.userError "missing hearing question")
+  let unknown := [String.join clear]
+  requireCheck ((readDesire unknown).isNone && competes ⟨clear,0⟩ unknown &&
+    !safe (unknown :: rivals) heard ⟨clear,0⟩) "unsupported rival cannot confirm meaning"
+  IO.println s!"Desire: {count} surfaces, {rivals.length} rival questions, {keys.size} joined profiles"
+
 def main : IO Unit := do
+  checkDesireSpeech
   checkBreakfast
   checkDailyWords
   let report ← IO.FS.readFile "../Ревизия языка.md"

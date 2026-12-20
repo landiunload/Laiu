@@ -7,12 +7,10 @@ import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 const {chromium} = createRequire(import.meta.url)(process.env.PLAYWRIGHT_CORE || 'playwright-core');
 const url = pathToFileURL(resolve('Звучание/Проба.html'));
-const fixtures = JSON.parse(execFileSync(process.env.PYTHON || 'python', ['-X','utf8','-c',`
+const fixtureSets = JSON.parse(execFileSync(process.env.PYTHON || 'python', ['-X','utf8','-c',`
 from test_listening import pcm_fixture, listening_fingerprint, listening_phrases, load_listening_material
 import json
-trial, _ = load_listening_material(study="locations")
-phrases = listening_phrases(trial)
-def bundle(pace=None, duplicate=False):
+def bundle(phrases, pace=None, duplicate=False):
     audio = {w: pcm_fixture([0, i+400, 0], 48000) for i,w in enumerate(phrases)}
     if duplicate:
         audio[phrases[-1]] = audio[phrases[0]]
@@ -20,13 +18,20 @@ def bundle(pace=None, duplicate=False):
     if pace:
         data["pace"] = pace
     return data
-print(json.dumps(dict(normal=bundle("natural"), legacy=bundle(), duplicate=bundle("natural", True),
-                      fast=bundle("fast"))))
+sets = {}
+for study in ("locations", "desire"):
+    phrases = listening_phrases(load_listening_material(study=study)[0])
+    sets[study] = dict(normal=bundle(phrases, "natural"), legacy=bundle(phrases),
+                       duplicate=bundle(phrases, "natural", True), fast=bundle(phrases, "fast"))
+print(json.dumps(sets))
 `], {cwd: resolve('checks'), encoding:'utf8'}));
 
 const browser = await chromium.launch({channel:'chrome', headless:true, args:['--mute-audio']});
 try {
-  for (const [pace, width] of [['natural',1200], ['fast',360]]) {
+  const scenarios = Object.keys(fixtureSets).flatMap(study =>
+    [[study, 'natural', 1200], [study, 'fast', 360]]);
+  for (const [study, pace, width] of scenarios) {
+    const fixtures = fixtureSets[study];
     const page = await browser.newPage({viewport:{width,height:800}});
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
@@ -37,7 +42,7 @@ try {
       });
       await page.waitForSelector('#openBundle:enabled');
     };
-    await page.goto(url.href + '?study=locations&pace=' + pace);
+    await page.goto(url.href + '?study=' + study + '&pace=' + pace);
     await page.waitForSelector('#openBundle:enabled');
     await upload(pace === 'fast' ? fixtures.normal : fixtures.fast);
     assert.ok(await page.locator('#start').isDisabled());
@@ -81,8 +86,26 @@ try {
       await page.click('#finish');
     }
     await page.waitForSelector('#save:visible');
+    const saved = page.waitForEvent('download');
+    await page.click('#save');
+    const download = await saved;
+    const chunks = [];
+    for await (const chunk of await download.createReadStream()) chunks.push(chunk);
+    await download.delete();
+    const result = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    assert.equal(result.study, study);
+    assert.equal(result.pace, pace);
+    assert.equal(result.audioSet, (pace === 'fast' ? fixtures.fast : fixtures.normal).audioSet);
+    execFileSync(process.env.PYTHON || 'python', ['-X','utf8','-c',`
+import json, sys
+from report_listening import check_result, load_listening_material
+result = json.load(sys.stdin)
+trial, _ = load_listening_material(study=result["study"])
+answers, ratings = check_result(result, trial)
+assert len(answers) == 12 and len(ratings) == 16
+`], {cwd:resolve('checks'), input:JSON.stringify(result)});
     assert.deepEqual(errors, []);
-    console.log(pace, '6 separate examples, 12 test clips, 8 rating pairs');
+    console.log(study, pace, '6 separate examples, 12 test clips, 8 rating pairs');
     await page.close();
   }
 } finally {

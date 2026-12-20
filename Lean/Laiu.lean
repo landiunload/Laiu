@@ -34,6 +34,7 @@ import Laiu.AfterIf
 import Laiu.Reported
 import Laiu.Compared
 import Laiu.PhaseJoin
+import Laiu.BoundOwner
 import Laiu.ClauseLink
 import Laiu.Addressee
 import Laiu.Contrast

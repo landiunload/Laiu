@@ -126,6 +126,33 @@ def checkIndependent : IO Unit := do
   unless total == 8112 && shorter == 624 && saved == 720 do
     throw (IO.userError "independent counts")
 
+def checkCompared : IO Unit := do
+  let mut total := 0
+  let mut cuts := 0
+  let mut seen : Std.HashSet String := {}
+  let heads := Syntax.Person.all.map (fun p => [p.clearWord]) ++ Morphology.nouns.map (["то",·])
+  for head in heads do
+    for p in Syntax.Person.all do
+      for a in Morphology.adjectives do
+        for marker in ["ув","ов","нал"] do
+          let tail := [marker,a] ++ (if marker == "нал" then [] else ["эн"]) ++ [p.clearWord]
+          let xs := head ++ ["ри"] ++ tail
+          let some r := Compared.parse false xs | throw (IO.userError s!"missing comparison {xs}")
+          let order := if marker == "ув" then Ordering.gt else if marker == "ов" then .lt else .eq
+          unless r.subject.words == head && r.reference == p && r.adjective == a && r.degree == order &&
+              Compared.compact false xs == xs do throw (IO.userError s!"comparison scope {xs}")
+          total := total + 1
+          let ys := Compared.compact true xs
+          if ys == xs then continue
+          unless ys == head ++ tail && Compared.parse true ys == some r do
+            throw (IO.userError s!"bad comparison {ys}")
+          let key := Phonology.withoutSoundLength (String.join ys)
+          if seen.contains key then throw (IO.userError s!"comparison collision {ys}")
+          seen := seen.insert key
+          cuts := cuts + 1
+  IO.println s!"closed comparisons {cuts} of {total}"
+  unless cuts == 16068 && total == 21528 do throw (IO.userError "comparison coverage")
+
 def checkReported : IO Unit := do
   let mut total := 0
   let mut shortCount := 0
@@ -781,6 +808,7 @@ def main : IO Unit := do
   checkFinalManner
   checkHighDegree
   checkAfterIf
+  checkCompared
   checkReported
   checkAddressee
   checkContrast

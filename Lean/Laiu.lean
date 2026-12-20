@@ -32,6 +32,7 @@ import Laiu.WhenClause
 import Laiu.IfClause
 import Laiu.AfterIf
 import Laiu.Reported
+import Laiu.Compared
 import Laiu.Addressee
 import Laiu.Contrast
 import Laiu.PluralInside

@@ -126,6 +126,42 @@ def checkIndependent : IO Unit := do
   unless total == 8112 && shorter == 624 && saved == 720 do
     throw (IO.userError "independent counts")
 
+def checkReported : IO Unit := do
+  let mut total := 0
+  let mut shortCount := 0
+  let mut heard : Std.HashSet String := {}
+  for dst in Syntax.Person.all do
+    if dst == .speaker then continue
+    for t in [[],["ло"],["лэ"],["лу"]] do
+      for u in [[],["ло"],["лэ"],["лу"]] do
+        for n in [[],["ли"]] do
+          for v in [["ки"],["ру"],["нум","ил"],["пи","ну"]] do
+            for order in [false,true] do
+              total := total + 1
+              let long := ["и","мит"] ++ t ++ ["куа",dst.clearWord,"тэ",dst.clearWord] ++
+                (if order then ["мо"] else []) ++ n ++ v.take 1 ++ u ++ v.drop 1 ++ ["эт"]
+              let short := Reported.compact true long
+              unless Reported.compact false long == long do throw (IO.userError "open report")
+              let expected := Reported.parse false long
+              if order && u == ["ло"] then
+                unless expected.isNone && short == long do throw (IO.userError "past order")
+                continue
+              let some r := expected | throw (IO.userError s!"missing report {long}")
+              unless r.child.negative == !n.isEmpty && r.recipient == dst && r.child.subject == dst &&
+                  r.time.words == t && r.child.time.words == u && (r.force == .directive) == order do
+                throw (IO.userError s!"changed scope {long}")
+              unless order do
+                unless short == long do throw (IO.userError s!"invented directive {long}")
+                continue
+              unless short != long && Reported.parse true short == some r do
+                throw (IO.userError s!"lost order {long}")
+              let key := Phonology.withoutSoundLength (String.join short)
+              if heard.contains key then throw (IO.userError s!"ambiguous order {short}")
+              heard := heard.insert key
+              shortCount := shortCount + 1
+  IO.println s!"reported directives {shortCount} of {total}"
+  unless total == 3072 && shortCount == 1152 do throw (IO.userError "report counts")
+
 def checkAddressee : IO Unit := do
   let mut seen : Std.HashMap String (List String) := {}
   let mut total := 0
@@ -745,6 +781,7 @@ def main : IO Unit := do
   checkFinalManner
   checkHighDegree
   checkAfterIf
+  checkReported
   checkAddressee
   checkContrast
   checkPluralInside

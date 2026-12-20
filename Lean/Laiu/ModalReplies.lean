@@ -259,4 +259,73 @@ theorem no_preference :
   · change ¬ ∀ w : Bool, w = true
     exact fun h => Bool.false_ne_true (h false)
 
+/-! A detached thank-you is a separate speech act. The two parts come from
+    an explicit pause. A flat stream of words is insufficient evidence. -/
+namespace Thanks
+
+def line (before : Bool) (body : Words) : List Words :=
+  if before then [[Courtesy.thank.word], body] else [body, [Courtesy.thank.word]]
+
+private def transform (f : Words → Option Words) (parts : List Words) : Option (List Words) := do
+  let [x,y] := parts | none
+  if x = [Courtesy.thank.word] then (f y).map (line true)
+  else if y = [Courtesy.thank.word] then (f x).map (line false)
+  else none
+
+def shorten (hearings : List (Turn × List Words)) (now : Turn) (place : Bool) :=
+  transform (compactHeard hearings now place)
+
+def restore (past : History) (now : Turn) (place : Bool) :=
+  transform (fun ws => (expand past now place ws).map Clause.render)
+
+private theorem kept {f : Words → Option Words} {input output : List Words}
+    (ok : transform f input = some output) :
+    ∃ before body result, input = line before body ∧ output = line before result ∧
+      f body = some result := by
+  unfold transform at ok
+  split at ok <;> try contradiction
+  rename_i x y
+  split at ok
+  · subst x
+    obtain ⟨s,h,rfl⟩ := Option.map_eq_some_iff.mp ok
+    exact ⟨true,y,s,rfl,rfl,h⟩
+  split at ok <;> try contradiction
+  subst y
+  obtain ⟨s,h,rfl⟩ := Option.map_eq_some_iff.mp ok
+  exact ⟨false,x,s,rfl,rfl,h⟩
+
+/-- Every surviving hearing gives the same answer in the respondent's
+    perspective. The thank-you stays on its original side of the pause.
+    No assumption about sincerity or intonation is made. -/
+theorem faithful {old now : Turn} {hearings : List Words} {place : Bool}
+    {full short : List Words}
+    (ok : shorten [(old,hearings)] now place full = some short)
+    (m : WorldSemantics.Interpretation) (w : m.World) :
+    hearings ≠ [] ∧ short.flatten.length < full.flatten.length ∧
+    ∃ before body answer c, full = line before body ∧ short = line before answer ∧
+      YesNoQuestions.readPredicate body = some (.modal c) ∧
+      ∀ ws ∈ hearings, ∃ r,
+        restore [(old,ws)] now place short = some (line before r.render) ∧
+        YesNoQuestions.readPredicate r.render = some (.modal r) ∧
+        (formulaMeaningAt m r.formula w ↔ formulaMeaningAt m c.formula w) := by
+  obtain ⟨before,body,answer,rfl,rfl,h⟩ := kept ok
+  obtain ⟨nonempty,all⟩ := every_hearing h
+  obtain ⟨first,mem⟩ := List.exists_mem_of_ne_nil _ nonempty
+  obtain ⟨c,_,parsed,_,_,lt⟩ := compact_recovers (all first mem)
+  refine ⟨nonempty,?_,before,body,answer,c,rfl,rfl,parsed,?_⟩
+  · cases before <;> simp [line] <;> omega
+  intro ws member
+  obtain ⟨d,r,hd,hr,same,_⟩ := compact_recovers (all ws member)
+  rw [parsed] at hd
+  cases hd
+  obtain ⟨_,_,_,_,reparsed,_⟩ := expansion_meaning hr (replyView m) w
+  refine ⟨r,?_,reparsed,by rw [same]⟩
+  have different : answer ≠ [Courtesy.thank.word] := by
+    rintro rfl
+    unfold expand at hr
+    obtain ⟨_,_,ha⟩ := Option.bind_eq_some_iff.mp hr
+    contradiction
+  cases before <;> simp [restore, transform, line, different, hr]
+
+end Thanks
 end Laiu.ModalReplies

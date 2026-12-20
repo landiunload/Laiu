@@ -537,6 +537,18 @@ private def checkDialogues (report : String) : IO Unit := do
                   else !note.startsWith "Проба") s!"{id}: wrong trial scope"
     let q ← wordsOf id u trialA
     let r ← wordsOf id v (trialsB.contains rows)
+    if rows == 11 || rows == 19 then
+      let old : EmotionalReplies.Turn := ⟨1,2,3⟩
+      let now : EmotionalReplies.Turn := ⟨2,1,3⟩
+      let offer := q.drop (if rows == 19 then 1 else 0)
+      let full := if rows == 11 then [["и","ми","ил"],["малу"]] else [["малу"],["и","ли","ми","ил"]]
+      let brief := if rows == 11 then [["ла"],["малу"]] else [["малу"],["ли"]]
+      let shown := if rows == 11 then brief else full
+      requireCheck (u == (if rows == 11 then "`ми ил эм?`" else "`арилун, ми ил эм?`") &&
+        v == "`" ++ String.intercalate ", " (shown.map (String.intercalate " ")) ++ ".`" &&
+        ModalReplies.Thanks.shorten [(old,[offer])] now false full == some brief &&
+        ModalReplies.Thanks.restore [(old,offer)] now false brief == some full)
+        s!"{id}: lost pause, gratitude or polarity"
     words := words + q.length + r.length
     beats := beats + wordCost q + wordCost r
     if warmReply then
@@ -1838,9 +1850,35 @@ private def checkModalReplies : IO Unit := do
                   requireCheck (c.render == full && compact past now false full == some short &&
                     wordCost short < wordCost full && written short < written full)
                     s!"modal scope changed {ws} {short} {c.render}"
+                  for before in [true,false] do
+                    let long := Thanks.line before full
+                    let brief := Thanks.line before short
+                    requireCheck (Thanks.shorten [(old,[ws])] now false long == some brief &&
+                      Thanks.restore past now false brief == some long)
+                      s!"misplaced thanks {ws} {brief}"
                   count := count + 1
   IO.println s!"Modal turns: {count} scope and time checks"
   requireCheck (count == 3840) "incomplete modal matrix"
+  let water := ["ми","ил","эм"]
+  let negative := "ли" :: water
+  let refusal := [["малу"],["и","ли","ми","ил"]]
+  let shorten := fun variants => Thanks.shorten [(old,variants)] now false refusal
+  requireCheck (shorten [water, "а" :: water] == some [["малу"],["ли"]] &&
+    shorten [negative] == some [["малу"],["ла"]] &&
+    (shorten []).isNone && (shorten [water,negative]).isNone &&
+    (shorten [water,["?"]]).isNone && (shorten [water,["ми","но","эм"]]).isNone)
+    "gratitude cannot disambiguate a question"
+  for bad in [[],[["малу"]],[["малу","ли"]],[["малу"],[]],[["малу"],["малу"]],
+      [["ли"],["и","ми","нум"]],[["ли"],["малу"],["и","ми","нум"]],
+      [["ла"],["ли"]],[["мали"],["ла"]],[["ла"],["малу","и","ми","нум"]]] do
+    requireCheck ((Thanks.restore [(old,water)] now false bad).isNone &&
+      (Thanks.shorten [(old,[water])] now false bad).isNone) s!"lost continuation {bad}"
+  for (full,brief,n) in [(["и","ми","ил","малу"],["ла","малу"],5),
+                         (refusal.flatten,["малу","ли"],6)] do
+    requireCheck ((full.map syllableCount).sum == n && (brief.map syllableCount).sum == 3 &&
+      (brief.map closedSyllableCount).sum == 0 && written brief < written full &&
+      sharedVowelBoundaries full == [("ми","ил")] && sharedVowelBoundaries brief == [] &&
+      (unwantedResemblance brief).isNone) s!"unexpected sound cost {brief}"
   let shared := ["ми","тэ","и","ри","тоу","эт","эм"]
   let history := [(old,shared)]
   let yes := ["ла"]

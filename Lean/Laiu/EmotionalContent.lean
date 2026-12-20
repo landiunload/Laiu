@@ -84,7 +84,7 @@ def Statement.render : Statement → List String
   | .contentQuestion header child question =>
     header.render ++ ["тэ"] ++ child.render ++ [question.word, "эт"]
 
-private def readHeader (subject : Person) (body : List String) :
+private def readPrefix (subject : Person) (body : List String) :
     Option (Header × List String) := do
   let (negative, body) := takeNegation body
   let (phase, body) := takePhase body
@@ -92,9 +92,14 @@ private def readHeader (subject : Person) (body : List String) :
   let verb ← readContentVerb word
   let (time, rest) := takeTime rest
   let (result, rest) := takeFlag "ка" rest
+  return (⟨subject, verb, negative, phase, time, result⟩, rest)
+
+private def readHeader (subject : Person) (body : List String) :
+    Option (Header × List String) := do
+  let (header, rest) ← readPrefix subject body
   let "тэ" :: inner := rest | none
   if inner.getLast? != some "эт" then none
-  else some (⟨subject, verb, negative, phase, time, result⟩, inner.dropLast)
+  else some (header, inner.dropLast)
 
 /-- All levels use Modality.readArguments. In particular a missing object
     remains absent and an overt object cannot bypass valency inside a modal. -/
@@ -188,12 +193,37 @@ def finish (words : List String) : Option (List String) := do
   let full := words ++ List.replicate n "эт"
   if Frames.balances full then some full else none
 
+def terminalShort (words : List String) : List String :=
+  (words.reverse.dropWhile (· == "эт")).reverse
+
+/-- Only one terminal simple event is eligible. A repeated мэу already
+    marks continuation. A missing child time keeps its independent default. -/
+private def shortStatement (s : Statement) : List String :=
+  match s with
+  | .content h (.simple a) =>
+    if h.verb == .hope && h.subject == a.subject && a.verb.word != h.verb.word then
+      h.render ++ a.render
+    else terminalShort s.render
+  | _ => terminalShort s.render
+
+private def readHope (words : List String) : Option Statement := do
+  let norm := Pronouns.normalize words
+  let who :: body := norm | none
+  let agent ← readPerson who
+  let (h, rest) ← readPrefix agent body
+  guard (h.verb == .hope)
+  -- Reuse full valency and time parsing, with a separate clock for the child.
+  let s ← parse (h.render ++ ["тэ",agent.word] ++ rest ++ ["эт"])
+  let .content _ (.simple _) := s | none
+  guard (shortStatement s == norm)
+  return s
+
 def parseFinished (words : List String) : Option Statement :=
-  (finish words).bind parse
+  ((finish words).bind parse).orElse fun _ => readHope words
 
 def compact? (s : Statement) : Option (List String) :=
   let full := s.render
-  let short := (full.reverse.dropWhile (· == "эт")).reverse
+  let short := shortStatement s
   if parseFinished short = some s then some short
   else if parseFinished full = some s then some full
   else none
@@ -234,14 +264,16 @@ def parseUtterance (words : List String) : Option Utterance := do
   | none => (parse words).map .assertion
 
 def parseFinishedUtterance (words : List String) : Option Utterance :=
-  (finish words).bind parseUtterance
+  ((finish words).bind parseUtterance).orElse fun _ =>
+    (readHope words).map .assertion
 
-def terminalShort (words : List String) : List String :=
-  (words.reverse.dropWhile (· == "эт")).reverse
+private def shortUtterance : Utterance → List String
+  | .assertion s => shortStatement s
+  | u => terminalShort u.render
 
 def Utterance.compact? (u : Utterance) : Option (List String) :=
-  if parseFinishedUtterance (terminalShort u.render) = some u then
-    some (terminalShort u.render)
+  if parseFinishedUtterance (shortUtterance u) = some u then
+    some (shortUtterance u)
   else if parseFinishedUtterance u.render = some u then some u.render
   else none
 
@@ -342,6 +374,19 @@ example : (parseFinished ["и", "мэу", "тэ", "а", "роки", "лу"]).map
 example : (parseFinished ["и", "та", "тэ", "а", "ра", "тэ", "у", "ки", "лу"]).map Statement.render =
     some ["и", "та", "тэ", "а", "ра", "тэ", "у", "ки", "лу", "эт", "эт"] := by decide
 example : parseFinished ["эт", "и", "ки"] = none := by decide
+example : (parseFinished ["и","мэу","ло","ки","лу"]).map Statement.render =
+    some ["и","мэу","ло","тэ","и","ки","лу","эт"] := by decide
+example : (parseFinished ["и","ли","мэу","ки"]).map Statement.render =
+    some ["и","ли","мэу","тэ","и","ки","эт"] := by decide
+example : (parseFinished ["и","мэу","ли","ки"]).map Statement.render =
+    some ["и","мэу","тэ","и","ли","ки","эт"] := by decide
+example : (parseFinished ["и","мэу","ло","ки"]).map Statement.render =
+    some ["и","мэу","ло","тэ","и","ки","эт"] := by decide
+example : parseFinished ["и","мэу","а","ки"] = none ∧
+    parseFinished ["и","мэу","ки","ил"] = none ∧
+    parseFinished ["и","мэу","ки","эт"] = none ∧
+    parseFinished ["и","мэу","ми","ки"] = none ∧
+    parseFinishedUtterance ["и","мэу","ки","эм"] = none := by decide
 example : parse ["и", "мэу", "ил"] = none := by decide
 example : parse ["и", "рэл", "и"] = none := by decide
 example : parse ["и", "мэу", "тэ", "роки", "лу", "эт"] = none := by decide

@@ -22,6 +22,7 @@ import Laiu.EmotionalReplies
 import Laiu.EmotionalCorrectionExperiment
 import Laiu.Frames
 import Laiu.FlatSpeech
+import Laiu.WhenClause
 import Laiu.Lexicon
 import Laiu.GroupRestriction
 import Laiu.Logic

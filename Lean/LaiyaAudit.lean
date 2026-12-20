@@ -228,7 +228,35 @@ def checkSharedObject : IO Unit := do
   IO.println s!"object {total}, shared {shorter}, saved {saved}"
   unless total == 2496 && shorter == 2028 && saved == 2496 do throw (IO.userError "object counts")
 
+def checkPointedNouns : IO Unit := do
+  let stems := (Morphology.nouns ++
+    Morphology.verbs.flatMap (fun v => Morphology.verbNounSuffixes.map (Morphology.attach v)) ++
+    Morphology.adjectives.map (Morphology.attach · Morphology.qualitySuffix)).eraseDups
+  let mut total := 0
+  let mut saved := 0
+  for stem in stems do
+    for (many, one) in [("том","то"), ("вом","во")] do
+      for mods in [[], ["мэли"]] do
+        let full := many :: mods ++ [stem ++ Morphology.pluralSuffix]
+        let short := many :: mods ++ [stem]
+        let some m := PointedNoun.interpret full | throw (IO.userError s!"missing meaning {full}")
+        let some singular := PointedNoun.interpret (one :: mods ++ [stem])
+          | throw (IO.userError s!"missing singular {stem}")
+        unless PointedNoun.interpret short == some m && m != singular &&
+            PointedNoun.parse (one :: mods ++ [stem ++ Morphology.pluralSuffix]) == none do
+          throw (IO.userError s!"pointed noun {full} / {short}")
+        total := total + 1
+        if let some compact := PointedNoun.compact? full then
+          unless compact == short do throw (IO.userError s!"unexpected form {compact}")
+          saved := saved + 1
+        else
+          unless Coordination.syllables full == Coordination.syllables short do
+            throw (IO.userError s!"lost contraction {full}")
+  IO.println s!"pointed {total}, stems {stems.length}, shorter {saved}"
+  unless stems.length == 234 && total == 4 * stems.length && saved == 928 do throw (IO.userError "pointed count")
+
 def main : IO Unit := do
+  checkPointedNouns
   checkSharedObject
   checkHope
   checkWhen

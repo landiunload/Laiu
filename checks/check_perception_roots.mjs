@@ -1,4 +1,4 @@
-// Canonical regressions for the author-approved auditory roots.
+// Canonical regressions for the active inventory and auditory roots.
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {activeInv, activeRoots, activeVs, inv, letters, suffix} from "./laiya_inventory.mjs";
@@ -10,7 +10,15 @@ const voice = read("Lean/Laiu/Voice.lean");
 const dictionary = read("Лексика.md");
 
 const approved = ["би", "бис"];
-assert.equal(activeRoots.length, 190);
+const exclamations = ["кэс", "вэкта"];
+const coarseNouns = ["савак", "тусар", "пэкат"];
+const markedRoots = [...exclamations, ...coarseNouns];
+const marked = [...markedRoots, ...coarseNouns.flatMap(w => [w + "ам", w + "ун"])];
+const register = dictionary.split(/^## Обсценная лексика\s*$/mu)[1]?.split(/^## /mu)[0];
+assert(register?.includes("[!warning]"));
+assert.deepEqual([...register.matchAll(/^\| `([а-я]+)` \|/gmu)].map(m => m[1]), markedRoots);
+assert.equal(activeRoots.length, 195);
+assert.deepEqual(activeRoots.filter(w => marked.includes(w)), markedRoots);
 assert.equal(activeVs.length, 32);
 assert(approved.every(word => activeRoots.filter(root => root === word).length === 1));
 assert(approved.every(word => activeVs.filter(verb => verb === word).length === 1));
@@ -28,12 +36,12 @@ const family = approved.flatMap(root => [root, ...suffix.flatMap(suffix => [root
 assert.equal(family.length, 26);
 assert.equal(new Set(family).size, family.length);
 assert(family.every(word => !inv.includes(word)));
-assert.equal(activeInv.length, 819);
+assert.equal(activeInv.length, 830);
 assert(family.every(word => activeInv.includes(word)));
 
 const nouns = ["бэ", "бэам", "бэлун", "мон", "монам", "монун"];
 assert.deepEqual(new Set(activeInv), new Set([
-  ...inv.filter(word => word !== "бэло"), ...family, ...nouns, "бу"
+  ...inv.filter(word => word !== "бэло"), ...family, ...nouns, "бу", ...marked
 ]));
 assert(!activeRoots.includes("бэло"));
 for (const word of ["бэ", "мон", "бу"]) assert(activeRoots.includes(word));

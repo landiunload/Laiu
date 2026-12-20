@@ -126,7 +126,32 @@ def checkIndependent : IO Unit := do
   unless total == 8112 && shorter == 624 && saved == 720 do
     throw (IO.userError "independent counts")
 
+def checkWhen : IO Unit := do
+  let mut total := 0
+  let mut saved := 0
+  for p in Syntax.Person.all do
+    for q in Syntax.Person.all do
+      for t in times do
+        for u in times do
+          for n in polarities do
+            for m in polarities do
+              let left := p.word :: (n ++ ["ки"] ++ t)
+              let body := m ++ ["роки"] ++ u
+              let full := ["луа"] ++ left ++ [",",q.word] ++ body
+              let short := if p == q then ["луа"] ++ left ++ [","] ++ body else full
+              let some a := EmotionalContent.parse left | throw (IO.userError s!"when left {full}")
+              let some b := EmotionalContent.parse (q.word :: body) | throw (IO.userError s!"when right {full}")
+              let expected : WhenClause.Pair := ⟨a,b⟩
+              unless WhenClause.parse full == some expected && WhenClause.parse short == some expected &&
+                  WhenClause.compact? expected == some short do
+                throw (IO.userError s!"when mismatch {full} / {short}")
+              total := total + 1
+              saved := saved + (full.length - short.length)
+  IO.println s!"when {total}, omitted {saved}"
+  unless total == 10816 && saved == 832 do throw (IO.userError "when counts")
+
 def main : IO Unit := do
+  checkWhen
   checkIndependent
   checkChains
   checkScopes

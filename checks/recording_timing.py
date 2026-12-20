@@ -80,8 +80,11 @@ def timing_rows(trial, timings):
            "Шаг около 10 мс. Порог равен −30 дБ относительно самого громкого окна этой записи. "
            "Фоновый шум и тихие звуки могут сместить границы.")
     yield ""
-    scene = trial.get("study") in ("warm", "echo", "comfort", "locations")
-    if trial.get("study") == "locations":
+    scene = trial.get("study") in ("warm", "echo", "comfort", "locations", "desire")
+    if trial.get("study") == "desire":
+        yield ("А — исходный вопрос, Б — вариант с паузой, ас или рамкой. "
+               "Положительная разность означает, что вариант Б прозвучал быстрее.")
+    elif trial.get("study") == "locations":
         yield ("А — полный ответ без отмеченной паузы. Б — краткий ответ, вариант с лэ или с паузой. "
                "Вопрос не входит в запись. Положительная разность означает, что вариант Б короче. "
                "Длительность сама по себе не подтверждает наличие паузы.")
@@ -114,13 +117,14 @@ def timing_rows(trial, timings):
             differences = " / ".join(f"{x-y:+d}" for x, y in zip(full, short, strict=True))
             yield (f"| `{a}` | `{b}` | {clips[a].file_ms} / {full[1]} | "
                    f"{clips[b].file_ms} / {short[1]} | {differences} |")
-        if trial.get("study") == "locations":
+        if trial.get("study") in ("locations", "desire"):
+            desire = trial["study"] == "desire"
             yield ""
-            yield "#### Тихий участок внутри ответа"
+            yield "#### Тихий участок внутри вопроса" if desire else "#### Тихий участок внутри ответа"
             yield ""
             yield ("Самый длинный непрерывный участок ниже порога между активными окнами. "
                    "Тишина по краям исключена. Участок может приходиться на согласный. "
-                   "Положение паузы после ри нужно проверить на слух.")
+                   f"Положение паузы после {'би или бис' if desire else 'ри'} нужно проверить на слух.")
             yield ""
             yield "| Реплика | Без пометки, мс | С пометкой ·, мс |"
             yield "| --- | ---: | ---: |"

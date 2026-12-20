@@ -308,6 +308,24 @@ class ListeningReportTests(TestCase):
             with self.assertRaisesRegex(ValueError, "идентификатор"):
                 check_voice(path, self.trial)
 
+    def test_desire_keeps_the_verb_contrast_and_separate_training(self):
+        trial, predictions = load_listening_material(study="desire")
+        phrases = listening_phrases(trial)
+        self.assertEqual(len(phrases), 18)
+        self.assertEqual(len(trial["training"]), 6)
+        self.assertNotIn("audio", trial)
+        self.assertEqual(list(predictions.values()), ["теряется", "сохраняется", "сохраняется"] * 2)
+        result = self.make_result({**trial, "audioSet": "e" * 64})
+        result.update(source="human", pace="fast", familiarizationOrder=trial["training"])
+        checked = check_result(result, trial)
+        groups = {("human", result["audioSet"], "Милота", True, "fast"): [checked]}
+        report = "\n".join(render_report(trial, predictions, groups, set(), 0))
+        self.assertIn("Глагол по первому прослушиванию", report)
+        self.assertIn("Услышать · пауза", report)
+        self.assertNotIn("домом", report)
+        with self.assertRaisesRegex(ValueError, "знакомства"):
+            check_result(dict(result, familiarizationOrder=trial["training"][:-1]), trial)
+
     def test_locations_training_must_exclude_the_test_clips(self):
         trial, predictions = load_listening_material(study="locations")
         self.assertNotIn("audio", trial)
@@ -338,8 +356,16 @@ class ListeningReportTests(TestCase):
         self.assertIn("| Ниже воды · кратко | 0 | 1 | 0 | 0 |", report)
         self.assertIn("| В воде · пауза | 0 | 0 | 1 | 0 |", report)
 
-    def test_location_timing_uses_all_eight_same_meaning_comparisons(self):
-        trial, _ = load_listening_material(study="locations")
+    def test_timing_uses_all_eight_same_meaning_comparisons(self):
+        for study, title, first, second in (
+            ("locations", "Где камень?", "со ри ин ил.", "со ри ни ил."),
+            ("desire", "Услышать или послушать?", "ми би сим мон эм?", "ми бис сим мон эм?"),
+        ):
+            with self.subTest(study=study):
+                self.check_pause_timing(study, title, first, second)
+
+    def check_pause_timing(self, study, title, first, second):
+        trial, _ = load_listening_material(study=study)
         phrases = listening_phrases(trial)
         audio = {phrase: pcm_fixture([0] + [900 + i] * 4 + [0]) for i, phrase in enumerate(phrases)}
         digest = listening_fingerprint(audio, phrases, "fast")
@@ -349,10 +375,10 @@ class ListeningReportTests(TestCase):
                                             audioSet=digest, audio=audio)), encoding="utf-8")
             timing = subprocess.check_output(
                 [sys.executable, "-X", "utf8", str(Path(__file__).with_name("report_listening.py")),
-                 "--locations", "--voice", str(path)], encoding="utf-8")
-            self.assertIn("Где камень? · замер без ответов слушателей", timing)
-            self.assertIn("| `со ри ин ил.` | 0 / 0 / 0 | 0 / 0 / 0 |", timing)
-            self.assertIn("| `со ри ни ил.` | 0 / 0 / 0 | 0 / 0 / 0 |", timing)
+                 f"--{study}", "--voice", str(path)], encoding="utf-8")
+            self.assertIn(f"{title} · замер без ответов слушателей", timing)
+            for phrase in (first, second):
+                self.assertIn(f"| `{phrase}` | 0 / 0 / 0 | 0 / 0 / 0 |", timing)
             self.assertIn("Быстрый темп", timing)
             self.assertEqual(timing.count("| 60 / 40 | 60 / 40 | +0 / +0 / +0 |"), 8)
             self.assertNotIn("прозвищ", timing)

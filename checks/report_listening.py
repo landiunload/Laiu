@@ -14,7 +14,7 @@ from check_docs import LISTENING_STUDIES, listening_fingerprint, listening_phras
 
 
 PACED = {"affection": "Луночка, спи", "warm": "Мне тоже", "echo": "Ответ на признание",
-         "comfort": "Можно тебя обнять?", "locations": "Где камень?"}
+         "comfort": "Можно тебя обнять?", "locations": "Где камень?", "desire": "Услышать или послушать?"}
 
 
 def load_voice(path, trial):
@@ -163,12 +163,19 @@ def collect_results(paths, trial):
 def echo_comparison(trial, runs):
     """Compare the same listener's targets, excluding repeated distractor clips."""
     locations = trial.get("study") == "locations"
-    yield "### Место по первому прослушиванию" if locations else "### Полный и короткий ответы"
+    desire = trial.get("study") == "desire"
+    yield {"locations": "### Место по первому прослушиванию",
+           "desire": "### Глагол по первому прослушиванию"}.get(trial.get("study"), "### Полный и короткий ответы")
     yield ""
     yield ("Засчитан верный выбор без повтора в самом задании, после знакомства со звучанием. "
-           "Сравниваем два ответа в одном прохождении. Повторяющиеся контрольные записи исключены.")
+           "Сравниваем две реплики в одном прохождении. Повторяющиеся контрольные записи исключены.")
     yield ""
-    if locations:
+    if desire:
+        yield ("А — вопрос без подсказки, Б — вариант из названия строки. "
+               "В первых шести строках каждая исходная запись участвует трижды. Складывать их нельзя.")
+        yield ""
+        yield "| Смысл и способ | Оба | Только А | Только Б | Ни один |"
+    elif locations:
         yield ("А — полная фраза, Б — способ из названия строки. У каждого ответа о воде "
                "одна и та же базовая запись А участвует в трёх строках. Складывать их нельзя.")
         yield ""
@@ -257,7 +264,9 @@ def render_report(trial, predictions, groups, voices, copies):
         yield f"## {label} · набор {index}"
         yield ""
         yield f"Идентификатор `{digest}`. Прохождений — {len(runs)}."
-        if familiarized and "training" in trial:
+        if familiarized and study == "desire":
+            yield "Шесть примеров для знакомства с голосом не входят в задания на распознавание."
+        elif familiarized and "training" in trial:
             yield "До проверки звучали только примеры с домом. Записи заданий при знакомстве не использовались."
         elif familiarized:
             yield "Перед проверкой участник мог услышать каждую фразу со смысловой подсказкой; написание не показывалось."
@@ -268,7 +277,7 @@ def render_report(trial, predictions, groups, voices, copies):
         yield ""
         yield "### Распознавание после знакомства со звучанием" if familiarized else "### Разборчивость"
         yield ""
-        if study == "locations":
+        if study in ("locations", "desire"):
             yield "Модель сливает одинаковые звуки внутри группы. Знак · обозначает сохранённую паузу."
             yield ""
         elif study in ("love", "conditions", "modal-time", "group-time", "quantifiers", *PACED):
@@ -278,7 +287,7 @@ def render_report(trial, predictions, groups, voices, copies):
         yield "| --- | --- | --- | ---: | ---: | ---: | ---: |"
         yield from recognition_rows(trial, predictions, runs)
         yield ""
-        if study in ("echo", "comfort", "locations"):
+        if study in ("echo", "comfort", "locations", "desire"):
             yield from echo_comparison(trial, runs)
         yield f"### {primary_label} и приятность"
         yield ""
@@ -309,6 +318,8 @@ def main():
                        help="проба «Общее время действий»")
     study.add_argument("--quantifiers", dest="study", action="store_const", const="quantifiers",
                        help="проба «Все или кто-то?»")
+    study.add_argument("--desire", dest="study", action="store_const", const="desire",
+                       help="проба «Услышать или послушать?»")
     study.add_argument("--locations", dest="study", action="store_const", const="locations",
                        help="проба «Где камень?»")
     study.add_argument("--comfort", dest="study", action="store_const", const="comfort",

@@ -126,6 +126,35 @@ def checkIndependent : IO Unit := do
   unless total == 8112 && shorter == 624 && saved == 720 do
     throw (IO.userError "independent counts")
 
+def checkClauseLink : IO Unit := do
+  let mut total := 0
+  let mut causes := 0
+  let mut contrasts := 0
+  let mut seen : Std.HashSet String := {}
+  for p in Syntax.Person.all do
+    for q in Syntax.Person.all do
+      for marker in ["риа","эна"] do
+        for first in [["ки","лу"],["ли","пи","ло","ну"]] do
+          for second in [["ли","ки"],["пи","ло","ну"],["но","лу"]] do
+            let full := [p.clearWord] ++ first ++ [",",marker,q.clearWord] ++ second
+            total := total+1
+            let some r := ClauseLink.parse false full | throw (IO.userError s!"not parsed {full}")
+            let cause := marker == "риа"
+            unless r.first.subject == p && r.second.subject == q && r.first.render == first &&
+                r.second.render == second && (r.link == .cause) == cause &&
+                ClauseLink.compact false full == full do throw (IO.userError s!"clause roles {full}")
+            let short := ClauseLink.compact true full
+            if short == full then continue
+            let expected := if cause then ["ран"] else ["нат",q.clearWord]
+            unless (!cause || p == q) && short == [p.clearWord] ++ first ++ [","] ++ expected ++ second &&
+                ClauseLink.parse true short == some r do throw (IO.userError s!"bad clause link {short}")
+            let key := Phonology.withoutSoundLength (String.join short)
+            if seen.contains key then throw (IO.userError s!"ambiguous clause link {short}")
+            seen := seen.insert key
+            if cause then causes := causes+1 else contrasts := contrasts+1
+  IO.println s!"clause links {causes} causes, {contrasts} contrasts of {total}"
+  unless total == 2028 && causes == 52 && contrasts == 234 do throw (IO.userError "clause link coverage")
+
 def checkPhaseJoin : IO Unit := do
   let mut total := 0
   let mut saved := 0
@@ -842,6 +871,7 @@ def main : IO Unit := do
   checkFinalManner
   checkHighDegree
   checkAfterIf
+  checkClauseLink
   checkPhaseJoin
   checkCompared
   checkReported

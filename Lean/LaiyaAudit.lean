@@ -126,6 +126,37 @@ def checkIndependent : IO Unit := do
   unless total == 8112 && shorter == 624 && saved == 720 do
     throw (IO.userError "independent counts")
 
+def checkAddressee : IO Unit := do
+  let mut seen : Std.HashMap String (List String) := {}
+  let mut total := 0
+  let mut saved := 0
+  for who in Syntax.Person.all do
+    for v in ["му","мит"] do
+      for n in Morphology.nounForms do
+        for neg in [[],["ли"]] do
+          for t in [[],["лу"]] do
+            for q in [false,true] do
+              total := total + 1
+              let base := ["и"] ++ neg ++ [v] ++ t ++ [n.word]
+              let long := Addressee.finish q (base ++ ["куа",who.clearWord])
+              let original := Addressee.full long
+              if who != .speaker && original.isNone then
+                throw (IO.userError s!"missing full recipient {long}")
+              let short := Addressee.compact long
+              if long == short then continue
+              let some r := Addressee.read short | throw (IO.userError s!"unsupported {short}")
+              unless original == some r && r.question == q && r.event.negative == !neg.isEmpty &&
+                  r.event.arguments == [.object (.nominal ⟨[],n⟩) false,
+                    .transfer .recipient (.person who)] &&
+                  Coordination.syllables short + 2 == Coordination.syllables long do
+                throw (IO.userError s!"argument change {short}")
+              let k := Phonology.withoutSoundLength (String.join short)
+              if let some prev := seen[k]? then throw (IO.userError s!"other reading {prev} / {long}")
+              seen := seen.insert k long
+              saved := saved + 1
+  IO.println s!"pronoun recipient {saved} of {total}"
+  unless total == 13728 && saved == 3520 do throw (IO.userError "recipient counts")
+
 def checkContrast : IO Unit := do
   let mut seen : Std.HashMap String (List String) := {}
   let mut tried := 0
@@ -714,6 +745,7 @@ def main : IO Unit := do
   checkFinalManner
   checkHighDegree
   checkAfterIf
+  checkAddressee
   checkContrast
   checkPluralInside
   checkIndependent

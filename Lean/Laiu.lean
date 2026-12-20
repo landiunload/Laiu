@@ -32,6 +32,7 @@ import Laiu.WhenClause
 import Laiu.IfClause
 import Laiu.AfterIf
 import Laiu.Reported
+import Laiu.SharedReport
 import Laiu.Compared
 import Laiu.PhaseJoin
 import Laiu.BoundOwner

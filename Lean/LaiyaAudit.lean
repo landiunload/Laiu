@@ -150,7 +150,55 @@ def checkWhen : IO Unit := do
   IO.println s!"when {total}, omitted {saved}"
   unless total == 10816 && saved == 832 do throw (IO.userError "when counts")
 
+-- A possible hope can be true even when the action is false here.
+private def hopeModel : EmotionalContent.Model Bool where
+  localModel w := {
+    noun := fun _ _ => False
+    groupedAction := fun _ => False
+    simplePredicate := fun _ _ _ => w = true
+    aspect := fun _ _ p => p
+    modal := fun _ _ p => p
+    phase := fun _ p => p
+    time := fun _ p => p
+    result := id }
+  reports _ _ v _ p := v = .hope ∧ p true
+
+example : (EmotionalContent.parseFinished ["и","мэу","пи","лу","а"]).map
+    EmotionalContent.Statement.render = some ["и","мэу","тэ","и","пи","лу","а","эт"] := by native_decide
+example : (match EmotionalContent.parseFinished ["и","мэу","ки","лу"] with
+    | some (.content h child) =>
+        (EmotionalContent.Statement.content h child).meaning hopeModel false ∧
+        ¬child.meaning hopeModel false
+    | _ => False) := by
+  exact ⟨⟨rfl, rfl⟩, Bool.false_ne_true⟩
+
+def checkHope : IO Unit := do
+  let mut total := 0
+  let mut shared := 0
+  for p in Syntax.Person.all do
+    for q in Syntax.Person.all do
+      for t in times do
+        for u in times do
+          for n in polarities do
+            for m in polarities do
+              let head := p.word :: (n ++ ["мэу"] ++ t)
+              let body := m ++ ["ки"] ++ u
+              let openFrame := head ++ ["тэ",q.word] ++ body
+              let full := openFrame ++ ["эт"]
+              let short := if p == q then head ++ body else openFrame
+              let some s := EmotionalContent.parse full | throw (IO.userError s!"hope {full}")
+              unless EmotionalContent.compact? s == some short &&
+                  EmotionalContent.parseFinished short == some s &&
+                  EmotionalContent.parseFinished openFrame == some s &&
+                  EmotionalContent.parseFinishedUtterance short == some (.assertion s) do
+                throw (IO.userError s!"hope mismatch {full} / {short}")
+              total := total + 1
+              if p == q then shared := shared + 1
+  IO.println s!"hope {total}, shared {shared}"
+  unless total == 10816 && shared == 832 do throw (IO.userError "hope counts")
+
 def main : IO Unit := do
+  checkHope
   checkWhen
   checkIndependent
   checkChains

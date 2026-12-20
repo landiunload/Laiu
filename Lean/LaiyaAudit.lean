@@ -126,6 +126,39 @@ def checkIndependent : IO Unit := do
   unless total == 8112 && shorter == 624 && saved == 720 do
     throw (IO.userError "independent counts")
 
+def checkAfterIf : IO Unit := do
+  let mut total := 0
+  let mut saved := 0
+  let mut seen : Std.HashMap (String × String) AfterIf.Reading := {}
+  for p in ["у","о","э"] do
+    for q in ["у","о","э"] do
+      for kind in ["им","ним"] do
+        for stance in [[], ["эли"], ["ли","эли"]] do
+          for n in polarities do
+            let first := [kind,p] ++ n ++ ["ки","ло",","] ++ stance ++ ["роки","лу"]
+            let some condition := IfClause.parse first | throw (IO.userError s!"bad condition {first}")
+            for m in polarities do
+              for t in times do
+                for v in ["ки","ру","роки"] do
+                  let full := [q] ++ m ++ [v] ++ t
+                  let some after := EmotionalContent.parse full | throw (IO.userError "bad movement")
+                  let expected : AfterIf.Reading := ⟨condition,after⟩
+                  let short := AfterIf.compact true first full
+                  unless short == (if p == q then full.tail else full) &&
+                      AfterIf.compact false first full == full do
+                    throw (IO.userError s!"unexpected subject {first} / {full}")
+                  for words in [full,short] do
+                    let key := (Phonology.withoutSoundLength (String.join first),
+                      Phonology.withoutSoundLength (String.join words))
+                    unless AfterIf.parse first words == some expected &&
+                        (seen[key]?.getD expected) == expected do
+                      throw (IO.userError s!"scope conflict {first} / {words}")
+                    seen := seen.insert key expected
+                  total := total + 1
+                  saved := saved + (Coordination.syllables full - Coordination.syllables short)
+  IO.println s!"after conditional {total}, omitted {saved}"
+  unless total == 2592 && saved == 864 do throw (IO.userError "conditional continuation counts")
+
 def checkHighDegree : IO Unit := do
   let mut seen : Std.HashMap String (List String) := {}
   let mut others : Std.HashSet String := {}
@@ -618,6 +651,7 @@ def main : IO Unit := do
   checkIf
   checkFinalManner
   checkHighDegree
+  checkAfterIf
   checkIndependent
   checkChains
   checkScopes

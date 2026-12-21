@@ -53,6 +53,7 @@ import Laiu.ExpressionHandover
 import Laiu.ExpressionJoint
 import Laiu.ExpressionMixture
 import Laiu.ExpressionPersons
+import Laiu.ExpressionPerspective
 import Laiu.ExpressionScope
 import Laiu.HighDegree
 import Laiu.Lexicon

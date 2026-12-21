@@ -86,6 +86,7 @@ import Laiu.ReferenceReview
 import Laiu.Repetitions
 import Laiu.RepeatQuestions
 import Laiu.Restriction
+import Laiu.RestrictionReview
 import Laiu.Script
 import Laiu.Shortening
 import Laiu.SpatialAnswers

@@ -74,6 +74,7 @@ import Laiu.PolarityAnswers
 import Laiu.Preference
 import Laiu.Pronunciation
 import Laiu.Pronouns
+import Laiu.PudNumbers
 import Laiu.Quantifiers
 import Laiu.QuestionSpeech
 import Laiu.References

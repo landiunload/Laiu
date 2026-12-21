@@ -241,7 +241,7 @@ private def hope : Feeling :=
 private def fear : Feeling := {hope with verb := .fear, strength := some .weak}
 private def original := Pair.mk .together hope fear
 
-private theorem mixed_read : parse mixed = some original := by native_decide
+private theorem mixed_read : parse mixed = some original := by rfl
 
 theorem mixed_meaning (m : Model W) (w : W) (a b : Span) :
     interpret m w (some a) (some b) mixed =

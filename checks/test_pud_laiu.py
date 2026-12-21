@@ -110,6 +110,15 @@ class Pilot(unittest.TestCase):
         digest = hashlib.sha256(("\n".join(archive) + "\n").encode()).hexdigest()
         self.assertEqual(digest, "6b522b285c60ed817612864685de022c7d8ddac5e63f82837e9b9fbc29dbd934")
 
+    def test_fourth_round(self):
+        rows = [r for r in pud.reviews(self.deck) if 21 <= r[0].position <= 30]
+        self.assertEqual([r[0].position for r in rows], list(range(21, 31)))
+        self.assertEqual(sum(r[0].beats for r in rows), 378)
+        self.assertEqual(sum(r[0].labels for r in rows), 13)
+        archive = pud.REVIEWS.read_text(encoding="utf-8-sig").splitlines()[40:50]
+        digest = hashlib.sha256(("\n".join(archive) + "\n").encode()).hexdigest()
+        self.assertEqual(digest, "226c6138dcd653557bf4c5e7bb1a838e9cab0c20432143c094e39f63f4e0ef00")
+
     def test_ability_must_not_sound_like_negation(self):
         from expression_persons import _profile
         form = self.deck["n01005024"].form

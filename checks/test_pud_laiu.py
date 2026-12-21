@@ -101,23 +101,26 @@ class Pilot(unittest.TestCase):
         self.assertEqual(hashlib.sha256(snapshot.encode()).hexdigest(),
                          "ba55bc32b2d0f319e851d7eac637012643424654dc71abd0f415135285e6a047")
 
-    def test_third_round(self):
-        rows = [r for r in pud.reviews(self.deck) if 11 <= r[0].position <= 20]
-        self.assertEqual([r[0].position for r in rows], list(range(11, 21)))
-        self.assertEqual(sum(r[0].beats for r in rows), 336)
-        self.assertEqual(sum(r[0].labels for r in rows), 9)
-        archive = pud.REVIEWS.read_text(encoding="utf-8-sig").splitlines()[30:40]
-        digest = hashlib.sha256(("\n".join(archive) + "\n").encode()).hexdigest()
-        self.assertEqual(digest, "6b522b285c60ed817612864685de022c7d8ddac5e63f82837e9b9fbc29dbd934")
-
-    def test_fourth_round(self):
-        rows = [r for r in pud.reviews(self.deck) if 21 <= r[0].position <= 30]
-        self.assertEqual([r[0].position for r in rows], list(range(21, 31)))
-        self.assertEqual(sum(r[0].beats for r in rows), 378)
-        self.assertEqual(sum(r[0].labels for r in rows), 13)
-        archive = pud.REVIEWS.read_text(encoding="utf-8-sig").splitlines()[40:50]
-        digest = hashlib.sha256(("\n".join(archive) + "\n").encode()).hexdigest()
-        self.assertEqual(digest, "226c6138dcd653557bf4c5e7bb1a838e9cab0c20432143c094e39f63f4e0ef00")
+    def test_sequential_readbacks(self):
+        # Append a block only after the independent readings are in.
+        archive = pud.REVIEWS.read_text(encoding="utf-8-sig").splitlines()
+        answers = list(pud.reviews(self.deck, require_all=True))
+        self.assertEqual(list(self.deck.values()), [r[0] for r in answers])
+        start = 29
+        for size, beats, labels, expected in [
+            (10, 336, 9, "6b522b285c60ed817612864685de022c7d8ddac5e63f82837e9b9fbc29dbd934"),
+            (10, 378, 13, "226c6138dcd653557bf4c5e7bb1a838e9cab0c20432143c094e39f63f4e0ef00"),
+            (10, 302, 14, "c1a1750ed640d41a4824f932276ffe90e3d9e8de9c6345fbfeabf34a13fe09c3"),
+        ]:
+            end = start + size
+            rows = answers[start:end]
+            self.assertEqual(tuple(r[0].position for r in rows), pud.ORDER[start:end])
+            self.assertEqual(sum(r[0].beats for r in rows), beats)
+            self.assertEqual(sum(r[0].labels for r in rows), labels)
+            text = "\n".join(archive[start+1:end+1]) + "\n"
+            self.assertEqual(hashlib.sha256(text.encode()).hexdigest(), expected)
+            start = end
+        self.assertEqual(start, len(answers))
 
     def test_ability_must_not_sound_like_negation(self):
         from expression_persons import _profile

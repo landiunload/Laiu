@@ -12,22 +12,29 @@ import json
 from check_docs import ROOT, read_trial_script, listening_fingerprint
 from test_listening import pcm_fixture
 cards = read_trial_script(ROOT / "Звучание" / "expr-cards.js", "laiuExpression")
-def fixture(group, draft=False, duplicate=False):
-    phrases = [v["text"] for item in cards if group == "all" or
-               (item["id"] in (1, 9, 11)) == (group == "core") for v in item["variants"]]
+edges = read_trial_script(ROOT / "Звучание" / "expr-edges.js", "laiuExpressionEdges")
+def fixture(group, draft=False, duplicate=False, pace=None):
+    phrases = [v["text"] for item in (edges if group == "edges" else cards)
+               if group in ("all", "edges") or (item["id"] in (1, 9, 11)) == (group == "core")
+               for v in item["variants"]]
     clips = phrases[:1] if draft else phrases
     audio = {s: pcm_fixture([0, i+400, 0], 48000) for i,s in enumerate(clips)}
     if duplicate:
         audio[clips[-1]] = audio[clips[0]]
-    return dict(version=1, phrases=phrases, audio=audio, audioSet=listening_fingerprint(audio, clips))
+    data = dict(version=1, phrases=phrases, audio=audio, audioSet=listening_fingerprint(audio, clips, pace))
+    if pace:
+        data["pace"] = pace
+    return data
 sets = {name:fixture(name) for name in ("core", "frames", "all")}
 sets.update(bad=fixture("core",duplicate=True), draft=fixture("core",draft=True))
-print(json.dumps(dict(cards=cards, sets=sets)))
+sets.update(natural=fixture("edges",pace="natural"), fast=fixture("edges",pace="fast"))
+print(json.dumps(dict(cards=cards+edges, sets=sets)))
 `], {cwd:resolve('checks'), encoding:'utf8'}));
 
 const browser = await chromium.launch({channel:'chrome', headless:true, args:['--mute-audio']});
 try {
-  for (const [block, width, series, count] of [['core',360,3,3], ['frames',1200,2,8], ['all',390,1,11]]) {
+  for (const [block, width, series, count, pace] of [['core',360,3,3], ['frames',1200,2,8],
+    ['all',390,1,11], ['edges',360,2,9,'natural'], ['edges',750,3,9,'fast']]) {
     const page = await browser.newPage({viewport:{width,height:800}});
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
@@ -64,7 +71,7 @@ try {
       return JSON.parse(Buffer.concat(chunks).toString('utf8'));
     };
     const layout = async () => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-    await page.goto(url + '?block=' + block);
+    await page.goto(url + '?block=' + block + (pace ? '&pace=' + pace : ''));
     await page.waitForSelector('#openBundle:enabled');
     assert.ok(await page.isDisabled('#start'));
     await layout();
@@ -90,7 +97,13 @@ try {
       await page.click('#backToIntro');
       assert.ok(await page.isDisabled('#start'));
     }
-    await upload(sets[block]);
+    if (pace) {
+      await upload(sets[pace === 'fast' ? 'natural' : 'fast']);
+      await page.waitForSelector('#openBundle:enabled');
+      assert.match(await page.innerText('#message'), /темп/);
+      assert.ok(await page.isDisabled('#start'));
+    }
+    await upload(sets[pace || block]);
     await page.waitForSelector('#start:enabled');
     await page.fill('#series',String(series));
     if (block === 'core') await page.selectOption('#condition', 'lesson');
@@ -150,7 +163,8 @@ try {
     }
     const result = await downloadResult();
     assert.equal(result.study, 'expr');
-    assert.equal(result.audioSet, sets[block].audioSet);
+    assert.equal(result.audioSet, sets[pace || block].audioSet);
+    assert.equal(result.pace, pace);
     assert.ok(!JSON.stringify(result).includes('data:audio'));
     assert.equal(result.completed, true);
     assert.equal(result.answers.length, count);

@@ -1,0 +1,242 @@
+import Laiu.NumberWords
+import Lean.Elab.Command
+
+/- PUD-01 · эксперимент. Проверяем числовые группы отдельно от разбора предложений.
+   Обычная сборка читает только TSV. Для независимой сверки с UD English-PUD r2.19
+   после checks/check_pud_lock.py задайте LAIU_PUD_ROOT и выполните из Lean
+   lake env lean Laiu/PudNumbers.lean. -/
+
+namespace Laiu.PudNumbers
+
+open NumberWords
+
+inductive Role where
+  | count | years | rank | year | ad | bc | october | percent | usd | gbp
+  deriving BEq, Repr
+
+structure Reading where
+  role : Role
+  value : Nat
+  approx : Bool
+  deriving BEq, Repr
+
+def Reading.quantity (r : Reading) : Quantity :=
+  match r.role with
+  | .rank | .year | .ad | .bc | .october => .ordinal (r.value - 1)
+  | .percent => .fraction r.value 99
+  | _ => .cardinal r.value
+
+/-- Роль берём из окружения группы. Порядок разрядов, границы блоков, ноль,
+    порядковые и дроби проверяет тот же NumberWords, что и вне корпуса. -/
+def readGroup (xs : List String) (approx : Bool) (after : List String) : Option Reading := do
+  match ← parseQuantity xs with
+  | .cardinal n =>
+    match after with
+    | "‹USD›" :: _ => some ⟨.usd, n, approx⟩
+    | "‹GBP›" :: _ => some ⟨.gbp, n, approx⟩
+    | "тумо" :: _ => some ⟨.years, n, approx⟩
+    | _ => some ⟨.count, n, approx⟩
+  | .ordinal i =>
+    match after with
+    | "тумо" :: "си" :: "топу" :: _ => some ⟨.bc, i+1, approx⟩
+    | "тумо" :: "си" :: "тису" :: _ => some ⟨.ad, i+1, approx⟩
+    | "тумо" :: _ => some ⟨.year, i+1, approx⟩
+    | "тум" :: "си" :: "тупа" :: _ => some ⟨.october, i+1, approx⟩
+    | _ => some ⟨.rank, i+1, approx⟩
+  | .fraction n 99 => some ⟨.percent, n, approx⟩
+  | .fraction .. => none
+
+theorem restore_group {xs after : List String} {approx : Bool} {r : Reading}
+    (h : readGroup xs approx after = some r) : spellQuantity r.quantity = xs := by
+  apply spell_parse_quantity
+  unfold readGroup at h
+  obtain ⟨q, parsed, h⟩ := Option.bind_eq_some_iff.mp h
+  split at h <;> try split at h
+  all_goals first | contradiction | cases h; exact parsed
+
+private def numericWords : List String :=
+  ["ит", "тэл", "па", "нэ"] ++ Morphology.digits ++ Morphology.higherNumericForms
+
+private def tokenize (s : String) : List String := Id.run do
+  let mut text := ""
+  for c in s.toList do
+    if ".,?!«»():;—".contains c then
+      text := ((text.push ' ').push c).push ' '
+    else
+      text := text.push c
+  return (text.splitToList Char.isWhitespace).filter (!·.isEmpty)
+
+/-- Берём всю непрерывную последовательность числовых слов. Если она некорректна,
+    нельзя принять её начало, а хвост отбросить или прочитать отдельно. -/
+def extract (s : String) : Except String (List Reading) := do
+  let words := (tokenize s).toArray
+  let mut readings := #[]
+  let mut start := 0
+  for i in [0:words.size + 1] do
+    let token := words.getD i ""
+    if token.any Char.isDigit then throw s!"ожидались слова Laiu, получено {token}"
+    if numericWords.contains token then continue
+    if start < i then
+      let xs := (words.extract start i).toList
+      let approx := start > 0 && words[start - 1]? == some "лэпо"
+      let some r := readGroup xs approx (words.extract i (i + 3)).toList
+        | throw s!"неподдержанная числовая группа {xs}"
+      readings := readings.push r
+    start := i + 1
+  return readings.toList
+
+/- Английская сторона использует только CoNLL-U. Разметка NUM недостаточна:
+   28th — NOUN, а в No. 1 у единицы стоит NumType=Card. -/
+
+private structure Token where
+  lemma : String
+  numeric : Bool
+  deriving Inhabited
+
+private def tokens (block : String) : Except String (Array Token) := do
+  let mut result := #[]
+  for line in block.splitOn "\n" do
+    if line.startsWith "#" || line.isEmpty then continue
+    let [id, form, lemma, pos, _, feats, _, _, _, _] := line.splitOn "\t"
+      | throw "повреждённая строка CoNLL-U"
+    if !id.isNat then continue  -- пропускаем диапазоны слов и пустые узлы UD
+    let numeric := pos == "NUM" || feats.contains "NumType=" || form.any Char.isDigit
+    result := result.push (⟨lemma.toLower, numeric⟩ : Token)
+  return result
+
+private def englishNumber (s : String) : Option Nat := do
+  if let some n := s.toNat? then return n
+  let small := ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight",
+    "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen",
+    "seventeen", "eighteen", "nineteen"]
+  if let some n := small.idxOf? s then return n
+  let tens := ["twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"]
+  return 10 * ((← tens.idxOf? s) + 2)
+
+private def scale : String → Nat
+  | "hundred" => 100
+  | "thousand" => 1000
+  | "million" => 1000000
+  | "billion" => 1000000000
+  | _ => 1
+
+private def english (ts : Array Token) : Except String (List Reading) := do
+  let word := fun i => (ts.getD i default).lemma
+  let mut readings := #[]
+  let mut consumed := 0
+  for t in ts, i in [0:ts.size] do
+    if i < consumed || !t.numeric then continue
+    let prev := if i > 0 then word (i-1) else ""
+    let next := word (i+1)
+    let factor := scale next
+    let ordinal := t.lemma.any Char.isDigit &&
+      ["st", "nd", "rd", "th"].contains (t.lemma.takeEnd 2).toString
+    let some n := englishNumber (if ordinal then (t.lemma.dropEnd 2).toString else t.lemma)
+      | throw s!"неподдержанное числительное en_pud {t.lemma}"
+    if factor > 1 then consumed := i+2
+    let role : Role :=
+      if prev == "$" then .usd
+      else if prev == "£" then .gbp
+      else if next == "%" then .percent
+      else if ordinal && next == "of" && word (i+2) == "october" then .october
+      else if prev == "no." || ordinal then .rank
+      else if next == "year" then .years
+      else if next == "bc" then .bc
+      else if next == "ad" then .ad
+      else if prev == "in" && n >= 1000 && n < 10000 then .year
+      else .count
+    readings := readings.push (⟨role, n * factor, prev == "around" || prev == "about"⟩ : Reading)
+  return readings.toList
+
+/-- Год может перейти в начало фразы. Внутри одной роли сохраняем порядок и
+    кратность, чтобы перестановка двух дат или двух сумм не прошла проверку. -/
+def agree (xs ys : List Reading) : Bool :=
+  (xs ++ ys).all fun r =>
+    xs.filter (·.role == r.role) == ys.filter (·.role == r.role)
+
+private def pilot := (List.range 20).map (fun i => 1 + 50 * i)
+private def positions := pilot ++ ((List.range 1000).map Nat.succ).filter (!pilot.contains ·)
+
+private structure Row where
+  position : Nat
+  sentId : String
+  readings : List Reading
+
+private def rows (tsv : String) : Except String (Array Row) := do
+  let "position\tsent_id\tform" :: lines := tsv.crlfToLf.trimAsciiEnd.toString.splitOn "\n"
+    | throw "неверный заголовок pud-laiu.tsv"
+  if lines.length < pilot.length || lines.length > positions.length then
+    throw s!"неверное число строк pud-laiu.tsv {lines.length}"
+  let mut result := #[]
+  let mut seen : Std.HashSet String := {}
+  for line in lines, pos in positions do
+    let [p, id, text] := line.splitOn "\t" | throw s!"неверный формат позиции {pos}"
+    if p != toString pos || id.isEmpty || seen.contains id || text.trimAscii.isEmpty then
+      throw s!"нарушен порядок, повтор ID или пустое поле в позиции {pos}"
+    seen := seen.insert id
+    let readings ← (extract text).mapError fun e => s!"{pos} {id} — {e}"
+    result := result.push (⟨pos, id, readings⟩ : Row)
+  return result
+
+private def compareSource (data : Array Row) (conllu : String) : Except String Unit := do
+  let blocks := (conllu.crlfToLf.trimAsciiEnd.toString.splitOn "\n\n").toArray
+  if blocks.size != positions.length then throw s!"в en_pud {blocks.size} предложений"
+  for row in data do
+    let label := s!"{row.position} {row.sentId}"
+    let some block := blocks[row.position - 1]? | throw s!"нет позиции {label}"
+    if !(block.splitOn "\n").contains ("# sent_id = " ++ row.sentId) then
+      throw s!"позиция не совпадает с en_pud {label}"
+    let expected ← ((tokens block).bind english).mapError fun e => s!"{label} — {e}"
+    unless agree row.readings expected do
+      throw s!"{label} — Laiu {repr row.readings}, en_pud {repr expected}"
+
+private def corpus := include_str "../../Корпус/pud-laiu.tsv"
+
+open Lean Elab Command in
+run_cmd
+  let data ← match rows corpus with
+    | .error e => throwError "pud-laiu.tsv — {e}"
+    | .ok data => pure data
+  let n := data.foldl (fun acc r => acc + r.readings.length) 0
+  let nonempty := data.filter (!·.readings.isEmpty)
+  let root? ← IO.getEnv "LAIU_PUD_ROOT"
+  if let some root := root? then
+    if root.trimAscii.isEmpty then throwError "пустой путь LAIU_PUD_ROOT"
+    let path := System.FilePath.mk root / "UD_English-PUD" / "en_pud-ud-test.conllu"
+    let source ← IO.FS.readFile path
+    if let .error e := compareSource data source then throwError "{e}"
+  -- Защита от одновременного пропуска чисел с обеих сторон. Новые строки
+  -- участвуют в сверке, но не меняют контрольные объёмы первого пилота.
+  let initial := data.extract 0 pilot.length
+  unless initial.foldl (fun acc r => acc + r.readings.length) 0 == 17 &&
+      (initial.filter (!·.readings.isEmpty)).size == 11 do
+    throwError "изменилось количество чисел в пилоте. Проверьте с LAIU_PUD_ROOT"
+  if root?.isSome then
+    logInfo m!"PUD · Laiu и en_pud, совпало {n} чисел в {nonempty.size} из {data.size} строк"
+  else
+    logInfo m!"PUD · Laiu, {n} чисел в {nonempty.size} из {data.size} строк. Для сверки задайте LAIU_PUD_ROOT."
+
+-- Независимые примеры и контрпримеры вне переводов.
+#guard (extract "лэпо ит катими кати тумо си топу.").toOption ==
+  some [⟨.bc, 101, true⟩]
+#guard (extract "(кити тэл катими), кати па кити ‹USD›.").toOption ==
+  some [⟨.percent, 2, false⟩, ⟨.usd, 10000002, false⟩]
+#guard (extract "ит кати, кати тумо.").toOption ==
+  some [⟨.rank, 1, false⟩, ⟨.years, 1, false⟩]
+#guard (extract "тэ кати катим эт").toOption == none
+#guard (extract "ит нэ тумо").toOption == none
+#guard (extract "кати па па нэ ‹USD›").toOption == none
+#guard (extract "кити тэл нэ").toOption == none
+#guard (english #[⟨"$", false⟩, ⟨"7", true⟩, ⟨"billion", true⟩]).toOption ==
+  some [⟨.usd, 7000000000, false⟩]
+#guard (english #[⟨"no.", false⟩, ⟨"2", true⟩]).toOption == some [⟨.rank, 2, false⟩]
+#guard (english #[⟨"1st", true⟩, ⟨"of", false⟩, ⟨"october", false⟩]).toOption ==
+  some [⟨.october, 1, false⟩]
+#guard (english #[⟨"unknown", true⟩]).toOption == none
+#guard !agree [⟨.count, 1, false⟩] [⟨.rank, 1, false⟩]
+#guard !agree [⟨.bc, 1, false⟩] [⟨.ad, 1, false⟩]
+#guard !agree [⟨.years, 17, true⟩] [⟨.years, 17, false⟩]
+#guard !agree [⟨.gbp, 2, false⟩, ⟨.gbp, 3, false⟩] [⟨.gbp, 3, false⟩, ⟨.gbp, 2, false⟩]
+#guard !agree [] [⟨.percent, 1, false⟩]
+
+end Laiu.PudNumbers

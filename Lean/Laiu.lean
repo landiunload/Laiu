@@ -46,6 +46,7 @@ import Laiu.PluralInside
 import Laiu.FinalManner
 import Laiu.EventTime
 import Laiu.Expression
+import Laiu.ExpressionAnalogy
 import Laiu.ExpressionContext
 import Laiu.ExpressionFrames
 import Laiu.ExpressionHandover

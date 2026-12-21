@@ -13,6 +13,8 @@ open NumberWords
 inductive Role where
   | count | multiples | years | minutes | rank | grade | year | ad | bc | october | percent | usd | gbp
   | weeks | designation (name : String)
+  | nextYears | days | months | celsius | belowCelsius | abovePercent
+  | degreeFraction (denominatorMinusOne : Nat)
   deriving BEq, Repr
 
 structure Reading where
@@ -24,7 +26,8 @@ structure Reading where
 def Reading.quantity (r : Reading) : Quantity :=
   match r.role with
   | .rank | .grade | .year | .ad | .bc | .october => .ordinal (r.value - 1)
-  | .percent => .fraction r.value 99
+  | .percent | .abovePercent => .fraction r.value 99
+  | .degreeFraction d => .fraction r.value d
   | _ => .cardinal r.value
 
 /-- Роль берём из окружения группы. Порядок разрядов, границы блоков, ноль,
@@ -38,6 +41,10 @@ def readGroup (xs : List String) (approx : Bool) (after : List String) : Option 
     | "тумо" :: _ => some ⟨.years, n, approx⟩
     | "тилис" :: _ => some ⟨.minutes, n, approx⟩
     | "тумэр" :: _ => some ⟨.weeks, n, approx⟩
+    | "тум" :: _ => some ⟨.days, n, approx⟩
+    | "нулэс" :: _ => some ⟨.months, n, approx⟩
+    | "тубил" :: "‹Celsius›" :: _ => some ⟨.celsius, n, approx⟩
+    | "лурэ" :: "тумо" :: _ => some ⟨.nextYears, n, approx⟩
     | _ => some ⟨.count, n, approx⟩
   | .ordinal i =>
     match after with
@@ -47,8 +54,10 @@ def readGroup (xs : List String) (approx : Bool) (after : List String) : Option 
     | "тум" :: "си" :: "тупа" :: _ => some ⟨.october, i+1, approx⟩
     | "тутон" :: _ => some ⟨.grade, i+1, approx⟩
     | _ => some ⟨.rank, i+1, approx⟩
-  | .fraction n 99 => some ⟨.percent, n, approx⟩
-  | .fraction .. => none
+  | .fraction n d =>
+    match after with
+    | "тубил" :: _ => some ⟨.degreeFraction d, n, approx⟩
+    | _ => if d == 99 then some ⟨.percent, n, approx⟩ else none
 
 theorem restore_group {xs after : List String} {approx : Bool} {r : Reading}
     (h : readGroup xs approx after = some r) : spellQuantity r.quantity = xs := by
@@ -56,7 +65,8 @@ theorem restore_group {xs after : List String} {approx : Bool} {r : Reading}
   unfold readGroup at h
   obtain ⟨q, parsed, h⟩ := Option.bind_eq_some_iff.mp h
   split at h <;> try split at h
-  all_goals first | contradiction | cases h; exact parsed
+  all_goals try split at h <;> simp_all only [beq_iff_eq]
+  all_goals first | contradiction | cases h; first | exact parsed | rfl
 
 private def numericWords : List String :=
   ["ит", "тэл", "па", "нэ"] ++ Morphology.digits ++ Morphology.higherNumericForms
@@ -91,6 +101,10 @@ def extract (s : String) : Except String (List Reading) := do
         unless r.role == .count && [100,1000,1000000].contains r.value do
           throw "неподдержанное неопределённое количество"
         readings := readings.push {r with role := .multiples}
+      else if prev == "ни" && r.role == .celsius then
+        readings := readings.push {r with role := .belowCelsius}
+      else if prev == "бо" && r.role == .percent then
+        readings := readings.push {r with role := .abovePercent}
       else if r.role == .count && prev.startsWith "‹" && prev.endsWith "›" then
         let label := ((prev.drop 1).dropEnd 1).toString.toLower
         readings := readings.push {r with role := .designation label}
@@ -160,24 +174,44 @@ private def scale : String → Nat
   | "billion" => 1000000000
   | _ => 1
 
+-- Normalize a decimal without a floating-point conversion.
+private def decimal (s : String) : Option (Nat × Nat) := do
+  let [whole,part] := s.splitOn "." | none
+  guard (part.length ≤ 24)
+  let denominator := 10 ^ part.length
+  let numerator := (← whole.toNat?) * denominator + (← part.toNat?)
+  let g := Nat.gcd numerator denominator
+  return (numerator / g, denominator / g)
+
 -- Exact conversion only. No rounding to the nearest whole unit.
 private def scaled (s : String) (factor : Nat) : Option Nat := do
   if let some n := englishNumber s then return n * factor
-  let [whole,part] := s.splitOn "." | none
-  guard (factor > 1 && part.length ≤ 24)
-  let denominator := 10 ^ part.length
-  let tail := (← part.toNat?) * factor
-  guard (tail % denominator == 0)
-  return (← whole.toNat?) * factor + tail / denominator
+  let (n,d) ← decimal s
+  guard (factor > 1 && factor % d == 0)
+  return n * (factor / d)
 
 private def english (ts : Array Token) : Except String (List Reading) := do
   let word := fun i => (ts.getD i default).lemma
   let mut readings := #[]
   let mut consumed := 0
   for t in ts, i in [0:ts.size] do
-    if i < consumed || !t.numeric then continue
+    if i < consumed then continue
     let prev := if i > 0 then word (i-1) else ""
     let next := word (i+1)
+    if t.lemma == "decade" && prev == "next" then
+      readings := readings.push (⟨.nextYears, 10, false⟩ : Reading)
+      continue
+    if !t.numeric then continue
+    if t.lemma == "once" && next == "again" then continue  -- lexical repetition
+    if t.lemma.endsWith "c" && (t.lemma.dropEnd 1).toString.isNat then
+      let some n := (t.lemma.dropEnd 1).toString.toNat? | throw "температура"
+      let kind := if prev == "under" then Role.belowCelsius else .celsius
+      readings := readings.push (⟨kind,n,false⟩ : Reading)
+      continue
+    if next == "-" && word (i+2) == "degree" then
+      let some (n,d+1) := decimal t.lemma | throw "ожидались дробные градусы"
+      readings := readings.push (⟨.degreeFraction d,n,false⟩ : Reading)
+      continue
     if t.annotation == .multiple then
       readings := readings.push (⟨.multiples, scale t.lemma, false⟩ : Reading)
       continue
@@ -199,12 +233,15 @@ private def english (ts : Array Token) : Except String (List Reading) := do
     let role : Role :=
       if prev == "$" then .usd
       else if prev == "£" then .gbp
-      else if next == "%" || next == "percent" then .percent
-      else if ordinal && next == "of" && word (i+2) == "october" then .october
+      else if next == "%" || next == "percent" then
+        if prev == "over" then .abovePercent else .percent
+      else if next == "october" || (ordinal && next == "of" && word (i+2) == "october") then .october
       else if prev == "grade" then .grade
       else if prev == "no." || ordinal then .rank
       else if next == "year" || (next == "-" && word (i+2) == "year") then .years
       else if next == "week" || (next == "-" && word (i+2) == "week") then .weeks
+      else if next == "day" then .days
+      else if next == "month" then .months
       else if next == "minute" then .minutes
       else if next == "bc" then .bc
       else if next == "ad" then .ad
@@ -327,6 +364,15 @@ run_cmd
 #guard scaled "3.7.1" 1000 == none
 #guard scaled "103.7" 1000000 == some 103700000
 #guard scaled "103.07" 1000000 == some 103070000
+#guard decimal "1.50" == some (3,2)
+#guard decimal "0.07" == some (7,100)
+#guard (extract "бо иким тэл катими виу.").toOption == some [⟨.abovePercent,70,false⟩]
+#guard (extract "бо иким ики тэл катими виу.").toOption == some [⟨.abovePercent,77,false⟩]
+#guard (extract "ни кити тубил ‹Celsius›.").toOption == some [⟨.belowCelsius,2,false⟩]
+#guard (extract "коти тэл кити тубил.").toOption == some [⟨.degreeFraction 1,3,false⟩]
+#guard !agree [⟨.abovePercent,70,false⟩] [⟨.abovePercent,77,false⟩]
+#guard !agree [⟨.abovePercent,70,false⟩] [⟨.percent,70,false⟩]
+#guard !agree [⟨.belowCelsius,2,false⟩] [⟨.celsius,2,false⟩]
 #guard !agree [⟨.grade, 4, false⟩] [⟨.rank, 4, false⟩]
 #guard !agree [⟨.minutes, 4, true⟩] [⟨.count, 4, true⟩]
 #guard (annotated "i" "Person=1").toOption == some .ordinary

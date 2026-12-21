@@ -11,7 +11,7 @@ namespace Laiu.PudNumbers
 open NumberWords
 
 inductive Role where
-  | count | years | rank | year | ad | bc | october | percent | usd | gbp
+  | count | years | minutes | rank | grade | year | ad | bc | october | percent | usd | gbp
   deriving BEq, Repr
 
 structure Reading where
@@ -22,7 +22,7 @@ structure Reading where
 
 def Reading.quantity (r : Reading) : Quantity :=
   match r.role with
-  | .rank | .year | .ad | .bc | .october => .ordinal (r.value - 1)
+  | .rank | .grade | .year | .ad | .bc | .october => .ordinal (r.value - 1)
   | .percent => .fraction r.value 99
   | _ => .cardinal r.value
 
@@ -35,6 +35,7 @@ def readGroup (xs : List String) (approx : Bool) (after : List String) : Option 
     | "‹USD›" :: _ => some ⟨.usd, n, approx⟩
     | "‹GBP›" :: _ => some ⟨.gbp, n, approx⟩
     | "тумо" :: _ => some ⟨.years, n, approx⟩
+    | "тилис" :: _ => some ⟨.minutes, n, approx⟩
     | _ => some ⟨.count, n, approx⟩
   | .ordinal i =>
     match after with
@@ -42,6 +43,7 @@ def readGroup (xs : List String) (approx : Bool) (after : List String) : Option 
     | "тумо" :: "си" :: "тису" :: _ => some ⟨.ad, i+1, approx⟩
     | "тумо" :: _ => some ⟨.year, i+1, approx⟩
     | "тум" :: "си" :: "тупа" :: _ => some ⟨.october, i+1, approx⟩
+    | "тутон" :: _ => some ⟨.grade, i+1, approx⟩
     | _ => some ⟨.rank, i+1, approx⟩
   | .fraction n 99 => some ⟨.percent, n, approx⟩
   | .fraction .. => none
@@ -120,6 +122,16 @@ private def scale : String → Nat
   | "billion" => 1000000000
   | _ => 1
 
+-- Exact conversion only. No rounding to the nearest whole unit.
+private def scaled (s : String) (factor : Nat) : Option Nat := do
+  if let some n := englishNumber s then return n * factor
+  let [whole,part] := s.splitOn "." | none
+  guard (factor > 1 && part.length ≤ 24)
+  let denominator := 10 ^ part.length
+  let tail := (← part.toNat?) * factor
+  guard (tail % denominator == 0)
+  return (← whole.toNat?) * factor + tail / denominator
+
 private def english (ts : Array Token) : Except String (List Reading) := do
   let word := fun i => (ts.getD i default).lemma
   let mut readings := #[]
@@ -131,21 +143,23 @@ private def english (ts : Array Token) : Except String (List Reading) := do
     let factor := scale next
     let ordinal := t.lemma.any Char.isDigit &&
       ["st", "nd", "rd", "th"].contains (t.lemma.takeEnd 2).toString
-    let some n := englishNumber (if ordinal then (t.lemma.dropEnd 2).toString else t.lemma)
+    let some n := scaled (if ordinal then (t.lemma.dropEnd 2).toString else t.lemma) factor
       | throw s!"неподдержанное числительное en_pud {t.lemma}"
     if factor > 1 then consumed := i+2
     let role : Role :=
       if prev == "$" then .usd
       else if prev == "£" then .gbp
-      else if next == "%" then .percent
+      else if next == "%" || next == "percent" then .percent
       else if ordinal && next == "of" && word (i+2) == "october" then .october
+      else if prev == "grade" then .grade
       else if prev == "no." || ordinal then .rank
       else if next == "year" then .years
+      else if next == "minute" then .minutes
       else if next == "bc" then .bc
       else if next == "ad" then .ad
       else if prev == "in" && n >= 1000 && n < 10000 then .year
       else .count
-    readings := readings.push (⟨role, n * factor, prev == "around" || prev == "about"⟩ : Reading)
+    readings := readings.push (⟨role, n, prev == "around" || prev == "about"⟩ : Reading)
   return readings.toList
 
 /-- Год может перейти в начало фразы. Внутри одной роли сохраняем порядок и
@@ -255,6 +269,15 @@ run_cmd
 #guard (english #[⟨"1st", true⟩, ⟨"of", false⟩, ⟨"october", false⟩]).toOption ==
   some [⟨.october, 1, false⟩]
 #guard (english #[⟨"unknown", true⟩]).toOption == none
+#guard scaled "0.001" 1000 == some 1
+#guard (english #[⟨"7", true⟩, ⟨"percent", false⟩]).toOption ==
+  some [⟨.percent, 7, false⟩]
+#guard scaled "3.007" 100 == none
+#guard scaled "3.7.1" 1000 == none
+#guard scaled "103.7" 1000000 == some 103700000
+#guard scaled "103.07" 1000000 == some 103070000
+#guard !agree [⟨.grade, 4, false⟩] [⟨.rank, 4, false⟩]
+#guard !agree [⟨.minutes, 4, true⟩] [⟨.count, 4, true⟩]
 #guard !agree [⟨.count, 1, false⟩] [⟨.rank, 1, false⟩]
 #guard !agree [⟨.bc, 1, false⟩] [⟨.ad, 1, false⟩]
 #guard !agree [⟨.years, 17, true⟩] [⟨.years, 17, false⟩]

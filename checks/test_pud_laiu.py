@@ -101,6 +101,23 @@ class Pilot(unittest.TestCase):
         self.assertEqual(hashlib.sha256(snapshot.encode()).hexdigest(),
                          "ba55bc32b2d0f319e851d7eac637012643424654dc71abd0f415135285e6a047")
 
+    def test_third_round(self):
+        rows = [r for r in pud.reviews(self.deck) if 11 <= r[0].position <= 20]
+        self.assertEqual([r[0].position for r in rows], list(range(11, 21)))
+        self.assertEqual(sum(r[0].beats for r in rows), 336)
+        self.assertEqual(sum(r[0].labels for r in rows), 9)
+        archive = pud.REVIEWS.read_text(encoding="utf-8-sig").splitlines()[30:40]
+        digest = hashlib.sha256(("\n".join(archive) + "\n").encode()).hexdigest()
+        self.assertEqual(digest, "6b522b285c60ed817612864685de022c7d8ddac5e63f82837e9b9fbc29dbd934")
+
+    def test_ability_must_not_sound_like_negation(self):
+        from expression_persons import _profile
+        form = self.deck["n01005024"].form
+        self.assertIn("лип лэ пум", form)
+        negative = form.replace("лип лэ", "ли")
+        self.assertEqual(_profile(form.replace("лип лэ", "лип")), _profile(negative))
+        self.assertNotEqual(_profile(form), _profile(negative))
+
     def test_changed_card_invalidates_old_answer(self):
         initial = pud.EDITS.read_text(encoding="utf-8-sig")
         for bad in (initial + initial.splitlines()[1],

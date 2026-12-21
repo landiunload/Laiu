@@ -50,6 +50,7 @@ import Laiu.ExpressionContext
 import Laiu.ExpressionFrames
 import Laiu.ExpressionJoint
 import Laiu.ExpressionPersons
+import Laiu.ExpressionScope
 import Laiu.HighDegree
 import Laiu.Lexicon
 import Laiu.GroupRestriction

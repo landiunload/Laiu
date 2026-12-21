@@ -7,7 +7,7 @@ from expression_persons import PEOPLE, normalize_word, person_word
 CLOCKS = ("ло", "лэ", "лу")
 JOINT = ("мэу", "нэм", "та", "ро", "тим", "ра")
 STRENGTH = ("ааму", "ооу")
-ATTITUDES = JOINT + ("мэло", "ми", "рис", "тэпо", "мэти")
+ATTITUDES = JOINT + ("мэло", "ми", "рис", "тэпо", "мэти", "мит")
 ACTIONS = ("роки", "ки", "ру", "но", "вэри")
 NAMES = ("лэмир", "лэрин")
 LIMIT = 256

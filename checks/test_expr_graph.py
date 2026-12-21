@@ -14,6 +14,7 @@ class GraphTest(unittest.TestCase):
 
     def test_speech(self):
         texts = [s for pair in CARDS for s in pair] + [
+            "о мит ло тэ у та тэ а ки лу эт эт",
             "ии лэ ро на тим тэ ааа ки лу эт", "а ми тэ и но на и но эт",
             "и лэ мэу на нэм тэ а лэ та на ро тэ и ру ло эт эт",
             "и ми тэ тэ и но на у ки эт эна о ру лу эт",

@@ -1,7 +1,9 @@
 import io
+import re
 import unittest
+from dataclasses import replace
 
-from dialogue_release import (CANDIDATES, DIALOGUES, blind, build, compare, costs,
+from dialogue_release import (ARCHIVE, CANDIDATES, DIALOGUES, blind, build, compare, costs,
                               fingerprint, polar, report)
 from sense_frequency import TOKEN, dialogues
 
@@ -29,6 +31,45 @@ class DialogueReleaseTest(unittest.TestCase):
         candidate = (TOKEN.findall(turn) for pair in self.deck for turn in (pair.a, pair.b))
         self.assertEqual(costs(source), (696, 849, 1650))
         self.assertEqual(costs(candidate), (725, 885, 1711))
+
+    def test_archived_paraphrases(self):
+        text = ARCHIVE.read_text(encoding="utf-8-sig")
+        results = compare(self.deck, io.StringIO(text), archive=True)
+        self.assertEqual(set(results), {pair.code for pair in self.deck})
+        self.assertEqual(results[self.deck[59].code][1], "Я перестаю бояться.")
+        changed = [replace(self.deck[0], a="и ки."), *self.deck[1:]]
+        with self.assertRaises(ValueError):
+            compare(changed, io.StringIO(text), archive=True)
+        lines = text.splitlines()
+        swapped = lines.copy()
+        one, two = (line.split("\t", 1) for line in lines[1:3])
+        swapped[1], swapped[2] = one[0] + "\t" + two[1], two[0] + "\t" + one[1]
+        with self.assertRaises(ValueError):
+            compare(self.deck, io.StringIO("\n".join(swapped)), archive=True)
+        shuffled = "\n".join([lines[0], *reversed(lines[1:])])
+        self.assertEqual(compare(self.deck, io.StringIO(shuffled), archive=True), results)
+        for invalid in (lines[1:], lines[:-1], lines + [lines[1]],
+                        [lines[0], lines[1].split("\t")[0] + "\t\t ", *lines[2:]]):
+            with self.assertRaises(ValueError):
+                compare(self.deck, io.StringIO("\n".join(invalid)), archive=True)
+        with self.assertRaises(ValueError):
+            compare(self.deck, io.StringIO(text))
+
+    def test_review_labels(self):
+        review = CANDIDATES.with_name("Сверка диалогов.md").read_text(encoding="utf-8-sig")
+        with ARCHIVE.open(encoding="utf-8-sig") as file:
+            readings = compare(self.deck, file, archive=True)
+        changed = {f"{p.number:03d}{side}" for p in self.deck
+                   for side, source, answer in zip("АБ", (p.ru_a, p.ru_b), readings[p.code], strict=True)
+                   if source != answer}
+        self.assertEqual(len(changed), 104)
+        rows = re.findall(r"^\| ([А-Яа-яёЁ ]+) \| (\d+) \| ([0-9АБ ]+) \|$", review, re.M)
+        self.assertEqual(len({name for name, _, _ in rows}), 7)
+        labels = []
+        for name, count, turns in rows:
+            self.assertEqual(len(turns.split()), int(count), name)
+            labels.extend(turns.split())
+        self.assertCountEqual(labels, changed)
 
     def test_closed_turn(self):
         for number, expected in {

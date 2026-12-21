@@ -8,8 +8,11 @@ from pathlib import Path
 from sense_frequency import DIALOGUES, TOKEN, VOWELS, dialogues, inventory
 
 CANDIDATES = DIALOGUES.with_name("Диалоги 1.0.md")
+ARCHIVE = DIALOGUES.with_name("dialogue-back-52bf8e3.tsv")
+ARCHIVE_SHA256 = "f45378b079576444902460018e75a0789ab557aec9b438c34bc776a07ca939cb"
 SIDES = "АБ"
 COLUMNS = "Код\tLaiu А\tLaiu Б\tПересказ А\tПересказ Б"
+ARCHIVE_COLUMNS = "Код\tПересказ А\tПересказ Б"
 WORD = r"[аэиоупбтквсмнрл]+"
 FORM = re.compile(rf"{WORD}(?:[,.!?]? {WORD})*[.!?]")
 SWAP = {"и": "а", "а": "и", "сули": "сула", "сула": "сули"}
@@ -155,25 +158,34 @@ def blind(deck):
     return "\n".join([COLUMNS, *sorted(rows)])
 
 
-def compare(deck, stream):
-    """Validate a TSV and return both paraphrases for a separate human review."""
-    if next(stream, "").rstrip("\r\n") != COLUMNS:
+def compare(deck, stream, *, archive=False):
+    """Only the fixed archive omits the original turns, which determine pair.code."""
+    header = ARCHIVE_COLUMNS if archive else COLUMNS
+    if next(stream, "").rstrip("\r\n") != header:
         raise ValueError("Неверные столбцы TSV")
     expected = {p.code: p for p in deck}
+    if len(expected) != len(deck):
+        raise ValueError("Повтор кода исходной пары")
     readings = {}
     for i, row in enumerate(stream, 2):
         fields = row.rstrip("\r\n").split("\t")
-        if len(fields) != 5:
+        if len(fields) != (3 if archive else 5):
             raise ValueError(f"Неверное число полей в строке {i}")
-        code, a, b, first, second = fields
+        code, *utterances, first, second = fields
         pair = expected.pop(code, None)
-        if not pair or (a, b) != (pair.a, pair.b):
+        if not pair or (not archive and utterances != [pair.a, pair.b]):
             raise ValueError(f"Изменённая или повторная пара в строке {i}")
         if any(not s.strip() or not s.isprintable() for s in (first, second)):
             raise ValueError(f"Проверьте оба пересказа в строке {i}")
         readings[code] = first, second
     if expected:
         raise ValueError(f"Не хватает пар — {len(expected)}")
+    if archive:
+        # A code identifies the stimulus. Pin its answers too, independent of row order.
+        rows = ("\t".join((code, *readings[code])) for code in sorted(readings))
+        snapshot = "\n".join([header, *rows, ""])
+        if hashlib.sha256(snapshot.encode()).hexdigest() != ARCHIVE_SHA256:
+            raise ValueError("Изменены сохранённые пересказы или их соответствие кодам")
     return readings
 
 
@@ -185,6 +197,7 @@ def main():
     modes.add_argument("--scene", type=int, help="одна сцена от 001 до 100")
     modes.add_argument("--blind", action="store_true", help="TSV без ответов и номеров")
     modes.add_argument("--compare", type=Path, help="показать пересказы из TSV рядом с ключом")
+    modes.add_argument("--archive", action="store_true", help="сверить сохранённые пересказы 52bf8e3")
     args = parser.parse_args()
     deck = build()
     if args.cost:
@@ -201,10 +214,11 @@ def main():
             parser.error("Номер сцены вне диапазона")
         deck = [deck[args.scene - 1]]
     readings = None
-    if args.compare:
+    if args.compare or args.archive:
         try:
-            with args.compare.open(encoding="utf-8-sig") as file:
-                readings = compare(deck, file)
+            path = ARCHIVE if args.archive else args.compare
+            with path.open(encoding="utf-8-sig") as file:
+                readings = compare(deck, file, archive=args.archive)
         except (OSError, ValueError) as error:
             parser.error(str(error))
     print("Эксперимент · решение о точности принимает проверяющий")

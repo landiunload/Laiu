@@ -50,6 +50,7 @@ import Laiu.ExpressionAnalogy
 import Laiu.ExpressionContext
 import Laiu.ExpressionFrames
 import Laiu.ExpressionHandover
+import Laiu.ExpressionHearing
 import Laiu.ExpressionJoint
 import Laiu.ExpressionMixture
 import Laiu.ExpressionPersons

@@ -7,6 +7,7 @@
   <title>Как звучит мысль · Laiu</title>
   <script defer src="recording.js"></script>
   <script defer src="expr-cards.js"></script>
+  <script defer src="expr-edges.js"></script>
   <script defer src="expr-listening.js"></script>
   <style>
     :root {
@@ -82,9 +83,15 @@
     </header>
     <section id="intro">
       <nav aria-label="Набор фраз">
-        <a href="?block=all" id="all">Все темы</a>
+        <a href="?block=all" id="all">Первые 11 тем</a>
         <a href="?block=core" id="core">Чувства и имена</a>
         <a href="?block=frames" id="frames">Сложные мысли</a>
+        <a href="?block=edges" id="edges">Границы смысла</a>
+      </nav>
+      <nav aria-label="Темп записи">
+        <a href="?pace=natural" id="natural">Обычный темп</a>
+        <a href="?pace=fast" id="fast">Быстрый темп</a>
+        <a href="?" id="unlabelled">Без метки темпа</a>
       </nav>
       <p>Сначала послушайте каждую фразу один раз, оцените звучание и перескажите её своими словами. На втором круге можно уточнить смысл и выбрать ответ.</p>
       <p class="muted">Участвуйте по желанию. Не указывайте личные данные. Слушателю микрофон не нужен. Ответы останутся во вкладке до перезагрузки.</p>
@@ -120,7 +127,7 @@
     </section>
     <section id="recording" hidden>
       <h2 tabindex="-1" id="recordingTitle">Запись голоса</h2>
-      <p>Говорите спокойно, без ударения. Сохраните долготу. На знаке · сделайте небольшую паузу. Не произносите сам знак. На каждую запись даётся 25 секунд.</p>
+      <p><span id="paceGuide">Говорите без ударения.</span> Сохраните долготу. На знаке · сделайте небольшую паузу. Не произносите сам знак. На каждую запись даётся 25 секунд.</p>
       <p class="muted" role="status" id="recordProgress"></p>
       <p aria-live="polite" id="recordPhrase"></p>
       <div class="actions">

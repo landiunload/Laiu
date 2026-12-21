@@ -2,10 +2,13 @@
 (() => {
   const $ = id => document.getElementById(id);
   const now = () => Math.round(performance.now());
-  const requested = new URLSearchParams(location.search).get('block') || 'all';
-  const block = ['core', 'frames'].includes(requested) ? requested : 'all';
+  const params = new URLSearchParams(location.search);
+  const requested = params.get('block');
+  const block = ['core', 'frames', 'edges'].includes(requested) ? requested : 'all';
+  const pace = ['natural', 'fast'].find(value => value === params.get('pace'));
+  const paceName = value => value === 'fast' ? 'быстро' : value === 'natural' ? 'обычно' : 'без метки темпа';
   const core = [1, 9, 11];
-  const cards = window.laiuExpression.filter(card =>
+  const cards = block === 'edges' ? window.laiuExpressionEdges : window.laiuExpression.filter(card =>
     block === 'all' || core.includes(card.id) === (block === 'core'));
   const phrases = cards.flatMap(card => card.variants.map(item => item.text));
   const audio = $('audio');
@@ -49,7 +52,7 @@
 
   function setListeningAudio(data) {
     voice = data;
-    $('ready').textContent = 'Набор загружен · ' + data.audioSet.slice(0, 8);
+    $('ready').textContent = 'Набор загружен · ' + data.audioSet.slice(0, 8) + ' · ' + paceName(data.pace);
     $('start').disabled = false;
   }
 
@@ -74,11 +77,21 @@
   radios('pleasant', scale);
   radios('strain', scale);
   $(block).setAttribute('aria-current', 'page');
+  $(pace || 'unlabelled').setAttribute('aria-current', 'page');
+  for (const id of ['all', 'core', 'frames', 'edges']) {
+    $(id).href = '?block=' + id + (pace ? '&pace=' + pace : '');
+  }
+  for (const id of ['natural', 'fast', 'unlabelled']) {
+    $(id).href = '?block=' + block + (id === 'unlabelled' ? '' : '&pace=' + id);
+  }
+  if (pace) $('paceGuide').textContent = pace === 'fast'
+    ? 'Говорите быстро, как в живом разговоре, без ударения.'
+    : 'Говорите в привычном темпе, без ударения.';
   show('intro');
   if (window.enableLaiuRecording && window.crypto?.subtle) {
     window.enableLaiuRecording(phrases, {
       show, showMessage, downloadJson, setListeningAudio,
-      bundleName:'laiu-voice-expr-' + block, distinctClips:true,
+      bundleName:'laiu-voice-expr-' + block + (pace ? '-' + pace : ''), pace, distinctClips:true,
       maxTakeSeconds:25,
     });
   } else showMessage('Нужен современный браузер с доступом к локальным файлам. Попробуйте открыть страницу на localhost.');
@@ -94,6 +107,7 @@
     });
     session = {
       study:'expr', version:1, attempt:crypto.randomUUID(), audioSet:voice.audioSet,
+      ...(voice.pace ? {pace:voice.pace} : {}),
       block, series, condition:$('condition').value, trainingMs:0, answers:[], interruptions:[],
     };
     active = true;

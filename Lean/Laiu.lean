@@ -44,6 +44,7 @@ import Laiu.Contrast
 import Laiu.PluralInside
 import Laiu.FinalManner
 import Laiu.EventTime
+import Laiu.Expression
 import Laiu.HighDegree
 import Laiu.Lexicon
 import Laiu.GroupRestriction

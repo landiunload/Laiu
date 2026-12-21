@@ -29,6 +29,34 @@ try {
     const read = () => input.evaluate(el => el.value.slice(el.selectionStart, el.selectionEnd));
     const fit = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
     assert.ok(await fit());
+    const title = () => page.textContent('#syntaxTitle');
+    const syntax = () => page.innerText('#syntax');
+    assert.equal(await title(), 'Сообщение');
+    assert.match(await syntax(), /Вопрос внутри мысли/);
+    await input.fill('И ли та ло тэ а ли роки лу эт эм?');
+    assert.equal(await title(), 'Вопрос');
+    assert.match(await syntax(), /Содержание мысли/);
+    await page.locator('#syntax .nested button').filter({hasText:'Отрицание'}).click();
+    assert.equal(await read(), 'ли');
+    assert.equal(await input.evaluate(el => el.selectionStart), (await input.inputValue()).lastIndexOf('ли'));
+    await input.fill('о му ло ил куа  а.');
+    await page.locator('#syntax button').filter({hasText:'Кому'}).click();
+    assert.equal(await read(), 'куа  а');
+    await input.fill('а ли роки лу эм? ла.');
+    assert.equal(await title(), 'Вопрос и ответ');
+    assert.match(await syntax(), /подтверждает «а ли роки лу» целиком, включая отрицание/);
+    assert.ok(await fit());
+    await input.fill('ли.');
+    assert.equal(await title(), 'Короткий ответ');
+    assert.match(await syntax(), /Без вопроса/);
+    await input.fill('и ки ил.');
+    assert.equal(await title(), 'Проверьте форму');
+    await page.click('#syntax .where');
+    assert.equal(await read(), 'ил');
+    assert.equal(await page.locator('#items .error').count(), 0);
+    await input.fill('и мэло тэ а ки эт.');
+    assert.equal(await title(), 'За границей разбора');
+    assert.match(await page.innerText('#items'), /Проба EXPR/);
     for (const font of ['Hand', 'Compact', 'Script']) {
       await page.selectOption('#font', font);
       assert.ok(await page.evaluate(async font => {
@@ -56,6 +84,7 @@ try {
     assert.equal(await input.inputValue(), original.replace('ии', 'а'));
     await page.click('#clear');
     assert.equal(await input.inputValue(), '');
+    assert.equal(await title(), '');
     await page.click('#restore');
     await page.evaluate(() => {window.rejectCopy=true;});
     await page.click('#copy');
@@ -87,13 +116,35 @@ try {
     assert.equal(await page.locator('#items .error').count(), 2);
     await input.fill('и'.repeat(4097));
     assert.match(await page.textContent('#fatal'), /4096/);
+    assert.equal(await title(), '');
+    assert.equal(await syntax(), '');
     assert.equal((await input.inputValue()).length, 4097);
     await input.fill('а'.repeat(400));
     assert.ok(await fit());
     assert.deepEqual(errors, []);
+    // Simulate absent optional globals, then a broken parser. The dictionary
+    // and original offsets must still work without changes to the stock files.
+    await page.addInitScript(() => {
+      for (const key of ['inputTrials', 'inputJoint', 'inputSyntax'])
+        Object.defineProperty(window, key, {configurable:true, get:() => undefined, set() {}});
+    });
+    await page.reload();
+    await input.fill('и би ас а.');
+    assert.match(await title(), /недоступен/);
+    assert.equal(await page.locator('#items button').count(), 4);
+    assert.match(await page.textContent('#loadState'), /подключён только Атлас/i);
+    await page.evaluate(() => {
+      Object.defineProperty(window, 'inputSyntax', {value:{prepare:() => () => { throw Error(); }}});
+      document.getElementById('detach').click();
+    });
+    assert.match(await title(), /недоступен/);
+    assert.equal(await page.textContent('#writing'), 'и би ас а.');
+    await page.click('#copy');
+    assert.equal(await page.evaluate(() => window.copied), 'и би ас а.');
+    assert.deepEqual(errors, []);
     await page.close();
   }
-  console.log('Без сети, 1180 и 360 px, три шрифта, 830 форм, выделение и копирование через заглушку, отказы и TSV.');
+  console.log('Без сети, 1180 и 360 px, три шрифта, 830 форм, роли, выделение и копирование через заглушку, отказы, TSV и отсутствие модулей.');
 } finally {
   await browser.close();
 }

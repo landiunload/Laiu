@@ -191,6 +191,21 @@ private def compareSource (data : Array Row) (conllu : String) : Except String U
       throw s!"{label} — Laiu {repr row.readings}, en_pud {repr expected}"
 
 private def corpus := include_str "../../Корпус/pud-laiu.tsv"
+private def revisions := include_str "../../Корпус/pud-retest.tsv"
+
+-- A revised utterance must still convey every numeric role in the first
+-- rendering, including approximation, units and order within one role.
+private def checkRevisions (data : Array Row) (tsv : String) : Except String Nat := do
+  let "sent_id\toriginal\tform" :: lines := tsv.crlfToLf.trimAsciiEnd.toString.splitOn "\n"
+    | throw "неверный заголовок pud-retest.tsv"
+  let mut seen : Std.HashSet String := {}
+  for line in lines do
+    let [id, _, text] := line.splitOn "\t" | throw "поля повторной проверки"
+    let some row := data.find? (·.sentId == id) | throw s!"неизвестный ID {id}"
+    if seen.contains id || text.trimAscii.isEmpty then throw s!"повтор или пустой текст {id}"
+    seen := seen.insert id
+    unless agree row.readings (← extract text) do throw s!"числа изменились в {id}"
+  return seen.size
 
 open Lean Elab Command in
 run_cmd
@@ -198,6 +213,9 @@ run_cmd
     | .error e => throwError "pud-laiu.tsv — {e}"
     | .ok data => pure data
   let n := data.foldl (fun acc r => acc + r.readings.length) 0
+  match checkRevisions data revisions with
+  | .error e => throwError "pud-retest.tsv — {e}"
+  | .ok count => logInfo m!"PUD · проверено редакций — {count}"
   let nonempty := data.filter (!·.readings.isEmpty)
   let root? ← IO.getEnv "LAIU_PUD_ROOT"
   if let some root := root? then
@@ -217,6 +235,10 @@ run_cmd
     logInfo m!"PUD · Laiu, {n} чисел в {nonempty.size} из {data.size} строк. Для сверки задайте LAIU_PUD_ROOT."
 
 -- Независимые примеры и контрпримеры вне переводов.
+#guard (checkRevisions #[⟨1, "x", [⟨.count, 2, false⟩]⟩]
+  "sent_id\toriginal\tform\nx\tdigest\tкити ир.").toOption == some 1
+#guard (checkRevisions #[⟨1, "x", [⟨.count, 2, false⟩]⟩]
+  "sent_id\toriginal\tform\nx\tdigest\tит кити ир.").toOption == none
 #guard (extract "лэпо ит катими кати тумо си топу.").toOption ==
   some [⟨.bc, 101, true⟩]
 #guard (extract "(кити тэл катими), кати па кити ‹USD›.").toOption ==

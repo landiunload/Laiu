@@ -124,3 +124,27 @@ class ExpressionTest(unittest.TestCase):
         self.assertEqual(say(parse(plain), True), plain)
         changed = "лэлэ " + CARDS[0][1]
         self.assertEqual(say(parse(changed), True), changed)
+
+
+    def test_change_in_strength(self):
+        short = "о нэм ло ааму на лэ ооу тэ а ки лу эт"
+        self.equivalent(short, CARDS[8][0])
+        for bad in (short.replace("на лэ", "на ло"), short.replace(" ааму", ""),
+                    short.replace("нэм", "та"), short.replace("о нэм", "о ли нэм")):
+            with self.assertRaises(ValueError):
+                parse(bad)
+        for word, edit in (("о нэм лэ", "у нэм лэ"), ("о нэм лэ", "о мэу лэ"),
+                           ("о нэм лэ", "о нэм ло"), ("лэ ооу", "лэ ааму")):
+            different = CARDS[8][0].replace(word, edit)
+            self.assertEqual(say(parse(different), True), different)
+
+    def test_strength_matrix(self):
+        for who, verb, times, strengths, action in itertools.product(
+                ("и", "о", "у", "а"), ("мэу", "нэм"),
+                itertools.permutations(("ло", "лэ", "лу"), 2),
+                itertools.permutations(("ааму", "ооу")), ("но", "ки", "ру")):
+            t, u = times
+            a, b = strengths
+            frame = f"тэ и ли {action} лу эт"
+            self.equivalent(f"{who} {verb} {t} {a} на {u} {b} {frame}",
+                            f"{who} {verb} {t} {a} {frame} на {who} {verb} {u} {b} {frame}")

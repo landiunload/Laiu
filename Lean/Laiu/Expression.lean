@@ -224,4 +224,125 @@ example : (FlatSpeech.parse plain).bind FlatSpeech.Chain.compact? = some usual �
     (FlatSpeech.parseFinished (short.eraseIdx 1)).map FlatSpeech.Chain.renderFull =
       some ["и","мэу","на","и","нэм","тэ","а","роки","лу","эт"] := by native_decide
 
+/-- EXPR-04 keeps two time–strength pairs in spoken order. No interpolation. -/
+inductive Strength where
+  | strong | weak
+  deriving DecidableEq, Repr
+
+def Strength.word : Strength → String
+  | .strong => "ааму"
+  | .weak => "ооу"
+
+def readStrength : String → Option Strength
+  | "ааму" => some .strong
+  | "ооу" => some .weak
+  | _ => none
+
+structure Point where
+  time : Time
+  level : Strength
+  deriving DecidableEq, Repr
+
+def Point.words (p : Point) := p.time.words ++ [p.level.word]
+
+def readPoint (xs : Words) : Option (Point × Words) := do
+  let (time, y :: rest) := Syntax.takeTime xs | none
+  guard (time != .implicit)
+  return (⟨time, ← readStrength y⟩, rest)
+
+structure Change where
+  who : Person
+  verb : ContentVerb
+  first : Point
+  second : Point
+  child : Statement
+  deriving DecidableEq, Repr
+
+def Change.valid (c : Change) : Bool :=
+  (c.verb == .hope || c.verb == .fear) &&
+  c.first.time != .implicit && c.second.time != .implicit &&
+  c.first.time != c.second.time && c.first.level != c.second.level
+
+def Change.short (c : Change) :=
+  [c.who.word, c.verb.word] ++ c.first.words ++ ["на"] ++ c.second.words ++
+    ["тэ"] ++ c.child.render ++ ["эт"]
+
+def readChange (xs : Words) : Option Change := do
+  let p :: v :: rest := xs | none
+  let (a, "на" :: tail) ← readPoint rest | none
+  let (b, "тэ" :: child) ← readPoint tail | none
+  guard (child.getLast? == some "эт")
+  let c : Change := ⟨← readPerson p, ← readContentVerb v, a, b, ← parse child.dropLast⟩
+  guard c.valid
+  return c
+
+private theorem readPoint_words (p : Point) (rest : Words) (h : p.time ≠ .implicit) :
+    readPoint (p.words ++ rest) = some (p, rest) := by
+  obtain ⟨t, l⟩ := p
+  cases t <;> cases l <;> first | rfl | exact False.elim (h rfl)
+
+theorem change_roundtrip (c : Change) (ok : c.valid)
+    (child : parse c.child.render = some c.child) : readChange c.short = some c := by
+  have ha : c.first.time ≠ .implicit := by simp [Change.valid] at ok; exact ok.1.1.1.2
+  have hb : c.second.time ≠ .implicit := by simp [Change.valid] at ok; exact ok.1.1.2
+  simp [Change.short, readChange, readPoint_words _ _ ha, readPoint_words _ _ hb,
+    List.append_assoc, child, guard, readPerson_word, read_word, ok]
+
+/-- At each point the model receives the same intensional target. -/
+def Change.atPoint (c : Change) (m : Model W)
+    (feel : Person → ContentVerb → Point → (W → Prop) → Prop) (pt : Point) :=
+  feel c.who c.verb pt (c.child.meaning m)
+
+def Change.meaning (c : Change) (m : Model W)
+    (feel : Person → ContentVerb → Point → (W → Prop) → Prop) :=
+  c.atPoint m feel c.first ∧ c.atPoint m feel c.second
+
+theorem change_semantics (c : Change) (m : Model W)
+    (feel : Person → ContentVerb → Point → (W → Prop) → Prop)
+    (ok : c.valid) (child : parse c.child.render = some c.child) :
+    (readChange c.short).map (fun d => d.meaning m feel) =
+      some (feel c.who c.verb c.first (c.child.meaning m) ∧
+        feel c.who c.verb c.second (c.child.meaning m)) := by
+  rw [change_roundtrip c ok child]
+  rfl
+
+example : (readChange ["о","нэм","ло","ааму","на","лэ","ооу","тэ","а","ки","лу","эт"]).isSome ∧
+    readChange ["о","нэм","ло","ааму","на","ло","ооу","тэ","а","ки","лу","эт"] = none := by
+  native_decide
+
+private def graded (xs : Words) : Option (Header × Strength × Statement) := do
+  let p :: v :: time :: degree :: rest := xs | none
+  let .content h child ← parse (p :: v :: time :: rest) | none
+  guard (h.time != .implicit && h == {head h.subject h.verb with time := h.time})
+  return (h, ← readStrength degree, child)
+
+def readChangeFull (xs ys : Words) : Option Change := do
+  let (a, x, one) ← graded xs
+  let (b, y, two) ← graded ys
+  guard (a.subject == b.subject && a.verb == b.verb && one == two)
+  let c : Change := ⟨a.subject, a.verb, ⟨a.time,x⟩, ⟨b.time,y⟩, one⟩
+  guard c.valid
+  return c
+
+private def changeCount : Option Nat := do
+  let mut count := 0
+  for p in ["и","о","у","а"] do
+    for v in ["мэу","нэм"] do
+      for t in ["ло","лэ","лу"] do
+        for u in ["ло","лэ","лу"] do
+          if t == u then continue
+          for (x,y) in [("ааму","ооу"), ("ооу","ааму")] do
+            for act in ["но","ки","ру"] do
+              let tail := ["тэ","и","ли",act,"лу","эт"]
+              let form := [p,v,t,x,"на",u,y] ++ tail
+              let a ← readChangeFull ([p,v,t,x] ++ tail) ([p,v,u,y] ++ tail)
+              let b ← readChange form
+              guard (a == b && a.short == form)
+              count := count + 1
+  return count
+
+example : changeCount = some 288 ∧
+    readChangeFull ["о","нэм","ло","ааму","тэ","а","ки","лу","эт"]
+      ["о","нэм","лэ","ооу","тэ","а","ли","ки","лу","эт"] = none := by native_decide
+
 end Laiu.Expression

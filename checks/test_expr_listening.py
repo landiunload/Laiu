@@ -2,7 +2,7 @@
 import unittest
 from check_docs import ROOT, read_trial_script
 from expression_trial import CARDS
-from expression import costs, parse, say
+from expression import Scene, costs, define, parse, say
 
 
 class ExprListeningTest(unittest.TestCase):
@@ -39,8 +39,15 @@ class ExprListeningTest(unittest.TestCase):
         self.assertEqual([v["together"] for v in shared], [True, False, False, True, True])
         self.assertNotIn("и мэу на нэм тэ а роки лу эт", [v["text"] for v in shared])
         self.assertEqual(say(parse(shared[0]["text"])), shared[3]["text"])
+        self.assertEqual(parse(shared[0]["text"]), parse(shared[4]["text"]))
         changes = self.items[8]["variants"]
         self.assertEqual(say(parse(changes[0]["text"]), True), changes[2]["text"])
         local = self.items[10]["variants"]
         self.assertEqual([v["key"] for v in local], [0, 1, 0])
         self.assertEqual([v["text"].count(" · ") for v in local], [1, 1, 0])
+        scene = Scene("сад", "утро", "Анна", "Май")
+        for variant, actor in zip(local[:2], ("а", "и")):
+            definition, speech = variant["text"].split(" · ")
+            names = define(definition, scene=scene)
+            self.assertEqual(parse(speech, names, scene=scene), parse(f"о ро тэ {actor} но ло эт"))
+        self.assertEqual(parse(local[2]["text"]), parse("о ро тэ а но ло эт"))

@@ -329,11 +329,15 @@ def say_clear(node):
                     for w in say(node, True).split())
 
 
+def flip_word(word):
+    # A group or polite form cannot be mapped by a one-to-one role swap.
+    require(normalize_word(word) not in ("ии", "ила", "инэ", "аа", "ааа"))
+    return {"и": "а", "а": "и"}.get(word, word)
+
+
 def echo(node):
     """Same pair and scene, opposite turn. Never change the grammatical time."""
-    # A group or polite form cannot be mapped by a one-to-one role swap.
-    require(not any(w in ("ии", "ила", "инэ", "аа", "ааа") for w in node.fields))
-    fields = tuple({"и": "а", "а": "и"}.get(w, w) for w in node.fields)
+    fields = tuple(map(flip_word, node.fields))
     return Node(node.kind, fields, tuple(map(echo, node.children)))
 
 
@@ -344,14 +348,31 @@ def confirm(original, question, *, same_scene):
     return parse(body) == echo(original)
 
 
-def transfer_turn(name, names, current, question, answer):
-    """Re-establish just the explicitly read-back binding for the reverse turn."""
+def hear_turn(names, current, question, answer):
+    """Choose the binding from the public dialogue, never a caller's hidden ID."""
     require(isinstance(names, LocalNames) and isinstance(current, Scene))
     reverse = replace(names.scene, speaker=names.scene.listener, listener=names.scene.speaker)
-    require(current == reverse and name in NAMES and answer == "ла")
+    require(current == reverse and answer == "ла")
+    require(isinstance(question, str) and 0 < len(question) <= 2048)
+    tokens = question.split()
+    require(0 < len(tokens) <= LIMIT)
+    if tokens[0] in NAMES:
+        require(tokens[1:3] == ["ри", "тэ"] and tokens[-2:] == ["эт", "эм"])
+        name = tokens[0]
+        question = " ".join(tokens[3:-2] + ["эм"])
+    else:
+        require(len(names.bindings) == 1)
+        name = names.bindings[0][0]
     original = parse(name, names, scene=names.scene)
     require(confirm(original, question, same_scene=True))
     return LocalNames(current, ((name, echo(original)),))
+
+
+def transfer_turn(name, names, current, question, answer):
+    """Check a requested name against the independently selected binding."""
+    result = hear_turn(names, current, question, answer)
+    require(result.bindings[0][0] == name)
+    return result
 
 
 def graph(root):

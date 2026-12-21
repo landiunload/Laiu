@@ -50,6 +50,18 @@ private theorem collapse_after_sound (xs rest : List Char) (c : Char) (prev : Op
     simp only [List.cons_append, collapseRuns, ih]
     split <;> rfl
 
+/-- A word consisting of the next word's initial sound can vanish completely,
+    no matter which earlier sounds were retained. -/
+theorem duplicate_initial (a : String) (c : Char) (rest : String) :
+    withoutSoundLength (a ++ String.singleton c ++ String.singleton c ++ rest) =
+      withoutSoundLength (a ++ String.singleton c ++ rest) := by
+  simp only [← String.toList_inj, withoutSoundLength, String.toList_ofList,
+    String.toList_append, String.toList_singleton, List.append_assoc, List.singleton_append]
+  change collapseRuns _ none (a.toList ++ c :: c :: rest.toList) =
+    collapseRuns _ none (a.toList ++ c :: rest.toList)
+  rw [collapse_after_sound a.toList (c :: rest.toList), collapse_after_sound a.toList rest.toList]
+  simp [collapseRuns]
+
 /-- At a shared continuation, only its first sound can merge with the address.
     All later sounds contribute the same suffix, which cancels on both sides. -/
 theorem same_continuation_iff (a b : String) (c : Char) (rest : String) :

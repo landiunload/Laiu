@@ -66,6 +66,7 @@ import Laiu.MorphemeSemantics
 import Laiu.PointedNoun
 import Laiu.Numbers
 import Laiu.NumberWords
+import Laiu.ObjectHearing
 import Laiu.ObjectLocations
 import Laiu.OpenQuestions
 import Laiu.PlainState

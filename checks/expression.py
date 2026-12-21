@@ -6,6 +6,7 @@ import re
 PEOPLE = ("и", "а", "у", "о")
 CLOCKS = ("ло", "лэ", "лу")
 JOINT = ("мэу", "нэм", "та", "ро", "тим", "ра")
+STRENGTH = ("ааму", "ооу")
 ATTITUDES = JOINT + ("мэло", "ми", "рис", "тэпо", "мэти")
 ACTIONS = ("роки", "ки", "ру", "но", "вэри")
 NAMES = ("лэмир", "лэрин")
@@ -122,7 +123,15 @@ class Reader:
             return Node("edit", (who, neg, verb, time), (obj,))
 
         still = self.take(verb, optional=True)
-        degree = self.take("ааму", "ооу", optional=True)
+        degree = self.take(*STRENGTH, optional=True)
+        if self.take("на", optional=True):
+            later = self.take(*CLOCKS)
+            level = self.take(*STRENGTH)
+            child = self.frame(depth)
+            a = attitude(who, verb, child, time, neg, still, degree)
+            b = attitude(who, verb, child, later, degree=level)
+            require(changing(a, b))
+            return Node("на", (), (a, b))
         view = ""
         if verb == "мэти" and self.take("эн", optional=True):
             view = self.take(*CLOCKS)
@@ -169,6 +178,18 @@ def shared(a, b):
     return None
 
 
+def changing(a, b):
+    if a.kind != "stance" or b.kind != "stance" or a.children != b.children:
+        return None
+    who, neg, verb, t, still, degree, view = a.fields
+    u, level = b.fields[3], b.fields[5]
+    if (verb in ("мэу", "нэм") and not (neg or still or view)
+            and t and u and degree and level and t != u and degree != level
+            and b == attitude(who, verb, a.children[0], u, degree=level)):
+        return who, verb, t, degree, "на", u, level
+    return None
+
+
 def say(node, compact=False):
     f = node.fields
     kids = node.children
@@ -190,6 +211,8 @@ def say(node, compact=False):
             return words("лэлэ", branch(a), "на", branch(b))
         case "на" | "эна":
             a, b = kids
+            if compact and node.kind == "на" and (form := changing(a, b)):
+                return words(*form, frame(a.children[0]))
             return words(branch(a), node.kind, branch(b))
         case "source":
             return words("мэн", *f, frame(kids[0]))

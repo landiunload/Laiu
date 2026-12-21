@@ -50,6 +50,18 @@ summary{cursor:pointer;color:var(--teal);font-weight:550}
 details p,details label{display:block;font-size:.9rem;margin:10px 0}
 input[type=file]{font-size:.88rem;width:100%}
 input[type=checkbox]{accent-color:var(--teal);width:18px;height:18px;vertical-align:middle}
+#syntaxPanel{border-bottom:1px solid var(--line);margin-bottom:18px;padding-bottom:16px;overflow-wrap:anywhere}
+#syntaxTitle{font-weight:600;color:var(--teal);margin:8px 0 0}
+#syntaxTitle[data-state=check]{color:#923d1a}
+#syntaxTitle[data-state=outside]{color:#775012}
+#syntax p{font-size:.91rem;margin:5px 0}
+#syntax .roles{display:flex;flex-wrap:wrap;gap:6px;margin:9px 0}
+#syntax button{max-width:100%;background:#edf3eb;border-color:transparent;padding:5px 9px;color:#0b554a;font-size:1.04rem;overflow-wrap:anywhere}
+#syntax button:hover{border-color:var(--teal)}
+#syntax button small{display:block;font-size:.76rem}
+#syntax .nested{margin-top:11px;padding-left:13px;border-left:3px solid #b7d6c9}
+#syntax .nested b{font-size:.94rem}
+#syntax .where{font-size:.9rem;background:#fff0df;color:#784315;margin-top:3px}
 #totals{margin-top:5px;font-size:.91rem}
 #items{list-style:none;padding:0;margin:13px 0 0}
 #items li{border-top:1px solid var(--line);padding:11px 0;overflow-wrap:anywhere}
@@ -70,6 +82,7 @@ input[type=checkbox]{accent-color:var(--teal);width:18px;height:18px;vertical-al
 <script defer src="../Атлас/data.js"></script>
 <script defer src="input_trials.js"></script>
 <script defer src="input_check.js"></script>
+<script defer src="input_syntax.js"></script>
 <script defer src="input_page.js"></script>
 </head>
 <body>
@@ -77,7 +90,7 @@ input[type=checkbox]{accent-color:var(--teal);width:18px;height:18px;vertical-al
 <a href="../Атлас/index.html" target="_blank" rel="noopener">Атлас</a><small>Эксперимент</small></nav></header>
 <div class="intro">
 <h1>Проверка фразы</h1>
-<p>Пишите кириллицей. Проверим слова, долготу и границы «тэ … эт». Полный смысл и грамматику сверяйте отдельно.</p>
+<p>Пишите кириллицей. Проверим слова, долготу и границы «тэ … эт». В простых репликах покажем, кто действует и о чём спрашивают.</p>
 </div>
 <main>
 <section class="editor" aria-labelledby="inputLabel">
@@ -89,6 +102,11 @@ input[type=checkbox]{accent-color:var(--teal);width:18px;height:18px;vertical-al
 <option>мали, ‹Дана [ˈdana]›.</option>
 <option>и мэло тэ то лури ри лэ ри эт.</option>
 <option>вэну. и та тэ эт.</option>
+<option>а ли роки лу эм? ла.</option>
+<option>о му ло ил куа а.</option>
+<option>и ли та ло тэ а ли роки лу эт эм?</option>
+<option>а би ас и лам?</option>
+<option>и ки ил.</option>
 </select></div>
 <textarea id="phrase" rows="3" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" placeholder="Например, и та тэ а ки эт эм?">ии та тэ а ки эм.</textarea>
 <div role="group" id="keys" aria-label="Буквы Laiu и пробел"></div>
@@ -115,7 +133,13 @@ input[type=checkbox]{accent-color:var(--teal);width:18px;height:18px;vertical-al
 <button id="detach" hidden>Отключить PUD</button>
 </details>
 </section>
-<section aria-labelledby="resultLabel">
+<section aria-label="Результаты проверки">
+<div id="syntaxPanel">
+<div class="row"><h2>По фразе</h2><small>Пробный разбор</small></div>
+<p id="syntaxTitle" role="status"></p>
+<div id="syntax"></div>
+<small>Одна простая фраза и короткий ответ. Во фразе возможна одна вложенная мысль. Нажмите на роль, чтобы выделить слова.</small>
+</div>
 <div class="row"><h2 id="resultLabel">По словам</h2><small id="count"></small></div>
 <p id="totals" role="status"></p>
 <p id="fatal" role="alert"></p>

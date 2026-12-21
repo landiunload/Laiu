@@ -5,7 +5,7 @@
   const stock = window.LAIU?.words;
   const trials = window.inputTrials;
   const phrase = $('phrase');
-  let check, backup, fileRequest = 0;
+  let check, syntax, backup, fileRequest = 0;
   const node = (tag, text, cls = '') => {
     const n = document.createElement(tag);
     n.textContent = text;
@@ -37,10 +37,97 @@
     for (const note of t.notes) li.append(node('p', note, 'note'));
     return li;
   }
+  function showSyntax(tokens) {
+    const title = $('syntaxTitle');
+    const box = $('syntax');
+    function part(row, label, first, last = first) {
+      if (!first) return;
+      const button = node('button', '');
+      button.append(node('small', label), phrase.value.slice(first.start, last.end));
+      button.title = last.gloss;
+      button.onclick = () => reveal(first.start, last.end);
+      row.append(button);
+    }
+    function describe(parent, clause, sharedNote) {
+      const {who, negative, verb, time, mark, object, role, question} = clause;
+      const row = node('div', '', 'roles');
+      part(row, 'Кто', who);
+      part(row, 'Отрицание', negative);
+      part(row, 'Глагол', verb);
+      if (time) part(row, time.gloss[0].toUpperCase()+time.gloss.slice(1), time);
+      if (object) part(row, 'Объект', mark || object, object);
+      if (role) {
+        const label = {source:'Откуда', goal:'Куда', place:'Где', location:'Где', recipient:'Кому', giver:'От кого'};
+        part(row, label[role.kind], role.marker || role.value, role.value);
+      }
+      part(row, 'Вопрос', question);
+      parent.append(row);
+      const notes = [];
+      if (negative) notes.push('«Ли» отрицает «' + verb.word + '».');
+      if (!time && !sharedNote) notes.push('Время без частицы.');
+      if (question && question.word !== 'эм')
+        notes.push('Ожидается «' + (question.word === 'лам' ? 'ла' : 'ли') + '».');
+      if (notes.length) parent.append(node('p', notes.join(' ')));
+    }
+    if (!tokens.length) return;
+    try {
+      if (!syntax) throw Error();
+      const result = syntax(tokens);
+      title.dataset.state = result.status;
+      if (result.status !== 'ok') {
+        title.textContent = result.status === 'check' ? 'Проверьте форму' : 'За границей разбора';
+        box.append(node('p', result.text));
+        if (result.token) {
+          const {start, end} = result.token;
+          const spot = node('button', 'Показать место', 'where');
+          spot.onclick = () => reveal(start, end);
+          box.append(spot);
+        }
+        return;
+      }
+      const {kind, main, child, complete, answer, courtesy, preface} = result;
+      title.textContent = {question:answer ? 'Вопрос и ответ' : 'Вопрос', statement:'Сообщение',
+        answer:'Короткий ответ', courtesy:courtesy?.word === 'мали' ? 'Приветствие' : 'Благодарность'}[kind];
+      const noTimes = child && !main.time && !child.time;
+      if (preface) {
+        const row = node('div', '', 'roles');
+        part(row, preface.word === 'ла' ? 'Подтверждение' : 'Опровержение', preface);
+        box.append(row, node('p', 'Это отдельный ответ. Предыдущий вопрос неизвестен.'));
+      }
+      if (main) describe(box, main, noTimes);
+      if (child) {
+        const frame = node('div', '', 'nested');
+        frame.append(node('b', child.question ? 'Вопрос внутри мысли' : 'Содержание мысли'));
+        describe(frame, child, noTimes);
+        if (complete) frame.append(node('p', 'Считаем реплику законченной. Последнее «эт» опущено.'));
+        box.append(frame);
+        if (noTimes) box.append(node('p', 'В обеих частях время без частицы.'));
+      }
+      if (answer) {
+        const label = answer.word === 'ла' ? 'Подтверждение' : 'Опровержение';
+        const row = node('div', '', 'roles');
+        part(row, label, answer);
+        let explanation = 'Без вопроса нельзя восстановить, к чему относится ответ.';
+        if (main) {
+          const subject = phrase.value.slice(main.who.start, main.question.start).trimEnd();
+          explanation = (answer.word === 'ла' ? '«Ла» подтверждает' : '«Ли» отвергает') +
+            ' «' + subject + '» целиком' + (main.negative ? ', включая отрицание.' : '.');
+        }
+        box.append(row, node('p', explanation));
+      }
+    } catch {
+      title.dataset.state = 'outside';
+      title.textContent = 'Разбор фразы недоступен. Проверка слов работает.';
+      box.replaceChildren();
+    }
+  }
   function render() {
     const text = phrase.value;
     $('items').replaceChildren();
     $('writing').replaceChildren();
+    $('syntax').replaceChildren();
+    $('syntaxTitle').textContent = '';
+    delete $('syntaxTitle').dataset.state;
     $('status').textContent = '';
     $('totals').textContent = '';
     $('fatal').textContent = '';
@@ -71,6 +158,7 @@
     $('items').append(rows);
     $('totals').textContent = !text.trim() ? 'Начните писать или выберите пример.'
       : 'Слов из Атласа ' + known + ' · Проб ' + samples + ' · Отказов ' + errors + ' · Долей ' + beats;
+    showSyntax(tokens);
   }
   function replace(value) {
     if (phrase.value && backup === undefined) backup = phrase.value;
@@ -81,6 +169,8 @@
   }
   function configure(pud) {
     check = api.prepare(stock, trials, pud);
+    try { syntax = window.inputSyntax?.prepare(stock); }
+    catch { syntax = undefined; }
     $('count').textContent = Object.keys(stock).length + ' форм Атласа';
     $('detach').hidden = !pud;
     render();

@@ -65,7 +65,13 @@
     return Array.from(hash, byte => byte.toString(16).padStart(2, '0')).join('');
   }
 
-  window.enableLaiuRecording = (phrases, { show, showMessage, downloadJson, setListeningAudio, bundleName, pace, distinctClips = false }) => {
+  window.enableLaiuRecording = (phrases, { show, showMessage, downloadJson, setListeningAudio,
+    bundleName, pace, distinctClips = false, maxTakeSeconds }) => {
+    // The EXPR study has long, multi-clause sentences and several voice files.
+    // Leave the size contract unchanged for existing listening studies.
+    const maxClip = maxTakeSeconds
+      ? wavPrefix.length + Math.ceil((44 + maxTakeSeconds * sampleRate * 2) / 3) * 4
+      : Infinity;
     const element = id => document.getElementById(id);
     const capture = element('capture');
     const accept = element('acceptTake');
@@ -132,6 +138,8 @@
       capture.disabled = true;
       const attempt = {};
       request = attempt;
+      let timeout;
+      let overrun = false;
       try {
         const input = await navigator.mediaDevices.getUserMedia({
           audio: { channelCount: 1, echoCancellation: false, noiseSuppression: false, autoGainControl: false },
@@ -148,6 +156,12 @@
           recorder.onerror = event => reject(event.error);
           recorder.onstop = () => resolve(new Blob(chunks, { type: recorder.mimeType }));
           recorder.start();
+          if (maxTakeSeconds) timeout = setTimeout(() => {
+            if (recorder?.state !== 'recording') return;
+            overrun = true;
+            recorder.stop();
+            releaseMicrophone();
+          }, maxTakeSeconds * 1000);
         });
         back.disabled = true;
         save.disabled = true;
@@ -158,8 +172,11 @@
         releaseMicrophone();
         capture.disabled = true;
         status.textContent = 'Подготавливаем запись.';
+        if (overrun) throw new Error('Время истекло. Запишите фразу ещё раз.');
         if (!blob.size) throw new Error('Запись пустая. Попробуйте ещё раз.');
-        preview.src = await encodeTake(blob);
+        const url = await encodeTake(blob);
+        if (url.length > maxClip) throw new Error('Запись слишком длинная.');
+        preview.src = url;
         preview.hidden = false;
         accept.hidden = false;
         status.textContent = 'Прослушайте запись или запишите фразу заново.';
@@ -173,6 +190,7 @@
             ? error.message
             : 'Не удалось записать фразу. Проверьте микрофон и попробуйте снова.');
       } finally {
+        clearTimeout(timeout);
         if (request === attempt) {
           releaseMicrophone();
           recorder = undefined;
@@ -242,6 +260,10 @@
       [start, open, recordVoice].forEach(button => { button.disabled = true; });
       element('message').hidden = true;
       try {
+        if (selected.size > maxClip * phrases.length + 65536) {
+          showMessage('Набор слишком велик для этой пробы.');
+          return;
+        }
         const bundle = JSON.parse(await selected.text());
         if (bundle.version !== 1 || !Array.isArray(bundle.phrases) ||
             bundle.phrases.length !== phrases.length || !phrases.every((item, index) => item === bundle.phrases[index])) {
@@ -256,7 +278,7 @@
           showMessage('Набор записан в другом темпе или темп старой записи не подписан.');
           return;
         }
-        if (!keys.length || !keys.every(phrase => phrases.includes(phrase)) ||
+        if (!keys.length || !keys.every(phrase => phrases.includes(phrase) && bundle.audio[phrase].length <= maxClip) ||
             bundle.audioSet !== await fingerprint(phrases, bundle.audio, bundle.pace)) throw new Error('Invalid voice bundle.');
         if (distinctClips && new Set(Object.values(bundle.audio)).size !== keys.length) {
           showMessage('В наборе повторяется одна запись для разных фраз. Проверьте примеры и задания.');

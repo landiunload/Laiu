@@ -45,6 +45,8 @@ jobs:
           python checks/check_pud_lock.py "$RUNNER_TEMP/pud"
           python checks/sense_frequency.py "$RUNNER_TEMP/pud"
           python checks/report_pud_baseline.py "$RUNNER_TEMP/pud" --check-snapshot 'Корпус/pud-baseline.json'
+          python checks/pud_laiu.py "$RUNNER_TEMP/pud"
+          (cd Lean && LAIU_PUD_ROOT="$RUNNER_TEMP/pud" lake env lean Laiu/PudNumbers.lean)
       - name: Check speech, context and writing experiments
         run: |
           for test in checks/laiya_pass*.mjs; do

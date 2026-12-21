@@ -1,5 +1,7 @@
 {
 	"nodes":[
+		{"id":"expr","type":"file","file":"Выразительность.md","x":-720,"y":840,"width":370,"height":250,"color":"5"},
+		{"id":"expr-trial","type":"file","file":"Пробы выразительности.md","x":-180,"y":960,"width":370,"height":210,"color":"5"},
 		{"id":"readme","type":"file","file":"README.md","subpath":"#Принцип","x":-720,"y":0,"width":320,"height":180,"color":"6"},
 		{"id":"phonology","type":"file","file":"Фонология.md","x":-720,"y":-680,"width":320,"height":180,"color":"2"},
 		{"id":"writing","type":"file","file":"Письменность.md","x":-720,"y":-990,"width":320,"height":180,"color":"2"},
@@ -22,6 +24,8 @@
 		{"id":"formal","type":"file","file":"Формальный анализ.md","x":-720,"y":430,"width":320,"height":180,"color":"6"}
 	],
 	"edges":[
+		{"id":"expr-link","fromNode":"formal","fromSide":"bottom","toNode":"expr","toSide":"top","color":"5","label":"EXPR · эксперимент"},
+		{"id":"expr-listen","fromNode":"expr","fromSide":"right","toNode":"expr-trial","toSide":"left","color":"5","label":"на слух"},
 		{"id":"e1","fromNode":"readme","fromSide":"top","toNode":"phonology","toSide":"bottom","color":"2"},
 		{"id":"e27","fromNode":"phonology","fromSide":"top","toNode":"writing","toSide":"bottom","color":"2","label":"знаки"},
 		{"id":"e3","fromNode":"readme","fromSide":"right","toNode":"grammar","toSide":"left","color":"3"},

@@ -12,6 +12,7 @@ open NumberWords
 
 inductive Role where
   | count | multiples | years | minutes | rank | grade | year | ad | bc | october | percent | usd | gbp
+  | weeks | designation (name : String)
   deriving BEq, Repr
 
 structure Reading where
@@ -36,6 +37,7 @@ def readGroup (xs : List String) (approx : Bool) (after : List String) : Option 
     | "‹GBP›" :: _ => some ⟨.gbp, n, approx⟩
     | "тумо" :: _ => some ⟨.years, n, approx⟩
     | "тилис" :: _ => some ⟨.minutes, n, approx⟩
+    | "тумэр" :: _ => some ⟨.weeks, n, approx⟩
     | _ => some ⟨.count, n, approx⟩
   | .ordinal i =>
     match after with
@@ -84,10 +86,14 @@ def extract (s : String) : Except String (List Reading) := do
       let some r := readGroup xs approx (words.extract i (i + 3)).toList
         | throw s!"неподдержанная числовая группа {xs}"
       -- морэ катими describes an unspecified number of hundreds.
-      if start > 0 && words[start - 1]? == some "морэ" then
+      let prev := if start > 0 then words.getD (start-1) "" else ""
+      if prev == "морэ" then
         unless r.role == .count && [100,1000,1000000].contains r.value do
           throw "неподдержанное неопределённое количество"
         readings := readings.push {r with role := .multiples}
+      else if r.role == .count && prev.startsWith "‹" && prev.endsWith "›" then
+        let label := ((prev.drop 1).dropEnd 1).toString.toLower
+        readings := readings.push {r with role := .designation label}
       else
         readings := readings.push r
     start := i + 1
@@ -96,36 +102,46 @@ def extract (s : String) : Except String (List Reading) := do
 /- Английская сторона использует только CoNLL-U. Разметка NUM недостаточна:
    28th — NOUN, а в No. 1 у единицы стоит NumType=Card. -/
 
+private inductive Annotation where
+  | ordinary | ordinal (n : Nat) | multiple | named (label : String)
+  deriving BEq, Inhabited
+
 private structure Token where
   lemma : String
   numeric : Bool
+  annotation : Annotation := .ordinary
   deriving Inhabited
 
 -- Only flagged tokens get a special reading. In particular English I
 -- and the sequence adverb First are not counted as ordinals.
-private def annotated (lemma feats : String) : Except String String := do
+private def annotated (lemma feats : String) : Except String Annotation := do
   if feats.contains "NumForm=Roman" then
     let numerals := ["i","ii","iii","iv","v","vi","vii","viii","ix","x"]
     let some i := numerals.idxOf? lemma | throw s!"римская запись {lemma}"
-    return s!"rank/{i+1}"
+    return .ordinal (i+1)
   if feats.contains "NumType=Ord" && !lemma.any Char.isDigit then
     let names := ["first","second","third","fourth","fifth","sixth","seventh","eighth","ninth","tenth"]
     let some i := names.idxOf? lemma | throw s!"порядковое числительное {lemma}"
-    return s!"rank/{i+1}"
+    return .ordinal (i+1)
   if feats.contains "Number=Plur" && ["hundred","thousand","million"].contains lemma then
-    return "many/" ++ lemma
-  return lemma
+    return .multiple
+  return .ordinary
 
 private def tokens (block : String) : Except String (Array Token) := do
   let mut result := #[]
+  let mut priorName := none
   for line in block.splitOn "\n" do
     if line.startsWith "#" || line.isEmpty then continue
-    let [id, form, lemma, pos, _, feats, _, _, _, _] := line.splitOn "\t"
+    let [id, form, lemma, pos, _, feats, head, rel, _, _] := line.splitOn "\t"
       | throw "повреждённая строка CoNLL-U"
     if !id.isNat then continue  -- пропускаем диапазоны слов и пустые узлы UD
     let numeric := pos == "NUM" || feats.contains "NumType=" || form.any Char.isDigit
-    let word ← annotated lemma.toLower feats
-    result := result.push (⟨word, numeric || word.startsWith "many/"⟩ : Token)
+    let mut tag ← annotated lemma.toLower feats
+    if let some (position,name) := priorName then
+      if head == position && rel == "flat" && form.isNat && tag == .ordinary then
+        tag := .named name
+    result := result.push (⟨lemma.toLower, numeric || tag == .multiple, tag⟩ : Token)
+    priorName := if pos == "PROPN" then some (id, form.toLower) else none
   return result
 
 private def englishNumber (s : String) : Option Nat := do
@@ -162,12 +178,17 @@ private def english (ts : Array Token) : Except String (List Reading) := do
     if i < consumed || !t.numeric then continue
     let prev := if i > 0 then word (i-1) else ""
     let next := word (i+1)
-    if let ["many",unit] := t.lemma.splitOn "/" then
-      readings := readings.push (⟨.multiples, scale unit, false⟩ : Reading)
+    if t.annotation == .multiple then
+      readings := readings.push (⟨.multiples, scale t.lemma, false⟩ : Reading)
       continue
-    if let ["rank",digits] := t.lemma.splitOn "/" then
-      let some i := digits.toNat? | throw "неверный порядковый номер"
-      readings := readings.push (⟨.rank, i, false⟩ : Reading)
+    if let .ordinal rank := t.annotation then
+      -- "third-party" is lexical. "third" on its own still requires a rank.
+      if t.lemma == "third" && next == "-" && word (i+2) == "party" then continue
+      readings := readings.push (⟨.rank, rank, false⟩ : Reading)
+      continue
+    if let .named label := t.annotation then
+      let some n := t.lemma.toNat? | throw "номер в составе названия"
+      readings := readings.push (⟨.designation label, n, false⟩ : Reading)
       continue
     let factor := scale next
     let ordinal := t.lemma.any Char.isDigit &&
@@ -183,6 +204,7 @@ private def english (ts : Array Token) : Except String (List Reading) := do
       else if prev == "grade" then .grade
       else if prev == "no." || ordinal then .rank
       else if next == "year" || (next == "-" && word (i+2) == "year") then .years
+      else if next == "week" || (next == "-" && word (i+2) == "week") then .weeks
       else if next == "minute" then .minutes
       else if next == "bc" then .bc
       else if next == "ad" then .ad
@@ -292,14 +314,14 @@ run_cmd
 #guard (extract "ит нэ тумо").toOption == none
 #guard (extract "кати па па нэ ‹USD›").toOption == none
 #guard (extract "кити тэл нэ").toOption == none
-#guard (english #[⟨"$", false⟩, ⟨"7", true⟩, ⟨"billion", true⟩]).toOption ==
+#guard (english #[⟨"$", false, .ordinary⟩, ⟨"7", true, .ordinary⟩, ⟨"billion", true, .ordinary⟩]).toOption ==
   some [⟨.usd, 7000000000, false⟩]
-#guard (english #[⟨"no.", false⟩, ⟨"2", true⟩]).toOption == some [⟨.rank, 2, false⟩]
-#guard (english #[⟨"1st", true⟩, ⟨"of", false⟩, ⟨"october", false⟩]).toOption ==
+#guard (english #[⟨"no.", false, .ordinary⟩, ⟨"2", true, .ordinary⟩]).toOption == some [⟨.rank, 2, false⟩]
+#guard (english #[⟨"1st", true, .ordinary⟩, ⟨"of", false, .ordinary⟩, ⟨"october", false, .ordinary⟩]).toOption ==
   some [⟨.october, 1, false⟩]
-#guard (english #[⟨"unknown", true⟩]).toOption == none
+#guard (english #[⟨"unknown", true, .ordinary⟩]).toOption == none
 #guard scaled "0.001" 1000 == some 1
-#guard (english #[⟨"7", true⟩, ⟨"percent", false⟩]).toOption ==
+#guard (english #[⟨"7", true, .ordinary⟩, ⟨"percent", false, .ordinary⟩]).toOption ==
   some [⟨.percent, 7, false⟩]
 #guard scaled "3.007" 100 == none
 #guard scaled "3.7.1" 1000 == none
@@ -307,12 +329,21 @@ run_cmd
 #guard scaled "103.07" 1000000 == some 103070000
 #guard !agree [⟨.grade, 4, false⟩] [⟨.rank, 4, false⟩]
 #guard !agree [⟨.minutes, 4, true⟩] [⟨.count, 4, true⟩]
-#guard (annotated "i" "Person=1").toOption == some "i"
-#guard (annotated "iii" "NumForm=Roman").toOption == some "rank/3"
-#guard (annotated "first" "_").toOption == some "first"
-#guard (annotated "first" "NumType=Ord").toOption == some "rank/1"
+#guard (annotated "i" "Person=1").toOption == some .ordinary
+#guard (annotated "iii" "NumForm=Roman").toOption == some (.ordinal 3)
+#guard (annotated "first" "_").toOption == some .ordinary
+#guard (annotated "first" "NumType=Ord").toOption == some (.ordinal 1)
 #guard (extract "морэ катими кунэ.").toOption == some [⟨.multiples, 100, false⟩]
 #guard !agree [⟨.multiples, 100, false⟩] [⟨.count, 100, false⟩]
+#guard (extract "‹X› ики.").toOption == some [⟨.designation "x", 7, false⟩]
+#guard !agree [⟨.designation "x", 7, false⟩] [⟨.designation "y", 7, false⟩]
+#guard !agree [⟨.designation "x", 7, false⟩] [⟨.count, 7, false⟩]
+#guard (english #[⟨"third",true,.ordinal 3⟩, ⟨"-",false,.ordinary⟩,
+  ⟨"party",false,.ordinary⟩]).toOption == some []
+#guard (english #[⟨"third",true,.ordinal 3⟩, ⟨"party",false,.ordinary⟩]).toOption ==
+  some [⟨.rank, 3, false⟩]
+#guard (english #[⟨"8",true,.ordinary⟩, ⟨"-",false,.ordinary⟩,
+  ⟨"week",false,.ordinary⟩]).toOption == some [⟨.weeks, 8, false⟩]
 #guard !agree [⟨.count, 1, false⟩] [⟨.rank, 1, false⟩]
 #guard !agree [⟨.bc, 1, false⟩] [⟨.ad, 1, false⟩]
 #guard !agree [⟨.years, 17, true⟩] [⟨.years, 17, false⟩]

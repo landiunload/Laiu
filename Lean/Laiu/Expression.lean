@@ -1,4 +1,5 @@
-import Laiu.EmotionalContent
+import Laiu.EventTime
+import Laiu.FlatSpeech
 
 /-! EXPR. Experimental, deliberately separate from the utterance parser. -/
 namespace Laiu.Expression
@@ -153,5 +154,74 @@ def Term.inline (p : W → Prop) : Term W → Term W
 theorem substitute (p other : W → Prop) (x : Term W) :
     (x.inline p).eval other = x.eval p := by
   induction x <;> simp_all [Term.eval, Term.inline]
+
+/-- A speech-only matrix, constructed separately from the Python implementation. -/
+private def sample : List (Words × Words × Words) := Id.run do
+  let mut rows := []
+  let verbs := ["мэу", "нэм", "та", "ро", "тим", "ра"]
+  for p in ["и","о","у","а"] do
+    for x in verbs do
+      for y in verbs do
+        if x == y then continue
+        for action in ["но","ру","ки","роки"] do
+          for time in ["ло","лэ","лу"] do
+            for neg in [[], ["ли"]] do
+              let tail := ["тэ","а"] ++ neg ++ [action,time,"эт"]
+              rows := ([p,x,"лэ"] ++ tail, [p,y,"лэ"] ++ tail,
+                [p,"лэ",x,"на",y] ++ tail) :: rows
+  return rows
+
+def readPair (input : Words) : Option Joint := do
+  let c ← FlatSpeech.parseFinished input
+  guard (c.connector.word == "на" && c.rest.isEmpty)
+  readFull c.first.render c.second.render
+
+/-- In the experimental register the initial adverb scopes over both clauses. -/
+def readMarked : Words → Option Joint
+  | "лэлэ" :: rest => readPair rest
+  | _ => none
+
+private def agrees (row : Words × Words × Words) : Bool :=
+  let full := "лэлэ" :: (row.1 ++ ["на"] ++ row.2.1)
+  match readShort row.2.2, readMarked full with
+  | some a, some b => a == b && a.expand.1.render == row.1 &&
+      a.expand.2.render == row.2.1 && b.short == row.2.2
+  | _, _ => false
+
+example : sample.length = 2880 ∧ sample.all agrees := by native_decide
+
+/-- Evidence concerns these two particular episodes, not just tense labels. -/
+def overlaps (span : Statement → Option EventTime.Span) (j : Joint) : Bool :=
+  match span j.expand.1, span j.expand.2 with
+  | some a, some b => decide (b.start < a.stop ∧ a.start < b.stop)
+  | _, _ => false
+
+def compact? (span : Statement → Option EventTime.Span) (input : Words) : Option Words := do
+  let j ← readPair input
+  guard (overlaps span j)
+  return j.short
+
+theorem overlap_sound {span : Statement → Option EventTime.Span} {j : Joint}
+    (ok : overlaps span j) :
+    ∃ a b, span j.expand.1 = some a ∧ span j.expand.2 = some b ∧ EventTime.relates .during a b := by
+  unfold overlaps at ok
+  split at ok
+  · rename_i a b ha hb
+    have h := of_decide_eq_true ok
+    exact ⟨a, b, ha, hb, h⟩
+  · contradiction
+
+private def plain := left ++ ["на"] ++ right
+private def usual := ["и","мэу","лэ","тэ","а","роки","лу","эт","на","нэм","лэ","тэ","а","роки","лу"]
+
+example : (FlatSpeech.parse plain).bind FlatSpeech.Chain.compact? = some usual ∧
+    readMarked plain = none ∧ readMarked ("лэлэ" :: plain) = readShort short ∧
+    compact? (fun _ => some ⟨0,2,by decide⟩) usual = some short ∧
+    compact? (fun _ => none) plain = none ∧
+    compact? (fun s => if s.render == left then some ⟨0,1,by decide⟩ else some ⟨1,2,by decide⟩)
+      plain = none ∧
+    FlatSpeech.parseFinished short = none ∧
+    (FlatSpeech.parseFinished (short.eraseIdx 1)).map FlatSpeech.Chain.renderFull =
+      some ["и","мэу","на","и","нэм","тэ","а","роки","лу","эт"] := by native_decide
 
 end Laiu.Expression

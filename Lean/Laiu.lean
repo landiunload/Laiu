@@ -12,6 +12,7 @@ import Laiu.ContactPermission
 import Laiu.Conversation
 import Laiu.CopularQuestions
 import Laiu.Deixis
+import Laiu.DegreeReview
 import Laiu.Destination
 import Laiu.GoalQuestions
 import Laiu.ActionPair

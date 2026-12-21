@@ -45,6 +45,10 @@ import Laiu.PluralInside
 import Laiu.FinalManner
 import Laiu.EventTime
 import Laiu.Expression
+import Laiu.ExpressionContext
+import Laiu.ExpressionFrames
+import Laiu.ExpressionJoint
+import Laiu.ExpressionPersons
 import Laiu.HighDegree
 import Laiu.Lexicon
 import Laiu.GroupRestriction

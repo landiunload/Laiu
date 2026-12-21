@@ -2,8 +2,8 @@
 from dataclasses import dataclass, replace
 import re
 
+from expression_persons import PEOPLE, normalize_word, person_word
 
-PEOPLE = ("и", "а", "у", "о")
 CLOCKS = ("ло", "лэ", "лу")
 JOINT = ("мэу", "нэм", "та", "ро", "тим", "ра")
 STRENGTH = ("ааму", "ооу")
@@ -29,10 +29,49 @@ def require(condition):
         raise ValueError("Неполная или неоднозначная конструкция EXPR")
 
 
+@dataclass(frozen=True)
+class Scene:
+    """Shared identifiers, not raw speech. Increment place on any referent reset."""
+    place: str
+    instant: str
+    speaker: str
+    listener: str
+
+    def __post_init__(self):
+        require(all(isinstance(x, str) and x and x.strip() == x for x in
+                    (self.place, self.instant, self.speaker, self.listener)))
+        require(self.speaker != self.listener)
+
+
+@dataclass(frozen=True)
+class LocalNames:
+    scene: Scene
+    bindings: tuple[tuple[str, Node], ...]
+
+    def __post_init__(self):
+        require(isinstance(self.scene, Scene) and type(self.bindings) is tuple)
+        require(0 < len(self.bindings) <= len(NAMES))
+        require(all(type(pair) is tuple and len(pair) == 2 and pair[0] in NAMES
+                    and isinstance(pair[1], Node) for pair in self.bindings))
+        require(len(dict(self.bindings)) == len(self.bindings))
+        for _, body in self.bindings:
+            require(parse(say(body)) == body)
+
+
+def _bindings(names, scene):
+    if isinstance(names, LocalNames):
+        require(names.scene == scene)
+        return dict(names.bindings)
+    if scene is not None:
+        require(isinstance(scene, Scene) and names is None)
+    # Legacy dicts are limited to a single, unanchored utterance.
+    return names or {}
+
+
 class Reader:
     def __init__(self, text, names):
         require(0 < len(text) <= 2048)
-        self.words = text.split()
+        self.words = [normalize_word(w) for w in text.split()]
         require(len(self.words) <= LIMIT)
         self.pos = 0
         self.names = names
@@ -91,7 +130,7 @@ class Reader:
             return Node("not", (), (Node("danger"),))
 
         who = self.take(*PEOPLE)
-        if self.take("лэ", optional=True):
+        if self.take("лэ", "лэлэ", optional=True):
             x = self.take(*JOINT)
             self.take("на")
             y = self.take(*JOINT)
@@ -139,28 +178,48 @@ class Reader:
         return attitude(who, verb, child, time, neg, still, degree, view)
 
 
-def parse(text, names=None):
-    reader = Reader(text, names or {})
+def parse(text, names=None, *, scene=None):
+    reader = Reader(text, _bindings(names, scene))
     result = reader.thought(0)
     require(reader.pos == len(reader.words))
     # Bound expanded references as well as the literal input.
     full = say(result)
-    require(len(full.split()) <= LIMIT and len(full) <= 2048)
+    tokens = full.split()
+    require(len(tokens) <= LIMIT and len(full) <= 2048)
+    # A nested coordination may acquire a pair of enclosing markers on expansion.
+    if tokens.count("тэ") > 16:
+        depth = 0
+        for word in tokens:
+            depth += (word == "тэ") - (word == "эт")
+            require(depth <= 16)
     if names:
         require(parse(full) == result)
     return result
 
 
-def define(text, names=None):
+def define(text, names=None, *, scene=None):
     """One explicit definition turn. No implicit global environment."""
-    reader = Reader(text, names or {})
+    reader = Reader(text, _bindings(names, scene))
     name = reader.take(*NAMES)
     require(name not in reader.names)
     reader.take("ри")
     value = reader.frame(0)
     require(reader.pos == len(reader.words))
     require(parse(say(value)) == value)
-    return {**reader.names, name: value}
+    bindings = {**reader.names, name: value}
+    return LocalNames(scene, tuple(bindings.items())) if scene is not None else bindings
+
+
+def joint_status(node, first, second):
+    """Temporal component only. Unknown intervals do not establish overlap."""
+    require(node.kind == "joint" and len(node.children) == 2 and parse(say(node)) == node)
+    for interval in (first, second):
+        if interval is not None:
+            require(isinstance(interval, (tuple, list)) and len(interval) == 2
+                    and all(type(t) is int for t in interval) and 0 <= interval[0] < interval[1])
+    if first is None or second is None:
+        return None
+    return first[0] < second[1] and second[0] < first[1]
 
 
 def words(*items):
@@ -264,8 +323,16 @@ def patch(root, path, expected, updated):
     return result
 
 
+def say_clear(node):
+    """Explicit opt-in for a noisy channel without shared role restrictions."""
+    return " ".join(person_word(w, loss=True) if w in PEOPLE else w
+                    for w in say(node, True).split())
+
+
 def echo(node):
     """Same pair and scene, opposite turn. Never change the grammatical time."""
+    # A group or polite form cannot be mapped by a one-to-one role swap.
+    require(not any(w in ("ии", "ила", "инэ", "аа", "ааа") for w in node.fields))
     fields = tuple({"и": "а", "а": "и"}.get(w, w) for w in node.fields)
     return Node(node.kind, fields, tuple(map(echo, node.children)))
 
@@ -275,6 +342,16 @@ def confirm(original, question, *, same_scene):
     body, _, end = question.rpartition(" ")
     require(same_scene and end == "эм")
     return parse(body) == echo(original)
+
+
+def transfer_turn(name, names, current, question, answer):
+    """Re-establish just the explicitly read-back binding for the reverse turn."""
+    require(isinstance(names, LocalNames) and isinstance(current, Scene))
+    reverse = replace(names.scene, speaker=names.scene.listener, listener=names.scene.speaker)
+    require(current == reverse and name in NAMES and answer == "ла")
+    original = parse(name, names, scene=names.scene)
+    require(confirm(original, question, same_scene=True))
+    return LocalNames(current, ((name, echo(original)),))
 
 
 def graph(root):
@@ -326,6 +403,7 @@ if __name__ == "__main__":
 
     cli = argparse.ArgumentParser(description="EXPR · раскрыть мысль")
     cli.add_argument("-d", "--define", action="append", default=[], help="локальное определение")
+    cli.add_argument("--clear", action="store_true", help="явно передать число и вежливость")
     cli.add_argument("utterance")
     args = cli.parse_args()
     context = {}
@@ -334,7 +412,8 @@ if __name__ == "__main__":
             context = define(definition, context)
         thought = parse(args.utterance, context)
         print(json.dumps(graph(thought), ensure_ascii=False))
-        for label, form in (("Полная", say(thought)), ("Краткая", say(thought, True)),
+        short = say_clear(thought) if args.clear else say(thought, True)
+        for label, form in (("Полная", say(thought)), ("Краткая", short),
                             ("С определениями", " ".join(args.define + [args.utterance]))):
             beats, letters = costs(form)
             print(f"{label} · {beats} гласных, {letters} букв · {form}")

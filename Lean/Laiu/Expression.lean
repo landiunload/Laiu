@@ -27,7 +27,7 @@ def Joint.short (j : Joint) : Words :=
 
 def readShort : Words → Option Joint
   | p :: "лэ" :: a :: "на" :: b :: "тэ" :: rest => do
-    let who ← readPerson p
+    let who ← readPerson (Pronouns.normalizeWord p)
     let x ← readContentVerb a
     let y ← readContentVerb b
     guard (eligible x y && rest.getLast? == some "эт")
@@ -50,7 +50,7 @@ private theorem read_word (v : ContentVerb) : readContentVerb v.word = some v :=
 
 theorem roundtrip (j : Joint) (ok : eligible j.first j.second = true)
     (child : parse j.child.render = some j.child) : readShort j.short = some j := by
-  simp [Joint.short, readShort, readPerson_word, read_word, ok, child, guard]
+  simp [Joint.short, readShort, Pronouns.normalize_standard, readPerson_word, read_word, ok, child, guard]
 
 def both {W : Type} (m : Model W) (w : W) (pair : Statement × Statement) :=
   pair.1.meaning m w ∧ pair.2.meaning m w
@@ -272,7 +272,7 @@ def readChange (xs : Words) : Option Change := do
   let (a, "на" :: tail) ← readPoint rest | none
   let (b, "тэ" :: child) ← readPoint tail | none
   guard (child.getLast? == some "эт")
-  let c : Change := ⟨← readPerson p, ← readContentVerb v, a, b, ← parse child.dropLast⟩
+  let c : Change := ⟨← readPerson (Pronouns.normalizeWord p), ← readContentVerb v, a, b, ← parse child.dropLast⟩
   guard c.valid
   return c
 
@@ -286,7 +286,7 @@ theorem change_roundtrip (c : Change) (ok : c.valid)
   have ha : c.first.time ≠ .implicit := by simp [Change.valid] at ok; exact ok.1.1.1.2
   have hb : c.second.time ≠ .implicit := by simp [Change.valid] at ok; exact ok.1.1.2
   simp [Change.short, readChange, readPoint_words _ _ ha, readPoint_words _ _ hb,
-    List.append_assoc, child, guard, readPerson_word, read_word, ok]
+    List.append_assoc, child, guard, Pronouns.normalize_standard, readPerson_word, read_word, ok]
 
 /-- At each point the model receives the same intensional target. -/
 def Change.atPoint (c : Change) (m : Model W)

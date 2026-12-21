@@ -76,3 +76,37 @@ class Pilot(unittest.TestCase):
                     "\n".join(filled.splitlines()[:-1])):
             with self.assertRaises(ValueError):
                 pud.collect(cards, self.temp(bad))
+
+    def test_second_round(self):
+        changed = pud.revisions(self.deck)
+        self.assertEqual({c.position for c in changed.values()},
+                         {151, 251, 301, 401, 601, 651, 751, 801, 851, 901})
+        old = [self.deck[sid] for sid in changed]
+        self.assertEqual(sum(c.beats for c in old), 274)
+        self.assertEqual(sum(c.beats for c in changed.values()), 302)
+        self.assertFalse(any("вэну" in c.words for c in (self.deck | changed).values()))
+        rows = list(pud.reviews(changed, pud.RETEST, require_all=True))
+        self.assertEqual(sum(result == "ядро" for _, _, result, _ in rows), 7)
+        rows.extend(r for r in pud.reviews(self.deck) if 2 <= r[0].position <= 10)
+        readings = [(c.digest, text) for c, text, *_ in rows]
+        turns = pud.read(pud.CORPUS / "dialogue-retest.tsv", "turn code form reading note")
+        for (turn, code, form, reading, _), expected in zip(
+                turns, "002А 010А 027А 060Б 076А 089Б".split(), strict=True):
+            self.assertEqual(turn, expected)
+            item = pud.card(int(turn[:3]), "dialog", form, self.terms, pud.inventory())
+            self.assertEqual(item.digest[:16], code)
+            readings.append((item.digest, reading))
+        snapshot = "\n".join(f"{key}|{text}" for key, text in sorted(readings))
+        self.assertEqual(len(readings), 25)
+        self.assertEqual(hashlib.sha256(snapshot.encode()).hexdigest(),
+                         "ba55bc32b2d0f319e851d7eac637012643424654dc71abd0f415135285e6a047")
+
+    def test_changed_card_invalidates_old_answer(self):
+        initial = pud.EDITS.read_text(encoding="utf-8-sig")
+        for bad in (initial + initial.splitlines()[1],
+                    initial.replace("вэри", "вэну"), initial.replace("n01063011", "n01001011")):
+            with self.assertRaises(ValueError):
+                pud.revisions(self.deck, self.temp(bad))
+        changed = pud.revisions(self.deck, self.temp(initial.replace("ирам", "ир", 1)))
+        with self.assertRaisesRegex(ValueError, "новый пересказ"):
+            list(pud.reviews(changed, pud.RETEST, require_all=True))

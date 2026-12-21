@@ -17,6 +17,8 @@ CORPUS = ROOT / "Корпус"
 FORMS = CORPUS / "pud-laiu.tsv"
 TERMS = CORPUS / "pud-terms.tsv"
 REVIEWS = CORPUS / "pud-back.tsv"
+EDITS = CORPUS / "pud-retest.tsv"
+RETEST = CORPUS / "pud-back-retest.tsv"
 BACK_HEADER = "sent_id code digest reading result note"
 ORDER = (*PILOT_POSITIONS, *(p for p in range(1, 1001) if p not in PILOT_POSITIONS))
 WORD = r"[аэиоупбтквсмнрл]+"
@@ -108,13 +110,29 @@ def build(path=FORMS, terms=None, aligned=None):
         pos = ORDER[i]
         if aligned is not None and any(aligned[k][pos - 1]["sent_id"] != sid for k in LANGUAGE_ORDER):
             raise ValueError(f"Расхождение ID {pos} {sid}")
-        deck[sid] = card(pos, sid, form, terms, stock)
+        item = card(pos, sid, form, terms, stock)
+        if "вэну" in item.words and pos != 751:
+            raise ValueError(f"{sid}: вэну занято производным от вэн")
+        deck[sid] = item
     if len(deck) < len(PILOT_POSITIONS):
         raise ValueError("Неполный пилот")
     return deck
 
 
-def reviews(deck, path=REVIEWS):
+def revisions(deck, path=EDITS):
+    terms, stock = glossary(), inventory()
+    changed = {}
+    for sid, original, form in read(path, "sent_id original form"):
+        if sid not in deck or sid in changed or deck[sid].digest != original:
+            raise ValueError(f"Исходная строка {sid} изменилась или повторяется")
+        item = card(deck[sid].position, sid, form, terms, stock)
+        if item.form == deck[sid].form or "вэну" in item.words:
+            raise ValueError(f"{sid}: требуется новая формулировка")
+        changed[sid] = item
+    return changed
+
+
+def reviews(deck, path=REVIEWS, *, require_all=False):
     seen = set()
     codes = set()
     for sid, code, digest, reading, result, note in read(path, BACK_HEADER):
@@ -123,13 +141,16 @@ def reviews(deck, path=REVIEWS):
             raise ValueError(f"Неизвестный или повторный ответ {sid} {code}")
         if digest != deck[sid].digest:
             raise ValueError(f"Нужен новый пересказ {sid}")
+        if len(code) == 16 and code != digest[:16]:
+            raise ValueError(f"Код не соответствует карточке {sid}")
         if result not in {"ядро", "риск", "потеря"}:
             raise ValueError(f"Нет оценки {sid}")
         seen.add(sid)
         codes.add(code)
         yield deck[sid], reading, result, note
-    if not set(list(deck)[:len(PILOT_POSITIONS)]).issubset(seen):
-        raise ValueError("Отсутствует обратная проверка пилота")
+    required = deck.keys() if require_all else list(deck)[:len(PILOT_POSITIONS)]
+    if not set(required).issubset(seen):
+        raise ValueError("Отсутствует обратная проверка")
 
 
 def blind(cards, out):
@@ -175,15 +196,21 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", nargs="?", type=Path)
     modes = parser.add_mutually_exclusive_group()
-    modes.add_argument("--blind", choices=("all", "pending"))
+    modes.add_argument("--blind", choices=("all", "pending", "pilot"))
     modes.add_argument("--collect", type=Path, help="сверить пересказы новых строк до ручной оценки")
     args = parser.parse_args()
     aligned = load_rows(args.source, json.loads(LOCK.read_text(encoding="utf-8"))) if args.source else None
     deck = build(aligned=aligned)
     rows = list(reviews(deck))
+    changed = revisions(deck)
+    repeat = list(reviews(changed, RETEST, require_all=True))
     if args.blind or args.collect:
-        done = set() if args.blind == "all" else {c.sid for c, *_ in rows}
-        batch = [c for c in deck.values() if c.sid not in done]
+        if args.blind in ("all", "pilot"):
+            batch = [changed.get(c.sid, c) for c in deck.values()
+                     if args.blind == "all" or c.position in PILOT_POSITIONS]
+        else:
+            done = {c.sid for c, *_ in rows}
+            batch = [c for c in deck.values() if c.sid not in done]
         if args.collect:
             print(*BACK_HEADER.split(), sep="\t")
             for c, reading in collect(batch, args.collect):
@@ -192,6 +219,7 @@ def main():
             blind(batch, sys.stdout)
         return
     print("Переводы", len(deck), "пересказы модели", len(rows), dict(Counter(r[2] for r in rows)))
+    print("Повторные версии отдельно", len(repeat), dict(Counter(r[2] for r in repeat)))
     print("Слова без меток", sum(len(c.words) for c in deck.values()),
           "метки", sum(c.labels for c in deck.values()),
           "доли без меток", sum(c.beats for c in deck.values()))

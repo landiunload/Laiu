@@ -123,4 +123,46 @@ theorem resolved_intension_composes {E : Type u} {R : Type v} {F : Type w} {W : 
     c.intension m = some (fun world => if c.negative then ¬ q world else q world) := by
   simp [FramedClaim.intension, Claim.intension, content, outer]
 
+
+/-! ORIGIN-03e · explicit independent evidence for a frame when the
+    content has no interpretation. The strict evaluator remains unchanged. -/
+
+/-- A model may observe a relation to a known structure even if it cannot
+    interpret that structure. The caller must supply independent evidence;
+    no truth value for the content is invented. -/
+def FramedClaim.observe {E : Type u} {R : Type v} {F : Type w} {W : Type z}
+    (c : FramedClaim E R F) (m : WorldModel E R F W)
+    (missingContent : Atom E R F → Claim E R F → Option (W → Prop)) :
+    Option (W → Prop) :=
+  let outer := match c.content.intension m with
+    | some p => m.frame c.frame c.content p
+    | none => missingContent c.frame c.content
+  outer.map (fun p world => if c.negative then ¬ p world else p world)
+
+theorem observe_strict {E : Type u} {R : Type v} {F : Type w} {W : Type z}
+    (c : FramedClaim E R F) (m : WorldModel E R F W) :
+    c.observe m (fun _ _ => none) = c.intension m := by
+  cases h : c.content.intension m with
+  | none => simp [FramedClaim.observe, FramedClaim.intension, h]
+  | some p =>
+    cases f : m.frame c.frame c.content p <;>
+      simp [FramedClaim.observe, FramedClaim.intension, h, f]
+
+theorem observe_known_content {E : Type u} {R : Type v} {F : Type w} {W : Type z}
+    (c : FramedClaim E R F) (m : WorldModel E R F W) (p : W → Prop)
+    (missingContent : Atom E R F → Claim E R F → Option (W → Prop))
+    (known : c.content.intension m = some p) :
+    c.observe m missingContent = c.intension m := by
+  cases f : m.frame c.frame c.content p <;>
+    simp [FramedClaim.observe, FramedClaim.intension, known, f]
+
+theorem observe_missing_content {E : Type u} {R : Type v} {F : Type w} {W : Type z}
+    (c : FramedClaim E R F) (m : WorldModel E R F W)
+    (missingContent : Atom E R F → Claim E R F → Option (W → Prop))
+    (missing : c.content.intension m = none) :
+    c.observe m missingContent =
+      (missingContent c.frame c.content).map
+        (fun p world => if c.negative then ¬ p world else p world) := by
+  simp [FramedClaim.observe, missing]
+
 end Laiu.OriginSemantics

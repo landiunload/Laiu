@@ -482,4 +482,124 @@ theorem actual_content_bit_is_insufficient :
   simp [holdsAt, desireFixtureClaim, Claim.intension, FramedClaim.intension,
     fixtureWorldModel, fixturePerson, desireWitness]
 
+
+/-! ORIGIN-03e · reported speech uses the existing Reported.Model, not
+    the world-indexed modal evaluator. Its time operator is local to each
+    world, and its force is an input to the speech relation. -/
+
+private def fixtureForce : FixtureKey → Option Reported.Force
+  | .frame .report => some .message
+  | .frame .directive => some .directive
+  | _ => none
+
+private def reportWorldModel {W : Type} (m : Reported.Model W) :
+    WorldModel String FixtureKey Time W where
+  atom := fun atom => do
+    guard (atom.relation.key == .action && atom.relation.arity == 1 &&
+      atom.scope != .implicit)
+    let person ← fixturePerson atom.arguments
+    return fun world =>
+      let ops := m.events.localModel world
+      ops.time atom.scope (ops.phase .neutral
+        (ops.aspect false false (ops.simplePredicate person ⟨"ки", by decide⟩ [])))
+  frame := fun atom _ content => do
+    guard (atom.relation.arity == 2 && atom.scope != .implicit)
+    let force ← fixtureForce atom.relation.key
+    let [source, recipient] := atom.arguments | none
+    let src ← fixturePerson [source]
+    let dst ← fixturePerson [recipient]
+    return fun world =>
+      (m.events.localModel world).time atom.scope (m.say world src dst force content)
+
+private def reportFixtureClaim (force : Reported.Force) (negative : Bool) :
+    FramedClaim String FixtureKey Time :=
+  ⟨⟨⟨.frame (if force == .directive then .directive else .report), 2⟩,
+      ["x", "y"], .past, rfl⟩,
+    ⟨⟨⟨.action, 1⟩, ["y"], .future, rfl⟩, negative⟩, false⟩
+
+private def reportFixtureSpeech (force : Reported.Force) (negative : Bool) : Reported.Speech :=
+  ⟨.speaker, .listener, .past, force,
+    ⟨.listener, negative, false, .neutral, ⟨"ки", by decide⟩, .future, false, false, []⟩⟩
+
+private def reportFixtureWords (force : Reported.Force) (negative : Bool) : List String :=
+  ["и", "мит", "ло", "куа", "а", "тэ", "а"] ++
+    (if force == .directive then ["мо"] else []) ++
+    (if negative then ["ли"] else []) ++ ["ки", "лу", "эт"]
+
+/-- Conditional correspondence for the actual typed report. The same
+    proof covers the shortened directive when it parses to the same speech. -/
+theorem report_fixture_preserves_intension {W : Type} (m : Reported.Model W)
+    (force : Reported.Force) (negative short : Bool) (words : List String)
+    (lowered : readReport 1 1 fixture short words = some (reportFixtureClaim force negative))
+    (parsed : Reported.parse short words = some (reportFixtureSpeech force negative)) :
+    (readReport 1 1 fixture short words).bind (fun c => c.intension (reportWorldModel m)) =
+      (Reported.parse short words).map (fun r world => r.meaning m world) := by
+  rw [lowered, parsed]
+  cases force <;> cases negative <;> rfl
+
+example : ∀ (force : Reported.Force) (negative : Bool),
+    readReport 1 1 fixture false (reportFixtureWords force negative) =
+      some (reportFixtureClaim force negative) ∧
+    Reported.parse false (reportFixtureWords force negative) =
+      some (reportFixtureSpeech force negative) := by
+  intro force negative
+  cases force <;> cases negative <;> native_decide
+
+example : ∀ negative : Bool,
+    let full := reportFixtureWords .directive negative
+    let short := Reported.compact true full
+    short ≠ full ∧
+      readReport 1 1 fixture true short = some (reportFixtureClaim .directive negative) ∧
+      Reported.parse true short = some (reportFixtureSpeech .directive negative) := by
+  intro negative
+  cases negative <;> native_decide
+
+private def reportWitness : Reported.Model Bool where
+  events := {
+    localModel := fun _ => {
+      noun := fun _ _ => False
+      groupedAction := fun _ => False
+      simplePredicate := fun _ _ _ => False
+      aspect := fun _ _ p => p
+      modal := fun _ _ p => p
+      phase := fun _ p => p
+      time := fun _ p => p
+      result := fun p => p }
+    reports := fun _ _ _ _ _ => False }
+  say := fun _ _ _ force _ => force = .message
+
+/-- A model can know that a message was spoken without asserting its
+    content. The same content can belong to a different speech force. -/
+theorem report_does_not_assert_content :
+    ¬ holdsAt false ((reportFixtureClaim .message false).content.intension
+      (reportWorldModel reportWitness)) ∧
+    holdsAt false ((reportFixtureClaim .message false).intension
+      (reportWorldModel reportWitness)) ∧
+    ¬ holdsAt false ((reportFixtureClaim .directive false).intension
+      (reportWorldModel reportWitness)) := by
+  simp [holdsAt, reportFixtureClaim, Claim.intension, FramedClaim.intension,
+    reportWorldModel, fixturePerson, fixtureForce, reportWitness, guard]
+
+private def unavailableReportModel : WorldModel String FixtureKey Time Bool where
+  atom := fun _ => none
+  frame := fun _ _ _ => none
+
+private def observedMessage (frame : Atom String FixtureKey Time)
+    (content : Claim String FixtureKey Time) : Option (Bool → Prop) :=
+  if frame = (reportFixtureClaim .message false).frame ∧
+      content = (reportFixtureClaim .message false).content then some (fun _ => True) else none
+
+/-- Separate evidence about a speech event may be evaluated even when
+    its propositional content cannot be interpreted. Another force or
+    polarity is not licensed by the same observation. -/
+theorem independent_message_evidence :
+    (reportFixtureClaim .message false).content.intension unavailableReportModel = none ∧
+    (reportFixtureClaim .message false).intension unavailableReportModel = none ∧
+    (reportFixtureClaim .message false).observe unavailableReportModel observedMessage =
+      some (fun _ => True) ∧
+    (reportFixtureClaim .directive false).observe unavailableReportModel observedMessage = none ∧
+    (reportFixtureClaim .message true).observe unavailableReportModel observedMessage = none := by
+  simp [FramedClaim.observe, Claim.intension, FramedClaim.intension,
+    unavailableReportModel, observedMessage, reportFixtureClaim]
+
 end Laiu.OriginSpeech

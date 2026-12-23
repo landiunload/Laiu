@@ -1,0 +1,261 @@
+(() => {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const api = window.inputCheck;
+  const stock = window.LAIU?.words;
+  const trials = window.inputTrials;
+  const phrase = $('phrase');
+  let check, syntax, backup, fileRequest = 0;
+  const node = (tag, text, cls = '') => {
+    const n = document.createElement(tag);
+    n.textContent = text;
+    n.className = cls;
+    return n;
+  };
+  function reveal(start, end) {
+    phrase.focus();
+    phrase.setSelectionRange(start, end);
+  }
+  function item(t) {
+    const li = node('li', '', t.error ? 'problem' : '');
+    const head = node('div', '', 'row');
+    const select = node('button', t.raw);
+    select.onclick = () => reveal(t.start, t.end);
+    head.append(select);
+    if (t.source === 'Атлас') {
+      const link = node('a', 'Атлас ↗');
+      link.href = '../Атлас/index.html#' + encodeURIComponent(t.word);
+      link.target = '_blank';
+      link.rel = 'noopener';
+      link.setAttribute('aria-label', 'Атлас · ' + t.word);
+      head.append(link);
+    } else if (t.source) head.append(node('span', 'Проба · ' + t.source, 'trial'));
+    li.append(head);
+    if (t.gloss) li.append(node('p', t.gloss));
+    if (t.parts) li.append(node('small', t.parts.join(' + ')));
+    if (t.error) li.append(node('p', t.error, 'error'));
+    for (const note of t.notes) li.append(node('p', note, 'note'));
+    return li;
+  }
+  function showSyntax(tokens) {
+    const title = $('syntaxTitle');
+    const box = $('syntax');
+    function part(row, label, first, last = first) {
+      if (!first) return;
+      const button = node('button', '');
+      button.append(node('small', label), phrase.value.slice(first.start, last.end));
+      button.title = last.gloss;
+      button.onclick = () => reveal(first.start, last.end);
+      row.append(button);
+    }
+    function describe(parent, clause, sharedNote) {
+      const {who, negative, verb, time, mark, object, role, question} = clause;
+      const row = node('div', '', 'roles');
+      part(row, 'Кто', who);
+      part(row, 'Отрицание', negative);
+      part(row, 'Глагол', verb);
+      if (time) part(row, time.gloss[0].toUpperCase()+time.gloss.slice(1), time);
+      if (object) part(row, 'Объект', mark || object, object);
+      if (role) {
+        const label = {source:'Откуда', goal:'Куда', place:'Где', location:'Где', recipient:'Кому', giver:'От кого'};
+        part(row, label[role.kind], role.marker || role.value, role.value);
+      }
+      part(row, 'Вопрос', question);
+      parent.append(row);
+      const notes = [];
+      if (negative) notes.push('«Ли» отрицает «' + verb.word + '».');
+      if (!time && !sharedNote) notes.push('Время без частицы.');
+      if (question && question.word !== 'эм')
+        notes.push('Ожидается «' + (question.word === 'лам' ? 'ла' : 'ли') + '».');
+      if (notes.length) parent.append(node('p', notes.join(' ')));
+    }
+    if (!tokens.length) return;
+    try {
+      if (!syntax) throw Error();
+      const result = syntax(tokens);
+      title.dataset.state = result.status;
+      if (result.status !== 'ok') {
+        title.textContent = result.status === 'check' ? 'Проверьте форму' : 'За границей разбора';
+        box.append(node('p', result.text));
+        if (result.token) {
+          const {start, end} = result.token;
+          const spot = node('button', 'Показать место', 'where');
+          spot.onclick = () => reveal(start, end);
+          box.append(spot);
+        }
+        return;
+      }
+      const {kind, main, child, complete, answer, courtesy, preface} = result;
+      title.textContent = {question:answer ? 'Вопрос и ответ' : 'Вопрос', statement:'Сообщение',
+        answer:'Короткий ответ', courtesy:courtesy?.word === 'мали' ? 'Приветствие' : 'Благодарность'}[kind];
+      const noTimes = child && !main.time && !child.time;
+      if (preface) {
+        const row = node('div', '', 'roles');
+        part(row, preface.word === 'ла' ? 'Подтверждение' : 'Опровержение', preface);
+        box.append(row, node('p', 'Это отдельный ответ. Предыдущий вопрос неизвестен.'));
+      }
+      if (main) describe(box, main, noTimes);
+      if (child) {
+        const frame = node('div', '', 'nested');
+        frame.append(node('b', child.question ? 'Вопрос внутри мысли' : 'Содержание мысли'));
+        describe(frame, child, noTimes);
+        if (complete) frame.append(node('p', 'Считаем реплику законченной. Последнее «эт» опущено.'));
+        box.append(frame);
+        if (noTimes) box.append(node('p', 'В обеих частях время без частицы.'));
+      }
+      if (answer) {
+        const label = answer.word === 'ла' ? 'Подтверждение' : 'Опровержение';
+        const row = node('div', '', 'roles');
+        part(row, label, answer);
+        let explanation = 'Без вопроса нельзя восстановить, к чему относится ответ.';
+        if (main) {
+          const subject = phrase.value.slice(main.who.start, main.question.start).trimEnd();
+          explanation = (answer.word === 'ла' ? '«Ла» подтверждает' : '«Ли» отвергает') +
+            ' «' + subject + '» целиком' + (main.negative ? ', включая отрицание.' : '.');
+        }
+        box.append(row, node('p', explanation));
+      }
+    } catch {
+      title.dataset.state = 'outside';
+      title.textContent = 'Разбор фразы недоступен. Проверка слов работает.';
+      box.replaceChildren();
+    }
+  }
+  function render() {
+    const text = phrase.value;
+    $('items').replaceChildren();
+    $('writing').replaceChildren();
+    $('syntax').replaceChildren();
+    $('syntaxTitle').textContent = '';
+    delete $('syntaxTitle').dataset.state;
+    $('status').textContent = '';
+    $('totals').textContent = '';
+    $('fatal').textContent = '';
+    let tokens;
+    try {
+      tokens = check(text, $('speech').checked);
+    } catch (e) {
+      $('fatal').textContent = e.message;
+      return;
+    }
+    const preview = document.createDocumentFragment();
+    const rows = document.createDocumentFragment();
+    let end = 0, beats = 0, known = 0, samples = 0, errors = 0;
+    for (const t of tokens) {
+      if (t.source || t.error || t.notes.length) rows.append(item(t));
+      if (t.error) errors++;
+      if (!t.source) continue;
+      if (t.source === 'Атлас') known++;
+      else samples++;
+      beats += (t.word.match(/[аиоуэ]/gu) || []).length;
+      const span = node('span', t.raw, 'glyph');
+      span.style.fontFamily = $('font').value;
+      preview.append(text.slice(end, t.start), span);
+      end = t.end;
+    }
+    preview.append(text.slice(end));
+    $('writing').append(preview);
+    $('items').append(rows);
+    $('totals').textContent = !text.trim() ? 'Начните писать или выберите пример.'
+      : 'Слов из Атласа ' + known + ' · Проб ' + samples + ' · Отказов ' + errors + ' · Долей ' + beats;
+    showSyntax(tokens);
+  }
+  function replace(value) {
+    if (phrase.value && backup === undefined) backup = phrase.value;
+    $('restore').hidden = backup === undefined;
+    phrase.value = value;
+    render();
+    reveal(value.length, value.length);
+  }
+  function configure(pud) {
+    check = api.prepare(stock, trials, pud);
+    try { syntax = window.inputSyntax?.prepare(stock); }
+    catch { syntax = undefined; }
+    $('count').textContent = Object.keys(stock).length + ' форм Атласа';
+    $('detach').hidden = !pud;
+    render();
+  }
+  async function font() {
+    const name = $('font').value;
+    $('fontState').textContent = '';
+    try {
+      if (!(await document.fonts.load('36px ' + name, 'киив')).length) throw Error();
+    } catch {
+      if ($('font').value === name)
+        $('fontState').textContent = 'Шрифт не открылся. Сверяйте исходную кириллицу.';
+    }
+  }
+
+  $('copy').onclick = async () => {
+    const text = phrase.value;
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+      if (phrase.value === text) $('status').textContent = 'Скопирован исходный текст.';
+    } catch {
+      if (phrase.value !== text) return;
+      reveal(0, text.length);
+      $('status').textContent = 'Текст выделен. Выберите «Копировать» или нажмите Ctrl+C.';
+    }
+  };
+  $('clear').onclick = () => replace('');
+  $('sample').onchange = e => {
+    if (e.target.value) replace(e.target.value);
+    e.target.selectedIndex = 0;
+  };
+  $('restore').onclick = () => {
+    const text = backup;
+    backup = undefined;
+    phrase.value = text;
+    $('restore').hidden = true;
+    render();
+    reveal(text.length, text.length);
+  };
+  if (!api || !stock) {
+    $('fatal').textContent = 'Проверка недоступна. Откройте страницу из полной папки проекта вместе с Атласом.';
+    return;
+  }
+  for (const key of api.alphabet + ' ‹›?') {
+    const button = node('button', key === ' ' ? 'Пробел' : key);
+    button.onclick = () => {
+      phrase.setRangeText(key, phrase.selectionStart, phrase.selectionEnd, 'end');
+      phrase.focus();
+      phrase.dispatchEvent(new Event('input'));
+    };
+    $('keys').append(button);
+  }
+  $('terms').onchange = async e => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const id = ++fileRequest;
+    e.target.value = '';
+    $('loadState').textContent = 'Читаем файл…';
+    try {
+      if (file.size > api.maxFile) throw Error('Размер файла превышает 1 МиБ.');
+      const text = new TextDecoder('utf-8', {fatal:true}).decode(await file.arrayBuffer());
+      if (id !== fileRequest) return;
+      const {words, archived} = api.readTerms(text);
+      configure(words);
+      $('loadState').textContent = 'Проб PUD подключено — ' + words.size +
+        '. Значения Атласа сохранены.' + (archived ? ' Снятое «вэну» пропущено.' : '');
+    } catch (error) {
+      if (id === fileRequest) $('loadState').textContent =
+        'Файл не подключён. Предыдущий набор сохранён. ' + error.message;
+    }
+  };
+  $('detach').onclick = () => {
+    fileRequest++;
+    configure();
+    $('loadState').textContent = 'PUD отключён.';
+  };
+  $('speech').onchange = render;
+  $('font').onchange = () => { render(); font(); };
+  phrase.oninput = () => {
+    backup = undefined;
+    $('restore').hidden = true;
+    render();
+  };
+  if (!trials) $('loadState').textContent = 'Проверка проб недоступна. Подключён только Атлас.';
+  configure();
+  font();
+})();

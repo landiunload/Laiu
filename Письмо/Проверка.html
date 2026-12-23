@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; font-src 'self' file:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Проверка фразы · Laiu</title>
+<style>
+@font-face{font-family:Hand;src:url("LaiuHand.ttf")}
+@font-face{font-family:Compact;src:url("LaiuCompact.ttf")}
+@font-face{font-family:Script;src:url("Laiu.ttf")}
+*{box-sizing:border-box}
+:root{color:#193a37;background:#f8f6f0;font:16px/1.48 system-ui,sans-serif;--line:#d5ded6;--teal:#08685a}
+body{max-width:1180px;margin:auto;padding:20px clamp(14px,4vw,48px) 48px}
+header,nav,.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+header,.row{justify-content:space-between}
+header{border-bottom:1px solid var(--line);padding-bottom:14px}
+header b{font:italic 27px Georgia,serif}
+nav{font-size:.92rem;gap:18px}
+a{color:var(--teal);text-underline-offset:.2em}
+h1,h2,p{margin:0}
+h1{font:normal clamp(32px,5vw,46px)/1.13 Georgia,serif;letter-spacing:-.03em}
+h2{font-size:1.04rem}
+.intro{margin:24px 0 20px}
+.intro p{margin-top:7px}
+p,small,summary{color:#506762}
+small{font-size:.85rem}
+main{display:grid;grid-template-columns:1.26fr 1fr;gap:20px;align-items:start}
+section{min-width:0;background:#fffefa;border:1px solid var(--line);border-radius:18px;padding:clamp(14px,2.1vw,24px)}
+button,select,textarea,input{font:inherit;color:inherit}
+button,select,textarea{border:1px solid #becdc6;border-radius:9px;background:white}
+button,select{min-height:38px;cursor:pointer;font-size:.92rem;padding:6px 12px}
+button:hover,select:hover{background:#edf5ef;border-color:var(--teal)}
+button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible,summary:focus-visible,textarea:focus{outline:3px solid #0e827d;outline-offset:3px}
+textarea{display:block;resize:vertical;margin:14px 0 12px;width:100%;padding:12px 14px;min-height:116px;font-size:1.22rem;line-height:1.45}
+#keys{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:5px}
+#keys button{font-size:1.04rem;padding:4px 0}
+#keys button:nth-child(16){grid-column:span 2;font-size:.9rem}
+#keys button:nth-child(-n+5){background:#e5f1e8}
+#keys button:hover{background:#c9e5da}
+.controls{margin:16px 0}
+#copy{color:#fff;background:var(--teal);padding-inline:18px}
+#copy:hover{background:#075449}
+#status,#loadState,#fontState{display:block;overflow-wrap:anywhere}
+.page{margin:14px 0;padding:14px 16px;background:#edf3eb;border-radius:12px}
+#writing{display:block;margin:10px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65;min-height:56px;color:#0b554a}
+#writing .glyph{font-family:Hand;font-size:36px;font-weight:400;font-variant-ligatures:common-ligatures}
+details{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
+summary{cursor:pointer;color:var(--teal);font-weight:550}
+details p,details label{display:block;font-size:.9rem;margin:10px 0}
+input[type=file]{font-size:.88rem;width:100%}
+input[type=checkbox]{accent-color:var(--teal);width:18px;height:18px;vertical-align:middle}
+#syntaxPanel{border-bottom:1px solid var(--line);margin-bottom:18px;padding-bottom:16px;overflow-wrap:anywhere}
+#syntaxTitle{font-weight:600;color:var(--teal);margin:8px 0 0}
+#syntaxTitle[data-state=check]{color:#923d1a}
+#syntaxTitle[data-state=outside]{color:#775012}
+#syntax p{font-size:.91rem;margin:5px 0}
+#syntax .roles{display:flex;flex-wrap:wrap;gap:6px;margin:9px 0}
+#syntax button{max-width:100%;background:#edf3eb;border-color:transparent;padding:5px 9px;color:#0b554a;font-size:1.04rem;overflow-wrap:anywhere}
+#syntax button:hover{border-color:var(--teal)}
+#syntax button small{display:block;font-size:.76rem}
+#syntax .nested{margin-top:11px;padding-left:13px;border-left:3px solid #b7d6c9}
+#syntax .nested b{font-size:.94rem}
+#syntax .where{font-size:.9rem;background:#fff0df;color:#784315;margin-top:3px}
+#totals{margin-top:5px;font-size:.91rem}
+#items{list-style:none;padding:0;margin:13px 0 0}
+#items li{border-top:1px solid var(--line);padding:11px 0;overflow-wrap:anywhere}
+#items li:last-child{padding-bottom:0}
+#items button{font-size:1.04rem;font-weight:600;max-width:100%;min-height:34px;background:#edf3eb;color:#125948;border:0;padding:4px 10px}
+#items button:hover{background:#d1e8db}
+#items p{font-size:.93rem;margin:5px 0 0;color:#29423d}
+#items a,.trial{font-size:.85rem}
+.trial{color:#775012;font-weight:600}
+#items .note{color:#85500f;font-size:.87rem}
+#items .error,#fatal{color:#993426;font-weight:550}
+#items li.problem button{background:#fce5dc;color:#8b2e20}
+#fatal:empty{display:none}
+@media(min-width:950px){.editor{position:sticky;top:12px}}
+@media(max-width:850px){main{grid-template-columns:1fr}.intro{margin:18px 0}.intro p{font-size:.94rem}}
+@media(max-width:500px){nav{gap:12px}header b{font-size:22px}#keys{grid-template-columns:repeat(5,minmax(0,1fr))}section{border-radius:14px}#sample{width:100%}}
+</style>
+<script defer src="../Атлас/data.js"></script>
+<script defer src="input_trials.js"></script>
+<script defer src="input_check.js"></script>
+<script defer src="input_syntax.js"></script>
+<script defer src="input_page.js"></script>
+</head>
+<body>
+<header><b>Laiu</b><nav><a href="Имена.html" target="_blank" rel="noopener">Ввод имён</a>
+<a href="../Атлас/index.html" target="_blank" rel="noopener">Атлас</a><small>Эксперимент</small></nav></header>
+<div class="intro">
+<h1>Проверка фразы</h1>
+<p>Пишите кириллицей. Проверим слова, долготу и границы «тэ … эт». В простых репликах покажем, кто действует и о чём спрашивают.</p>
+</div>
+<main>
+<section class="editor" aria-labelledby="inputLabel">
+<div class="row"><h2><label id="inputLabel" for="phrase">Ваша фраза</label></h2>
+<select id="sample" aria-label="Подставить пример">
+<option value="">Примеры</option>
+<option>ии та тэ а ки эм.</option>
+<option>и та тэ у ки эт эм?</option>
+<option>мали, ‹Дана [ˈdana]›.</option>
+<option>и мэло тэ то лури ри лэ ри эт.</option>
+<option>вэну. и та тэ эт.</option>
+<option>а ли роки лу эм? ла.</option>
+<option>о му ло ил куа а.</option>
+<option>и ли та ло тэ а ли роки лу эт эм?</option>
+<option>а би ас и лам?</option>
+<option>и ки ил.</option>
+</select></div>
+<textarea id="phrase" rows="3" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" placeholder="Например, и та тэ а ки эт эм?">ии та тэ а ки эм.</textarea>
+<div role="group" id="keys" aria-label="Буквы Laiu и пробел"></div>
+<div class="row controls">
+<button id="copy">Скопировать текст</button>
+<button id="restore" hidden>Вернуть свой текст</button>
+<button id="clear">Очистить</button>
+</div>
+<small role="status" id="status"></small>
+<div class="page">
+<div class="row"><label for="font">Начертание</label>
+<select id="font"><option value="Hand">Рукописное</option><option value="Compact">Со связками</option><option value="Script">Печатное</option></select></div>
+<output for="phrase" id="writing" aria-live="off"></output>
+<small id="fontState"></small>
+</div>
+<small>Одна дуга означает два одинаковых звука, две дуги — три. При копировании остаются исходные буквы.</small>
+<details>
+<summary>Вставки и дополнительные слова</summary>
+<label><input type="checkbox" id="speech"> Проверять речь на Laiu в «…»</label>
+<p>По умолчанию «…» и ‹…› сохраняют имена и чужую речь без проверки. Панель имён откроется в новой вкладке.</p>
+<label for="terms">Открыть местный файл Корпус/pud-terms.tsv с пробами PUD</label>
+<input id="terms" type="file" accept=".tsv,text/tab-separated-values">
+<p id="loadState" role="status">Файл и текст остаются в этой вкладке.</p>
+<button id="detach" hidden>Отключить PUD</button>
+</details>
+</section>
+<section aria-label="Результаты проверки">
+<div id="syntaxPanel">
+<div class="row"><h2>По фразе</h2><small>Пробный разбор</small></div>
+<p id="syntaxTitle" role="status"></p>
+<div id="syntax"></div>
+<small>Одна простая фраза и короткий ответ. Во фразе возможна одна вложенная мысль. Нажмите на роль, чтобы выделить слова.</small>
+</div>
+<div class="row"><h2 id="resultLabel">По словам</h2><small id="count"></small></div>
+<p id="totals" role="status"></p>
+<p id="fatal" role="alert"></p>
+<small>Нажмите на слово, чтобы выделить его в тексте.</small>
+<ol id="items"></ol>
+</section>
+</main>
+<noscript>Для проверки в этой вкладке нужен JavaScript.</noscript>
+</body>
+</html>

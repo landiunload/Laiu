@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'; media-src data: blob:; connect-src 'none'; form-action 'none'">
+  <title>Как звучит мысль · Laiu</title>
+  <script defer src="recording.js"></script>
+  <script defer src="expr-cards.js"></script>
+  <script defer src="expr-edges.js"></script>
+  <script defer src="expr-listening.js"></script>
+  <style>
+    :root {
+      color-scheme: light;
+      font: 17px/1.52 system-ui, sans-serif;
+      color: #322936;
+      background: #f7f1e8;
+      --plum: #583c50;
+      --muted: #68586a;
+      --line: #dcc8c0;
+      --green: #2a685a;
+    }
+    * { box-sizing: border-box }
+    body { margin: 0; padding: clamp(10px, 5vw, 64px) }
+    main {
+      max-width: 700px;
+      margin: auto;
+      padding: clamp(16px, 5vw, 42px);
+      border: 1px solid var(--line);
+      border-radius: 24px;
+      background: #fffaf4;
+      overflow-wrap: anywhere;
+    }
+    h1 { margin: .22em 0; font: 600 clamp(26px, 8vw, 50px)/1.15 Georgia, serif }
+    h2 { font-size: 1.28rem; line-height: 1.3; margin: .65em 0 }
+    p { margin: 0 0 .9rem }
+    header, summary { color: var(--plum) }
+    header small { font-weight: 650; color: var(--green); letter-spacing: .04em }
+    .muted, aside, details { font-size: .9rem; color: var(--muted) }
+    [hidden] { display: none !important }
+    nav, .actions, .ends { display: flex; flex-wrap: wrap; gap: .6rem; margin-block: .9rem }
+    .ends { justify-content: space-between; margin-block: .2rem .9rem }
+    section > div, fieldset { margin-block: 1rem }
+    fieldset { min-width: 0; border: 0; padding: 0 }
+    legend, label { display: block; margin-bottom: .45rem; font-weight: 600 }
+    summary, button, select, input[type="radio"], .choice { cursor: pointer }
+    a { color: var(--plum); text-underline-offset: .2em }
+    a[aria-current] { color: var(--green); font-weight: 700 }
+    button, select, input, textarea, .choice, .scale span {
+      font: inherit; color: inherit; border: 1px solid #97788f;
+      border-radius: 12px; padding: 10px 14px; background: white; max-width: 100%; min-height: 44px;
+    }
+    input[type="radio"] { min-height: auto; accent-color: var(--plum) }
+    input[type="number"] { width: 5rem }
+    .primary, .scale input:checked + span { background: var(--plum); color: white; border-color: var(--plum) }
+    button:hover:enabled, .scale label:hover span, .choice:hover { box-shadow: inset 0 0 0 2px var(--plum) }
+    button:disabled { opacity: .48; cursor: default }
+    :focus-visible, .scale input:focus-visible + span { outline: 3px solid var(--green); outline-offset: 3px }
+    progress, audio, textarea { display: block; width: 100%; accent-color: var(--green) }
+    progress { height: 10px; margin-block: .55rem 1.2rem }
+    details, aside { border-top: 1px solid var(--line); margin-top: 1.1rem; padding-top: 1rem }
+    details p { margin-top: .65rem }
+    .scale { display: grid; grid-template-columns: repeat(7, 1fr); gap: .3rem }
+    .scale label { position: relative; cursor: pointer; margin: 0 }
+    .scale input { position: absolute; opacity: 0; width: 100%; height: 100%; margin: 0 }
+    .scale span { display: block; text-align: center; padding-inline: 0 }
+    .choice { margin-top: .3rem; padding-inline: .5rem; display: flex; gap: .5rem; align-items: baseline }
+    .choice:has(:checked) { border-color: var(--green); background: #e2efe9 }
+    #recordPhrase { font: 600 1.65rem/1.4 Georgia, serif }
+    #message { color: #94334d }
+    #ready { color: var(--green) }
+    #original { padding: .8rem; background: #f5eee7; border-radius: 12px; white-space: pre-wrap }
+    @media (max-width: 450px) { .actions button { flex: 1 1 100% } }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <small>LAIU · EXPR · Эксперимент</small>
+      <h1>Как звучит мысль</h1>
+      <p class="muted" id="counter"></p>
+      <progress hidden id="progress" aria-label="Пройдено заданий"></progress>
+    </header>
+    <section id="intro">
+      <nav aria-label="Набор фраз">
+        <a href="?block=all" id="all">Первые 11 тем</a>
+        <a href="?block=core" id="core">Чувства и имена</a>
+        <a href="?block=frames" id="frames">Сложные мысли</a>
+        <a href="?block=edges" id="edges">Границы смысла</a>
+      </nav>
+      <nav aria-label="Темп записи">
+        <a href="?pace=natural" id="natural">Обычный темп</a>
+        <a href="?pace=fast" id="fast">Быстрый темп</a>
+        <a href="?" id="unlabelled">Без метки темпа</a>
+      </nav>
+      <p>Сначала послушайте каждую фразу один раз, оцените звучание и перескажите её своими словами. На втором круге можно уточнить смысл и выбрать ответ.</p>
+      <p class="muted">Участвуйте по желанию. Не указывайте личные данные. Слушателю микрофон не нужен. Ответы останутся во вкладке до перезагрузки.</p>
+      <p id="ready" role="status">Нужен набор записей живого голоса.</p>
+      <div class="actions">
+        <button id="openBundle" disabled>Открыть набор или черновик</button>
+        <input type="file" id="bundleFile" accept=".json,application/json" hidden>
+        <button id="recordVoice" disabled>Записать голос</button>
+      </div>
+      <div class="actions">
+        <div>
+          <label for="series">Серия</label>
+          <input type="number" id="series" value="1" min="1" max="30" required>
+        </div>
+        <div>
+          <label for="condition">Условия</label>
+          <select id="condition">
+            <option value="cold">Без обучения</option>
+            <option value="lesson">С объяснением ведущего</option>
+            <option value="later">Повтор через день</option>
+          </select>
+        </div>
+      </div>
+      <button id="start" class="primary" disabled>Начать пробу</button>
+      <details>
+        <summary>Ведущему · подготовка</summary>
+        <p>С согласия диктора запишите все фразы одного набора до прихода слушателя. Скачать черновик можно после первой принятой записи. Прежде чем сменить набор или открыть страницу заново для второго голоса, сохраните файл.</p>
+        <p>Проведите отдельный сеанс для каждого слушателя. Чередуйте голоса и серии с 1 до 30 внутри каждого условия. В одной серии звучит один вариант каждой темы. Перечень вариантов и порядок реплик попадут в протокол только для услышанных фраз.</p>
+        <p>Если выбрано обучение, начните объяснение после нажатия «Начать пробу». Используйте другие примеры. Во время проверки не показывайте тексты диктора. Пробу можно остановить в любой момент.</p>
+        <p><a href="Проба%20EXPR.md" target="_blank" rel="noopener">Инструкция и поля протокола</a></p>
+      </details>
+      <aside><a href="Проба.html">Другие пробы Laiu</a></aside>
+    </section>
+    <section id="recording" hidden>
+      <h2 tabindex="-1" id="recordingTitle">Запись голоса</h2>
+      <p><span id="paceGuide">Говорите без ударения.</span> Сохраните долготу. На знаке · сделайте небольшую паузу. Не произносите сам знак. На каждую запись даётся 25 секунд.</p>
+      <p class="muted" role="status" id="recordProgress"></p>
+      <p aria-live="polite" id="recordPhrase"></p>
+      <div class="actions">
+        <button id="capture" class="primary">Записать фразу</button>
+        <button id="acceptTake" hidden>Принять запись</button>
+      </div>
+      <audio id="previewTake" aria-label="Прослушать запись" controls preload="metadata" hidden></audio>
+      <p class="muted" role="status" id="recordStatus"></p>
+      <div class="actions">
+        <button id="downloadBundle" disabled>Скачать набор</button>
+        <button id="useBundle" class="primary" hidden>Использовать в пробе</button>
+        <button id="backToIntro">Назад</button>
+      </div>
+    </section>
+    <section id="lesson" hidden>
+      <h2 tabindex="-1">Объяснение ведущего</h2>
+      <p>Время обучения уже отсчитывается. После объяснения повторите правило своими словами.</p>
+      <label for="explanation">Что вы запомнили?</label>
+      <textarea id="explanation" rows="3" maxlength="1200"></textarea>
+      <button class="primary" id="trained">К первой фразе</button>
+    </section>
+    <section id="listen" hidden>
+      <h2>Послушайте один раз</h2>
+      <button class="primary" id="play">Послушать</button>
+      <p class="muted" role="status" id="playing"></p>
+    </section>
+    <section id="rate" hidden>
+      <form id="rateForm">
+        <fieldset>
+          <legend>Приятно ли это звучало?</legend>
+          <div class="scale" id="pleasant"></div>
+          <div class="ends muted"><span>Совсем нет</span><span>Очень</span></div>
+        </fieldset>
+        <button class="primary">К пересказу</button>
+      </form>
+    </section>
+    <section id="recall" hidden>
+      <form id="recallForm">
+        <label for="retelling">Что вы услышали? Перескажите своими словами.</label>
+        <textarea id="retelling" rows="4" maxlength="2000" autocomplete="off"></textarea>
+        <div class="actions">
+          <button class="primary">Сохранить пересказ</button>
+          <button id="skip" type="button">Не удалось пересказать</button>
+        </div>
+      </form>
+    </section>
+    <section id="effort" hidden>
+      <form id="effortForm">
+        <fieldset>
+          <legend>Насколько трудно было понять фразу?</legend>
+          <div class="scale" id="strain"></div>
+          <div class="ends muted"><span>Очень легко</span><span>Очень трудно</span></div>
+        </fieldset>
+        <label for="difficulty">Повторите вслух. Что было трудно произнести?</label>
+        <textarea id="difficulty" rows="2" maxlength="500" placeholder="По желанию"></textarea>
+        <div class="actions"><button class="primary">Дальше</button></div>
+      </form>
+    </section>
+    <section id="repair" hidden>
+      <h2 tabindex="-1">Уточнить смысл</h2>
+      <p>Ваш первый пересказ</p>
+      <p id="original"></p>
+      <p class="muted">При желании повторите запись или задайте вопрос ведущему. Во время разговора идёт отсчёт времени, голос не записывается.</p>
+      <div class="actions">
+        <button id="repeat">Повторить запись</button>
+        <button id="ask">Спросить ведущего</button>
+      </div>
+      <p id="repairStatus" role="status"></p>
+      <label for="revision">Как изменилось понимание после уточнения?</label>
+      <textarea id="revision" rows="3" maxlength="1500" placeholder="Можно оставить пустым"></textarea>
+      <div class="actions"><button id="toChoice" class="primary">Выбрать смысл</button></div>
+    </section>
+    <section id="choice" hidden>
+      <form id="choiceForm">
+        <fieldset>
+          <legend id="prompt"></legend>
+          <div id="options"></div>
+        </fieldset>
+        <fieldset id="overlap" hidden>
+          <legend>Был ли явно указан общий момент для обоих чувств?</legend>
+          <div id="moment"></div>
+        </fieldset>
+        <button class="primary">Сохранить ответ</button>
+      </form>
+    </section>
+    <section id="complete" hidden>
+      <h2 tabindex="-1">Спасибо за участие</h2>
+      <p id="summary"></p>
+      <p class="muted">Свободные пересказы оценивает ведущий отдельно. Сохраните ответы до перезагрузки. Передавайте файл только с согласия участника.</p>
+      <div class="actions">
+        <button class="primary" id="save">Скачать ответы</button>
+        <button id="restart">К началу</button>
+      </div>
+    </section>
+    <aside id="exit" hidden>
+      <button id="stop">Завершить досрочно</button>
+    </aside>
+    <p id="message" role="alert" hidden></p>
+    <audio id="audio" preload="none"></audio>
+    <noscript>Для пробы нужен JavaScript.</noscript>
+  </main>
+</body>
+</html>

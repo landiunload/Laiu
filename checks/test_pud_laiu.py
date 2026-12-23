@@ -1,0 +1,142 @@
+import hashlib
+from io import StringIO
+from pathlib import Path
+import tempfile
+import unittest
+
+import pud_laiu as pud
+
+
+class Pilot(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.terms = pud.glossary()
+        cls.deck = pud.build()
+        cls.pilot = list(cls.deck.values())[:20]
+
+    def temp(self, text):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        path = Path(tmp.name) / "rows.tsv"
+        path.write_text(text, encoding="utf-8")
+        return path
+
+    def test_archived_first_reading(self):
+        rows = list(pud.reviews(self.deck))
+        pilot = rows[:20]
+        self.assertEqual([x[0] for x in pilot], self.pilot)
+        self.assertEqual([c.position for c in self.pilot], list(pud.PILOT_POSITIONS))
+        self.assertEqual([sum(r[2] == s for r in pilot) for s in ("ядро", "риск", "потеря")],
+                         [11, 7, 2])
+        archive = pud.REVIEWS.read_text(encoding="utf-8-sig").splitlines()[:21]
+        digest = hashlib.sha256(("\n".join(archive) + "\n").encode()).hexdigest()
+        self.assertEqual(digest, "8e3963fe678eba5a431e262c5eadfdef166ac28400148f3e065a87a4c3b66a05")
+
+    def test_cost(self):
+        self.assertEqual(sum(c.labels for c in self.pilot), 36)
+        self.assertEqual(sum(c.beats for c in self.pilot), 673)
+        self.assertEqual(sum(len(c.words) for c in self.pilot), 421)
+        self.assertEqual(sum(pud.written_counts(c.form)["orthographic_codepoints_nonspace"]
+                             for c in self.pilot), 1779)
+        self.assertEqual(self.pilot[2].beats, 27)
+
+    def test_invalid_or_stale(self):
+        source = pud.FORMS.read_text(encoding="utf-8-sig")
+        for a, b in [("51\t", "3\t"), ("n01001011", "n01022016"), ("мури", "мурипапа"),
+                     ("‹USD›", "USD"), ("‹USD›", "‹подсказка›"), ("‹USD›", "‹USD"),
+                     ("си ‹Obama›", "си‹Obama›"), ("тэ лэсу", "лэсу"), ("эт бу", "бу")]:
+            with self.subTest(a=a, b=b), self.assertRaises(ValueError):
+                pud.build(self.temp(source.replace(a, b, 1)))
+        for deck in [pud.build(terms={**self.terms, "мури": "смена"}),
+                     pud.build(self.temp(source.replace("ли сум", "сум", 1)))]:
+            with self.assertRaisesRegex(ValueError, "новый пересказ"):
+                list(pud.reviews(deck))
+        for line in ("сум\tвладеть", "лэпу\tшагать", "тятя\tбуква"):
+            with self.assertRaises(ValueError):
+                pud.glossary(self.temp(pud.TERMS.read_text(encoding="utf-8") + line + "\n"))
+
+    def test_position_and_id_match(self):
+        fake = [{"sent_id": ""}] * 1000
+        with self.assertRaisesRegex(ValueError, "Расхождение ID"):
+            pud.build(aligned={k: fake for k in pud.LANGUAGE_ORDER})
+        self.assertEqual(sorted(pud.ORDER), list(range(1, 1001)))
+        self.assertEqual(pud.ORDER[20:23], (2, 3, 4))
+
+    def test_hide_and_restore_codes(self):
+        out = StringIO()
+        cards = self.pilot[:2]
+        pud.blind(cards, out)
+        text = out.getvalue()
+        self.assertNotIn(cards[0].sid, text)
+        self.assertNotIn("ядро", text)
+        self.assertNotIn("передача", text)
+        filled = text.replace("\t\n", "\tОтвет\n")
+        self.assertEqual(pud.collect(cards, self.temp(filled)), [(c, "Ответ") for c in cards])
+        for bad in (text, filled.replace("ли сум", "сум"), filled + filled.splitlines()[1],
+                    "\n".join(filled.splitlines()[:-1])):
+            with self.assertRaises(ValueError):
+                pud.collect(cards, self.temp(bad))
+
+    def test_second_round(self):
+        changed = pud.revisions(self.deck)
+        self.assertEqual({c.position for c in changed.values()},
+                         {151, 251, 301, 401, 601, 651, 751, 801, 851, 901})
+        old = [self.deck[sid] for sid in changed]
+        self.assertEqual(sum(c.beats for c in old), 274)
+        self.assertEqual(sum(c.beats for c in changed.values()), 302)
+        self.assertFalse(any("вэну" in c.words for c in (self.deck | changed).values()))
+        rows = list(pud.reviews(changed, pud.RETEST, require_all=True))
+        self.assertEqual(sum(result == "ядро" for _, _, result, _ in rows), 7)
+        rows.extend(r for r in pud.reviews(self.deck) if 2 <= r[0].position <= 10)
+        readings = [(c.digest, text) for c, text, *_ in rows]
+        turns = pud.read(pud.CORPUS / "dialogue-retest.tsv", "turn code form reading note")
+        for (turn, code, form, reading, _), expected in zip(
+                turns, "002А 010А 027А 060Б 076А 089Б".split(), strict=True):
+            self.assertEqual(turn, expected)
+            item = pud.card(int(turn[:3]), "dialog", form, self.terms, pud.inventory())
+            self.assertEqual(item.digest[:16], code)
+            readings.append((item.digest, reading))
+        snapshot = "\n".join(f"{key}|{text}" for key, text in sorted(readings))
+        self.assertEqual(len(readings), 25)
+        self.assertEqual(hashlib.sha256(snapshot.encode()).hexdigest(),
+                         "ba55bc32b2d0f319e851d7eac637012643424654dc71abd0f415135285e6a047")
+
+    def test_sequential_readbacks(self):
+        # Append a block only after the independent readings are in.
+        archive = pud.REVIEWS.read_text(encoding="utf-8-sig").splitlines()
+        answers = list(pud.reviews(self.deck, require_all=True))
+        self.assertEqual(list(self.deck.values()), [r[0] for r in answers])
+        start = 29
+        for size, beats, labels, expected in [
+            (10, 336, 9, "6b522b285c60ed817612864685de022c7d8ddac5e63f82837e9b9fbc29dbd934"),
+            (10, 378, 13, "226c6138dcd653557bf4c5e7bb1a838e9cab0c20432143c094e39f63f4e0ef00"),
+            (10, 302, 14, "c1a1750ed640d41a4824f932276ffe90e3d9e8de9c6345fbfeabf34a13fe09c3"),
+            (20, 855, 26, "c37dd3741ae002d3c31246d95b543f14032f807311d027ff2be7d1231c9ee91b"),
+        ]:
+            end = start + size
+            rows = answers[start:end]
+            self.assertEqual(tuple(r[0].position for r in rows), pud.ORDER[start:end])
+            self.assertEqual(sum(r[0].beats for r in rows), beats)
+            self.assertEqual(sum(r[0].labels for r in rows), labels)
+            text = "\n".join(archive[start+1:end+1]) + "\n"
+            self.assertEqual(hashlib.sha256(text.encode()).hexdigest(), expected)
+            start = end
+        self.assertEqual(start, len(answers))
+
+    def test_ability_must_not_sound_like_negation(self):
+        from expression_persons import _profile
+        form = self.deck["n01005024"].form
+        self.assertIn("лип лэ пум", form)
+        negative = form.replace("лип лэ", "ли")
+        self.assertEqual(_profile(form.replace("лип лэ", "лип")), _profile(negative))
+        self.assertNotEqual(_profile(form), _profile(negative))
+
+    def test_changed_card_invalidates_old_answer(self):
+        initial = pud.EDITS.read_text(encoding="utf-8-sig")
+        for bad in (initial + initial.splitlines()[1],
+                    initial.replace("вэри", "вэну"), initial.replace("n01063011", "n01001011")):
+            with self.assertRaises(ValueError):
+                pud.revisions(self.deck, self.temp(bad))
+        changed = pud.revisions(self.deck, self.temp(initial.replace("ирам", "ир", 1)))
+        with self.assertRaisesRegex(ValueError, "новый пересказ"):
+            list(pud.reviews(changed, pud.RETEST, require_all=True))

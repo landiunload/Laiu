@@ -1,0 +1,198 @@
+// Optional headless browser regression. Synthetic signals and UI input never
+// leave the test browser. No microphone request or real listener results.
+import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
+import {createRequire} from 'node:module';
+import {resolve} from 'node:path';
+import {pathToFileURL} from 'node:url';
+const {chromium} = createRequire(import.meta.url)(process.env.PLAYWRIGHT_CORE || 'playwright-core');
+const url = pathToFileURL(resolve('Звучание/Выразительность.html')).href;
+const {cards, sets} = JSON.parse(execFileSync(process.env.PYTHON || 'python', ['-X','utf8','-c',`
+import json
+from check_docs import ROOT, read_trial_script, listening_fingerprint
+from test_listening import pcm_fixture
+cards = read_trial_script(ROOT / "Звучание" / "expr-cards.js", "laiuExpression")
+edges = read_trial_script(ROOT / "Звучание" / "expr-edges.js", "laiuExpressionEdges")
+def fixture(group, draft=False, duplicate=False, pace=None):
+    phrases = [v["text"] for item in (edges if group == "edges" else cards)
+               if group in ("all", "edges") or (item["id"] in (1, 9, 11)) == (group == "core")
+               for v in item["variants"]]
+    clips = phrases[:1] if draft else phrases
+    audio = {s: pcm_fixture([0, i+400, 0], 48000) for i,s in enumerate(clips)}
+    if duplicate:
+        audio[clips[-1]] = audio[clips[0]]
+    data = dict(version=1, phrases=phrases, audio=audio, audioSet=listening_fingerprint(audio, clips, pace))
+    if pace:
+        data["pace"] = pace
+    return data
+sets = {name:fixture(name) for name in ("core", "frames", "all")}
+sets.update(bad=fixture("core",duplicate=True), draft=fixture("core",draft=True))
+sets.update(natural=fixture("edges",pace="natural"), fast=fixture("edges",pace="fast"))
+print(json.dumps(dict(cards=cards+edges, sets=sets)))
+`], {cwd:resolve('checks'), encoding:'utf8'}));
+
+const browser = await chromium.launch({channel:'chrome', headless:true, args:['--mute-audio']});
+try {
+  for (const [block, width, series, count, pace] of [['core',360,3,3], ['frames',1200,2,8],
+    ['all',390,1,11], ['edges',360,2,9,'natural'], ['edges',750,3,9,'fast']]) {
+    const page = await browser.newPage({viewport:{width,height:800}});
+    const errors = [];
+    page.on('pageerror', e => errors.push(e.message));
+    page.on('dialog', d => d.accept());
+    // Generate a test tone entirely inside the page. No browser permission
+    // and no physical audio input or output are needed.
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, 'mediaDevices', {value:{
+        async getUserMedia() {
+          const context = new AudioContext();
+          const tone = context.createOscillator();
+          const out = context.createMediaStreamDestination();
+          tone.connect(out);
+          tone.start();
+          await context.resume();
+          window.testTrack = out.stream.getAudioTracks()[0];
+          return out.stream;
+        },
+      }});
+    });
+    page.setDefaultTimeout(5000);
+    const upload = async bundle => {
+      await page.locator('#bundleFile').setInputFiles({
+        name:'test.json', mimeType:'application/json', buffer:Buffer.from(JSON.stringify(bundle)),
+      });
+    };
+    const downloadResult = async () => {
+      const saved = page.waitForEvent('download');
+      await page.click('#save');
+      const download = await saved;
+      const chunks = [];
+      for await (const chunk of await download.createReadStream()) chunks.push(chunk);
+      await download.delete();
+      return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+    };
+    const layout = async () => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await page.goto(url + '?block=' + block + (pace ? '&pace=' + pace : ''));
+    await page.waitForSelector('#openBundle:enabled');
+    assert.ok(await page.isDisabled('#start'));
+    await layout();
+    if (block === 'core') {
+      await upload(sets.frames);
+      await page.waitForSelector('#openBundle:enabled');
+      assert.ok(await page.isDisabled('#start'));
+      await upload(sets.bad);
+      await page.waitForSelector('#openBundle:enabled');
+      assert.match(await page.innerText('#message'), /повторяется/);
+      assert.ok(await page.isDisabled('#start'));
+      await upload(sets.draft);
+      await page.waitForSelector('#recording:visible');
+      assert.equal(await page.innerText('#recordPhrase'), sets.core.phrases[1]);
+      await page.click('#capture');
+      await page.waitForFunction(() => window.testTrack?.readyState === 'live');
+      await page.waitForTimeout(500);
+      await page.click('#capture');
+      await page.waitForSelector('#acceptTake:visible');
+      assert.equal(await page.evaluate(() => window.testTrack.readyState), 'ended');
+      await page.click('#acceptTake');
+      assert.equal(await page.innerText('#recordPhrase'), sets.core.phrases[2]);
+      await page.click('#backToIntro');
+      assert.ok(await page.isDisabled('#start'));
+    }
+    if (pace) {
+      await upload(sets[pace === 'fast' ? 'natural' : 'fast']);
+      await page.waitForSelector('#openBundle:enabled');
+      assert.match(await page.innerText('#message'), /темп/);
+      assert.ok(await page.isDisabled('#start'));
+    }
+    await upload(sets[pace || block]);
+    await page.waitForSelector('#start:enabled');
+    await page.fill('#series',String(series));
+    if (block === 'core') await page.selectOption('#condition', 'lesson');
+    await page.click('#start');
+    if (block === 'core') {
+      await page.fill('#explanation', 'Проверка');
+      await page.click('#trained');
+    }
+    const seen = new Set();
+    for (let i=0; i<count; i++) {
+      await page.click('#play');
+      await page.waitForSelector('#rate:visible');
+      assert.ok(await page.isHidden('#choice'));
+      assert.ok(await page.isHidden('#recall'));
+      const visible = await page.innerText('body');
+      assert.ok(!cards.some(c => visible.includes(c.question) || c.variants.some(v => visible.includes(v.text))));
+      assert.ok(await page.isHidden('#play'));
+      await layout();
+      await page.check('#pleasant input[value="7"]');
+      await page.click('#rateForm button');
+      if (i === 0) {
+        await page.click('#recallForm .primary');
+        assert.ok(await page.isVisible('#message'));
+        await page.click('#skip');
+      } else {
+        await page.fill('#retelling', 'Проверка ' + i);
+        await page.click('#recallForm .primary');
+      }
+      await page.check('#strain input[value="2"]');
+      await page.click('#effortForm button');
+    }
+    for (let i=0; i<count; i++) {
+      await page.waitForSelector('#repair:visible');
+      assert.ok(await page.isHidden('#choice'));
+      assert.equal(await page.innerText('#original'), i ? 'Проверка ' + i : 'Не удалось пересказать');
+      if (i === 0) {
+        await page.click('#repeat');
+        await page.waitForSelector('#toChoice:enabled');
+        await page.click('#ask');
+        assert.ok(await page.isDisabled('#toChoice'));
+        assert.ok(await page.isDisabled('#repeat'));
+        await page.click('#ask');
+        await page.fill('#revision', 'Уточнение');
+      }
+      await page.click('#toChoice');
+      const prompt = await page.innerText('#prompt');
+      const card = cards.find(c => prompt === c.question);
+      assert.ok(card && !seen.has(card.id));
+      seen.add(card.id);
+      const target = card.variants[(series-1+card.id-1)%card.variants.length];
+      await page.check('#options input[value="' + target.key + '"]');
+      if (card.id === 1) {
+        await page.check('#moment input[value="' + (target.together ? 'yes' : 'unsaid') + '"]');
+      } else assert.ok(await page.isHidden('#overlap'));
+      await layout();
+      await page.click('#choiceForm button');
+    }
+    const result = await downloadResult();
+    assert.equal(result.study, 'expr');
+    assert.equal(result.audioSet, sets[pace || block].audioSet);
+    assert.equal(result.pace, pace);
+    assert.ok(!JSON.stringify(result).includes('data:audio'));
+    assert.equal(result.completed, true);
+    assert.equal(result.answers.length, count);
+    assert.equal(result.answers[0].questionsMs.length, 1);
+    assert.equal(result.answers[0].replays.length, 1);
+    assert.equal(result.answers[0].retelling,null);
+    assert.equal(result.answers[0].revision,'Уточнение');
+    if (block === 'core') assert.ok(result.trainingMs > 0);
+    for (const row of result.answers) {
+      assert.equal(row.pleasantness,7);
+      assert.equal(row.effort,2);
+      assert.equal(row.choiceMatches,true);
+      if (row.card === 1) assert.equal(row.momentMatches,true);
+      assert.ok(row.first.elapsedMs >= 0 && row.retellingMs >= 0 && row.repairMs >= 0 && row.choiceMs >= 0);
+    }
+    await page.click('#restart');
+    assert.equal(await page.inputValue('#series'),String(series + 1));
+    await page.selectOption('#condition','cold');
+    await page.click('#start');
+    await page.click('#stop');
+    const partial = await downloadResult();
+    assert.notEqual(result.attempt,partial.attempt);
+    assert.equal(partial.completed,false);
+    assert.deepEqual(partial.answers,[]);
+    assert.deepEqual(errors,[]);
+    console.log(block, count, 'blind retellings and separate repairs, no participant files');
+    await page.close();
+  }
+} finally {
+  await browser.close();
+}

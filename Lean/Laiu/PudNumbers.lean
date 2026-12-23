@@ -1,0 +1,399 @@
+import Laiu.NumberWords
+import Lean.Elab.Command
+
+/- PUD-01 · эксперимент. Проверяем числовые группы отдельно от разбора предложений.
+   Обычная сборка читает только TSV. Для независимой сверки с UD English-PUD r2.19
+   после checks/check_pud_lock.py задайте LAIU_PUD_ROOT и выполните из Lean
+   lake env lean Laiu/PudNumbers.lean. -/
+
+namespace Laiu.PudNumbers
+
+open NumberWords
+
+inductive Role where
+  | count | multiples | years | minutes | rank | grade | year | ad | bc | october | percent | usd | gbp
+  | weeks | designation (name : String)
+  | nextYears | days | months | celsius | belowCelsius | abovePercent
+  | degreeFraction (denominatorMinusOne : Nat)
+  deriving BEq, Repr
+
+structure Reading where
+  role : Role
+  value : Nat
+  approx : Bool
+  deriving BEq, Repr
+
+def Reading.quantity (r : Reading) : Quantity :=
+  match r.role with
+  | .rank | .grade | .year | .ad | .bc | .october => .ordinal (r.value - 1)
+  | .percent | .abovePercent => .fraction r.value 99
+  | .degreeFraction d => .fraction r.value d
+  | _ => .cardinal r.value
+
+/-- Роль берём из окружения группы. Порядок разрядов, границы блоков, ноль,
+    порядковые и дроби проверяет тот же NumberWords, что и вне корпуса. -/
+def readGroup (xs : List String) (approx : Bool) (after : List String) : Option Reading := do
+  match ← parseQuantity xs with
+  | .cardinal n =>
+    match after with
+    | "‹USD›" :: _ => some ⟨.usd, n, approx⟩
+    | "‹GBP›" :: _ => some ⟨.gbp, n, approx⟩
+    | "тумо" :: _ => some ⟨.years, n, approx⟩
+    | "тилис" :: _ => some ⟨.minutes, n, approx⟩
+    | "тумэр" :: _ => some ⟨.weeks, n, approx⟩
+    | "тум" :: _ => some ⟨.days, n, approx⟩
+    | "нулэс" :: _ => some ⟨.months, n, approx⟩
+    | "тубил" :: "‹Celsius›" :: _ => some ⟨.celsius, n, approx⟩
+    | "лурэ" :: "тумо" :: _ => some ⟨.nextYears, n, approx⟩
+    | _ => some ⟨.count, n, approx⟩
+  | .ordinal i =>
+    match after with
+    | "тумо" :: "си" :: "топу" :: _ => some ⟨.bc, i+1, approx⟩
+    | "тумо" :: "си" :: "тису" :: _ => some ⟨.ad, i+1, approx⟩
+    | "тумо" :: _ => some ⟨.year, i+1, approx⟩
+    | "тум" :: "си" :: "тупа" :: _ => some ⟨.october, i+1, approx⟩
+    | "тутон" :: _ => some ⟨.grade, i+1, approx⟩
+    | _ => some ⟨.rank, i+1, approx⟩
+  | .fraction n d =>
+    match after with
+    | "тубил" :: _ => some ⟨.degreeFraction d, n, approx⟩
+    | _ => if d == 99 then some ⟨.percent, n, approx⟩ else none
+
+theorem restore_group {xs after : List String} {approx : Bool} {r : Reading}
+    (h : readGroup xs approx after = some r) : spellQuantity r.quantity = xs := by
+  apply spell_parse_quantity
+  unfold readGroup at h
+  obtain ⟨q, parsed, h⟩ := Option.bind_eq_some_iff.mp h
+  split at h <;> try split at h
+  all_goals try split at h <;> simp_all only [beq_iff_eq]
+  all_goals first | contradiction | cases h; first | exact parsed | rfl
+
+private def numericWords : List String :=
+  ["ит", "тэл", "па", "нэ"] ++ Morphology.digits ++ Morphology.higherNumericForms
+
+private def tokenize (s : String) : List String := Id.run do
+  let mut text := ""
+  for c in s.toList do
+    if ".,?!«»():;—".contains c then
+      text := ((text.push ' ').push c).push ' '
+    else
+      text := text.push c
+  return (text.splitToList Char.isWhitespace).filter (!·.isEmpty)
+
+/-- Берём всю непрерывную последовательность числовых слов. Если она некорректна,
+    нельзя принять её начало, а хвост отбросить или прочитать отдельно. -/
+def extract (s : String) : Except String (List Reading) := do
+  let words := (tokenize s).toArray
+  let mut readings := #[]
+  let mut start := 0
+  for i in [0:words.size + 1] do
+    let token := words.getD i ""
+    if token.any Char.isDigit then throw s!"ожидались слова Laiu, получено {token}"
+    if numericWords.contains token then continue
+    if start < i then
+      let xs := (words.extract start i).toList
+      let approx := start > 0 && words[start - 1]? == some "лэпо"
+      let some r := readGroup xs approx (words.extract i (i + 3)).toList
+        | throw s!"неподдержанная числовая группа {xs}"
+      -- морэ катими describes an unspecified number of hundreds.
+      let prev := if start > 0 then words.getD (start-1) "" else ""
+      if prev == "морэ" then
+        unless r.role == .count && [100,1000,1000000].contains r.value do
+          throw "неподдержанное неопределённое количество"
+        readings := readings.push {r with role := .multiples}
+      else if prev == "ни" && r.role == .celsius then
+        readings := readings.push {r with role := .belowCelsius}
+      else if prev == "бо" && r.role == .percent then
+        readings := readings.push {r with role := .abovePercent}
+      else if r.role == .count && prev.startsWith "‹" && prev.endsWith "›" then
+        let label := ((prev.drop 1).dropEnd 1).toString.toLower
+        readings := readings.push {r with role := .designation label}
+      else
+        readings := readings.push r
+    start := i + 1
+  return readings.toList
+
+/- Английская сторона использует только CoNLL-U. Разметка NUM недостаточна:
+   28th — NOUN, а в No. 1 у единицы стоит NumType=Card. -/
+
+private inductive Annotation where
+  | ordinary | ordinal (n : Nat) | multiple | named (label : String)
+  deriving BEq, Inhabited
+
+private structure Token where
+  lemma : String
+  numeric : Bool
+  annotation : Annotation := .ordinary
+  deriving Inhabited
+
+-- Only flagged tokens get a special reading. In particular English I
+-- and the sequence adverb First are not counted as ordinals.
+private def annotated (lemma feats : String) : Except String Annotation := do
+  if feats.contains "NumForm=Roman" then
+    let numerals := ["i","ii","iii","iv","v","vi","vii","viii","ix","x"]
+    let some i := numerals.idxOf? lemma | throw s!"римская запись {lemma}"
+    return .ordinal (i+1)
+  if feats.contains "NumType=Ord" && !lemma.any Char.isDigit then
+    let names := ["first","second","third","fourth","fifth","sixth","seventh","eighth","ninth","tenth"]
+    let some i := names.idxOf? lemma | throw s!"порядковое числительное {lemma}"
+    return .ordinal (i+1)
+  if feats.contains "Number=Plur" && ["hundred","thousand","million"].contains lemma then
+    return .multiple
+  return .ordinary
+
+private def tokens (block : String) : Except String (Array Token) := do
+  let mut result := #[]
+  let mut priorName := none
+  for line in block.splitOn "\n" do
+    if line.startsWith "#" || line.isEmpty then continue
+    let [id, form, lemma, pos, _, feats, head, rel, _, _] := line.splitOn "\t"
+      | throw "повреждённая строка CoNLL-U"
+    if !id.isNat then continue  -- пропускаем диапазоны слов и пустые узлы UD
+    let numeric := pos == "NUM" || feats.contains "NumType=" || form.any Char.isDigit
+    let mut tag ← annotated lemma.toLower feats
+    if let some (position,name) := priorName then
+      if head == position && rel == "flat" && form.isNat && tag == .ordinary then
+        tag := .named name
+    result := result.push (⟨lemma.toLower, numeric || tag == .multiple, tag⟩ : Token)
+    priorName := if pos == "PROPN" then some (id, form.toLower) else none
+  return result
+
+private def englishNumber (s : String) : Option Nat := do
+  if let some n := s.toNat? then return n
+  let small := ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight",
+    "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen",
+    "seventeen", "eighteen", "nineteen"]
+  if let some n := small.idxOf? s then return n
+  let tens := ["twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"]
+  return 10 * ((← tens.idxOf? s) + 2)
+
+private def scale : String → Nat
+  | "hundred" => 100
+  | "thousand" => 1000
+  | "million" => 1000000
+  | "billion" => 1000000000
+  | _ => 1
+
+-- Normalize a decimal without a floating-point conversion.
+private def decimal (s : String) : Option (Nat × Nat) := do
+  let [whole,part] := s.splitOn "." | none
+  guard (part.length ≤ 24)
+  let denominator := 10 ^ part.length
+  let numerator := (← whole.toNat?) * denominator + (← part.toNat?)
+  let g := Nat.gcd numerator denominator
+  return (numerator / g, denominator / g)
+
+-- Exact conversion only. No rounding to the nearest whole unit.
+private def scaled (s : String) (factor : Nat) : Option Nat := do
+  if let some n := englishNumber s then return n * factor
+  let (n,d) ← decimal s
+  guard (factor > 1 && factor % d == 0)
+  return n * (factor / d)
+
+private def english (ts : Array Token) : Except String (List Reading) := do
+  let word := fun i => (ts.getD i default).lemma
+  let mut readings := #[]
+  let mut consumed := 0
+  for t in ts, i in [0:ts.size] do
+    if i < consumed then continue
+    let prev := if i > 0 then word (i-1) else ""
+    let next := word (i+1)
+    if t.lemma == "decade" && prev == "next" then
+      readings := readings.push (⟨.nextYears, 10, false⟩ : Reading)
+      continue
+    if !t.numeric then continue
+    if t.lemma == "once" && next == "again" then continue  -- lexical repetition
+    if t.lemma.endsWith "c" && (t.lemma.dropEnd 1).toString.isNat then
+      let some n := (t.lemma.dropEnd 1).toString.toNat? | throw "температура"
+      let kind := if prev == "under" then Role.belowCelsius else .celsius
+      readings := readings.push (⟨kind,n,false⟩ : Reading)
+      continue
+    if next == "-" && word (i+2) == "degree" then
+      let some (n,d+1) := decimal t.lemma | throw "ожидались дробные градусы"
+      readings := readings.push (⟨.degreeFraction d,n,false⟩ : Reading)
+      continue
+    if t.annotation == .multiple then
+      readings := readings.push (⟨.multiples, scale t.lemma, false⟩ : Reading)
+      continue
+    if let .ordinal rank := t.annotation then
+      -- "third-party" is lexical. "third" on its own still requires a rank.
+      if t.lemma == "third" && next == "-" && word (i+2) == "party" then continue
+      readings := readings.push (⟨.rank, rank, false⟩ : Reading)
+      continue
+    if let .named label := t.annotation then
+      let some n := t.lemma.toNat? | throw "номер в составе названия"
+      readings := readings.push (⟨.designation label, n, false⟩ : Reading)
+      continue
+    let factor := scale next
+    let ordinal := t.lemma.any Char.isDigit &&
+      ["st", "nd", "rd", "th"].contains (t.lemma.takeEnd 2).toString
+    let some n := scaled (if ordinal then (t.lemma.dropEnd 2).toString else t.lemma) factor
+      | throw s!"неподдержанное числительное en_pud {t.lemma}"
+    if factor > 1 then consumed := i+2
+    let role : Role :=
+      if prev == "$" then .usd
+      else if prev == "£" then .gbp
+      else if next == "%" || next == "percent" then
+        if prev == "over" then .abovePercent else .percent
+      else if next == "october" || (ordinal && next == "of" && word (i+2) == "october") then .october
+      else if prev == "grade" then .grade
+      else if prev == "no." || ordinal then .rank
+      else if next == "year" || (next == "-" && word (i+2) == "year") then .years
+      else if next == "week" || (next == "-" && word (i+2) == "week") then .weeks
+      else if next == "day" then .days
+      else if next == "month" then .months
+      else if next == "minute" then .minutes
+      else if next == "bc" then .bc
+      else if next == "ad" then .ad
+      else if ["in","until","by"].contains prev && n >= 1000 && n < 10000 then .year
+      else .count
+    readings := readings.push (⟨role, n, prev == "around" || prev == "about"⟩ : Reading)
+  return readings.toList
+
+/-- Год может перейти в начало фразы. Внутри одной роли сохраняем порядок и
+    кратность, чтобы перестановка двух дат или двух сумм не прошла проверку. -/
+def agree (xs ys : List Reading) : Bool :=
+  (xs ++ ys).all fun r =>
+    xs.filter (·.role == r.role) == ys.filter (·.role == r.role)
+
+private def pilot := (List.range 20).map (fun i => 1 + 50 * i)
+private def positions := pilot ++ ((List.range 1000).map Nat.succ).filter (!pilot.contains ·)
+
+private structure Row where
+  position : Nat
+  sentId : String
+  readings : List Reading
+
+private def rows (tsv : String) : Except String (Array Row) := do
+  let "position\tsent_id\tform" :: lines := tsv.crlfToLf.trimAsciiEnd.toString.splitOn "\n"
+    | throw "неверный заголовок pud-laiu.tsv"
+  if lines.length < pilot.length || lines.length > positions.length then
+    throw s!"неверное число строк pud-laiu.tsv {lines.length}"
+  let mut result := #[]
+  let mut seen : Std.HashSet String := {}
+  for line in lines, pos in positions do
+    let [p, id, text] := line.splitOn "\t" | throw s!"неверный формат позиции {pos}"
+    if p != toString pos || id.isEmpty || seen.contains id || text.trimAscii.isEmpty then
+      throw s!"нарушен порядок, повтор ID или пустое поле в позиции {pos}"
+    seen := seen.insert id
+    let readings ← (extract text).mapError fun e => s!"{pos} {id} — {e}"
+    result := result.push (⟨pos, id, readings⟩ : Row)
+  return result
+
+private def compareSource (data : Array Row) (conllu : String) : Except String Unit := do
+  let blocks := (conllu.crlfToLf.trimAsciiEnd.toString.splitOn "\n\n").toArray
+  if blocks.size != positions.length then throw s!"в en_pud {blocks.size} предложений"
+  for row in data do
+    let label := s!"{row.position} {row.sentId}"
+    let some block := blocks[row.position - 1]? | throw s!"нет позиции {label}"
+    if !(block.splitOn "\n").contains ("# sent_id = " ++ row.sentId) then
+      throw s!"позиция не совпадает с en_pud {label}"
+    let expected ← ((tokens block).bind english).mapError fun e => s!"{label} — {e}"
+    unless agree row.readings expected do
+      throw s!"{label} — Laiu {repr row.readings}, en_pud {repr expected}"
+
+private def corpus := include_str "../../Корпус/pud-laiu.tsv"
+private def revisions := include_str "../../Корпус/pud-retest.tsv"
+
+-- A revised utterance must still convey every numeric role in the first
+-- rendering, including approximation, units and order within one role.
+private def checkRevisions (data : Array Row) (tsv : String) : Except String Nat := do
+  let "sent_id\toriginal\tform" :: lines := tsv.crlfToLf.trimAsciiEnd.toString.splitOn "\n"
+    | throw "неверный заголовок pud-retest.tsv"
+  let mut seen : Std.HashSet String := {}
+  for line in lines do
+    let [id, _, text] := line.splitOn "\t" | throw "поля повторной проверки"
+    let some row := data.find? (·.sentId == id) | throw s!"неизвестный ID {id}"
+    if seen.contains id || text.trimAscii.isEmpty then throw s!"повтор или пустой текст {id}"
+    seen := seen.insert id
+    unless agree row.readings (← extract text) do throw s!"числа изменились в {id}"
+  return seen.size
+
+open Lean Elab Command in
+run_cmd
+  let data ← match rows corpus with
+    | .error e => throwError "pud-laiu.tsv — {e}"
+    | .ok data => pure data
+  let n := data.foldl (fun acc r => acc + r.readings.length) 0
+  match checkRevisions data revisions with
+  | .error e => throwError "pud-retest.tsv — {e}"
+  | .ok count => logInfo m!"PUD · проверено редакций — {count}"
+  let nonempty := data.filter (!·.readings.isEmpty)
+  let root? ← IO.getEnv "LAIU_PUD_ROOT"
+  if let some root := root? then
+    if root.trimAscii.isEmpty then throwError "пустой путь LAIU_PUD_ROOT"
+    let path := System.FilePath.mk root / "UD_English-PUD" / "en_pud-ud-test.conllu"
+    let source ← IO.FS.readFile path
+    if let .error e := compareSource data source then throwError "{e}"
+  -- Защита от одновременного пропуска чисел с обеих сторон. Новые строки
+  -- участвуют в сверке, но не меняют контрольные объёмы первого пилота.
+  let initial := data.extract 0 pilot.length
+  unless initial.foldl (fun acc r => acc + r.readings.length) 0 == 17 &&
+      (initial.filter (!·.readings.isEmpty)).size == 11 do
+    throwError "изменилось количество чисел в пилоте. Проверьте с LAIU_PUD_ROOT"
+  if root?.isSome then
+    logInfo m!"PUD · Laiu и en_pud, совпало {n} чисел в {nonempty.size} из {data.size} строк"
+  else
+    logInfo m!"PUD · Laiu, {n} чисел в {nonempty.size} из {data.size} строк. Для сверки задайте LAIU_PUD_ROOT."
+
+-- Независимые примеры и контрпримеры вне переводов.
+#guard (checkRevisions #[⟨1, "x", [⟨.count, 2, false⟩]⟩]
+  "sent_id\toriginal\tform\nx\tdigest\tкити ир.").toOption == some 1
+#guard (checkRevisions #[⟨1, "x", [⟨.count, 2, false⟩]⟩]
+  "sent_id\toriginal\tform\nx\tdigest\tит кити ир.").toOption == none
+#guard (extract "лэпо ит катими кати тумо си топу.").toOption ==
+  some [⟨.bc, 101, true⟩]
+#guard (extract "(кити тэл катими), кати па кити ‹USD›.").toOption ==
+  some [⟨.percent, 2, false⟩, ⟨.usd, 10000002, false⟩]
+#guard (extract "ит кати, кати тумо.").toOption ==
+  some [⟨.rank, 1, false⟩, ⟨.years, 1, false⟩]
+#guard (extract "тэ кати катим эт").toOption == none
+#guard (extract "ит нэ тумо").toOption == none
+#guard (extract "кати па па нэ ‹USD›").toOption == none
+#guard (extract "кити тэл нэ").toOption == none
+#guard (english #[⟨"$", false, .ordinary⟩, ⟨"7", true, .ordinary⟩, ⟨"billion", true, .ordinary⟩]).toOption ==
+  some [⟨.usd, 7000000000, false⟩]
+#guard (english #[⟨"no.", false, .ordinary⟩, ⟨"2", true, .ordinary⟩]).toOption == some [⟨.rank, 2, false⟩]
+#guard (english #[⟨"1st", true, .ordinary⟩, ⟨"of", false, .ordinary⟩, ⟨"october", false, .ordinary⟩]).toOption ==
+  some [⟨.october, 1, false⟩]
+#guard (english #[⟨"unknown", true, .ordinary⟩]).toOption == none
+#guard scaled "0.001" 1000 == some 1
+#guard (english #[⟨"7", true, .ordinary⟩, ⟨"percent", false, .ordinary⟩]).toOption ==
+  some [⟨.percent, 7, false⟩]
+#guard scaled "3.007" 100 == none
+#guard scaled "3.7.1" 1000 == none
+#guard scaled "103.7" 1000000 == some 103700000
+#guard scaled "103.07" 1000000 == some 103070000
+#guard decimal "1.50" == some (3,2)
+#guard decimal "0.07" == some (7,100)
+#guard (extract "бо иким тэл катими виу.").toOption == some [⟨.abovePercent,70,false⟩]
+#guard (extract "бо иким ики тэл катими виу.").toOption == some [⟨.abovePercent,77,false⟩]
+#guard (extract "ни кити тубил ‹Celsius›.").toOption == some [⟨.belowCelsius,2,false⟩]
+#guard (extract "коти тэл кити тубил.").toOption == some [⟨.degreeFraction 1,3,false⟩]
+#guard !agree [⟨.abovePercent,70,false⟩] [⟨.abovePercent,77,false⟩]
+#guard !agree [⟨.abovePercent,70,false⟩] [⟨.percent,70,false⟩]
+#guard !agree [⟨.belowCelsius,2,false⟩] [⟨.celsius,2,false⟩]
+#guard !agree [⟨.grade, 4, false⟩] [⟨.rank, 4, false⟩]
+#guard !agree [⟨.minutes, 4, true⟩] [⟨.count, 4, true⟩]
+#guard (annotated "i" "Person=1").toOption == some .ordinary
+#guard (annotated "iii" "NumForm=Roman").toOption == some (.ordinal 3)
+#guard (annotated "first" "_").toOption == some .ordinary
+#guard (annotated "first" "NumType=Ord").toOption == some (.ordinal 1)
+#guard (extract "морэ катими кунэ.").toOption == some [⟨.multiples, 100, false⟩]
+#guard !agree [⟨.multiples, 100, false⟩] [⟨.count, 100, false⟩]
+#guard (extract "‹X› ики.").toOption == some [⟨.designation "x", 7, false⟩]
+#guard !agree [⟨.designation "x", 7, false⟩] [⟨.designation "y", 7, false⟩]
+#guard !agree [⟨.designation "x", 7, false⟩] [⟨.count, 7, false⟩]
+#guard (english #[⟨"third",true,.ordinal 3⟩, ⟨"-",false,.ordinary⟩,
+  ⟨"party",false,.ordinary⟩]).toOption == some []
+#guard (english #[⟨"third",true,.ordinal 3⟩, ⟨"party",false,.ordinary⟩]).toOption ==
+  some [⟨.rank, 3, false⟩]
+#guard (english #[⟨"8",true,.ordinary⟩, ⟨"-",false,.ordinary⟩,
+  ⟨"week",false,.ordinary⟩]).toOption == some [⟨.weeks, 8, false⟩]
+#guard !agree [⟨.count, 1, false⟩] [⟨.rank, 1, false⟩]
+#guard !agree [⟨.bc, 1, false⟩] [⟨.ad, 1, false⟩]
+#guard !agree [⟨.years, 17, true⟩] [⟨.years, 17, false⟩]
+#guard !agree [⟨.gbp, 2, false⟩, ⟨.gbp, 3, false⟩] [⟨.gbp, 3, false⟩, ⟨.gbp, 2, false⟩]
+#guard !agree [] [⟨.percent, 1, false⟩]
+
+end Laiu.PudNumbers

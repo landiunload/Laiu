@@ -106,5 +106,6 @@ import Laiu.TransferWords
 import Laiu.TurnReplies
 import Laiu.Voice
 import Laiu.WarmTurns
+import Laiu.WitnessComposition
 import Laiu.WorldSemantics
 import Laiu.YesNoQuestions

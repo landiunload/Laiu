@@ -7,7 +7,7 @@ namespace Laiu.OriginBridge
 
 open Laiu.OriginSemantics
 
-universe u v w x y
+universe u v w x y z k
 
 /- Human-facing labels occur only below this boundary. Relations and scopes
    are supplied, not inferred from relative wording. -/
@@ -137,5 +137,50 @@ theorem lower_lift {E : Type u} {R : Type v} {F : Type w} {V : Type x} {T : Type
       subst args
       have arity : rel.arity = 1 := admissible.symm
       simp [lift, lower, roleRead, verbRead, clockRead, entityBack, relBack, scopeBack, arity]
+
+/-! A cached correspondence belongs to an explicitly resolved anchor. The
+    relation between distinct reference systems is not inferred here. -/
+
+def lowerAt {A : Type z} [DecidableEq A] {E : Type u} {R : Type v} {F : Type w}
+    {V : Type x} {T : Type y} (resolved actual : A) (m : SurfaceMap E R F V T)
+    (a : SurfaceAction V T) : Option (Claim E R F) :=
+  if resolved = actual then lower m a else none
+
+def liftAt {A : Type z} [DecidableEq A] {E : Type u} {R : Type v} {F : Type w}
+    {V : Type x} {T : Type y} (resolved actual : A) (m : RenderMap E R F V T)
+    (c : Claim E R F) : Option (SurfaceAction V T) :=
+  if resolved = actual then lift m c else none
+
+theorem stale_lower_rejected {A : Type z} [DecidableEq A] {E : Type u} {R : Type v}
+    {F : Type w} {V : Type x} {T : Type y} (resolved actual : A)
+    (m : SurfaceMap E R F V T) (a : SurfaceAction V T) (stale : resolved ≠ actual) :
+    lowerAt resolved actual m a = none := by
+  simp [lowerAt, stale]
+
+theorem stale_lift_rejected {A : Type z} [DecidableEq A] {E : Type u} {R : Type v}
+    {F : Type w} {V : Type x} {T : Type y} (resolved actual : A)
+    (m : RenderMap E R F V T) (c : Claim E R F) (stale : resolved ≠ actual) :
+    liftAt resolved actual m c = none := by
+  simp [liftAt, stale]
+
+theorem matching_lower_preserved {A : Type z} [DecidableEq A] {E : Type u} {R : Type v}
+    {F : Type w} {V : Type x} {T : Type y} (anchor : A)
+    (m : SurfaceMap E R F V T) (a : SurfaceAction V T) :
+    lowerAt anchor anchor m a = lower m a := by
+  simp [lowerAt]
+
+theorem matching_lift_preserved {A : Type z} [DecidableEq A] {E : Type u} {R : Type v}
+    {F : Type w} {V : Type x} {T : Type y} (anchor : A)
+    (m : RenderMap E R F V T) (c : Claim E R F) :
+    liftAt anchor anchor m c = lift m c := by
+  simp [liftAt]
+
+/-- Independent namespaced scope keys cannot coincide merely because their
+    local interval IDs coincide. Actual cross-reference alignment is external. -/
+theorem independent_reference_distinct {Reference : Type z} {Interval : Type k}
+    (left right : Reference) (first second : Interval) (different : left ≠ right) :
+    (left, first) ≠ (right, second) := by
+  intro equal
+  exact different (congrArg Prod.fst equal)
 
 end Laiu.OriginBridge

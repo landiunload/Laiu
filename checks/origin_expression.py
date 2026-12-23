@@ -2,6 +2,7 @@
 
 No guessed referents, clock scopes, lexical denotations, or inverse choices.
 Only single action clauses with explicit clocks and singular speaker/listener.
+Resolution is valid only for the supplied reference system and scene instant.
 """
 from dataclasses import dataclass
 
@@ -26,16 +27,50 @@ def _one(entries, value):
 
 
 @dataclass(frozen=True)
+class ResolvedScopes:
+    """Explicit scope correspondence, bound to a reference and scene instant.
+
+    ``entries`` may reuse canonical scope IDs across references only when the
+    caller explicitly establishes that correspondence. No ordering is inferred.
+    """
+    reference: str
+    instant: str
+    entries: tuple[tuple[str, str], ...]
+
+    def __post_init__(self):
+        if not identifier(self.reference) or not identifier(self.instant):
+            raise ValueError("Explicit reference and instant required")
+        _pairs(self.entries, CLOCKS, identifier)
+
+    @classmethod
+    def local(cls, reference: str, instant: str, intervals: tuple[tuple[str, str], ...]):
+        """Namespace independently resolved local interval IDs by reference.
+
+        Distinct reference systems do not acquire a common scope merely from
+        equal labels or interval IDs. Establishing an alignment is separate.
+        """
+        if not identifier(reference) or not identifier(instant):
+            raise ValueError("Explicit reference and instant required")
+        _pairs(intervals, CLOCKS, identifier)
+        return cls(reference, instant, tuple(
+            (word, f"{len(reference)}:{reference}:{interval}") for word, interval in intervals))
+
+
+@dataclass(frozen=True)
 class SurfaceMap:
     scene: Scene
     relations: tuple[tuple[str, Relation], ...]
-    scopes: tuple[tuple[str, str], ...]
+    scopes: ResolvedScopes
+    reference: str
 
     def __post_init__(self):
         if not isinstance(self.scene, Scene):
             raise ValueError("Explicit scene required")
         _pairs(self.relations, ACTIONS, lambda rel: isinstance(rel, Relation) and rel.arity == 1)
-        _pairs(self.scopes, CLOCKS, identifier)
+        if (not isinstance(self.scopes, ResolvedScopes) or not identifier(self.reference)
+                or (self.scopes.reference, self.scopes.instant) !=
+                (self.reference, self.scene.instant)):
+            raise ValueError("Stale or unrelated scope resolution")
 
     def lower(self, node: Node) -> Claim:
         if (not isinstance(node, Node) or node.kind != "action" or node.children != ()
@@ -44,7 +79,7 @@ class SurfaceMap:
             raise ValueError("Outside ORIGIN-01 action fragment")
         who, negation, verb, clock = node.fields
         referents = {"и": self.scene.speaker, "а": self.scene.listener}
-        relations, scopes = dict(self.relations), dict(self.scopes)
+        relations, scopes = dict(self.relations), dict(self.scopes.entries)
         if (who not in referents or negation not in ("", "ли")
                 or verb not in relations or clock not in scopes):
             raise ValueError("Unresolved participant, relation, polarity or scope")
@@ -56,7 +91,7 @@ class SurfaceMap:
         who = _one((("и", self.scene.speaker), ("а", self.scene.listener)),
                    claim.atom.arguments[0])
         verb = _one(self.relations, claim.atom.relation)
-        clock = _one(self.scopes, claim.atom.scope)
+        clock = _one(self.scopes.entries, claim.atom.scope)
         return Node("action", (who, "ли" if claim.negative else "", verb, clock))
 
     def read(self, text: str) -> Claim:

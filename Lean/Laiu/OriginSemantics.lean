@@ -4,7 +4,7 @@ import Std
 No fixed vocabulary, sensory modality, role labels, or transport. -/
 namespace Laiu.OriginSemantics
 
-universe u v w
+universe u v w z
 
 structure Relation (R : Type v) where
   key : R
@@ -83,5 +83,44 @@ theorem content_does_not_determine_frame {E : Type u} {R : Type v} {F : Type w}
       decide
     · change some false ≠ some true
       decide
+
+
+/-! ORIGIN-03d · partial world-indexed interpretation.
+    A known false proposition is not a missing interpretation. The complete
+    content (and its intension, not a truth bit at the evaluation world) is
+    passed to the frame. Models remain inputs, not lexical definitions. -/
+
+structure WorldModel (E : Type u) (R : Type v) (F : Type w) (W : Type z) where
+  atom : Atom E R F → Option (W → Prop)
+  frame : Atom E R F → Claim E R F → (W → Prop) → Option (W → Prop)
+
+def Claim.intension {E : Type u} {R : Type v} {F : Type w} {W : Type z}
+    (c : Claim E R F) (m : WorldModel E R F W) : Option (W → Prop) :=
+  (m.atom c.atom).map (fun p world => if c.negative then ¬ p world else p world)
+
+def FramedClaim.intension {E : Type u} {R : Type v} {F : Type w} {W : Type z}
+    (c : FramedClaim E R F) (m : WorldModel E R F W) : Option (W → Prop) := do
+  let child ← c.content.intension m
+  let outer ← m.frame c.frame c.content child
+  return fun world => if c.negative then ¬ outer world else outer world
+
+theorem missing_content_intension {E : Type u} {R : Type v} {F : Type w} {W : Type z}
+    (c : FramedClaim E R F) (m : WorldModel E R F W)
+    (missing : m.atom c.content.atom = none) : c.intension m = none := by
+  simp [FramedClaim.intension, Claim.intension, missing]
+
+theorem missing_frame_intension {E : Type u} {R : Type v} {F : Type w} {W : Type z}
+    (c : FramedClaim E R F) (m : WorldModel E R F W) (p : W → Prop)
+    (content : c.content.intension m = some p)
+    (missing : m.frame c.frame c.content p = none) : c.intension m = none := by
+  simp [FramedClaim.intension, content, missing]
+
+theorem resolved_intension_composes {E : Type u} {R : Type v} {F : Type w} {W : Type z}
+    (c : FramedClaim E R F) (m : WorldModel E R F W) (p q : W → Prop)
+    (content : m.atom c.content.atom = some p)
+    (outer : m.frame c.frame c.content
+      (fun world => if c.content.negative then ¬ p world else p world) = some q) :
+    c.intension m = some (fun world => if c.negative then ¬ q world else q world) := by
+  simp [FramedClaim.intension, Claim.intension, content, outer]
 
 end Laiu.OriginSemantics

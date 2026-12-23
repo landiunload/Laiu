@@ -1,5 +1,6 @@
 import Laiu.OriginBridge
 import Laiu.Reported
+import Laiu.WorldSemantics
 
 /-! ORIGIN-03 · structural bridge to the actual typed parsers. Experimental,
     limited to explicitly resolved single actions and one content frame.
@@ -378,5 +379,107 @@ private def canonicalRoundTrip (input : FrameKind × List String) : Bool :=
 example :
     allReportFixtures.length = 96 ∧ allDesireFixtures.length = 72 ∧
     (allReportFixtures ++ allDesireFixtures).all canonicalRoundTrip = true := by native_decide
+
+
+/-! ORIGIN-03d · one concrete desire fragment mapped to the existing
+    world-indexed semantics. The fixture is a test of the boundary, not a
+    definition of desire or a claim that every human formula can lower. -/
+
+private def fixturePerson : List String → Option Person
+  | ["x"] => some .speaker
+  | ["y"] => some .listener
+  | _ => none
+
+private def fixtureWorldModel (m : WorldSemantics.Interpretation.{z}) :
+    WorldModel String FixtureKey Time m.World where
+  atom := fun atom =>
+    if atom.relation.key == .action && atom.relation.arity == 1 &&
+        atom.scope != .implicit then
+      match fixturePerson atom.arguments with
+      | none => none
+      | some person =>
+        let lexical := m.simplePredicate person ⟨"ки", by decide⟩ []
+        some (m.time atom.scope (m.phase .neutral (m.aspect false false lexical)))
+    else none
+  frame := fun atom _ content =>
+    if atom.relation.key == .frame .desire && atom.relation.arity == 1 &&
+        atom.scope != .implicit then
+      match fixturePerson atom.arguments with
+      | none => none
+      | some person => some (m.time atom.scope (m.phase .neutral (m.modal .desire person content)))
+    else none
+
+private def desireFixtureClaim (outerNegative childNegative : Bool) : FramedClaim String FixtureKey Time :=
+  ⟨⟨⟨.frame .desire, 1⟩, ["y"], .present, rfl⟩,
+    ⟨⟨⟨.action, 1⟩, ["y"], .future, rfl⟩, childNegative⟩, outerNegative⟩
+
+private def desireFixtureWords (outerNegative childNegative : Bool) :=
+  ["а"] ++ (if outerNegative then ["ли"] else []) ++ ["ми", "лэ"] ++
+    (if childNegative then ["ли"] else []) ++ ["ки", "лу"]
+
+private def desireFixtureClause (outerNegative childNegative : Bool) : Clause :=
+  ⟨.listener, .desire, outerNegative, .neutral, .present, false,
+    .action (.simple ⟨.listener, childNegative, false, .neutral,
+      ⟨"ки", by decide⟩, .future, false, false, []⟩)⟩
+
+/-- The actual parser and the origin reader agree on both negative scopes.
+    For every original world interpretation (including arbitrary time, aspect,
+    phase and desire operators), the resolved origin model recovers the
+    complete world-indexed denotation of this typed desire clause. -/
+theorem desire_fixture_preserves_intension (m : WorldSemantics.Interpretation.{z})
+    (outerNegative childNegative : Bool)
+    (lowered : readDesire 1 1 fixture (desireFixtureWords outerNegative childNegative) =
+      some (desireFixtureClaim outerNegative childNegative))
+    (parsed : Modality.parse (desireFixtureWords outerNegative childNegative) =
+      some (desireFixtureClause outerNegative childNegative)) :
+    (readDesire 1 1 fixture (desireFixtureWords outerNegative childNegative)).bind
+      (fun c => c.intension (fixtureWorldModel m)) =
+    (Modality.parse (desireFixtureWords outerNegative childNegative)).map
+      (fun c => WorldSemantics.formulaMeaningAt m c.formula) := by
+  rw [lowered, parsed]
+  cases outerNegative <;> cases childNegative <;> rfl
+
+example : ∀ a b : Bool, readDesire 1 1 fixture (desireFixtureWords a b) =
+    some (desireFixtureClaim a b) := by
+  intro a b
+  cases a <;> cases b <;> native_decide
+
+example : ∀ a b : Bool, Modality.parse (desireFixtureWords a b) =
+    some (desireFixtureClause a b) := by
+  intro a b
+  cases a <;> cases b <;> native_decide
+
+/-- Two arbitrary witness models agree on the child's truth at the selected
+    world, but disagree on the frame. The existential operator is only a
+    countermodel, not the truth condition of the human word ми. -/
+private def desireWitness (always : Bool) : WorldSemantics.Interpretation where
+  World := Bool
+  noun := fun _ _ _ => False
+  groupedAction := fun _ _ => False
+  simplePredicate := fun _ _ _ world => always = true ∨ world = true
+  aspect := fun _ _ p world => p world
+  modal := fun _ _ p _ => ∃ world : Bool, p world
+  phase := fun _ p world => p world
+  time := fun _ p world => p world
+  result := fun p world => p world
+
+private def holdsAt {W : Type} (world : W) (p : Option (W → Prop)) : Prop :=
+  ∃ q, p = some q ∧ q world
+
+theorem actual_content_bit_is_insufficient :
+    ((desireFixtureClaim false true).content.intension
+      (fixtureWorldModel (desireWitness false))).isSome = true ∧
+    ((desireFixtureClaim false true).content.intension
+      (fixtureWorldModel (desireWitness true))).isSome = true ∧
+    ¬ holdsAt true ((desireFixtureClaim false true).content.intension
+      (fixtureWorldModel (desireWitness false))) ∧
+    ¬ holdsAt true ((desireFixtureClaim false true).content.intension
+      (fixtureWorldModel (desireWitness true))) ∧
+    holdsAt true ((desireFixtureClaim false true).intension
+      (fixtureWorldModel (desireWitness false))) ∧
+    ¬ holdsAt true ((desireFixtureClaim false true).intension
+      (fixtureWorldModel (desireWitness true))) := by
+  simp [holdsAt, desireFixtureClaim, Claim.intension, FramedClaim.intension,
+    fixtureWorldModel, fixturePerson, desireWitness]
 
 end Laiu.OriginSpeech

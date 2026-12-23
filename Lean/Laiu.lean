@@ -72,6 +72,7 @@ import Laiu.NumberWords
 import Laiu.ObjectHearing
 import Laiu.ObjectLocations
 import Laiu.OpenQuestions
+import Laiu.OriginBinding
 import Laiu.OriginBridge
 import Laiu.OriginSemantics
 import Laiu.OriginSpeech

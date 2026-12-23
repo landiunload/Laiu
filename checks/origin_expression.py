@@ -6,8 +6,8 @@ Resolution is valid only for the supplied reference system and scene instant.
 """
 from dataclasses import dataclass
 
-from expression import ACTIONS, CLOCKS, Node, Scene, parse, say
-from origin_semantics import Atom, Claim, Relation, identifier
+from expression import ACTIONS, ATTITUDES, CLOCKS, Node, Scene, parse, say
+from origin_semantics import Atom, Claim, FramedClaim, Relation, identifier
 
 
 def _pairs(entries, allowed, valid):
@@ -98,4 +98,51 @@ class SurfaceMap:
         return self.lower(parse(text, scene=self.scene))
 
     def write(self, claim: Claim) -> str:
+        return say(self.lift(claim))
+
+
+@dataclass(frozen=True)
+class FramedSurfaceMap:
+    """One explicitly resolved EXPR attitude around a simple action.
+
+    Operator correspondences and both clocks are supplied, not inferred.
+    Unsupported aspect, degree, viewpoint, nesting and directives are rejected.
+    """
+    actions: SurfaceMap
+    operators: tuple[tuple[str, Relation], ...]
+
+    def __post_init__(self):
+        if not isinstance(self.actions, SurfaceMap):
+            raise ValueError("Explicit action context required")
+        _pairs(self.operators, ATTITUDES, lambda rel: isinstance(rel, Relation) and rel.arity == 1)
+
+    def lower(self, node: Node) -> FramedClaim:
+        if (not isinstance(node, Node) or node.kind != 'stance'
+                or type(node.fields) is not tuple or len(node.fields) != 7
+                or not all(isinstance(field, str) for field in node.fields)
+                or type(node.children) is not tuple or len(node.children) != 1):
+            raise ValueError("Outside ORIGIN-03 content fragment")
+        who, negation, verb, clock, still, degree, view = node.fields
+        referents = {'и': self.actions.scene.speaker, 'а': self.actions.scene.listener}
+        operators, scopes = dict(self.operators), dict(self.actions.scopes.entries)
+        if (who not in referents or negation not in ('', 'ли') or verb not in operators
+                or clock not in scopes or still or degree or view):
+            raise ValueError("Unresolved frame or unsupported modifier")
+        frame = Atom(operators[verb], (referents[who],), scopes[clock])
+        return FramedClaim(frame, self.actions.lower(node.children[0]), negation == 'ли')
+
+    def lift(self, claim: FramedClaim) -> Node:
+        if not isinstance(claim, FramedClaim) or claim.frame.relation.arity != 1:
+            raise ValueError("Outside ORIGIN-03 content fragment")
+        who = _one((('и', self.actions.scene.speaker), ('а', self.actions.scene.listener)),
+                   claim.frame.arguments[0])
+        verb = _one(self.operators, claim.frame.relation)
+        clock = _one(self.actions.scopes.entries, claim.frame.scope)
+        return Node('stance', (who, 'ли' if claim.negative else '', verb, clock, '', '', ''),
+                    (self.actions.lift(claim.content),))
+
+    def read(self, text: str) -> FramedClaim:
+        return self.lower(parse(text, scene=self.actions.scene))
+
+    def write(self, claim: FramedClaim) -> str:
         return say(self.lift(claim))

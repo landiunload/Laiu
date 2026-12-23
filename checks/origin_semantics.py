@@ -52,3 +52,27 @@ class Claim:
         if type(value) is not bool:
             raise ValueError("Expected a truth value or unknown")
         return not value if self.negative else value
+
+
+@dataclass(frozen=True)
+class FramedClaim:
+    """A relation to a claim, with independent outer scope and polarity.
+
+    Truth of the argument claim is not truth of this relation to it.
+    """
+    frame: Atom
+    content: Claim
+    negative: bool = False
+
+    def __post_init__(self):
+        if (not isinstance(self.frame, Atom) or not isinstance(self.content, Claim)
+                or type(self.negative) is not bool):
+            raise ValueError("Invalid framed claim")
+
+    def truth(self, model: Mapping[tuple[Atom, Claim], bool | None]) -> bool | None:
+        value = model.get((self.frame, self.content))
+        if value is None:
+            return None
+        if type(value) is not bool:
+            raise ValueError("Expected a truth value or unknown")
+        return not value if self.negative else value

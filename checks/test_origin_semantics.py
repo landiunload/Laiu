@@ -3,8 +3,8 @@ import unittest
 from dataclasses import replace
 
 from expression import ACTIONS, CLOCKS, Scene, echo, parse, say
-from origin_expression import ResolvedScopes, SurfaceMap
-from origin_semantics import Atom, Claim, Relation
+from origin_expression import FramedSurfaceMap, ResolvedScopes, SurfaceMap
+from origin_semantics import Atom, Claim, FramedClaim, Relation
 
 RELATIONS = tuple((word, Relation(f"r{i}", 1)) for i, word in enumerate(ACTIONS))
 SCOPES = tuple((word, f"s{i}") for i, word in enumerate(CLOCKS))
@@ -149,3 +149,83 @@ class OriginTest(unittest.TestCase):
                 context.write(Claim(atom))
         with self.assertRaises(ValueError):
             replace(context, relations=(("ки", Relation("r", 2)),))
+
+
+class FramedOriginTest(unittest.TestCase):
+    def test_generic_frame_does_not_assert_content(self):
+        content = Claim(Atom(Relation('event', 1), ('x',), 'later'), True)
+        desire = Atom(Relation('attitude', 1), ('y',), 'now')
+        framed = FramedClaim(desire, content)
+        other = replace(framed, content=replace(content, negative=False))
+        self.assertNotEqual(framed, other)
+        self.assertIs(content.truth({content.atom: False}), True)
+        self.assertIsNone(framed.truth({}))
+        self.assertIsNone(replace(framed, negative=True).truth({}))
+        for value in (True, False, None):
+            model = {(framed.frame, framed.content): value}
+            self.assertIs(framed.truth(model), value)
+            self.assertIs(replace(framed, negative=True).truth(model),
+                          None if value is None else not value)
+            self.assertIsNone(other.truth(model))
+        with self.assertRaises(ValueError):
+            framed.truth({(desire, content): 1})
+
+    def test_actual_frame_roundtrip_scope_and_polarity(self):
+        ops = (('ми', Relation('want', 1)), ('мит', Relation('say', 1)))
+        count = 0
+        for actions, (who, verb, clock, negation, child), outer, operator, outerclock, outerneg in itertools.product(
+                contexts(), utterances(), ('и', 'а'), ('ми', 'мит'), CLOCKS, ('', 'ли')):
+            context = FramedSurfaceMap(actions, ops)
+            text = ' '.join(filter(None, (outer, outerneg, operator, outerclock, 'тэ', child, 'эт')))
+            entity = actions.scene.speaker if outer == 'и' else actions.scene.listener
+            expected = FramedClaim(Atom(dict(ops)[operator], (entity,), dict(SCOPES)[outerclock]),
+                                   actions.read(child), bool(outerneg))
+            parsed = parse(text)
+            self.assertEqual(context.read(text), expected)
+            self.assertEqual(context.lift(expected), parsed)
+            self.assertEqual(parse(context.write(expected)), parsed)
+            reverse = replace(actions, scene=replace(actions.scene, speaker=actions.scene.listener,
+                                                     listener=actions.scene.speaker))
+            self.assertEqual(FramedSurfaceMap(reverse, ops).read(say(echo(parsed))), expected)
+            self.assertNotEqual(FramedSurfaceMap(reverse, ops).read(text), expected)
+            for value in (True, False, None):
+                model = {(expected.frame, expected.content): value}
+                reference = None if value is None else value != bool(outerneg)
+                self.assertIs(context.read(text).truth(model), reference)
+            count += 1
+        self.assertEqual(count, 8640)
+
+    def test_frame_refuses_guessing_and_unexpressible_content(self):
+        actions = next(contexts())
+        ops = (('ми', Relation('want', 1)), ('мит', Relation('say', 1)))
+        context = FramedSurfaceMap(actions, ops)
+        for text in ('и ми тэ а ки лу эт', 'у ми лэ тэ а ки лу эт',
+                     'и ми лэ тэ а ки эт', 'и ми лэ тэ а ми лу тэ и ки лэ эт эт',
+                     'и мэу лэ тэ а ки лу эт', 'и ми лэ ми тэ а ки лу эт',
+                     'и ми лэ ааму тэ а ки лу эт', 'мо ли ки лу'):
+            with self.subTest(text=text), self.assertRaises(ValueError):
+                context.read(text)
+        # An explicitly aligned outer interval alone is not alignment of the
+        # enclosed proposition. No framed truth is borrowed between them.
+        independent = replace(actions, reference='other-reference', scopes=ResolvedScopes.local(
+            'other-reference', actions.scene.instant, SCOPES))
+        text = 'и ми лэ тэ а ли ки лу эт'
+        original = context.read(text)
+        remote = FramedSurfaceMap(independent, ops).read(text)
+        self.assertNotEqual(remote.frame.scope, original.frame.scope)
+        self.assertNotEqual(remote.content.atom.scope, original.content.atom.scope)
+        aligned_outer = replace(independent, scopes=replace(independent.scopes, entries=tuple(
+            (word, original.frame.scope if word == 'лэ' else scope)
+            for word, scope in independent.scopes.entries)))
+        partial = FramedSurfaceMap(aligned_outer, ops).read(text)
+        self.assertEqual(partial.frame, original.frame)
+        self.assertNotEqual(partial.content, original.content)
+        self.assertIsNone(partial.truth({(original.frame, original.content): True}))
+        claim = context.read('и ми лэ тэ а ли ки лу эт')
+        with self.assertRaises(ValueError):
+            replace(context, operators=(('ми', Relation('want', 1)), ('мит', Relation('want', 1))))
+        with self.assertRaises(ValueError):
+            context.write(replace(claim, frame=replace(claim.frame, scope='unresolved')))
+        with self.assertRaises(ValueError):
+            context.write(replace(claim, content=replace(claim.content,
+                atom=replace(claim.content.atom, arguments=('unknown',)))))

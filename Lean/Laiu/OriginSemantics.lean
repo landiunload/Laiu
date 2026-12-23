@@ -9,16 +9,19 @@ universe u v w
 structure Relation (R : Type v) where
   key : R
   arity : Nat
+  deriving DecidableEq
 
 structure Atom (E : Type u) (R : Type v) (F : Type w) where
   relation : Relation R
   arguments : List E
   scope : F
   admissible : arguments.length = relation.arity
+  deriving DecidableEq
 
 structure Claim (E : Type u) (R : Type v) (F : Type w) where
   atom : Atom E R F
   negative : Bool
+  deriving DecidableEq
 
 def Claim.truth {E : Type u} {R : Type v} {F : Type w}
     (claim : Claim E R F) (model : Atom E R F → Option Bool) : Option Bool :=
@@ -46,6 +49,7 @@ structure FramedClaim (E : Type u) (R : Type v) (F : Type w) where
   frame : Atom E R F
   content : Claim E R F
   negative : Bool
+  deriving DecidableEq
 
 def FramedClaim.truth {E : Type u} {R : Type v} {F : Type w}
     (claim : FramedClaim E R F)

@@ -180,4 +180,203 @@ example :
     (readDesire 1 1 fixture ["мо", "ли", "ки", "лу"]).isNone = true ∧
     (readReport 1 1 fixture false ["и", "ли", "мит", "ло", "куа", "а", "тэ", "а", "мо", "ли", "ки", "лу", "эт"]).isNone = true := by native_decide
 
+
+/-! ORIGIN-03c · inverse rendering is checked against the actual parser.
+    A supplied inverse may be incomplete or inconsistent; no candidate is
+    returned unless the whole resolved frame is recovered. -/
+
+structure Rendering (E : Type u) (R : Type v) (F : Type w) where
+  action : RenderMap E R F String Time
+  kind : R → Option FrameKind
+
+private def personOfRole : Role → Person
+  | .speaker => .speaker
+  | .listener => .listener
+
+private def restoreAction {E : Type u} {R : Type v} {F : Type w}
+    (render : Rendering E R F) (claim : Claim E R F) : Option SimpleAction := do
+  let a ← lift render.action claim
+  if known : a.verb ∈ Morphology.verbs then
+    guard (a.clock != .implicit)
+    return ⟨personOfRole a.role, a.negative, false, .neutral, ⟨a.verb, known⟩,
+      a.clock, false, false, []⟩
+  else none
+
+private def candidate {E : Type u} {R : Type v} {F : Type w}
+    (render : Rendering E R F) (claim : FramedClaim E R F) : Option (FrameKind × List String) := do
+  let kind ← render.kind claim.frame.relation.key
+  let time ← render.action.clock claim.frame.scope
+  guard (time != .implicit)
+  let roles ← claim.frame.arguments.mapM render.action.role
+  let child ← restoreAction render claim.content
+  match kind, roles with
+  | .desire, [role] =>
+    let clause : Clause := ⟨personOfRole role, .desire, claim.negative, .neutral, time,
+      false, .action (.simple child)⟩
+    return (kind, clause.render)
+  | .report, [source, recipient] | .directive, [source, recipient] =>
+    guard (!claim.negative)
+    let speech : Reported.Speech := ⟨personOfRole source, personOfRole recipient, time,
+      if kind = .directive then .directive else .message, child⟩
+    return (kind, speech.render false)
+  | _, _ => none
+
+/-- The selected kind chooses a real parser; reports are rendered in full
+    canonical form, not necessarily in the original spelling. -/
+def readRendered {A : Type z} [DecidableEq A] {E : Type u} {R : Type v} {F : Type w}
+    (resolved actual : A) (m : Mappings E R F) (rendered : FrameKind × List String) :
+    Option (FramedClaim E R F) :=
+  match rendered.1 with
+  | .desire => readDesire resolved actual m rendered.2
+  | _ => readReport resolved actual m false rendered.2
+
+private def checkCandidate {A : Type z} [DecidableEq A] {E : Type u} {R : Type v}
+    {F : Type w} [DecidableEq E] [DecidableEq R] [DecidableEq F]
+    (resolved actual : A) (m : Mappings E R F) (claim : FramedClaim E R F)
+    (rendered : FrameKind × List String) : Option (FrameKind × List String) :=
+  if readRendered resolved actual m rendered = some claim then some rendered else none
+
+def writeFrame {A : Type z} [DecidableEq A] {E : Type u} {R : Type v} {F : Type w}
+    [DecidableEq E] [DecidableEq R] [DecidableEq F]
+    (resolved actual : A) (m : Mappings E R F) (render : Rendering E R F)
+    (claim : FramedClaim E R F) : Option (FrameKind × List String) :=
+  if resolved = actual then (candidate render claim).bind (checkCandidate resolved actual m claim)
+  else none
+
+/-- Every successful rendering recovers the complete original core claim,
+    including both scopes, argument order, arities and both polarities. -/
+theorem writeFrame_recovers {A : Type z} [DecidableEq A] {E : Type u} {R : Type v} {F : Type w}
+    [DecidableEq E] [DecidableEq R] [DecidableEq F]
+    (resolved actual : A) (m : Mappings E R F) (render : Rendering E R F)
+    (claim : FramedClaim E R F) (words : FrameKind × List String)
+    (written : writeFrame resolved actual m render claim = some words) :
+    readRendered resolved actual m words = some claim := by
+  by_cases anchor : resolved = actual
+  · subst resolved
+    cases h : candidate render claim with
+    | none => simp [writeFrame, h] at written
+    | some c =>
+      simp [writeFrame, h, checkCandidate] at written
+      obtain ⟨back, rfl⟩ := written
+      exact back
+  · simp [writeFrame, anchor] at written
+
+theorem stale_render_rejected {A : Type z} [DecidableEq A] {E : Type u} {R : Type v} {F : Type w}
+    [DecidableEq E] [DecidableEq R] [DecidableEq F]
+    (resolved actual : A) (m : Mappings E R F) (render : Rendering E R F)
+    (claim : FramedClaim E R F) (stale : resolved ≠ actual) :
+    writeFrame resolved actual m render claim = none := by
+  simp [writeFrame, stale]
+
+/-- Recovery is independent of the chosen model; unknown frame values and
+    both polarities are preserved because the resolved claim itself is equal. -/
+theorem writeFrame_preserves_truth {A : Type z} [DecidableEq A] {E : Type u} {R : Type v}
+    {F : Type w} [DecidableEq E] [DecidableEq R] [DecidableEq F]
+    (resolved actual : A) (m : Mappings E R F) (render : Rendering E R F)
+    (claim : FramedClaim E R F) (words : FrameKind × List String)
+    (model : Atom E R F → Claim E R F → Option Bool)
+    (written : writeFrame resolved actual m render claim = some words) :
+    (readRendered resolved actual m words).bind (fun c => c.truth model) = claim.truth model := by
+  rw [writeFrame_recovers resolved actual m render claim words written]
+  rfl
+
+private def fixtureRender : Rendering String FixtureKey Time where
+  action := {
+    role := fun e => if e = "x" then some .speaker else if e = "y" then some .listener else none
+    verb := fun r => if r.key = .action ∧ r.arity = 1 then some "ки" else none
+    clock := fun t => if t = .implicit then none else some t }
+  kind := fun k => match k with
+    | .frame kind => some kind
+    | .action => none
+
+private def readFixture := readRendered 1 1 fixture
+private def writeFixture := writeFrame 1 1 fixture fixtureRender
+
+example :
+    (readFixture (.report, messageWords)).bind writeFixture = some (.report, messageWords) ∧
+    (readFixture (.directive, directiveWords)).bind writeFixture = some (.directive, directiveWords) ∧
+    (readFixture (.desire, desireWords)).bind writeFixture = some (.desire, desireWords) ∧
+    (readFixture (.desire, negativeDesireWords)).bind writeFixture = some (.desire, negativeDesireWords) ∧
+    (readReport 1 1 fixture true (Reported.compact true directiveWords)).bind writeFixture =
+      some (.directive, directiveWords) := by native_decide
+
+private def wrongRoles : Rendering String FixtureKey Time :=
+  { fixtureRender with action := { fixtureRender.action with role := fun _ => some .speaker } }
+
+private def wrongTime : Rendering String FixtureKey Time :=
+  { fixtureRender with action := { fixtureRender.action with clock := fun _ => some .present } }
+
+private def wrongKind : Rendering String FixtureKey Time :=
+  { fixtureRender with kind := fun _ => some .report }
+
+example :
+    (readFixture (.directive, directiveWords)).bind
+      (writeFrame 1 1 fixture wrongRoles) = none ∧
+    (readFixture (.desire, desireWords)).bind
+      (writeFrame 1 1 fixture wrongTime) = none ∧
+    (readFixture (.directive, directiveWords)).bind
+      (writeFrame 1 1 fixture wrongKind) = none ∧
+    (readFixture (.desire, desireWords)).bind
+      (writeFrame 1 2 fixture fixtureRender) = none ∧
+    (readFixture (.report, messageWords)).bind
+      (fun c => writeFixture { c with negative := true }) = none := by native_decide
+
+private def flippedRender : Rendering String FixtureKey Time :=
+  { fixtureRender with action := { fixtureRender.action with
+      role := fun e => if e = "x" then some .listener else if e = "y" then some .speaker else none } }
+
+example :
+    (readFixture (.report, messageWords)).bind (writeFrame 1 1 flippedFixture flippedRender) =
+      some (.report, ["а", "мит", "ло", "куа", "и", "тэ", "и", "ли", "ки", "лу", "эт"]) ∧
+    (readFixture (.desire, negativeDesireWords)).bind (writeFrame 1 1 flippedFixture flippedRender) =
+      some (.desire, ["и", "ли", "ми", "лэ", "ли", "ки", "лу"]) := by native_decide
+
+/-- Inconsistent but individually valid inverse maps must not silently change
+    the meaning when the same forward correspondence is still selected. -/
+example :
+    (readFixture (.report, messageWords)).bind (writeFrame 1 1 fixture flippedRender) = none ∧
+    (readFixture (.desire, negativeDesireWords)).bind
+      (writeFrame 1 1 fixture flippedRender) = none := by native_decide
+
+private def fixturePeople : List Person := [.speaker, .listener]
+private def fixtureTimes : List Time := [.past, .present, .future]
+private def fixtureAction (person : Person) (time : Time) (negative : Bool) : SimpleAction :=
+  ⟨person, negative, false, .neutral, ⟨"ки", by decide⟩, time, false, false, []⟩
+
+private def allReportFixtures : List (FrameKind × List String) :=
+  fixturePeople.flatMap fun source =>
+  fixturePeople.flatMap fun recipient =>
+  if source = recipient then [] else
+    fixtureTimes.flatMap fun time =>
+    fixturePeople.flatMap fun child =>
+    fixtureTimes.flatMap fun childTime =>
+    [false, true].flatMap fun inner =>
+    [FrameKind.report, .directive].filterMap fun kind =>
+    if kind = .directive ∧ (child ≠ recipient ∨ childTime = .past) then none else
+      let speech : Reported.Speech :=
+        ⟨source, recipient, time, if kind = .directive then .directive else .message,
+          fixtureAction child childTime inner⟩
+      some (kind, speech.render false)
+
+private def allDesireFixtures : List (FrameKind × List String) :=
+  fixturePeople.flatMap fun person =>
+  fixtureTimes.flatMap fun time =>
+  fixtureTimes.flatMap fun childTime =>
+  [false, true].flatMap fun outer =>
+  [false, true].map fun inner =>
+    let clause : Clause := ⟨person, .desire, outer, .neutral, time, false,
+      .action (.simple (fixtureAction person childTime inner))⟩
+    (.desire, clause.render)
+
+private def canonicalRoundTrip (input : FrameKind × List String) : Bool :=
+  match readFixture input with
+  | none => false
+  | some claim => decide (writeFixture claim = some input)
+
+/-- Enumerate independent explicit scopes, polarities and legal role
+    combinations through both actual parsers; no mock parser is involved. -/
+example :
+    allReportFixtures.length = 96 ∧ allDesireFixtures.length = 72 ∧
+    (allReportFixtures ++ allDesireFixtures).all canonicalRoundTrip = true := by native_decide
+
 end Laiu.OriginSpeech

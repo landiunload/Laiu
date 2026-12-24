@@ -523,4 +523,85 @@ theorem compact_preparation_step_size {E : Type u} {D : Type d} [DecidableEq E] 
   rw [(checked_compact_result rest compact h).2]
   rfl
 
+
+/-! ORIGIN-24 support: the checked first-occurrence constructor commutes
+with appending observations. Keep the unvalidated raw operation private. -/
+theorem checked_compact_of_unique {E : Type u} {D : Type d} [DecidableEq E] [DecidableEq D]
+    (table : ResponseTable E D) (consistent : ResponseTable.consistent table = true)
+    (unique : table.Pairwise (fun a b => a.1 ≠ b.1)) :
+    checkedCompact table = some table := by
+  simp [checkedCompact, consistent, compact_unique_identity table unique]
+
+private theorem compact_snoc_raw {E : Type u} {D : Type d} [DecidableEq E] [DecidableEq D]
+    (table : ResponseTable E D) (entry : RequestToken E D × Option (List E)) :
+    compactRecords (table ++ [entry]) =
+      if (ResponseTable.lookup table entry.1).isNone then compactRecords table ++ [entry]
+      else compactRecords table := by
+  induction table with
+  | nil => simp [compactRecords, withoutKey, ResponseTable.lookup]
+  | cons head rest ih =>
+    rcases head with ⟨key,answer⟩
+    by_cases same : key = entry.1
+    · subst key
+      cases found : ResponseTable.lookup rest entry.1 <;>
+        simp [compactRecords, ResponseTable.lookup, found, ih, withoutKey, List.filter_append]
+    · have diff : entry.1 ≠ key := Ne.symm same
+      cases found : ResponseTable.lookup rest entry.1 <;>
+        simp [compactRecords, ResponseTable.lookup, same, diff, found, ih, withoutKey, List.filter_append]
+
+private theorem consistent_snoc_iff {E : Type u} {D : Type d} [DecidableEq E] [DecidableEq D]
+    (table : ResponseTable E D) (entry : RequestToken E D × Option (List E)) :
+    ResponseTable.consistent (table ++ [entry]) = true ↔
+      ResponseTable.consistent table = true ∧ headCompatible entry table = true := by
+  rw [← consistent_cons_iff entry table]
+  rw [consistent_pairs, consistent_pairs]
+  constructor
+  · intro h a ha b hb same
+    apply h a _ b _ same
+    · simpa [List.mem_append, List.mem_cons, or_comm] using ha
+    · simpa [List.mem_append, List.mem_cons, or_comm] using hb
+  · intro h a ha b hb same
+    apply h a _ b _ same
+    · simpa [List.mem_append, List.mem_cons, or_comm] using ha
+    · simpa [List.mem_append, List.mem_cons, or_comm] using hb
+
+/-- Adding an observation checks only the matching answer in the old
+    accepted result. A previous refusal remains a refusal. -/
+theorem checked_compact_snoc {E : Type u} {D : Type d} [DecidableEq E] [DecidableEq D]
+    (table : ResponseTable E D) (entry : RequestToken E D × Option (List E)) :
+    checkedCompact (table ++ [entry]) =
+      (checkedCompact table).bind (fun compact =>
+        match ResponseTable.lookup compact entry.1 with
+        | none => some (compact ++ [entry])
+        | some answer => if answer = entry.2 then some compact else none) := by
+  have equivalence := consistent_snoc_iff table entry
+  have boolEq : ResponseTable.consistent (table ++ [entry]) =
+      (ResponseTable.consistent table && headCompatible entry table) := by
+    cases a : ResponseTable.consistent (table ++ [entry]) <;>
+      cases b : ResponseTable.consistent table <;>
+      cases c : headCompatible entry table <;> simp_all
+  cases h : ResponseTable.consistent table <;>
+    cases looked : ResponseTable.lookup table entry.1 <;>
+    simp [checkedCompact, boolEq, h, headCompatible, looked, compact_snoc_raw, compact_lookup]
+
+theorem checked_compact_append_congr {E : Type u} {D : Type d} [DecidableEq E] [DecidableEq D]
+    (first second observations : ResponseTable E D)
+    (same : checkedCompact first = checkedCompact second) :
+    checkedCompact (first ++ observations) = checkedCompact (second ++ observations) := by
+  induction observations generalizing first second with
+  | nil => simpa using same
+  | cons entry rest ih =>
+    have next : checkedCompact (first ++ [entry]) = checkedCompact (second ++ [entry]) := by
+      rw [checked_compact_snoc, checked_compact_snoc, same]
+    simpa [List.append_assoc] using ih (first ++ [entry]) (second ++ [entry]) next
+
+theorem checked_compact_append_rejected {E : Type u} {D : Type d} [DecidableEq E] [DecidableEq D]
+    (table observations : ResponseTable E D) (rejected : checkedCompact table = none) :
+    checkedCompact (table ++ observations) = none := by
+  induction observations generalizing table with
+  | nil => simpa using rejected
+  | cons entry rest ih =>
+    have next : checkedCompact (table ++ [entry]) = none := by rw [checked_compact_snoc, rejected]; rfl
+    simpa [List.append_assoc] using ih (table ++ [entry]) next
+
 end Laiu.OriginQuantification.Dependent

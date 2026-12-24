@@ -342,4 +342,289 @@ example : run (clause (.participation .all) .some false)
     run (clause (.participation .all) .some true)
     [] [] groupTest = some false := by decide
 
+
+/-! ORIGIN-08: explicit polarity for two quantified participants.
+This extends the experimental fragment without changing the positive bridge.
+The two quantifiers are normalized in written order; negation is pushed
+through each binder before reaching the positive participation relation. -/
+private def deny (negative : Bool) (statement : Prop) : Prop :=
+  if negative then ¬ statement else statement
+
+private def sourceBind {E : Type u} (q : Quantifiers.Quantity) (dom : E → Prop)
+    (test : E → Prop) : Prop :=
+  match q with
+  | .some => ∃ x, dom x ∧ test x
+  | .none => ¬ ∃ x, dom x ∧ test x
+  | .participation _ => ∀ x, dom x → test x
+
+private def plan (q : Quantifiers.Quantity) (negative : Bool) : Quantifiers.Quantity × Bool :=
+  if (q == .some || q == .none) != (negative != (q == .none)) then
+    (.some, negative != (q == .none))
+  else (.participation .all, negative != (q == .none))
+
+private theorem plan_shape {E : Type u} (q : Quantifiers.Quantity) (negative : Bool)
+    (dom : E → Prop) (statement : E → Prop) :
+    bind (plan q negative).1 dom (fun x => deny (plan q negative).2 (statement x)) ↔
+      deny negative (sourceBind q dom statement) := by
+  classical
+  cases q <;> cases negative <;>
+    simp [plan, bind, sourceBind, deny, existential]
+
+private theorem deny_xor (a b : Bool) (p : Prop) :
+    deny (a != b) p ↔ deny a (deny b p) := by
+  classical
+  cases a <;> cases b <;> simp [deny]
+
+private theorem planned_true {E : Type u} (q : Quantifiers.Quantity) (negative : Bool)
+    (domain : List E) (dom : E → Prop) (test : E → Bool) (statement : E → Prop)
+    (complete : ∀ x, x ∈ domain ↔ dom x)
+    (agrees : ∀ x, test x = true ↔ deny (plan q negative).2 (statement x)) :
+    quantBool (plan q negative).1 domain test = true ↔
+      deny negative (sourceBind q dom statement) :=
+  (quantBool_true _ _ _ _ _ complete agrees).trans (plan_shape _ _ _ _)
+
+private def polarizedBody {E : Type u} {F : Type v} (scope : F) (key : Key)
+    (passive negative : Bool) : Formula E Empty Key F 2 :=
+  .claim ⟨⟨⟨key, 2⟩,
+    [.variable (.inl (if passive then 0 else 1)),
+     .variable (.inl (if passive then 1 else 0))], scope, rfl⟩, negative⟩
+
+private def rawPolarized {E : Type u} {F : Type v} (scope : F) (key : Key)
+    (outer inner : Quantifiers.Quantity) (actors patients : List E)
+    (passive negative : Bool) : Closed E F :=
+  let atom := polarizedBody scope key passive negative
+  if passive then wrap outer patients (wrap inner actors atom)
+  else wrap outer actors (wrap inner patients atom)
+
+private def polarized {E : Type u} {F : Type v} (scope : F) (actor : String)
+    (predicate : Voice.Predicate) (a p : Quantifiers.Quantity) (actors patients : List E)
+    (passive aNegative pNegative : Bool) : Closed E F :=
+  let key : Key := ⟨actor, agentMode a, {predicate with negative := false}⟩
+  let outer := plan (if passive then p else a) (if passive then pNegative else aNegative)
+  let inner := plan (if passive then a else p)
+    ((outer.2 != predicate.negative) != (if passive then aNegative else pNegative))
+  rawPolarized scope key outer.1 inner.1 actors patients passive inner.2
+
+private def allowedPatient (q : Quantifiers.Quantity) : Bool :=
+  q != .participation .each
+
+/-- Two explicitly complete domains; argument and predicate polarity stay
+    in written scope. Unsupported/missing input still returns none. -/
+def lowerPolarity? {E : Type u} {F : Type v} (scope : F)
+    (domains : String → Option (List E)) (clause : Quantifiers.Clause) :
+    Option (Closed E F) :=
+  match clause.agent, clause.patient with
+  | .quantified a actor an, .quantified p patient pn =>
+    if clause.jointly || !(allowedPatient p) then none else
+      match domains actor, domains patient with
+      | some actors, some patients =>
+        some (polarized scope actor clause.predicate a p actors patients clause.passive an pn)
+      | _, _ => none
+  | _, _ => none
+
+private theorem raw_eval {E : Type u} {F : Type v} (scope : F) (key : Key)
+    (outer inner : Quantifiers.Quantity) (actors patients : List E)
+    (passive negative : Bool) (test : F → Key → E → E → Option Bool) :
+    evaluate (rawPolarized scope key outer inner actors patients passive negative) test =
+      let relation := fun a p => (test scope key a p).map (fun known => if negative then !known else known)
+      if passive then fold outer (patients.map (fun p =>
+        fold inner (actors.map (fun a => relation a p))))
+      else fold outer (actors.map (fun a => fold inner (patients.map (relation a)))) := by
+  cases passive <;> cases outer <;> cases inner <;>
+    simp [evaluate, rawPolarized, wrap, fold, polarizedBody, Formula.eval, environment,
+      OpenClaim.ground, resolveArgs, Argument.resolve, Claim.truth, atomModel, existential, cases_one]
+
+private theorem raw_total {E : Type u} {F : Type v} (scope : F) (key : Key)
+    (outer inner : Quantifiers.Quantity) (actors patients : List E)
+    (passive negative : Bool) (test : F → Key → E → E → Bool) :
+    evaluate (rawPolarized scope key outer inner actors patients passive negative)
+      (fun frame key x y => some (test frame key x y)) =
+      some (let relation := fun a p => if negative then !(test scope key a p) else test scope key a p
+      if passive then quantBool outer patients (fun p =>
+        quantBool inner actors (fun a => relation a p))
+      else quantBool outer actors (fun a => quantBool inner patients (relation a))) := by
+  rw [raw_eval]
+  cases passive
+  · simp only [Bool.false_eq_true, ite_false, Option.map_some]
+    rw [show (actors.map (fun a => fold inner (patients.map fun p =>
+        some (if negative then !(test scope key a p) else test scope key a p)))) =
+      actors.map (fun a => some (quantBool inner patients
+        (fun p => if negative then !(test scope key a p) else test scope key a p))) from
+      List.map_congr_left (fun a _ => fold_total inner patients _)]
+    exact fold_total outer actors _
+  · simp only [ite_true, Option.map_some]
+    rw [show (patients.map (fun p => fold inner (actors.map fun a =>
+        some (if negative then !(test scope key a p) else test scope key a p)))) =
+      patients.map (fun p => some (quantBool inner actors
+        (fun a => if negative then !(test scope key a p) else test scope key a p))) from
+      List.map_congr_left (fun p _ => fold_total inner actors _)]
+    exact fold_total outer patients _
+
+private theorem source_shape_polarity {E : Type u}
+    (world : Quantifiers.Situation E) (actor patient : String)
+    (a p : Quantifiers.Quantity) (predicate : Voice.Predicate) (passive an pn : Bool) :
+    (Quantifiers.Clause.mk passive (.quantified a actor an)
+      (.quantified p patient pn) predicate false).holds world ↔
+    let relation := participates world ⟨actor, agentMode a, {predicate with negative := false}⟩
+    if passive then deny pn (sourceBind p (world.domain patient) (fun item =>
+      deny predicate.negative (deny an
+        (sourceBind a (world.domain actor) (fun person => relation person item)))))
+    else deny an (sourceBind a (world.domain actor) (fun person =>
+      deny predicate.negative (deny pn
+        (sourceBind p (world.domain patient) (relation person))))) := by
+  cases passive <;> cases a with
+  | some => cases p <;> rfl
+  | none => cases p <;> rfl
+  | participation mode => cases mode <;> cases p <;> rfl
+
+private theorem toggled_true (negative value : Bool) (statement : Prop)
+    (agrees : value = true ↔ statement) :
+    (if negative then !value else value) = true ↔ deny negative statement := by
+  cases negative <;> cases value <;> simp_all [deny]
+
+private theorem scope_preserves {X : Type u} {Y : Type v}
+    (outer inner : Quantifiers.Quantity) (outerNegative predicateNegative innerNegative : Bool)
+    (outerDomain : List X) (innerDomain : List Y) (outerMembers : X → Prop)
+    (innerMembers : Y → Prop) (test : X → Y → Bool) (statement : X → Y → Prop)
+    (outerComplete : ∀ x, x ∈ outerDomain ↔ outerMembers x)
+    (innerComplete : ∀ y, y ∈ innerDomain ↔ innerMembers y)
+    (agrees : ∀ x y, test x y = true ↔ statement x y) :
+    let op := plan outer outerNegative
+    let ip := plan inner ((op.2 != predicateNegative) != innerNegative)
+    quantBool op.1 outerDomain (fun x => quantBool ip.1 innerDomain
+      (fun y => if ip.2 then !(test x y) else test x y)) = true ↔
+      deny outerNegative (sourceBind outer outerMembers (fun x =>
+        deny predicateNegative (deny innerNegative (sourceBind inner innerMembers (statement x))))) := by
+  dsimp
+  apply planned_true _ _ _ _ _ _ outerComplete
+  intro x
+  apply Iff.trans (planned_true inner _ _ _ _ _ innerComplete
+    (fun y => toggled_true _ _ _ (agrees x y)))
+  exact (deny_xor _ _ _).trans (deny_xor _ _ _)
+
+/-- Under both explicit domain-completeness assumptions and a total decision of
+    the exact positive source participation predicate, scope and negation are preserved.
+    Argument order, group witness semantics, and context remain independent. -/
+theorem lowering_polarity_preserves {E : Type u} {F : Type v}
+    (world : Quantifiers.Situation E) (scope : F) (domains : String → Option (List E))
+    (actor patient : String) (a p : Quantifiers.Quantity) (predicate : Voice.Predicate)
+    (passive an pn : Bool) (actors patients : List E) (test : F → Key → E → E → Bool)
+    (pAllowed : allowedPatient p = true)
+    (haveActors : domains actor = some actors) (havePatients : domains patient = some patients)
+    (completeActors : ∀ x, x ∈ actors ↔ world.domain actor x)
+    (completePatients : ∀ y, y ∈ patients ↔ world.domain patient y)
+    (agrees : ∀ x y, test scope ⟨actor, agentMode a, {predicate with negative := false}⟩ x y = true ↔
+      participates world ⟨actor, agentMode a, {predicate with negative := false}⟩ x y) :
+    (lowerPolarity? scope domains ⟨passive, .quantified a actor an,
+      .quantified p patient pn, predicate, false⟩).bind (fun f =>
+        evaluate f (fun frame key x y => some (test frame key x y))) = some true ↔
+    (Quantifiers.Clause.mk passive (.quantified a actor an)
+      (.quantified p patient pn) predicate false).holds world := by
+  rw [source_shape_polarity]
+  simp [lowerPolarity?, pAllowed, haveActors, havePatients, polarized]
+  rw [raw_total]
+  cases passive
+  · simp only [Bool.false_eq_true, ite_false, Option.some.injEq]
+    simpa only [Bool.bne_assoc] using scope_preserves a p an predicate.negative pn actors patients _ _ _ _
+      completeActors completePatients agrees
+  · simp only [ite_true, Option.some.injEq]
+    simpa only [Bool.bne_assoc] using scope_preserves p a pn predicate.negative an patients actors _ _ _ _
+      completePatients completeActors (fun y x => agrees x y)
+
+
+/-- The compact none form is the denial of some, not an empty or
+    missing domain. Equality here is structural, before interpretation. -/
+theorem none_agent_duality {E : Type u} {F : Type v} (scope : F)
+    (domains : String → Option (List E)) (actor patient : String)
+    (p : Quantifiers.Quantity) (predicate : Voice.Predicate) (passive an pn : Bool) :
+    lowerPolarity? scope domains ⟨passive, .quantified .none actor an,
+      .quantified p patient pn, predicate, false⟩ =
+    lowerPolarity? scope domains ⟨passive, .quantified .some actor (!an),
+      .quantified p patient pn, predicate, false⟩ := by
+  rcases predicate with ⟨verb, negative, phase, time, result, spatial⟩
+  cases passive <;> cases an <;> cases pn <;> cases negative <;> cases p <;>
+    first | rfl | rename_i mode; cases mode <;> rfl
+
+theorem none_patient_duality {E : Type u} {F : Type v} (scope : F)
+    (domains : String → Option (List E)) (actor patient : String)
+    (a : Quantifiers.Quantity) (predicate : Voice.Predicate) (passive an pn : Bool) :
+    lowerPolarity? scope domains ⟨passive, .quantified a actor an,
+      .quantified .none patient pn, predicate, false⟩ =
+    lowerPolarity? scope domains ⟨passive, .quantified a actor an,
+      .quantified .some patient (!pn), predicate, false⟩ := by
+  rcases predicate with ⟨verb, negative, phase, time, result, spatial⟩
+  cases passive <;> cases an <;> cases pn <;> cases negative <;> cases a <;>
+    first | rfl | rename_i mode; cases mode <;> rfl
+
+private def polarClause (a p : Quantifiers.Quantity) (passive an pn neg : Bool) : Quantifiers.Clause :=
+  ⟨passive, .quantified a "ир" an, .quantified p "со" pn, {predicate with negative := neg}, false⟩
+
+private def refNeg (negative : Bool) (value : Option Bool) : Option Bool :=
+  if negative then value.map (fun known => !known) else value
+
+private def refPolarBind (q : Quantifiers.Quantity) (negative : Bool)
+    (values : List (Option Bool)) : Option Bool :=
+  refNeg negative (match q with
+    | .some => refSome values
+    | .none => refNeg true (refSome values)
+    | .participation _ => refEvery values)
+
+private def referencePolarity (a p : Quantifiers.Quantity) (passive an pn neg : Bool)
+    (actors patients : List Bool) (table : Bool → Bool → Option Bool) : Option Bool :=
+  if passive then refPolarBind p pn (patients.map (fun patient =>
+    refNeg neg (refPolarBind a an (actors.map fun actor => table actor patient))))
+  else refPolarBind a an (actors.map (fun actor =>
+    refNeg neg (refPolarBind p pn (patients.map (table actor)))))
+
+private def polarityCase (read : Quantifiers.Clause) (a p : Quantifiers.Quantity)
+    (passive an pn neg : Bool) (actors patients : List Bool)
+    (table : Bool → Bool → Option Bool) : Bool :=
+  match lowerPolarity? 7 (supplied actors patients) read with
+  | none => false
+  | some formula => evaluate formula (test (agentMode a) table) ==
+      referencePolarity a p passive an pn neg actors patients table
+
+private def polarityDomains : List (List Bool) := [[], [false], [true], [false, true]]
+private def allAgentQuantities : List Quantifiers.Quantity := .none :: agentQuantities
+private def allPatientQuantities : List Quantifiers.Quantity := .none :: patientQuantities
+
+private def polarityParserCases (a p : Quantifiers.Quantity) (passive an pn neg : Bool) : List Bool :=
+  let sentence := polarClause a p passive an pn neg
+  match Quantifiers.parse (sentence.render true) with
+  | none => [false]
+  | some read =>
+    if read != sentence then [false] else
+      polarityDomains.flatMap (fun actors => polarityDomains.flatMap (fun patients =>
+        tables.map (fun table => polarityCase read a p passive an pn neg actors patients table)))
+
+private def polarityMatrix : List Bool :=
+  allAgentQuantities.flatMap (fun a => allPatientQuantities.flatMap (fun p =>
+    [false, true].flatMap (fun passive => [false, true].flatMap (fun an =>
+    [false, true].flatMap (fun pn => [false, true].flatMap (polarityParserCases a p passive an pn))))))
+
+example : polarityMatrix.length = 248832 ∧ polarityMatrix.all id = true := by native_decide
+
+private def runPolarity (source : Quantifiers.Clause) (actors patients : List Bool)
+    (model : Nat → Key → Bool → Bool → Option Bool) : Option Bool :=
+  (lowerPolarity? 7 (supplied actors patients) source).bind (fun f => evaluate f model)
+
+-- Outer and internal denial differ on the same explicit empty enumeration.
+example : runPolarity (polarClause .some .some false true false false) [] [true] groupTest = some true ∧
+    runPolarity (polarClause .some .some false false false true) [] [true] groupTest = some false := by decide
+example : runPolarity (polarClause .none .some false false false false) [] [true] groupTest = some true := by decide
+example : runPolarity (polarClause .none .some false false false false) [false] [true]
+    (fun _ _ _ _ => none) = none := by decide
+example : runPolarity (polarClause .some .none false false false false) [false] [] groupTest = some true ∧
+    runPolarity (polarClause .some .none true false false false) [false] [] groupTest = some true := by decide
+example : runPolarity (polarClause (.participation .all) .some false true false false)
+    [false,true] [false,true] groupTest = some false ∧
+    runPolarity (polarClause (.participation .each) .some false true false false)
+    [false,true] [false,true] groupTest = some true := by decide
+example : (lowerPolarity? 7 (fun _ => (none : Option (List Bool)))
+    (polarClause .none .none false true false true)).isNone := by decide
+example : (lowerPolarity? 7 (supplied [false] [true])
+    (polarClause .none (.participation .each) false true false true)).isNone := by decide
+example : (lowerPolarity? 7 (supplied [false] [true])
+    {polarClause (.participation .all) .none false true false true with jointly := true}).isNone := by decide
+
 end Laiu.OriginParticipantBridge

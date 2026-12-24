@@ -252,11 +252,61 @@ theorem domain_substitution {E : Type u} {V : Type v} {U : Type k} {D : Type d}
   | fixed members => rfl
   | request key parameters => simp [Domain.substitute, Domain.resolve, resolve_substitution]
 
+/-! ORIGIN-11: composition of partial finite claims. A connective combines
+    the truth of separate branches; it does not identify their witnesses.
+    Sharing a binder must be explicit in the structure. -/
+
+def negTruth (value : Option Bool) : Option Bool := value.map (! ·)
+
+def conjTruth : Option Bool → Option Bool → Option Bool
+  | some false, _ => some false
+  | _, some false => some false
+  | some true, some true => some true
+  | _, _ => none
+
+def disjTruth : Option Bool → Option Bool → Option Bool
+  | some true, _ => some true
+  | _, some true => some true
+  | some false, some false => some false
+  | _, _ => none
+
+theorem conjunction_true_iff (left right : Option Bool) :
+    conjTruth left right = some true ↔ left = some true ∧ right = some true := by
+  rcases left with _ | left
+  all_goals rcases right with _ | right
+  all_goals try cases left
+  all_goals try cases right
+  all_goals decide
+
+theorem de_morgan_conj (left right : Option Bool) :
+    negTruth (conjTruth left right) = disjTruth (negTruth left) (negTruth right) := by
+  rcases left with _ | left
+  all_goals rcases right with _ | right
+  all_goals try cases left
+  all_goals try cases right
+  all_goals decide
+
+theorem de_morgan_disj (left right : Option Bool) :
+    negTruth (disjTruth left right) = conjTruth (negTruth left) (negTruth right) := by
+  rcases left with _ | left
+  all_goals rcases right with _ | right
+  all_goals try cases left
+  all_goals try cases right
+  all_goals decide
+
+theorem double_negation (value : Option Bool) : negTruth (negTruth value) = value := by
+  rcases value with _ | value
+  all_goals try cases value
+  all_goals decide
+
 /-- At depth n only previously bound entities are available in a domain.
     The newly introduced index 0 is available in the body, not its own domain. -/
 inductive Formula (E : Type u) (V : Type v) (R : Type w) (F : Type z) (D : Type d) :
     Nat → Type (max u v w z d) where
   | claim {n : Nat} (body : OpenClaim E (Sum (Fin n) V) R F) : Formula E V R F D n
+  | negated {n : Nat} (body : Formula E V R F D n) : Formula E V R F D n
+  | andAlso {n : Nat} (left right : Formula E V R F D n) : Formula E V R F D n
+  | orElse {n : Nat} (left right : Formula E V R F D n) : Formula E V R F D n
   | any {n : Nat} (domain : Domain E (Sum (Fin n) V) D)
       (body : Formula E V R F D (n + 1)) : Formula E V R F D n
   | every {n : Nat} (domain : Domain E (Sum (Fin n) V) D)
@@ -267,6 +317,9 @@ def Formula.eval {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d
     (free : V → Option E) (domains : Domains E D) (model : Atom E R F → Option Bool) : Option Bool :=
   match formula with
   | .claim c => (c.ground (environment bound free)).bind (fun g => g.truth model)
+  | .negated body => negTruth (body.eval bound free domains model)
+  | .andAlso left right => conjTruth (left.eval bound free domains model) (right.eval bound free domains model)
+  | .orElse left right => disjTruth (left.eval bound free domains model) (right.eval bound free domains model)
   | .any domain body => (domain.resolve (environment bound free) domains).bind (fun members =>
       someTruth (members.map (fun e => body.eval (Fin.cases e bound) free domains model)))
   | .every domain body => (domain.resolve (environment bound free) domains).bind (fun members =>
@@ -277,6 +330,9 @@ def Formula.substituteFree {E : Type u} {V : Type v} {U : Type k}
     (replacement : V → Argument E U) : Formula E U R F D n :=
   match formula with
   | .claim c => .claim (c.substitute (liftFree replacement))
+  | .negated body => .negated (body.substituteFree replacement)
+  | .andAlso left right => .andAlso (left.substituteFree replacement) (right.substituteFree replacement)
+  | .orElse left right => .orElse (left.substituteFree replacement) (right.substituteFree replacement)
   | .any domain body => .any (domain.substitute (liftFree replacement)) (body.substituteFree replacement)
   | .every domain body => .every (domain.substitute (liftFree replacement)) (body.substituteFree replacement)
 
@@ -293,6 +349,12 @@ theorem eval_free_substitution {E : Type u} {V : Type v} {U : Type k}
     simp only [Formula.substituteFree, Formula.eval]
     rw [ground_truth_substitution]
     rw [funext (lift_free_resolution replacement bound free)]
+  | negated body ih =>
+    simp only [Formula.substituteFree, Formula.eval, ih bound]
+  | andAlso left right ihl ihr =>
+    simp only [Formula.substituteFree, Formula.eval, ihl bound, ihr bound]
+  | orElse left right ihl ihr =>
+    simp only [Formula.substituteFree, Formula.eval, ihl bound, ihr bound]
   | any domain body ih =>
     simp only [Formula.substituteFree, Formula.eval, domain_substitution]
     rw [funext (lift_free_resolution replacement bound free)]
@@ -361,6 +423,25 @@ theorem empty_domain_decisive {E : Type u} {V : Type v} {R : Type w} {F : Type z
     (Formula.any domain body).eval bound free domains model = some false ∧
     (Formula.every domain body).eval bound free domains model = some true := by
   simp [Formula.eval, empty, someTruth, allTruth]
+
+/-- A known common witness yields known independent existential branches.
+    Even for a partial model, the converse is not generally valid. -/
+theorem shared_existential_true {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    {n : Nat} (domain : Domain E (Sum (Fin n) V) D)
+    (left right : Formula E V R F D (n + 1)) (bound : Fin n → E)
+    (free : V → Option E) (domains : Domains E D) (model : Atom E R F → Option Bool)
+    (shared : (Formula.any domain (.andAlso left right)).eval bound free domains model = some true) :
+    (Formula.andAlso (.any domain left) (.any domain right)).eval bound free domains model = some true := by
+  simp only [Formula.eval] at shared ⊢
+  cases h : domain.resolve (environment bound free) domains with
+  | none => simp [h] at shared
+  | some members =>
+    simp only [h, Option.bind_some] at shared ⊢
+    obtain ⟨e, he, yes⟩ := List.mem_map.mp ((OriginQuantification.some_true_iff _).1 shared)
+    have both := (conjunction_true_iff _ _).1 yes
+    apply (conjunction_true_iff _ _).2
+    exact ⟨(OriginQuantification.some_true_iff _).2 (List.mem_map.mpr ⟨e, he, both.1⟩),
+      (OriginQuantification.some_true_iff _).2 (List.mem_map.mpr ⟨e, he, both.2⟩)⟩
 
 private abbrev Fm := Formula Bool Nat Nat Nat Nat
 private def atom {n : Nat} (a b : Argument Bool (Sum (Fin n) Nat))
@@ -470,5 +551,122 @@ private def matrix : List Bool := allTables.flatMap (fun table =>
 
 example : matrix.length = 23328 := by native_decide
 example : matrix.all id = true := by native_decide
+
+-- Distinct relation and situation keys keep the two branches separate.
+private def unary {n : Nat} (relation scope : Nat)
+    (argument : Argument Bool (Sum (Fin n) Nat)) : Fm n :=
+  .claim ⟨⟨⟨relation, 1⟩, [argument], scope, rfl⟩, false⟩
+
+private def leftAtom : Fm 1 := unary 1 11 (.variable (.inl 0))
+private def rightAtom : Fm 1 := unary 2 22 (.variable (.inl 0))
+private def splitWitnessModel (a : Atom Bool Nat Nat) : Option Bool :=
+  match a.relation.key, a.scope, a.arguments with
+  | 1, 11, [x] => some (!x)
+  | 2, 22, [x] => some x
+  | _, _, _ => none
+
+private def sharedWitness : Fm 0 := .any (.fixed both) (.andAlso leftAtom rightAtom)
+private def independentWitness : Fm 0 :=
+  .andAlso (.any (.fixed both) leftAtom) (.any (.fixed both) rightAtom)
+
+theorem independent_witness_countermodel :
+    closed independentWitness (fun _ _ => none) splitWitnessModel = some true ∧
+    closed sharedWitness (fun _ _ => none) splitWitnessModel = some false := by decide
+
+private def missingBranch : Fm 0 := .any (.request 0 []) leftAtom
+private def falseBranch : Fm 0 := .any (.fixed []) leftAtom
+private def trueBranch : Fm 0 := .every (.fixed []) rightAtom
+
+example : closed (.andAlso missingBranch falseBranch) (fun _ _ => none) splitWitnessModel =
+    some false := by decide
+example : closed (.andAlso missingBranch trueBranch) (fun _ _ => none) splitWitnessModel =
+    none := by decide
+example : closed (.orElse missingBranch trueBranch) (fun _ _ => none) splitWitnessModel =
+    some true := by decide
+example : closed (.orElse missingBranch falseBranch) (fun _ _ => none) splitWitnessModel =
+    none := by decide
+example : closed (.negated missingBranch) (fun _ _ => none) splitWitnessModel = none := by decide
+example : closed (.negated falseBranch) (fun _ _ => none) splitWitnessModel = some true := by decide
+
+private def compoundFree : Fm 0 := .andAlso freeDomain (.negated (.every
+  (.request 0 [.variable (.inr 0)]) (atom (.variable (.inl 0)) (.variable (.inr 0)) true)))
+
+example : closed compoundFree matchingDomains eqModel = none := by decide
+example : closed (compoundFree.substituteFree (fun _ => .entity true))
+    matchingDomains eqModel = some true := by decide
+
+-- Independent finite interpreter using the order false < unknown < true,
+-- min for AND, max for OR, reversal for NOT. It never uses the tested
+-- connectives. An absent domain remains none even under an outer negation.
+private def rankTruth : Option Bool → Nat
+  | some false => 0
+  | none => 1
+  | some true => 2
+private def fromRank (n : Nat) : Option Bool :=
+  if n == 0 then some false else if n == 2 then some true else none
+private def refNeg (negative : Bool) (x : Option Bool) : Option Bool :=
+  fromRank (if negative then 2 - rankTruth x else rankTruth x)
+private def refCombine (conjunction : Bool) (x y : Option Bool) : Option Bool :=
+  fromRank (if conjunction then min (rankTruth x) (rankTruth y) else max (rankTruth x) (rankTruth y))
+
+private def unaryTables : List (Bool → Option Bool) :=
+  options.flatMap (fun x => options.map (fun y => fun value => if value then y else x))
+private def compositionModel (left right : Bool → Option Bool) (a : Atom Bool Nat Nat) : Option Bool :=
+  match a.relation.key, a.scope, a.arguments with
+  | 1, 11, [x] => left x
+  | 2, 22, [x] => right x
+  | _, _, _ => none
+
+private def branchRef (existential negative : Bool) (domain : Option (List Bool))
+    (table : Bool → Option Bool) : Option Bool :=
+  match domain with
+  | none => none
+  | some members => refQuant existential (members.map (fun e => refNeg negative (table e)))
+
+private def negateIf {n : Nat} (negative : Bool) (f : Fm n) : Fm n :=
+  if negative then .negated f else f
+private def combine {n : Nat} (conjunction : Bool) (left right : Fm n) : Fm n :=
+  if conjunction then .andAlso left right else .orElse left right
+
+private def independentCase (left right : Bool → Option Bool) (ld rd : Option (List Bool))
+    (lq rq ln rn conjunction outerNeg : Bool) : Bool :=
+  let domains : Domains Bool Nat := fun key args =>
+    if args != [] then none else if key == 1 then ld else if key == 2 then rd else none
+  let f := negateIf outerNeg (combine conjunction
+    (wrap lq (.request 1 []) (negateIf ln leftAtom))
+    (wrap rq (.request 2 []) (negateIf rn rightAtom)))
+  let expected := refNeg outerNeg (refCombine conjunction
+    (branchRef lq ln ld left) (branchRef rq rn rd right))
+  closed f domains (compositionModel left right) == expected
+
+private def sharedCase (left right : Bool → Option Bool) (domain : Option (List Bool))
+    (q ln rn conjunction outerNeg : Bool) : Bool :=
+  let domains : Domains Bool Nat := fun key args =>
+    if key == 1 && args == [] then domain else none
+  let f := negateIf outerNeg (wrap q (.request 1 [])
+    (combine conjunction (negateIf ln leftAtom) (negateIf rn rightAtom)))
+  let expected := refNeg outerNeg (match domain with
+    | none => none
+    | some members => refQuant q (members.map (fun e =>
+      refCombine conjunction (refNeg ln (left e)) (refNeg rn (right e)))))
+  closed f domains (compositionModel left right) == expected
+
+private def independentMatrix : List Bool := unaryTables.flatMap (fun left =>
+  unaryTables.flatMap (fun right => domainOptions.flatMap (fun ld =>
+    domainOptions.flatMap (fun rd => booleans.flatMap (fun lq =>
+      booleans.flatMap (fun rq => booleans.flatMap (fun ln => booleans.flatMap (fun rn =>
+        booleans.flatMap (fun conjunction => booleans.map (fun outerNeg =>
+          independentCase left right ld rd lq rq ln rn conjunction outerNeg))))))))))
+
+private def sharedMatrix : List Bool := unaryTables.flatMap (fun left =>
+  unaryTables.flatMap (fun right => domainOptions.flatMap (fun domain =>
+    booleans.flatMap (fun q => booleans.flatMap (fun ln => booleans.flatMap (fun rn =>
+      booleans.flatMap (fun conjunction => booleans.map (fun outerNeg =>
+        sharedCase left right domain q ln rn conjunction outerNeg))))))))
+
+example : independentMatrix.length = 186624 := by native_decide
+example : independentMatrix.all id = true := by native_decide
+example : sharedMatrix.length = 15552 := by native_decide
+example : sharedMatrix.all id = true := by native_decide
 
 end Laiu.OriginQuantification.Dependent

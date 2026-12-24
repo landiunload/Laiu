@@ -669,4 +669,223 @@ example : independentMatrix.all id = true := by native_decide
 example : sharedMatrix.length = 15552 := by native_decide
 example : sharedMatrix.all id = true := by native_decide
 
+/-! ORIGIN-12: push explicit negation inward through the finite operators.
+A domain request is preserved at exactly its original binder depth. Changing
+quantifier order or merging witnesses is not a normalization rule. -/
+
+private theorem mem_negTruth_map (value : Option Bool) (values : List (Option Bool)) :
+    value ∈ values.map negTruth ↔ negTruth value ∈ values := by
+  constructor
+  · intro h
+    obtain ⟨x, hx, same⟩ := List.mem_map.mp h
+    have e := congrArg negTruth same
+    rw [double_negation] at e
+    exact e ▸ hx
+  · intro h
+    exact List.mem_map.mpr ⟨negTruth value, h, double_negation value⟩
+
+theorem neg_some_truth (values : List (Option Bool)) :
+    negTruth (someTruth values) = allTruth (values.map negTruth) := by
+  by_cases yes : some true ∈ values <;> by_cases missing : none ∈ values <;>
+    simp [someTruth, allTruth, mem_negTruth_map, negTruth, yes, missing]
+
+theorem neg_all_truth (values : List (Option Bool)) :
+    negTruth (allTruth values) = someTruth (values.map negTruth) := by
+  by_cases no : some false ∈ values <;> by_cases missing : none ∈ values <;>
+    simp [someTruth, allTruth, mem_negTruth_map, negTruth, no, missing]
+
+theorem neg_any_dual {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    {n : Nat} (domain : Domain E (Sum (Fin n) V) D) (body : Formula E V R F D (n + 1))
+    (bound : Fin n → E) (free : V → Option E) (domains : Domains E D)
+    (model : Atom E R F → Option Bool) :
+    (Formula.negated (.any domain body)).eval bound free domains model =
+      (Formula.every domain (.negated body)).eval bound free domains model := by
+  simp only [Formula.eval]
+  cases domain.resolve (environment bound free) domains with
+  | none => rfl
+  | some members =>
+    simp only [Option.bind_some, neg_some_truth, List.map_map, Function.comp_def]
+
+theorem neg_every_dual {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    {n : Nat} (domain : Domain E (Sum (Fin n) V) D) (body : Formula E V R F D (n + 1))
+    (bound : Fin n → E) (free : V → Option E) (domains : Domains E D)
+    (model : Atom E R F → Option Bool) :
+    (Formula.negated (.every domain body)).eval bound free domains model =
+      (Formula.any domain (.negated body)).eval bound free domains model := by
+  simp only [Formula.eval]
+  cases domain.resolve (environment bound free) domains with
+  | none => rfl
+  | some members =>
+    simp only [Option.bind_some, neg_all_truth, List.map_map, Function.comp_def]
+
+/-- Retain every original Claim, including its own polarity and scope.
+    Only explicit formula-level negation is pushed to a leaf. -/
+def Formula.normalize {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    {n : Nat} (formula : Formula E V R F D n) (inverted : Bool := false) : Formula E V R F D n :=
+  match formula with
+  | .claim c => if inverted then .negated (.claim c) else .claim c
+  | .negated body => body.normalize (!inverted)
+  | .andAlso left right =>
+    if inverted then .orElse (left.normalize true) (right.normalize true)
+    else .andAlso (left.normalize false) (right.normalize false)
+  | .orElse left right =>
+    if inverted then .andAlso (left.normalize true) (right.normalize true)
+    else .orElse (left.normalize false) (right.normalize false)
+  | .any domain body =>
+    if inverted then .every domain (body.normalize true) else .any domain (body.normalize false)
+  | .every domain body =>
+    if inverted then .any domain (body.normalize true) else .every domain (body.normalize false)
+
+def Formula.isNormal {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    {n : Nat} (formula : Formula E V R F D n) : Bool :=
+  match formula with
+  | .claim _ => true
+  | .negated (.claim _) => true
+  | .negated _ => false
+  | .andAlso left right | .orElse left right => left.isNormal && right.isNormal
+  | .any _ body | .every _ body => body.isNormal
+
+theorem normalize_is_normal {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    {n : Nat} (formula : Formula E V R F D n) (inverted : Bool) :
+    (formula.normalize inverted).isNormal = true := by
+  induction formula generalizing inverted <;> cases inverted <;> simp_all [Formula.normalize, Formula.isNormal]
+
+/-- The order, original parameters and binder depth of every explicit domain
+    request are observable structurally, even when its interpretation is missing. -/
+def Formula.domainTrace {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    {n : Nat} (formula : Formula E V R F D n) : List (Σ n : Nat, Domain E (Sum (Fin n) V) D) :=
+  match formula with
+  | .claim _ => []
+  | .negated body => body.domainTrace
+  | .andAlso left right | .orElse left right => left.domainTrace ++ right.domainTrace
+  | .any domain body | .every domain body => ⟨n, domain⟩ :: body.domainTrace
+
+theorem normalize_domain_trace {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    {n : Nat} (formula : Formula E V R F D n) (inverted : Bool) :
+    (formula.normalize inverted).domainTrace = formula.domainTrace := by
+  induction formula generalizing inverted <;> cases inverted <;> simp_all [Formula.normalize, Formula.domainTrace]
+
+/-- Normalization preserves evaluation under all explicit domain resolvers,
+    partial assignments and partial models, also under arbitrary binder depth. -/
+theorem normalize_eval {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    {n : Nat} (formula : Formula E V R F D n) (inverted : Bool)
+    (bound : Fin n → E) (free : V → Option E) (domains : Domains E D)
+    (model : Atom E R F → Option Bool) :
+    (formula.normalize inverted).eval bound free domains model =
+      if inverted then negTruth (formula.eval bound free domains model)
+      else formula.eval bound free domains model := by
+  induction formula generalizing inverted with
+  | claim c => cases inverted <;> rfl
+  | negated body ih =>
+    cases inverted <;> simp [Formula.normalize, Formula.eval, ih, double_negation]
+  | andAlso left right ihl ihr =>
+    cases inverted <;> simp [Formula.normalize, Formula.eval, ihl, ihr, de_morgan_conj]
+  | orElse left right ihl ihr =>
+    cases inverted <;> simp [Formula.normalize, Formula.eval, ihl, ihr, de_morgan_disj]
+  | any domain body ih =>
+    cases inverted with
+    | false =>
+      simp only [Formula.normalize, Bool.false_eq_true, ite_false, Formula.eval]
+      cases domain.resolve (environment bound free) domains with
+      | none => rfl
+      | some members =>
+        simp only [Option.bind_some]
+        congr 1
+        apply List.map_congr_left
+        intro e _
+        simpa using ih false (Fin.cases e bound)
+    | true =>
+      simp only [Formula.normalize, ite_true, Formula.eval]
+      cases domain.resolve (environment bound free) domains with
+      | none => rfl
+      | some members =>
+        simp only [Option.bind_some, neg_some_truth, List.map_map, Function.comp_def]
+        congr 1
+        apply List.map_congr_left
+        intro e _
+        simpa using ih true (Fin.cases e bound)
+  | every domain body ih =>
+    cases inverted with
+    | false =>
+      simp only [Formula.normalize, Bool.false_eq_true, ite_false, Formula.eval]
+      cases domain.resolve (environment bound free) domains with
+      | none => rfl
+      | some members =>
+        simp only [Option.bind_some]
+        congr 1
+        apply List.map_congr_left
+        intro e _
+        simpa using ih false (Fin.cases e bound)
+    | true =>
+      simp only [Formula.normalize, ite_true, Formula.eval]
+      cases domain.resolve (environment bound free) domains with
+      | none => rfl
+      | some members =>
+        simp only [Option.bind_some, neg_all_truth, List.map_map, Function.comp_def]
+        congr 1
+        apply List.map_congr_left
+        intro e _
+        simpa using ih true (Fin.cases e bound)
+
+private def dualityFormula (outer inner conjunction outerNeg innerNeg : Bool) : Fm 0 :=
+  negateIf outerNeg (wrap outer (.fixed both)
+    (negateIf innerNeg (wrap inner (.request 0 [.variable (.inl 0)])
+      (combine conjunction (atom (.variable (.inl 1)) (.variable (.inl 0)))
+        (.negated (atom (.variable (.inl 0)) (.variable (.inl 1))))))))
+
+private def dualityCase (table : Bool → Bool → Option Bool) (left right : Option (List Bool))
+    (outer inner conjunction outerNeg innerNeg : Bool) : Bool :=
+  let domains : Domains Bool Nat := fun key args =>
+    if key != 0 then none else match args with
+    | [false] => left | [true] => right | _ => none
+  let f := dualityFormula outer inner conjunction outerNeg innerNeg
+  let expected := refNeg outerNeg (refQuant outer (both.map (fun x =>
+    refNeg innerNeg (match (if x then right else left) with
+    | none => none
+    | some members => refQuant inner (members.map (fun y =>
+      refCombine conjunction (table x y) (refNeg true (table y x))))))))
+  (f.normalize false).isNormal && (f.normalize true).isNormal &&
+    (closed f domains (tableModel table) == expected) &&
+    (closed (f.normalize false) domains (tableModel table) == expected) &&
+    (closed (f.normalize true) domains (tableModel table) == refNeg true expected)
+
+private def dualityMatrix : List Bool := allTables.flatMap (fun table =>
+  domainOptions.flatMap (fun left => domainOptions.flatMap (fun right =>
+    booleans.flatMap (fun outer => booleans.flatMap (fun inner =>
+      booleans.flatMap (fun conjunction => booleans.flatMap (fun outerNeg =>
+        booleans.map (fun innerNeg => dualityCase table left right outer inner conjunction outerNeg innerNeg))))))))
+
+example : dualityMatrix.length = 93312 := by native_decide
+example : dualityMatrix.all id = true := by native_decide
+
+-- The explicit missing-domain response is not a vacuous quantifier.
+example : closed ((Formula.negated missingBranch).normalize false)
+    (fun _ _ => none) splitWitnessModel = none := by decide
+example : closed ((Formula.negated missingBranch).normalize false)
+    (fun _ _ => some []) splitWitnessModel = some true := by decide
+example : closed ((Formula.negated (.every (.request 0 []) leftAtom)).normalize false)
+    (fun _ _ => some []) splitWitnessModel = some false := by decide
+
+-- A quantifier cannot keep its kind when pushing the negation across it.
+theorem unchanged_quantifier_countermodel :
+    closed (.negated (.any (.fixed both) leftAtom)) (fun _ _ => none) splitWitnessModel = some false ∧
+    closed (.any (.fixed both) (.negated leftAtom)) (fun _ _ => none) splitWitnessModel = some true := by decide
+
+-- Freezing the earlier bound parameter changes the domain request, even
+-- though both versions are interpreted by the same complete resolver.
+private def frozenDependency : Fm 0 := .every (.fixed both)
+  (.any (.request 0 [.entity false])
+    (atom (.variable (.inl 1)) (.variable (.inl 0))))
+
+theorem frozen_dependency_countermodel :
+    closed (nested false true) matchingDomains eqModel = some true ∧
+    closed frozenDependency matchingDomains eqModel = some false := by decide
+
+example : (Formula.negated (.any (.request 7 [.entity true]) leftAtom) : Fm 0).normalize false =
+    .every (.request 7 [.entity true]) (.negated leftAtom) := rfl
+example : closed ((Formula.negated compoundFree).normalize false)
+    matchingDomains eqModel = none := by decide
+example : closed (((Formula.negated compoundFree).normalize false).substituteFree (fun _ => .entity true))
+    matchingDomains eqModel = some false := by decide
+
 end Laiu.OriginQuantification.Dependent

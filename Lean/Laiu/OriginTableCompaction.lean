@@ -397,4 +397,130 @@ theorem unchecked_drop_can_hide_conflict :
     checkedCompact [(t0, none),(t0,some [])] = none ∧
     compactRecords [(t0,none),(t0,some [])] = [(t0,none)] := by decide
 
+
+/-! Safe structural characterization for the fused checked constructor.
+The original private raw compactor remains inaccessible. -/
+def headCompatible {E : Type u} {D : Type d} [DecidableEq E] [DecidableEq D]
+    (entry : RequestToken E D × Option (List E)) (table : ResponseTable E D) : Bool :=
+  match ResponseTable.lookup table entry.1 with
+  | none => true
+  | some answer => decide (answer = entry.2)
+
+private theorem lookup_some_entry {E : Type u} {D : Type d} [DecidableEq E] [DecidableEq D]
+    (table : ResponseTable E D) (key : RequestToken E D) (answer : Option (List E))
+    (h : ResponseTable.lookup table key = some answer) : (key, answer) ∈ table := by
+  induction table with
+  | nil => simp [ResponseTable.lookup] at h
+  | cons entry rest ih =>
+    rcases entry with ⟨entryKey, value⟩
+    by_cases same : entryKey = key
+    · subst entryKey
+      simp [ResponseTable.lookup] at h
+      subst value
+      simp
+    · simp [ResponseTable.lookup, same] at h
+      exact List.mem_cons_of_mem _ (ih h)
+
+private theorem member_has_answer {E : Type u} {D : Type d} [DecidableEq E] [DecidableEq D]
+    (table : ResponseTable E D) (entry : RequestToken E D × Option (List E))
+    (h : entry ∈ table) : ∃ answer, ResponseTable.lookup table entry.1 = some answer := by
+  induction table with
+  | nil => simp at h
+  | cons head rest ih =>
+    by_cases same : head.1 = entry.1
+    · rcases head with ⟨key,value⟩
+      change key = entry.1 at same
+      exact ⟨value, by simp [ResponseTable.lookup, same]⟩
+    · have mem : entry ∈ rest := List.mem_cons.mp h |>.resolve_left (fun eq => same (congrArg Prod.fst eq.symm))
+      obtain ⟨answer, found⟩ := ih mem
+      exact ⟨answer, by rcases head with ⟨key,value⟩; simp [ResponseTable.lookup, same, found]⟩
+
+private theorem consistent_pairs {E : Type u} {D : Type d} [DecidableEq E] [DecidableEq D]
+    (table : ResponseTable E D) :
+    ResponseTable.consistent table = true ↔
+      ∀ a ∈ table, ∀ b ∈ table, a.1 = b.1 → a.2 = b.2 := by
+  constructor
+  · intro h a ha b hb same
+    have lookupA := of_decide_eq_true (List.all_eq_true.mp h a ha)
+    have lookupB := of_decide_eq_true (List.all_eq_true.mp h b hb)
+    rw [same] at lookupA
+    exact Option.some.inj (lookupA.symm.trans lookupB)
+  · intro h
+    apply List.all_eq_true.mpr
+    intro entry mem
+    obtain ⟨value, found⟩ := member_has_answer table entry mem
+    have eq := h (entry.1,value) (lookup_some_entry table entry.1 value found) entry mem rfl
+    change value = entry.2 at eq
+    simp [found, eq]
+
+private theorem consistent_cons_iff {E : Type u} {D : Type d} [DecidableEq E] [DecidableEq D]
+    (entry : RequestToken E D × Option (List E)) (rest : ResponseTable E D) :
+    ResponseTable.consistent (entry :: rest) = true ↔
+      ResponseTable.consistent rest = true ∧ headCompatible entry rest = true := by
+  constructor
+  · intro h
+    have pairs := (consistent_pairs (entry :: rest)).mp h
+    constructor
+    · apply (consistent_pairs rest).mpr
+      intro a ha b hb same
+      exact pairs a (List.mem_cons_of_mem _ ha) b (List.mem_cons_of_mem _ hb) same
+    · unfold headCompatible
+      cases found : ResponseTable.lookup rest entry.1 with
+      | none => rfl
+      | some value =>
+        have eq := pairs (entry.1,value) (List.mem_cons_of_mem _ (lookup_some_entry rest entry.1 value found))
+          entry (List.mem_cons_self) rfl
+        change value = entry.2 at eq
+        simp [eq]
+  · rintro ⟨tail, compatible⟩
+    have sameTail (a : RequestToken E D × Option (List E)) (mem : a ∈ rest)
+        (same : a.1 = entry.1) : a.2 = entry.2 := by
+      have found := of_decide_eq_true (List.all_eq_true.mp tail a mem)
+      rw [same] at found
+      simpa [headCompatible, found] using compatible
+    apply (consistent_pairs (entry :: rest)).mpr
+    intro a ha b hb same
+    rcases List.mem_cons.mp ha with ea | ma <;> rcases List.mem_cons.mp hb with eb | mb
+    · rw [ea, eb]
+    · subst a
+      exact (sameTail b mb same.symm).symm
+    · subst b
+      exact sameTail a ma same
+    · exact (consistent_pairs rest).mp tail a ma b mb same
+
+/-- Decompose the checked constructor without exposing its unsafe raw
+    intermediate. Used by the next checked implementation, with exact
+    leftmost order and exact contradiction rejection. -/
+theorem checked_compact_cons {E : Type u} {D : Type d} [DecidableEq E] [DecidableEq D]
+    (entry : RequestToken E D × Option (List E)) (rest : ResponseTable E D) :
+    checkedCompact (entry :: rest) =
+      (checkedCompact rest).bind (fun compact =>
+        if headCompatible entry compact then
+          some (entry :: compact.filter (fun other => decide (other.1 ≠ entry.1)))
+        else none) := by
+  have equivalence := consistent_cons_iff entry rest
+  have boolEq : ResponseTable.consistent (entry :: rest) =
+      (ResponseTable.consistent rest && headCompatible entry rest) := by
+    cases a : ResponseTable.consistent (entry :: rest) <;>
+      cases b : ResponseTable.consistent rest <;>
+      cases c : headCompatible entry rest <;> simp_all
+  have compatible : headCompatible entry (compactRecords rest) = headCompatible entry rest := by
+    simp [headCompatible, compact_lookup]
+  cases h : ResponseTable.consistent rest <;>
+    cases hc : headCompatible entry rest <;>
+    simp [checkedCompact, boolEq, h, hc, compatible, compactRecords, withoutKey]
+
+theorem compact_preparation_step_ge {E : Type u} {D : Type d} [DecidableEq E] [DecidableEq D]
+    (entry : RequestToken E D × Option (List E)) (rest : ResponseTable E D) :
+    compactPreparationComparisons rest ≤ compactPreparationComparisons (entry :: rest) := by
+  simp [compactPreparationComparisons]
+
+theorem compact_preparation_step_size {E : Type u} {D : Type d} [DecidableEq E] [DecidableEq D]
+    (entry : RequestToken E D × Option (List E)) (rest compact : ResponseTable E D)
+    (h : checkedCompact rest = some compact) :
+    compactPreparationComparisons (entry :: rest) =
+      compactPreparationComparisons rest + compact.length := by
+  rw [(checked_compact_result rest compact h).2]
+  rfl
+
 end Laiu.OriginQuantification.Dependent

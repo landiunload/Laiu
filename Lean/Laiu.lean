@@ -84,6 +84,7 @@ import Laiu.OriginLookupTrace
 import Laiu.OriginSnapshotAgreement
 import Laiu.OriginResponseTable
 import Laiu.OriginTableCompaction
+import Laiu.OriginFusedCompaction
 import Laiu.OriginParticipantBridge
 import Laiu.OriginQuantifierBridge
 import Laiu.OriginSemantics

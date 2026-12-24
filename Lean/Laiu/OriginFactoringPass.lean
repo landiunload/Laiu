@@ -9,7 +9,8 @@ open OriginSemantics OriginBinding
 open OriginQuantification (environment)
 universe u v w z d
 
-private def join {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+/-- Guarded root connective used by the full pass and structural measure. -/
+def factorJoin {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
     [DecidableEq E] [DecidableEq V] [DecidableEq D] {n : Nat}
     (existential : Bool) (left right : Formula E V R F D n) : Formula E V R F D n :=
   match existential, left, right with
@@ -22,19 +23,19 @@ private theorem join_eval {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D
     [DecidableEq E] [DecidableEq V] [DecidableEq D] {n : Nat}
     (existential : Bool) (left right : Formula E V R F D n) (bound : Fin n → E)
     (free : V → Option E) (domains : Domains E D) (model : Atom E R F → Option Bool) :
-    (join existential left right).eval bound free domains model =
+    (factorJoin existential left right).eval bound free domains model =
       if existential then disjTruth (left.eval bound free domains model) (right.eval bound free domains model)
       else conjTruth (left.eval bound free domains model) (right.eval bound free domains model) := by
   cases existential <;> cases left <;> cases right <;>
-    simp [join, factor_eval_preserved, separatePair, Formula.eval]
+    simp [factorJoin, factor_eval_preserved, separatePair, Formula.eval]
 
 private theorem join_cost_le {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
     [DecidableEq E] [DecidableEq V] [DecidableEq D] {n : Nat}
     (existential : Bool) (left right : Formula E V R F D n) (bound : Fin n → E)
     (free : V → Option E) (domains : Domains E D) :
-    (join existential left right).lookupCount bound free domains ≤
+    (factorJoin existential left right).lookupCount bound free domains ≤
       left.lookupCount bound free domains + right.lookupCount bound free domains := by
-  cases existential <;> cases left <;> cases right <;> simp only [join]
+  cases existential <;> cases left <;> cases right <;> simp only [factorJoin]
   all_goals try exact Nat.le_refl _
   all_goals rename_i first l second r
   · change (factorPair false first second l r).lookupCount bound free domains ≤
@@ -55,8 +56,8 @@ def Formula.factorPass {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : 
   match formula with
   | .claim c => .claim c
   | .negated body => .negated body.factorPass
-  | .andAlso left right => join false left.factorPass right.factorPass
-  | .orElse left right => join true left.factorPass right.factorPass
+  | .andAlso left right => factorJoin false left.factorPass right.factorPass
+  | .orElse left right => factorJoin true left.factorPass right.factorPass
   | .any domain body => .any domain body.factorPass
   | .every domain body => .every domain body.factorPass
 

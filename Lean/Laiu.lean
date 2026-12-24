@@ -79,6 +79,7 @@ import Laiu.OriginFactoring
 import Laiu.OriginFactoringPass
 import Laiu.OriginFactoringFixed
 import Laiu.OriginNormalOptimization
+import Laiu.OriginClaimTrace
 import Laiu.OriginParticipantBridge
 import Laiu.OriginQuantifierBridge
 import Laiu.OriginSemantics

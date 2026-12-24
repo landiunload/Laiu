@@ -87,6 +87,7 @@ import Laiu.OriginTableCompaction
 import Laiu.OriginFusedCompaction
 import Laiu.OriginSnapshotExtension
 import Laiu.OriginReplayDiagnostic
+import Laiu.OriginStoppedReplay
 import Laiu.OriginParticipantBridge
 import Laiu.OriginQuantifierBridge
 import Laiu.OriginSemantics

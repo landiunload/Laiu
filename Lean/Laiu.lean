@@ -76,6 +76,7 @@ import Laiu.OriginBinding
 import Laiu.OriginBridge
 import Laiu.OriginQuantification
 import Laiu.OriginFactoring
+import Laiu.OriginFactoringPass
 import Laiu.OriginParticipantBridge
 import Laiu.OriginQuantifierBridge
 import Laiu.OriginSemantics

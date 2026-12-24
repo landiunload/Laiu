@@ -74,6 +74,7 @@ import Laiu.ObjectLocations
 import Laiu.OpenQuestions
 import Laiu.OriginBinding
 import Laiu.OriginBridge
+import Laiu.OriginQuantification
 import Laiu.OriginSemantics
 import Laiu.OriginSpeech
 import Laiu.PlainState

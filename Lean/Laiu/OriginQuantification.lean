@@ -213,3 +213,262 @@ example : matrix.length = 23328 := by native_decide
 example : matrix.all id = true := by native_decide
 
 end Laiu.OriginQuantification
+
+/-! ORIGIN-10: explicit dependent finite domains. A domain request is a key
+and a list of resolved arguments, not a secretly quantified set. The caller
+must supply a complete list for that request; absence is distinct from [].
+No change to the human Quantifiers grammar or EXPR term interpretation. -/
+namespace Laiu.OriginQuantification.Dependent
+
+open OriginSemantics OriginBinding
+open OriginQuantification (environment liftFree lift_free_resolution someTruth allTruth)
+universe u v w z k d
+
+inductive Domain (E : Type u) (V : Type v) (D : Type d) where
+  | fixed (members : List E)
+  | request (key : D) (parameters : List (Argument E V))
+
+abbrev Domains (E : Type u) (D : Type d) := D → List E → Option (List E)
+
+def Domain.resolve {E : Type u} {V : Type v} {D : Type d}
+    (domain : Domain E V D) (assignment : V → Option E)
+    (domains : Domains E D) : Option (List E) :=
+  match domain with
+  | .fixed members => some members
+  | .request key parameters => (resolveArgs assignment parameters).bind (domains key)
+
+def Domain.substitute {E : Type u} {V : Type v} {U : Type k} {D : Type d}
+    (domain : Domain E V D) (replacement : V → Argument E U) : Domain E U D :=
+  match domain with
+  | .fixed members => .fixed members
+  | .request key parameters => .request key (parameters.map (Argument.substitute replacement))
+
+theorem domain_substitution {E : Type u} {V : Type v} {U : Type k} {D : Type d}
+    (domain : Domain E V D) (replacement : V → Argument E U)
+    (assignment : U → Option E) (domains : Domains E D) :
+    (domain.substitute replacement).resolve assignment domains =
+      domain.resolve (fun v => (replacement v).resolve assignment) domains := by
+  cases domain with
+  | fixed members => rfl
+  | request key parameters => simp [Domain.substitute, Domain.resolve, resolve_substitution]
+
+/-- At depth n only previously bound entities are available in a domain.
+    The newly introduced index 0 is available in the body, not its own domain. -/
+inductive Formula (E : Type u) (V : Type v) (R : Type w) (F : Type z) (D : Type d) :
+    Nat → Type (max u v w z d) where
+  | claim {n : Nat} (body : OpenClaim E (Sum (Fin n) V) R F) : Formula E V R F D n
+  | any {n : Nat} (domain : Domain E (Sum (Fin n) V) D)
+      (body : Formula E V R F D (n + 1)) : Formula E V R F D n
+  | every {n : Nat} (domain : Domain E (Sum (Fin n) V) D)
+      (body : Formula E V R F D (n + 1)) : Formula E V R F D n
+
+def Formula.eval {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    {n : Nat} (formula : Formula E V R F D n) (bound : Fin n → E)
+    (free : V → Option E) (domains : Domains E D) (model : Atom E R F → Option Bool) : Option Bool :=
+  match formula with
+  | .claim c => (c.ground (environment bound free)).bind (fun g => g.truth model)
+  | .any domain body => (domain.resolve (environment bound free) domains).bind (fun members =>
+      someTruth (members.map (fun e => body.eval (Fin.cases e bound) free domains model)))
+  | .every domain body => (domain.resolve (environment bound free) domains).bind (fun members =>
+      allTruth (members.map (fun e => body.eval (Fin.cases e bound) free domains model)))
+
+def Formula.substituteFree {E : Type u} {V : Type v} {U : Type k}
+    {R : Type w} {F : Type z} {D : Type d} {n : Nat} (formula : Formula E V R F D n)
+    (replacement : V → Argument E U) : Formula E U R F D n :=
+  match formula with
+  | .claim c => .claim (c.substitute (liftFree replacement))
+  | .any domain body => .any (domain.substitute (liftFree replacement)) (body.substituteFree replacement)
+  | .every domain body => .every (domain.substitute (liftFree replacement)) (body.substituteFree replacement)
+
+/-- Capture-free substitution preserves both where a domain is requested and
+    how each body is evaluated under the induced assignment. -/
+theorem eval_free_substitution {E : Type u} {V : Type v} {U : Type k}
+    {R : Type w} {F : Type z} {D : Type d} {n : Nat} (formula : Formula E V R F D n)
+    (replacement : V → Argument E U) (bound : Fin n → E)
+    (free : U → Option E) (domains : Domains E D) (model : Atom E R F → Option Bool) :
+    (formula.substituteFree replacement).eval bound free domains model =
+      formula.eval bound (fun v => (replacement v).resolve free) domains model := by
+  induction formula with
+  | claim c =>
+    simp only [Formula.substituteFree, Formula.eval]
+    rw [ground_truth_substitution]
+    rw [funext (lift_free_resolution replacement bound free)]
+  | any domain body ih =>
+    simp only [Formula.substituteFree, Formula.eval, domain_substitution]
+    rw [funext (lift_free_resolution replacement bound free)]
+    cases h : domain.resolve (environment bound (fun v => (replacement v).resolve free)) domains with
+    | none => rfl
+    | some members =>
+      simp only [Option.bind_some]
+      congr 1
+      apply List.map_congr_left
+      intro e _
+      exact ih (Fin.cases e bound)
+  | every domain body ih =>
+    simp only [Formula.substituteFree, Formula.eval, domain_substitution]
+    rw [funext (lift_free_resolution replacement bound free)]
+    cases h : domain.resolve (environment bound (fun v => (replacement v).resolve free)) domains with
+    | none => rfl
+    | some members =>
+      simp only [Option.bind_some]
+      congr 1
+      apply List.map_congr_left
+      intro e _
+      exact ih (Fin.cases e bound)
+
+/-- Explicit embedding of the old fixed-list fragment, with no reinterpretation
+    of its valuations by the new resolver. -/
+def embed {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    {n : Nat} (formula : OriginQuantification.Formula E V R F n) : Formula E V R F D n :=
+  match formula with
+  | .claim c => .claim c
+  | .any members body => .any (.fixed members) (embed body)
+  | .every members body => .every (.fixed members) (embed body)
+
+theorem embed_preserves {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    {n : Nat} (formula : OriginQuantification.Formula E V R F n) (bound : Fin n → E)
+    (free : V → Option E) (domains : Domains E D) (model : Atom E R F → Option Bool) :
+    (embed formula).eval bound free domains model = formula.eval bound free model := by
+  induction formula with
+  | claim c => rfl
+  | any members body ih =>
+    simp only [embed, Formula.eval, Domain.resolve, Option.bind_some, OriginQuantification.Formula.eval]
+    congr 1
+    apply List.map_congr_left
+    intro e _
+    exact ih (Fin.cases e bound)
+  | every members body ih =>
+    simp only [embed, Formula.eval, Domain.resolve, Option.bind_some, OriginQuantification.Formula.eval]
+    congr 1
+    apply List.map_congr_left
+    intro e _
+    exact ih (Fin.cases e bound)
+
+theorem missing_domain_unknown {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    {n : Nat} (domain : Domain E (Sum (Fin n) V) D) (body : Formula E V R F D (n + 1))
+    (bound : Fin n → E) (free : V → Option E) (domains : Domains E D)
+    (model : Atom E R F → Option Bool)
+    (missing : domain.resolve (environment bound free) domains = none) :
+    (Formula.any domain body).eval bound free domains model = none ∧
+    (Formula.every domain body).eval bound free domains model = none := by
+  simp [Formula.eval, missing]
+
+theorem empty_domain_decisive {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    {n : Nat} (domain : Domain E (Sum (Fin n) V) D) (body : Formula E V R F D (n + 1))
+    (bound : Fin n → E) (free : V → Option E) (domains : Domains E D)
+    (model : Atom E R F → Option Bool)
+    (empty : domain.resolve (environment bound free) domains = some []) :
+    (Formula.any domain body).eval bound free domains model = some false ∧
+    (Formula.every domain body).eval bound free domains model = some true := by
+  simp [Formula.eval, empty, someTruth, allTruth]
+
+private abbrev Fm := Formula Bool Nat Nat Nat Nat
+private def atom {n : Nat} (a b : Argument Bool (Sum (Fin n) Nat))
+    (negative : Bool := false) : Fm n :=
+  .claim ⟨⟨⟨0, 2⟩, [a, b], 7, rfl⟩, negative⟩
+
+private def wrap {n : Nat} (existential : Bool) (domain : Domain Bool (Sum (Fin n) Nat) Nat)
+    (body : Fm (n + 1)) : Fm n :=
+  if existential then .any domain body else .every domain body
+
+private def both : List Bool := [false, true]
+private def closed (formula : Fm 0) (domains : Domains Bool Nat)
+    (model : Atom Bool Nat Nat → Option Bool) :=
+  formula.eval Fin.elim0 (fun _ => none) domains model
+
+private def eqModel (a : Atom Bool Nat Nat) : Option Bool :=
+  if a.scope != 7 || a.relation.key != 0 then none
+  else match a.arguments with
+  | [x, y] => some (x == y)
+  | _ => none
+
+private def nested (outer inner : Bool) (negative : Bool := false) : Fm 0 :=
+  wrap outer (.fixed both) (wrap inner (.request 0 [.variable (.inl 0)])
+    (atom (.variable (.inl 1)) (.variable (.inl 0)) negative))
+
+private def matchingDomains : Domains Bool Nat
+  | 0, [x] => some [x]
+  | _, _ => none
+
+example : closed (nested false true) matchingDomains eqModel = some true := by decide
+example : closed (nested true false) matchingDomains eqModel = some true := by decide
+example : closed (nested true true) (fun _ _ => none) eqModel = none := by decide
+example : closed (nested true true) (fun _ _ => some []) eqModel = some false := by decide
+example : closed (nested false false) (fun _ _ => some []) eqModel = some true := by decide
+example : closed (nested true true) (fun _ args =>
+  if args == [true] then some [true] else none) eqModel = some true := by decide
+example : closed (nested false true) (fun _ args =>
+  if args == [true] then some [] else none) eqModel = some false := by decide
+
+private def freeDomain : Fm 0 := .any (.request 0 [.variable (.inr 0)])
+  (atom (.variable (.inl 0)) (.variable (.inr 0)))
+
+example : closed freeDomain matchingDomains eqModel = none := by decide
+example : closed (freeDomain.substituteFree (fun _ => .entity true))
+    matchingDomains eqModel = some true := by decide
+example : closed (freeDomain.substituteFree (fun _ => .variable 0))
+    matchingDomains eqModel = none := by decide
+
+-- The resolver retains both argument order and key identity under a
+-- mixed bound/free request; it is not called with unresolved parameters.
+private def mixedDomain : Fm 0 := .every (.fixed both)
+  (.any (.request 7 [.variable (.inl 0), .variable (.inr 0)])
+    (atom (.variable (.inl 1)) (.variable (.inl 0))))
+
+private def mixedDomains : Domains Bool Nat
+  | 7, [x, true] => some [x]
+  | 7, [_, false] => some []
+  | _, _ => none
+
+example : closed mixedDomain mixedDomains eqModel = none := by decide
+example : closed (mixedDomain.substituteFree (fun _ => .entity true))
+    mixedDomains eqModel = some true := by decide
+example : closed (mixedDomain.substituteFree (fun _ => .entity false))
+    mixedDomains eqModel = some false := by decide
+example : (Domain.request 8 [.entity true] : Domain Bool Nat Nat).resolve
+    (fun _ => none) matchingDomains = none := by decide
+example : (Domain.request 0 [.variable 0] : Domain Bool Nat Nat).resolve
+    (fun _ => none) (fun _ _ => some []) = none := by decide
+
+-- Independent finite reference: explicitly supply the two different inner
+-- domain answers, and compute each quantifier from known decisive values.
+private def refQuant (existential : Bool) (values : List (Option Bool)) : Option Bool :=
+  if values.any (· == some existential) then some existential
+  else if values.all (· == some (!existential)) then some (!existential) else none
+
+private def options : List (Option Bool) := [none, some false, some true]
+private def domainOptions : List (Option (List Bool)) :=
+  [none, some [], some [false], some [true], some both, some [true, false]]
+private def allTables : List (Bool → Bool → Option Bool) :=
+  options.flatMap (fun a => options.flatMap (fun b =>
+    options.flatMap (fun c => options.map (fun d => fun x y =>
+      match x, y with
+      | false, false => a | false, true => b
+      | true, false => c | true, true => d))))
+private def tableModel (table : Bool → Bool → Option Bool) (a : Atom Bool Nat Nat) : Option Bool :=
+  if a.scope != 7 || a.relation.key != 0 then none
+  else match a.arguments with
+  | [x, y] => table x y
+  | _ => none
+private def testCase (table : Bool → Bool → Option Bool) (left right : Option (List Bool))
+    (outer inner polarity : Bool) : Bool :=
+  let domains : Domains Bool Nat := fun key args =>
+    if key != 0 then none else match args with
+    | [false] => left | [true] => right | _ => none
+  let expected := refQuant outer (both.map (fun x =>
+    match (if x then right else left) with
+    | none => none
+    | some members => refQuant inner (members.map (fun y =>
+        (table x y).map (fun known => if polarity then !known else known)))))
+  closed (nested outer inner polarity) domains (tableModel table) == expected
+
+private def booleans := [false, true]
+private def matrix : List Bool := allTables.flatMap (fun table =>
+  domainOptions.flatMap (fun left => domainOptions.flatMap (fun right =>
+    booleans.flatMap (fun outer => booleans.flatMap (fun inner =>
+      booleans.map (fun polarity => testCase table left right outer inner polarity))))))
+
+example : matrix.length = 23328 := by native_decide
+example : matrix.all id = true := by native_decide
+
+end Laiu.OriginQuantification.Dependent

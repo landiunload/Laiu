@@ -888,4 +888,214 @@ example : closed ((Formula.negated compoundFree).normalize false)
 example : closed (((Formula.negated compoundFree).normalize false).substituteFree (fun _ => .entity true))
     matchingDomains eqModel = some false := by decide
 
+/-! ORIGIN-13: distribution over the *same* finite domain. The two
+branches may retain independent relations/scopes, but the resolved domain
+must be the same. No equality is asserted for different requests. -/
+
+private theorem all_truth_cons (value : Option Bool) (values : List (Option Bool)) :
+    allTruth (value :: values) = conjTruth value (allTruth values) := by
+  rcases value with _ | value
+  all_goals try cases value
+  all_goals by_cases h : some false ∈ values
+  all_goals by_cases m : none ∈ values
+  all_goals simp [allTruth, conjTruth, h, m]
+
+private theorem some_truth_cons (value : Option Bool) (values : List (Option Bool)) :
+    someTruth (value :: values) = disjTruth value (someTruth values) := by
+  rcases value with _ | value
+  all_goals try cases value
+  all_goals by_cases h : some true ∈ values
+  all_goals by_cases m : none ∈ values
+  all_goals simp [someTruth, disjTruth, h, m]
+
+private theorem conj_interchange (a b c d : Option Bool) :
+    conjTruth (conjTruth a b) (conjTruth c d) = conjTruth (conjTruth a c) (conjTruth b d) := by
+  rcases a with _ | a
+  all_goals rcases b with _ | b
+  all_goals rcases c with _ | c
+  all_goals rcases d with _ | d
+  all_goals try cases a
+  all_goals try cases b
+  all_goals try cases c
+  all_goals try cases d
+  all_goals decide
+
+private theorem disj_interchange (a b c d : Option Bool) :
+    disjTruth (disjTruth a b) (disjTruth c d) = disjTruth (disjTruth a c) (disjTruth b d) := by
+  rcases a with _ | a
+  all_goals rcases b with _ | b
+  all_goals rcases c with _ | c
+  all_goals rcases d with _ | d
+  all_goals try cases a
+  all_goals try cases b
+  all_goals try cases c
+  all_goals try cases d
+  all_goals decide
+
+theorem all_truth_distributes_conj {E : Type u} (members : List E) (left right : E → Option Bool) :
+    allTruth (members.map (fun e => conjTruth (left e) (right e))) =
+      conjTruth (allTruth (members.map left)) (allTruth (members.map right)) := by
+  induction members with
+  | nil => rfl
+  | cons e rest ih =>
+    simp only [List.map_cons, all_truth_cons, ih]
+    exact conj_interchange (left e) (right e) (allTruth (rest.map left)) (allTruth (rest.map right))
+
+theorem some_truth_distributes_disj {E : Type u} (members : List E) (left right : E → Option Bool) :
+    someTruth (members.map (fun e => disjTruth (left e) (right e))) =
+      disjTruth (someTruth (members.map left)) (someTruth (members.map right)) := by
+  induction members with
+  | nil => rfl
+  | cons e rest ih =>
+    simp only [List.map_cons, some_truth_cons, ih]
+    exact disj_interchange (left e) (right e) (someTruth (rest.map left)) (someTruth (rest.map right))
+
+/-- Distribution is valid at arbitrary depth with partial assignments and
+    dependent lookup, for the same explicit domain, also when it is absent. -/
+theorem every_distributes_conj {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    {n : Nat} (domain : Domain E (Sum (Fin n) V) D)
+    (left right : Formula E V R F D (n + 1)) (bound : Fin n → E)
+    (free : V → Option E) (domains : Domains E D) (model : Atom E R F → Option Bool) :
+    (Formula.every domain (.andAlso left right)).eval bound free domains model =
+      (Formula.andAlso (.every domain left) (.every domain right)).eval bound free domains model := by
+  simp only [Formula.eval]
+  cases domain.resolve (environment bound free) domains with
+  | none => rfl
+  | some members => simp only [Option.bind_some, all_truth_distributes_conj]
+
+theorem any_distributes_disj {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    {n : Nat} (domain : Domain E (Sum (Fin n) V) D)
+    (left right : Formula E V R F D (n + 1)) (bound : Fin n → E)
+    (free : V → Option E) (domains : Domains E D) (model : Atom E R F → Option Bool) :
+    (Formula.any domain (.orElse left right)).eval bound free domains model =
+      (Formula.orElse (.any domain left) (.any domain right)).eval bound free domains model := by
+  simp only [Formula.eval]
+  cases domain.resolve (environment bound free) domains with
+  | none => rfl
+  | some members => simp only [Option.bind_some, some_truth_distributes_disj]
+
+private theorem disjunction_true_iff (left right : Option Bool) :
+    disjTruth left right = some true ↔ left = some true ∨ right = some true := by
+  rcases left with _ | left
+  all_goals rcases right with _ | right
+  all_goals try cases left
+  all_goals try cases right
+  all_goals decide
+
+private theorem all_truth_true_iff (values : List (Option Bool)) :
+    allTruth values = some true ↔ ∀ value ∈ values, value = some true := by
+  induction values with
+  | nil => simp [allTruth]
+  | cons value rest ih =>
+    rw [all_truth_cons, conjunction_true_iff, ih]
+    constructor
+    · rintro ⟨head, tail⟩ x hx
+      rcases List.mem_cons.mp hx with e | e
+      · exact e.symm ▸ head
+      · exact tail x e
+    · intro h
+      exact ⟨h value (List.mem_cons_self ..), fun x hx => h x (List.mem_cons_of_mem _ hx)⟩
+
+/-- The weaker direction for the opposite connective remains valid for
+    known truth. It is not a two-way distribution law. -/
+theorem separate_universal_true {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    {n : Nat} (domain : Domain E (Sum (Fin n) V) D)
+    (left right : Formula E V R F D (n + 1)) (bound : Fin n → E)
+    (free : V → Option E) (domains : Domains E D) (model : Atom E R F → Option Bool)
+    (separate : (Formula.orElse (.every domain left) (.every domain right)).eval
+      bound free domains model = some true) :
+    (Formula.every domain (.orElse left right)).eval bound free domains model = some true := by
+  simp only [Formula.eval] at separate ⊢
+  cases h : domain.resolve (environment bound free) domains with
+  | none => simp [h, disjTruth] at separate
+  | some members =>
+    simp only [h, Option.bind_some] at separate ⊢
+    apply (all_truth_true_iff _).2
+    intro value hv
+    obtain ⟨e, he, rfl⟩ := List.mem_map.mp hv
+    apply (disjunction_true_iff _ _).2
+    rcases (disjunction_true_iff _ _).1 separate with hl | hr
+    · exact Or.inl ((all_truth_true_iff _).1 hl _ (List.mem_map.mpr ⟨e, he, rfl⟩))
+    · exact Or.inr ((all_truth_true_iff _).1 hr _ (List.mem_map.mpr ⟨e, he, rfl⟩))
+
+-- The opposite pair is not an equivalence: ORIGIN-11 already establishes
+-- the independent-witness countermodel for existential conjunction.
+private def sharedUniversalOr : Fm 0 :=
+  .every (.fixed both) (.orElse leftAtom rightAtom)
+private def separateUniversalOr : Fm 0 :=
+  .orElse (.every (.fixed both) leftAtom) (.every (.fixed both) rightAtom)
+
+theorem universal_disj_countermodel :
+    closed sharedUniversalOr (fun _ _ => none) splitWitnessModel = some true ∧
+    closed separateUniversalOr (fun _ _ => none) splitWitnessModel = some false := by decide
+
+-- Equal domain keys alone are insufficient; parameter-dependent lookup can
+-- resolve them to different complete enumerations.
+private def separateParameters : Fm 0 :=
+  .andAlso (.every (.request 0 [.entity false]) leftAtom)
+    (.every (.request 0 [.entity true]) rightAtom)
+private def mergedParameter : Fm 0 :=
+  .every (.request 0 [.entity false]) (.andAlso leftAtom rightAtom)
+
+theorem different_parameters_countermodel :
+    closed separateParameters matchingDomains splitWitnessModel = some true ∧
+    closed mergedParameter matchingDomains splitWitnessModel = some false := by decide
+
+private def mixedAvailability : Domains Bool Nat := fun key _ =>
+  if key == 1 then none else if key == 2 then some [] else none
+private def separateAvailability : Fm 0 :=
+  .andAlso (.every (.request 1 []) leftAtom) (.every (.request 2 []) rightAtom)
+private def mergedAvailability : Fm 0 :=
+  .every (.request 2 []) (.andAlso leftAtom rightAtom)
+
+theorem missing_is_not_empty_countermodel :
+    closed separateAvailability mixedAvailability splitWitnessModel = none ∧
+    closed mergedAvailability mixedAvailability splitWitnessModel = some true := by decide
+
+private def distributedUniversal : Fm 0 :=
+  .andAlso (.every (.request 0 []) leftAtom) (.every (.request 0 []) rightAtom)
+private def factoredUniversal : Fm 0 :=
+  .every (.request 0 []) (.andAlso leftAtom rightAtom)
+private def distributedExistential : Fm 0 :=
+  .orElse (.any (.request 0 []) leftAtom) (.any (.request 0 []) rightAtom)
+private def factoredExistential : Fm 0 :=
+  .any (.request 0 []) (.orElse leftAtom rightAtom)
+
+example : closed distributedUniversal (fun _ _ => none) splitWitnessModel =
+    closed factoredUniversal (fun _ _ => none) splitWitnessModel := by decide
+example : closed factoredUniversal (fun _ _ => some []) splitWitnessModel = some true := by decide
+example : closed distributedExistential (fun _ _ => none) splitWitnessModel =
+    closed factoredExistential (fun _ _ => none) splitWitnessModel := by decide
+example : closed factoredExistential (fun _ _ => some []) splitWitnessModel = some false := by decide
+
+-- The two bodies use distinct positional arguments, so a resolver dependent
+-- on the outer member cannot be treated as a precomputed fixed list.
+private def distributionCase (table : Bool → Bool → Option Bool)
+    (left right : Option (List Bool)) (outer existential ln rn : Bool) : Bool :=
+  let domains : Domains Bool Nat := fun key args =>
+    if key != 0 then none else match args with
+    | [false] => left | [true] => right | _ => none
+  let domain : Domain Bool (Sum (Fin 1) Nat) Nat := .request 0 [.variable (.inl 0)]
+  let l : Fm 2 := atom (.variable (.inl 1)) (.variable (.inl 0)) ln
+  let r : Fm 2 := atom (.variable (.inl 0)) (.variable (.inl 1)) rn
+  let factored := wrap outer (.fixed both) (wrap existential domain (combine (!existential) l r))
+  let distributed := wrap outer (.fixed both)
+    (combine (!existential) (wrap existential domain l) (wrap existential domain r))
+  let expected := refQuant outer (both.map (fun x =>
+    match (if x then right else left) with
+    | none => none
+    | some members => refQuant existential (members.map (fun y =>
+      refCombine (!existential) (refNeg ln (table x y)) (refNeg rn (table y x))))))
+  (closed factored domains (tableModel table) == expected) &&
+    (closed distributed domains (tableModel table) == expected)
+
+private def distributionMatrix : List Bool := allTables.flatMap (fun table =>
+  domainOptions.flatMap (fun left => domainOptions.flatMap (fun right =>
+    booleans.flatMap (fun outer => booleans.flatMap (fun existential =>
+      booleans.flatMap (fun ln => booleans.map (fun rn =>
+        distributionCase table left right outer existential ln rn)))))))
+
+example : distributionMatrix.length = 46656 := by native_decide
+example : distributionMatrix.all id = true := by native_decide
+
 end Laiu.OriginQuantification.Dependent

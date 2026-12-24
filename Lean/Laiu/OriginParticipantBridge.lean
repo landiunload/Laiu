@@ -627,4 +627,243 @@ example : (lowerPolarity? 7 (supplied [false] [true])
 example : (lowerPolarity? 7 (supplied [false] [true])
     {polarClause (.participation .all) .none false true false true with jointly := true}).isNone := by decide
 
+
+/-! ORIGIN-09: the complete agent group is not an eligible subgroup.
+The collective relation carries the whole explicitly supplied group as a
+single semantic argument. No group identity or domain is inferred. -/
+namespace Joint
+
+structure GroupKey (E : Type u) where
+  agentNoun : String
+  members : List E
+  predicate : Voice.Predicate
+  deriving DecidableEq
+
+abbrev ClosedGroup (E : Type u) (F : Type v) := Formula E Empty (GroupKey E) F 0
+
+def atomModel {E : Type u} {F : Type v}
+    (test : F → GroupKey E → E → Option Bool) (atom : Atom E (GroupKey E) F) : Option Bool :=
+  match atom.arguments with
+  | [patient] => test atom.scope atom.relation.key patient
+  | _ => none
+
+def evaluate {E : Type u} {F : Type v} (formula : ClosedGroup E F)
+    (test : F → GroupKey E → E → Option Bool) : Option Bool :=
+  formula.eval Fin.elim0 Empty.elim (atomModel test)
+
+private def outerPolarity (passive an pn neg : Bool) : Bool :=
+  if passive then pn else (an != neg) != pn
+
+private def atomPolarity (passive an neg inverted : Bool) : Bool :=
+  if passive then (inverted != neg) != an else inverted
+
+private def raw {E : Type u} {F : Type v} (scope : F) (key : GroupKey E)
+    (q : Quantifiers.Quantity) (patients : List E) (negative : Bool) : ClosedGroup E F :=
+  let atom : Formula E Empty (GroupKey E) F 1 :=
+    .claim ⟨⟨⟨key, 1⟩, [.variable (.inl 0)], scope, rfl⟩, negative⟩
+  if existential q then .any patients atom else .every patients atom
+
+private def build {E : Type u} {F : Type v} (scope : F) (actor : String)
+    (predicate : Voice.Predicate) (q : Quantifiers.Quantity) (actors patients : List E)
+    (passive an pn : Bool) : ClosedGroup E F :=
+  let key : GroupKey E := ⟨actor, actors, {predicate with negative := false}⟩
+  let chosen := plan q (outerPolarity passive an pn predicate.negative)
+  raw scope key chosen.1 patients (atomPolarity passive an predicate.negative chosen.2)
+
+/-- The existing parser admits jointly only with an all-participation
+    agent. This fragment requires both complete finite domain enumerations;
+    missing is different from empty. Named arguments remain outside it. -/
+def lower? {E : Type u} {F : Type v} (scope : F)
+    (domains : String → Option (List E)) (clause : Quantifiers.Clause) :
+    Option (ClosedGroup E F) :=
+  match clause.agent, clause.patient with
+  | .quantified (.participation .all) actor an, .quantified q patient pn =>
+    if !clause.jointly || !(allowedPatient q) then none else
+      match domains actor, domains patient with
+      | some actors, some patients =>
+        some (build scope actor clause.predicate q actors patients clause.passive an pn)
+      | _, _ => none
+  | _, _ => none
+
+private theorem raw_eval {E : Type u} {F : Type v} (scope : F) (key : GroupKey E)
+    (q : Quantifiers.Quantity) (patients : List E) (negative : Bool)
+    (test : F → GroupKey E → E → Option Bool) :
+    evaluate (raw scope key q patients negative) test =
+      fold q (patients.map (fun x =>
+        (test scope key x).map (fun known => if negative then !known else known))) := by
+  cases q <;> simp [evaluate, raw, existential, fold, Formula.eval, environment,
+    OpenClaim.ground, resolveArgs, Argument.resolve, Claim.truth, atomModel]
+
+private theorem raw_total {E : Type u} {F : Type v} (scope : F) (key : GroupKey E)
+    (q : Quantifiers.Quantity) (patients : List E) (negative : Bool)
+    (test : F → GroupKey E → E → Bool) :
+    evaluate (raw scope key q patients negative)
+      (fun frame key x => some (test frame key x)) =
+      some (quantBool q patients (fun x => if negative then !(test scope key x) else test scope key x)) := by
+  rw [raw_eval]
+  exact fold_total q patients _
+
+private theorem source_shape {E : Type u} (world : Quantifiers.Situation E)
+    (actor patient : String) (predicate : Voice.Predicate) (q : Quantifiers.Quantity)
+    (passive an pn : Bool) :
+    (Quantifiers.Clause.mk passive (.quantified (.participation .all) actor an)
+      (.quantified q patient pn) predicate true).holds world ↔
+    let event := world.action {predicate with negative := false} (world.domain actor)
+    if passive then deny pn (sourceBind q (world.domain patient) (fun x =>
+      deny predicate.negative (deny an (event x))))
+    else deny an (deny predicate.negative (deny pn
+      (sourceBind q (world.domain patient) event))) := by
+  cases passive <;> cases q <;> rfl
+
+private theorem scoped_truth {E : Type u} (q : Quantifiers.Quantity)
+    (passive an pn neg : Bool) (domain : List E) (members : E → Prop)
+    (test : E → Bool) (statement : E → Prop)
+    (complete : ∀ x, x ∈ domain ↔ members x)
+    (agrees : ∀ x, test x = true ↔ statement x) :
+    let chosen := plan q (outerPolarity passive an pn neg)
+    quantBool chosen.1 domain (fun x =>
+      if atomPolarity passive an neg chosen.2 then !(test x) else test x) = true ↔
+    if passive then deny pn (sourceBind q members (fun x => deny neg (deny an (statement x))))
+    else deny an (deny neg (deny pn (sourceBind q members statement))) := by
+  cases passive
+  · simp only [outerPolarity, atomPolarity, Bool.false_eq_true, ite_false]
+    exact (planned_true _ _ _ _ _ _ complete
+      (fun x => toggled_true _ _ _ (agrees x))).trans
+      ((deny_xor _ _ _).trans (deny_xor _ _ _))
+  · simp only [outerPolarity, atomPolarity, ite_true]
+    apply planned_true _ _ _ _ _ _ complete
+    intro x
+    exact (toggled_true _ _ _ (agrees x)).trans
+      ((deny_xor _ _ _).trans (deny_xor _ _ _))
+
+/-- The two complete enumeration assumptions are explicit. The model
+    decides action on the full group represented by its members, not an
+    action by a singleton or an existentially chosen subgroup. -/
+theorem lowering_preserves {E : Type u} {F : Type v}
+    (world : Quantifiers.Situation E) (scope : F) (domains : String → Option (List E))
+    (actor patient : String) (predicate : Voice.Predicate) (q : Quantifiers.Quantity)
+    (passive an pn : Bool) (actors patients : List E) (test : F → GroupKey E → E → Bool)
+    (pAllowed : allowedPatient q = true)
+    (haveActors : domains actor = some actors) (havePatients : domains patient = some patients)
+    (completeActors : ∀ x, x ∈ actors ↔ world.domain actor x)
+    (completePatients : ∀ x, x ∈ patients ↔ world.domain patient x)
+    (agrees : ∀ x, test scope ⟨actor, actors, {predicate with negative := false}⟩ x = true ↔
+      world.action {predicate with negative := false} (fun member => member ∈ actors) x) :
+    (lower? scope domains ⟨passive, .quantified (.participation .all) actor an,
+      .quantified q patient pn, predicate, true⟩).bind (fun f =>
+        evaluate f (fun frame key x => some (test frame key x))) = some true ↔
+    (Quantifiers.Clause.mk passive (.quantified (.participation .all) actor an)
+      (.quantified q patient pn) predicate true).holds world := by
+  have groupEq : (fun x => x ∈ actors) = world.domain actor :=
+    funext (fun x => propext (completeActors x))
+  rw [source_shape]
+  simp [lower?, pAllowed, haveActors, havePatients, build]
+  rw [raw_total]
+  simp only [Option.some.injEq]
+  exact scoped_truth _ _ _ _ _ _ _ _ _ completePatients
+    (fun x => by rw [← groupEq]; exact agrees x)
+
+-- Full-group action can witness each eligible membership, but not vice versa.
+/-- The full source domain is itself eligible as a witness for any of its
+    members. This implication does not identify the two relations. -/
+theorem full_group_yields_eligible {E : Type u} (world : Quantifiers.Situation E)
+    (actor : String) (predicate : Voice.Predicate) (person item : E)
+    (member : world.domain actor person)
+    (whole : world.action predicate (world.domain actor) item) :
+    participates world ⟨actor, .eligibleGroup, predicate⟩ person item :=
+  ⟨world.domain actor, fun _ h => h, member, whole⟩
+
+private def singletonOnly : Quantifiers.Situation Bool :=
+  ⟨fun _ _ => True, fun _ _ => True, fun _ => false,
+   fun _ group _ => ¬ (group true ∧ group false)⟩
+
+/-- Each member can participate via a singleton witness, even though
+    the full group cannot perform the same action. Actual source clauses
+    distinguish the distributed and jointly marked forms. -/
+theorem full_group_countermodel :
+    (clause (.participation .all) .some false).holds singletonOnly ∧
+      ¬ ({clause (.participation .all) .some false with jointly := true}).holds singletonOnly := by
+  change (∀ person : Bool, True → ∃ item : Bool, True ∧
+    ∃ group : Bool → Prop, (∀ member, group member → True) ∧ group person ∧
+      ¬ (group true ∧ group false)) ∧ ¬ (∃ item : Bool, True ∧ ¬ (True ∧ True))
+  constructor
+  · intro person _
+    refine ⟨false, trivial, (· = person), fun _ _ => trivial, rfl, ?_⟩
+    rintro ⟨one, zero⟩
+    cases person <;> contradiction
+  · rintro ⟨_, _, h⟩
+    exact h ⟨trivial, trivial⟩
+
+private def jointClause (q : Quantifiers.Quantity) (passive an pn neg : Bool) : Quantifiers.Clause :=
+  {polarClause (.participation .all) q passive an pn neg with jointly := true}
+
+private def jointTables : List (Bool → Option Bool) :=
+  options.flatMap (fun x => options.map (fun y => fun item => if item then y else x))
+
+private def jointTest (actors : List Bool) (table : Bool → Option Bool)
+    (scope : Nat) (key : GroupKey Bool) (patient : Bool) : Option Bool :=
+  if scope == 7 && key.agentNoun == "ир" && key.predicate == predicate &&
+    key.members == actors then table patient else none
+
+private def jointReference (q : Quantifiers.Quantity) (passive an pn neg : Bool)
+    (patients : List Bool) (table : Bool → Option Bool) : Option Bool :=
+  if passive then refPolarBind q pn (patients.map (fun x => refNeg neg (refNeg an (table x))))
+  else refNeg an (refNeg neg (refPolarBind q pn (patients.map table)))
+
+private def jointCase (read : Quantifiers.Clause) (q : Quantifiers.Quantity)
+    (passive an pn neg : Bool) (actors patients : List Bool) (table : Bool → Option Bool) : Bool :=
+  match lower? 7 (supplied actors patients) read with
+  | none => false
+  | some formula => evaluate formula (jointTest actors table) ==
+      jointReference q passive an pn neg patients table
+
+private def jointParserCases (q : Quantifiers.Quantity) (passive an pn neg : Bool) : List Bool :=
+  let sentence := jointClause q passive an pn neg
+  match Quantifiers.parse (sentence.render true) with
+  | none => [false]
+  | some read =>
+    if read != sentence then [false] else
+      domains.flatMap (fun actors => domains.flatMap (fun patients =>
+        jointTables.map (fun table => jointCase read q passive an pn neg actors patients table)))
+
+private def jointMatrix : List Bool :=
+  allPatientQuantities.flatMap (fun q =>
+    [false, true].flatMap (fun passive => [false, true].flatMap (fun an =>
+    [false, true].flatMap (fun pn => [false, true].flatMap (jointParserCases q passive an pn)))))
+
+example : jointMatrix.length = 15552 ∧ jointMatrix.all id = true := by native_decide
+
+private def runJoint (source : Quantifiers.Clause) (actors patients : List Bool)
+    (test : Nat → GroupKey Bool → Bool → Option Bool) : Option Bool :=
+  (lower? 7 (supplied actors patients) source).bind (fun f => evaluate f test)
+
+-- Empty agent group is a real group argument, not a vacuous universal.
+example : runJoint (jointClause .some false false false false) [] [true]
+    (fun _ _ _ => some false) = some false := by decide
+example : runJoint (jointClause .some false false false false) [] [true]
+    (fun _ _ _ => some true) = some true := by decide
+-- Explicit members remain in the key: the model can distinguish group from singleton.
+example : runJoint (jointClause .some false false false false) [false,true] [true]
+    (fun _ key _ => some (key.members.length == 2)) = some true ∧
+    runJoint (jointClause .some false false false false) [false] [true]
+    (fun _ key _ => some (key.members.length == 2)) = some false := by decide
+example : runJoint (jointClause .some false true false false) [false] []
+    (fun _ _ _ => none) = some true ∧
+    runJoint (jointClause .some true true false false) [false] []
+    (fun _ _ _ => none) = some false := by decide
+example : runJoint (jointClause .none false true false false) [false] [true]
+    (fun _ _ _ => none) = none := by decide
+example : (lower? 7 (fun x => if x == "со" then some [true] else none)
+    (jointClause .some false false false false)).isNone := by decide
+example : (lower? 7 (supplied [false] [true])
+    {jointClause .some false false false false with jointly := false}).isNone := by decide
+example : (lower? 7 (supplied [false] [true])
+    {jointClause .some false false false false with agent := .quantified .some "ир" false}).isNone := by decide
+example : (lower? 7 (supplied [false] [true])
+    (jointClause (.participation .each) false false false false)).isNone := by decide
+example : (lower? 7 (supplied [false] [true])
+    {jointClause .some false false false false with patient := .named "со"}).isNone := by decide
+
+end Joint
+
 end Laiu.OriginParticipantBridge

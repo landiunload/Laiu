@@ -104,6 +104,7 @@ import Laiu.OriginSelectionRevision
 import Laiu.OriginScopedCompletions
 import Laiu.OriginConstrainedCompletions
 import Laiu.OriginSemanticTrace
+import Laiu.OriginObservationReplay
 import Laiu.OriginParticipantBridge
 import Laiu.OriginQuantifierBridge
 import Laiu.OriginSemantics

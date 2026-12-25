@@ -1,0 +1,373 @@
+import Laiu.OriginRefinement
+
+/-! ORIGIN-35: least common refinement of two finite semantic projections.
+Unknown semantic values may acquire information; known complete values must
+agree exactly. This is NOT a merge of immutable observation histories. -/
+namespace Laiu.OriginQuantification.Dependent
+open OriginSemantics
+universe u v w z d k
+
+/-- Outer none is a conflict, some none is accepted unknown. -/
+def joinInfo {A : Type u} [DecidableEq A] (first second : Option A) : Option (Option A) :=
+  match first,second with
+  | none,x => some x
+  | x,none => some x
+  | some a,some b => if a = b then some (some a) else none
+
+private theorem refines_none {A : Type u} (a : Option A) : InfoRefines none a := by
+  simp [InfoRefines]
+
+theorem join_info_refines {A : Type u} [DecidableEq A] {a b out : Option A}
+    (accepted : joinInfo a b = some out) :
+    InfoRefines a out ∧ InfoRefines b out := by
+  cases a with
+  | none =>
+    simp [joinInfo] at accepted
+    subst out
+    exact ⟨refines_none _,info_refines_refl _⟩
+  | some x =>
+    cases b with
+    | none =>
+      simp [joinInfo] at accepted
+      subst out
+      exact ⟨info_refines_refl _,refines_none _⟩
+    | some y =>
+      by_cases same : x = y
+      · subst y
+        simp [joinInfo] at accepted
+        subst out
+        exact ⟨info_refines_refl _,info_refines_refl _⟩
+      · simp [joinInfo,same] at accepted
+
+theorem join_info_least {A : Type u} [DecidableEq A] {a b out upper : Option A}
+    (accepted : joinInfo a b = some out)
+    (left : InfoRefines a upper) (right : InfoRefines b upper) : InfoRefines out upper := by
+  cases a with
+  | none =>
+    simp [joinInfo] at accepted
+    subst out
+    exact right
+  | some x =>
+    cases b with
+    | none =>
+      simp [joinInfo] at accepted
+      subst out
+      exact left
+    | some y =>
+      by_cases same : x = y
+      · subst y
+        simp [joinInfo] at accepted
+        subst out
+        exact left
+      · simp [joinInfo,same] at accepted
+
+theorem join_info_comm {A : Type u} [DecidableEq A] (a b : Option A) :
+    joinInfo a b = joinInfo b a := by
+  cases a <;> cases b <;> simp [joinInfo,eq_comm]
+  rename_i x y
+  by_cases same : x = y <;> simp [same]
+
+theorem join_info_conflict {A : Type u} [DecidableEq A] (a b : Option A) :
+    joinInfo a b = none ↔ ∃ x y, a = some x ∧ b = some y ∧ x ≠ y := by
+  cases a <;> cases b <;> simp [joinInfo]
+
+theorem join_info_no_common_refinement {A : Type u} [DecidableEq A] (a b : Option A) :
+    joinInfo a b = none ↔ ¬ ∃ upper, InfoRefines a upper ∧ InfoRefines b upper := by
+  constructor
+  · intro refused ⟨upper,left,right⟩
+    obtain ⟨x,y,hx,hy,differ⟩ := (join_info_conflict a b).1 refused
+    have same := (left x hx).symm.trans (right y hy)
+    exact differ (Option.some.inj same)
+  · intro impossible
+    cases joined : joinInfo a b with
+    | none => rfl
+    | some out =>
+      exact False.elim (impossible ⟨out,join_info_refines joined⟩)
+
+/-- The finite inventory is explicit. Outside it no value is asserted. The
+first conflicting key (in the supplied order) is returned, not a partial
+merged table. Duplicate inventory keys have identical results. -/
+def joinOn {K : Type k} {A : Type u} [DecidableEq A]
+    (first second : K → Option A) :
+    List K → Except K (List (K × Option A))
+  | [] => .ok []
+  | key::rest =>
+    match joinInfo (first key) (second key) with
+    | none => .error key
+    | some value => (joinOn first second rest).map (fun rows => (key,value)::rows)
+
+def readKnowledge {K : Type k} {A : Type u} [DecidableEq K]
+    (key : K) : List (K × Option A) → Option A
+  | [] => none
+  | (other,value)::rest => if key = other then value else readKnowledge key rest
+
+/-- Coverage is a premise about a semantic projection, not a statement that
+all possible entities or requests have been enumerated. Unknown outside
+the inventory is allowed; known outside is not. -/
+def Covers {K : Type k} {A : Type u} (keys : List K) (source : K → Option A) : Prop :=
+  ∀ key, source key ≠ none → key ∈ keys
+
+theorem join_on_rows {K : Type k} {A : Type u} [DecidableEq A]
+    (first second : K → Option A) (keys : List K) (rows : List (K × Option A))
+    (ok : joinOn first second keys = .ok rows) :
+    rows.map Prod.fst = keys ∧
+      ∀ row ∈ rows, joinInfo (first row.1) (second row.1) = some row.2 := by
+  induction keys generalizing rows with
+  | nil =>
+    simp [joinOn] at ok
+    subst rows
+    simp
+  | cons key rest ih =>
+    cases h : joinInfo (first key) (second key) with
+    | none => simp [joinOn,h] at ok
+    | some value =>
+      cases tail : joinOn first second rest with
+      | error err => simp [joinOn,h,tail,Except.map] at ok
+      | ok entries =>
+        simp [joinOn,h,tail,Except.map] at ok
+        subst rows
+        obtain ⟨order,valid⟩ := ih entries tail
+        constructor
+        · simp [order]
+        · intro row mem
+          rcases List.mem_cons.mp mem with eq | mem
+          · subst row
+            exact h
+          · exact valid row mem
+
+theorem join_on_first_conflict {K : Type k} {A : Type u} [DecidableEq A]
+    (first second : K → Option A) (keys : List K) (key : K) :
+    joinOn first second keys = .error key ↔
+      keys.find? (fun k => (joinInfo (first k) (second k)).isNone) = some key := by
+  induction keys with
+  | nil => simp [joinOn]
+  | cons head rest ih =>
+    cases h : joinInfo (first head) (second head) with
+    | none => simp [joinOn,h]
+    | some value =>
+      cases tail : joinOn first second rest <;>
+        simp_all [joinOn,Except.map]
+
+theorem join_on_conflict_key {K : Type k} {A : Type u} [DecidableEq A]
+    (first second : K → Option A) (keys : List K) (key : K)
+    (refused : joinOn first second keys = .error key) :
+    joinInfo (first key) (second key) = none := by
+  have found := (join_on_first_conflict first second keys key).1 refused
+  simpa using List.find?_some found
+
+private theorem read_outside {K : Type k} {A : Type u} [DecidableEq K]
+    (rows : List (K × Option A)) (key : K) (notFound : key ∉ rows.map Prod.fst) :
+    readKnowledge key rows = none := by
+  induction rows with
+  | nil => rfl
+  | cons row rest ih =>
+    rcases row with ⟨other,value⟩
+    simp only [List.map_cons,List.mem_cons,not_or] at notFound
+    simp [readKnowledge,notFound.1,ih notFound.2]
+
+private theorem read_joined {K : Type k} {A : Type u} [DecidableEq K] [DecidableEq A]
+    (first second : K → Option A) (rows : List (K × Option A)) (key : K)
+    (mem : key ∈ rows.map Prod.fst)
+    (valid : ∀ row ∈ rows, joinInfo (first row.1) (second row.1) = some row.2) :
+    joinInfo (first key) (second key) = some (readKnowledge key rows) := by
+  induction rows with
+  | nil => simp at mem
+  | cons row rest ih =>
+    rcases row with ⟨other,value⟩
+    by_cases same : key = other
+    · subst other
+      simpa [readKnowledge] using valid (key,value) (List.mem_cons_self ..)
+    · have inside : key ∈ rest.map Prod.fst := by simpa [same] using mem
+      simpa [readKnowledge,same] using ih inside
+        (fun row hm => valid row (List.mem_cons_of_mem _ hm))
+
+theorem join_on_read {K : Type k} {A : Type u} [DecidableEq K] [DecidableEq A]
+    (first second : K → Option A) (keys : List K) (rows : List (K × Option A))
+    (ok : joinOn first second keys = .ok rows) (key : K) (mem : key ∈ keys) :
+    joinInfo (first key) (second key) = some (readKnowledge key rows) := by
+  obtain ⟨order,valid⟩ := join_on_rows first second keys rows ok
+  exact read_joined first second rows key (order.symm ▸ mem) valid
+
+/-- Full semantic preservation requires both projections' known keys to be
+covered. No claim is made for omitted known values of a scoped join. -/
+theorem join_on_refines {K : Type k} {A : Type u} [DecidableEq K] [DecidableEq A]
+    (first second : K → Option A) (keys : List K) (rows : List (K × Option A))
+    (ok : joinOn first second keys = .ok rows)
+    (leftCovered : Covers keys first) (rightCovered : Covers keys second) (key : K) :
+    InfoRefines (first key) (readKnowledge key rows) ∧
+      InfoRefines (second key) (readKnowledge key rows) := by
+  by_cases mem : key ∈ keys
+  · exact join_info_refines (join_on_read first second keys rows ok key mem)
+  · have l : first key = none := by
+      cases h : first key with
+      | none => rfl
+      | some value => exact False.elim (mem (leftCovered key (by simp [h])))
+    have r : second key = none := by
+      cases h : second key with
+      | none => rfl
+      | some value => exact False.elim (mem (rightCovered key (by simp [h])))
+    rw [l,r]
+    exact ⟨refines_none _,refines_none _⟩
+
+theorem join_on_least {K : Type k} {A : Type u} [DecidableEq K] [DecidableEq A]
+    (first second upper : K → Option A) (keys : List K) (rows : List (K × Option A))
+    (ok : joinOn first second keys = .ok rows)
+    (left : ∀ key, InfoRefines (first key) (upper key))
+    (right : ∀ key, InfoRefines (second key) (upper key)) (key : K) :
+    InfoRefines (readKnowledge key rows) (upper key) := by
+  by_cases mem : key ∈ keys
+  · exact join_info_least (join_on_read first second keys rows ok key mem) (left key) (right key)
+  · have order := (join_on_rows first second keys rows ok).1
+    have outside : key ∉ rows.map Prod.fst := by simpa [order] using mem
+    rw [read_outside rows key outside]
+    exact refines_none _
+
+/-- An executable view of the three stores; history/provenance is not part
+of this value and must stay separately available to establish trust. -/
+structure KnowledgeState (E : Type u) (V : Type v) (R : Type w) (F : Type z) (D : Type d) where
+  free : V → Option E
+  domains : Domains E D
+  model : Atom E R F → Option Bool
+
+structure KnowledgeInventory (E : Type u) (V : Type v) (R : Type w) (F : Type z) (D : Type d) where
+  free : List V
+  domains : List (D × List E)
+  atoms : List (Atom E R F)
+
+def KnowledgeInventory.covers {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    (keys : KnowledgeInventory E V R F D) (state : KnowledgeState E V R F D) : Prop :=
+  Covers keys.free state.free ∧ Covers keys.domains (fun k => state.domains k.1 k.2) ∧
+    Covers keys.atoms state.model
+
+inductive KnowledgeConflict (E : Type u) (V : Type v) (R : Type w) (F : Type z) (D : Type d) where
+  | free (key : V)
+  | domain (key : D × List E)
+  | atom (key : Atom E R F)
+
+private def stateFromRows {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] [DecidableEq V] [DecidableEq R] [DecidableEq F] [DecidableEq D]
+    (free : List (V × Option E)) (domains : List ((D × List E) × Option (List E)))
+    (atoms : List (Atom E R F × Option Bool)) : KnowledgeState E V R F D :=
+  ⟨fun key => readKnowledge key free,fun key args => readKnowledge (key,args) domains,
+    fun atom => readKnowledge atom atoms⟩
+
+/-- Global merge requires explicit coverage evidence for both input states.
+A conflict reports the relevant full key including the kind of store.
+No previous history or input state is rewritten. -/
+def mergeKnowledge {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] [DecidableEq V] [DecidableEq R] [DecidableEq F] [DecidableEq D]
+    (keys : KnowledgeInventory E V R F D) (left right : KnowledgeState E V R F D)
+    (_leftCovered : keys.covers left) (_rightCovered : keys.covers right) :
+    Except (KnowledgeConflict E V R F D) (KnowledgeState E V R F D) :=
+  match joinOn left.free right.free keys.free with
+  | .error key => .error (.free key)
+  | .ok free =>
+    match joinOn (fun k => left.domains k.1 k.2) (fun k => right.domains k.1 k.2) keys.domains with
+    | .error key => .error (.domain key)
+    | .ok domains =>
+      match joinOn left.model right.model keys.atoms with
+      | .error key => .error (.atom key)
+      | .ok atoms => .ok (stateFromRows free domains atoms)
+
+private theorem merged_rows {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] [DecidableEq V] [DecidableEq R] [DecidableEq F] [DecidableEq D]
+    (keys : KnowledgeInventory E V R F D) (left right result : KnowledgeState E V R F D)
+    (lc : keys.covers left) (rc : keys.covers right)
+    (ok : mergeKnowledge keys left right lc rc = .ok result) :
+    ∃ free domains atoms, joinOn left.free right.free keys.free = .ok free ∧
+      joinOn (fun k => left.domains k.1 k.2) (fun k => right.domains k.1 k.2) keys.domains = .ok domains ∧
+      joinOn left.model right.model keys.atoms = .ok atoms ∧ result = stateFromRows free domains atoms := by
+  unfold mergeKnowledge at ok
+  split at ok
+  · contradiction
+  · split at ok
+    · contradiction
+    · split at ok
+      · contradiction
+      · cases ok
+        exact ⟨_,_,_,‹_›,‹_›,‹_›,rfl⟩
+
+theorem merge_knowledge_refines {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] [DecidableEq V] [DecidableEq R] [DecidableEq F] [DecidableEq D]
+    (keys : KnowledgeInventory E V R F D) (left right result : KnowledgeState E V R F D)
+    (lc : keys.covers left) (rc : keys.covers right)
+    (ok : mergeKnowledge keys left right lc rc = .ok result) :
+    SemanticRefines left.free result.free left.domains result.domains left.model result.model ∧
+    SemanticRefines right.free result.free right.domains result.domains right.model result.model := by
+  obtain ⟨free,domains,atoms,hf,hd,ha,rfl⟩ := merged_rows keys left right result lc rc ok
+  have f := join_on_refines left.free right.free keys.free free hf lc.1 rc.1
+  have d := join_on_refines (fun k => left.domains k.1 k.2) (fun k => right.domains k.1 k.2)
+    keys.domains domains hd lc.2.1 rc.2.1
+  have a := join_on_refines left.model right.model keys.atoms atoms ha lc.2.2 rc.2.2
+  exact ⟨⟨fun k => (f k).1,fun k args => (d (k,args)).1,fun k => (a k).1⟩,
+    ⟨fun k => (f k).2,fun k args => (d (k,args)).2,fun k => (a k).2⟩⟩
+
+theorem merge_knowledge_least {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] [DecidableEq V] [DecidableEq R] [DecidableEq F] [DecidableEq D]
+    (keys : KnowledgeInventory E V R F D) (left right result upper : KnowledgeState E V R F D)
+    (lc : keys.covers left) (rc : keys.covers right)
+    (ok : mergeKnowledge keys left right lc rc = .ok result)
+    (l : SemanticRefines left.free upper.free left.domains upper.domains left.model upper.model)
+    (r : SemanticRefines right.free upper.free right.domains upper.domains right.model upper.model) :
+    SemanticRefines result.free upper.free result.domains upper.domains result.model upper.model := by
+  obtain ⟨free,domains,atoms,hf,hd,ha,rfl⟩ := merged_rows keys left right result lc rc ok
+  exact ⟨join_on_least left.free right.free upper.free keys.free free hf l.free r.free,
+    fun key args => join_on_least (fun (k : D × List E) => left.domains k.1 k.2) (fun k => right.domains k.1 k.2)
+      (fun k => upper.domains k.1 k.2) keys.domains domains hd
+      (fun k => l.domains k.1 k.2) (fun k => r.domains k.1 k.2) (key,args),
+    join_on_least left.model right.model upper.model keys.atoms atoms ha l.model r.model⟩
+
+/-- The typed conflict is an actual incompatible semantic value, not a
+generic failed lookup or incomplete-coverage report. -/
+theorem merge_knowledge_conflict {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] [DecidableEq V] [DecidableEq R] [DecidableEq F] [DecidableEq D]
+    (keys : KnowledgeInventory E V R F D) (left right : KnowledgeState E V R F D)
+    (lc : keys.covers left) (rc : keys.covers right) (conflict : KnowledgeConflict E V R F D)
+    (refused : mergeKnowledge keys left right lc rc = .error conflict) :
+    match conflict with
+    | .free key => joinInfo (left.free key) (right.free key) = none
+    | .domain key => joinInfo (left.domains key.1 key.2) (right.domains key.1 key.2) = none
+    | .atom a => joinInfo (left.model a) (right.model a) = none := by
+  unfold mergeKnowledge at refused
+  split at refused
+  · cases refused
+    exact join_on_conflict_key _ _ _ _ ‹_›
+  · split at refused
+    · cases refused
+      exact join_on_conflict_key (fun (k : D × List E) => left.domains k.1 k.2)
+        (fun k => right.domains k.1 k.2) keys.domains _ ‹_›
+    · split at refused
+      · cases refused
+        exact join_on_conflict_key _ _ _ _ ‹_›
+      · contradiction
+
+theorem merge_knowledge_no_common_refinement {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] [DecidableEq V] [DecidableEq R] [DecidableEq F] [DecidableEq D]
+    (keys : KnowledgeInventory E V R F D) (left right upper : KnowledgeState E V R F D)
+    (lc : keys.covers left) (rc : keys.covers right) (conflict : KnowledgeConflict E V R F D)
+    (refused : mergeKnowledge keys left right lc rc = .error conflict)
+    (l : SemanticRefines left.free upper.free left.domains upper.domains left.model upper.model)
+    (r : SemanticRefines right.free upper.free right.domains upper.domains right.model upper.model) : False := by
+  have reason := merge_knowledge_conflict keys left right lc rc conflict refused
+  cases conflict with
+  | free key =>
+    exact (join_info_no_common_refinement _ _).1 reason ⟨_,l.free key,r.free key⟩
+  | domain key =>
+    exact (join_info_no_common_refinement _ _).1 reason ⟨_,l.domains key.1 key.2,r.domains key.1 key.2⟩
+  | atom a =>
+    exact (join_info_no_common_refinement _ _).1 reason ⟨_,l.model a,r.model a⟩
+
+theorem merge_knowledge_preserves_decisions {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] [DecidableEq V] [DecidableEq R] [DecidableEq F] [DecidableEq D]
+    (keys : KnowledgeInventory E V R F D) (left right result : KnowledgeState E V R F D)
+    (lc : keys.covers left) (rc : keys.covers right)
+    (ok : mergeKnowledge keys left right lc rc = .ok result)
+    {n : Nat} (formula : Formula E V R F D n) (bound : Fin n → E) :
+    InfoRefines (formula.eval bound left.free left.domains left.model)
+      (formula.eval bound result.free result.domains result.model) ∧
+    InfoRefines (formula.eval bound right.free right.domains right.model)
+      (formula.eval bound result.free result.domains result.model) := by
+  have h := merge_knowledge_refines keys left right result lc rc ok
+  exact ⟨eval_refines formula bound h.1,eval_refines formula bound h.2⟩
+
+end Laiu.OriginQuantification.Dependent

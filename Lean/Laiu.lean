@@ -91,6 +91,7 @@ import Laiu.OriginStoppedReplay
 import Laiu.OriginReplayProgress
 import Laiu.OriginFiniteReplayFill
 import Laiu.OriginReferenceTraceFill
+import Laiu.OriginHybridTraceFill
 import Laiu.OriginParticipantBridge
 import Laiu.OriginQuantifierBridge
 import Laiu.OriginSemantics

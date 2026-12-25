@@ -98,6 +98,7 @@ import Laiu.OriginTailFill
 import Laiu.OriginRefinement
 import Laiu.OriginKnowledgeJoin
 import Laiu.OriginFiniteKnowledge
+import Laiu.OriginAlternatives
 import Laiu.OriginParticipantBridge
 import Laiu.OriginQuantifierBridge
 import Laiu.OriginSemantics

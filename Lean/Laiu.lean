@@ -90,6 +90,7 @@ import Laiu.OriginReplayDiagnostic
 import Laiu.OriginStoppedReplay
 import Laiu.OriginReplayProgress
 import Laiu.OriginFiniteReplayFill
+import Laiu.OriginReferenceTraceFill
 import Laiu.OriginParticipantBridge
 import Laiu.OriginQuantifierBridge
 import Laiu.OriginSemantics

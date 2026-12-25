@@ -102,6 +102,7 @@ import Laiu.OriginAlternatives
 import Laiu.OriginReportedKnowledge
 import Laiu.OriginSelectionRevision
 import Laiu.OriginScopedCompletions
+import Laiu.OriginConstrainedCompletions
 import Laiu.OriginParticipantBridge
 import Laiu.OriginQuantifierBridge
 import Laiu.OriginSemantics

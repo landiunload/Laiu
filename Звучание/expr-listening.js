@@ -4,11 +4,12 @@
   const now = () => Math.round(performance.now());
   const params = new URLSearchParams(location.search);
   const requested = params.get('block');
-  const block = ['core', 'frames', 'edges'].includes(requested) ? requested : 'all';
+  const block = ['core', 'frames', 'edges', 'cuts'].includes(requested) ? requested : 'all';
   const pace = ['natural', 'fast'].find(value => value === params.get('pace'));
   const paceName = value => value === 'fast' ? 'быстро' : value === 'natural' ? 'обычно' : 'без метки темпа';
   const core = [1, 9, 11];
-  const cards = block === 'edges' ? window.laiuExpressionEdges : window.laiuExpression.filter(card =>
+  const cards = block === 'cuts' ? window.laiuExpressionCuts :
+    block === 'edges' ? window.laiuExpressionEdges : window.laiuExpression.filter(card =>
     block === 'all' || core.includes(card.id) === (block === 'core'));
   const phrases = cards.flatMap(card => card.variants.map(item => item.text));
   const audio = $('audio');
@@ -78,7 +79,7 @@
   radios('strain', scale);
   $(block).setAttribute('aria-current', 'page');
   $(pace || 'unlabelled').setAttribute('aria-current', 'page');
-  for (const id of ['all', 'core', 'frames', 'edges']) {
+  for (const id of ['all', 'core', 'frames', 'edges', 'cuts']) {
     $(id).href = '?block=' + id + (pace ? '&pace=' + pace : '');
   }
   for (const id of ['natural', 'fast', 'unlabelled']) {

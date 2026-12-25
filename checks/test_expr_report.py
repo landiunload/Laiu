@@ -46,7 +46,7 @@ class Report(unittest.TestCase):
         return path
 
     def test_assignment(self):
-        for block, count in (("core", 3), ("frames", 8), ("all", 11), ("edges", 9)):
+        for block, count in (("core", 3), ("frames", 8), ("all", 11), ("edges", 9), ("cuts", 2)):
             seen = Counter()
             for series in range(1, 31):
                 run = fixture(block, series)

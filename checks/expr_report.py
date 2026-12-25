@@ -15,11 +15,13 @@ from report_listening import in_range
 def cards():
     base = read_trial_script(ROOT / "Звучание" / "expr-cards.js", "laiuExpression")
     edges = read_trial_script(ROOT / "Звучание" / "expr-edges.js", "laiuExpressionEdges")
+    cuts = read_trial_script(ROOT / "Звучание" / "expr-cuts.js", "laiuExpressionCuts")
     return {
         "all": base,
         "core": [c for c in base if c["id"] in (1, 9, 11)],
         "frames": [c for c in base if c["id"] not in (1, 9, 11)],
         "edges": edges,
+        "cuts": cuts,
     }
 
 

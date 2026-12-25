@@ -99,6 +99,7 @@ import Laiu.OriginRefinement
 import Laiu.OriginKnowledgeJoin
 import Laiu.OriginFiniteKnowledge
 import Laiu.OriginAlternatives
+import Laiu.OriginReportedKnowledge
 import Laiu.OriginParticipantBridge
 import Laiu.OriginQuantifierBridge
 import Laiu.OriginSemantics

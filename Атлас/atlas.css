@@ -1,6 +1,9 @@
 @font-face{font-family:BloomNarrow;src:url("../Письмо/LaiuBloomNarrow-Regular.ttf");unicode-range:U+0410-044F}
 @font-face{font-family:FlowNarrow;src:url("../Письмо/LaiuFlowNarrow-Regular.ttf");unicode-range:U+0410-044F}
 @font-face{font-family:MonoNarrow;src:url("../Письмо/LaiuMonoNarrow-Regular.ttf");unicode-range:U+0410-044F}
+/* Only explicit transcription glyphs use these aliases. Latin labels stay plain. */
+@font-face{font-family:BloomIPA;src:url("../Письмо/LaiuBloomNarrow-Regular.ttf")}
+@font-face{font-family:MonoIPA;src:url("../Письмо/LaiuMonoNarrow-Regular.ttf")}
 @font-face{font-family:Hand;src:url("../Письмо/LaiuHand.ttf")}
 @font-face{font-family:Laiu;src:url("../Письмо/Laiu.ttf")}
 @font-face{font-family:Compact;src:url("../Письмо/LaiuCompact.ttf")}
@@ -13,7 +16,7 @@ button,select{cursor:pointer}button:hover,select:hover,button.on{color:white;bac
 header,nav,.tools,.row,.jump,.path{display:flex;align-items:center;gap:8px}
 header{margin-bottom:13px}.brand{font:italic 600 24px Georgia;display:flex;align-items:center;gap:10px;padding-right:12px}
 .glyph{font:normal 28px/1.38 var(--font);font-feature-settings:'liga','rlig','calt';color:var(--accent,var(--lilac));font-synthesis:none;white-space:nowrap}
-.ipa{font-family:Extended}.tie{font-family:Compact}
+.glyph.ipa{font-family:var(--ipa-font,BloomIPA)}.tie{font-family:Compact}
 header{position:sticky;z-index:6;top:0;background:var(--base);padding:6px 0;margin-bottom:6px}
 section{scroll-margin:64px}
 .search{position:relative;flex:1;z-index:5}

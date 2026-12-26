@@ -121,7 +121,12 @@ function browse(){
     const list=all.filter(n=>words[n.id]&&(!filter||words[n.id].group===filter));
     return html+'<h2>'+t('Формы','Forms')+' · '+list.length+'</h2>'+grid(list.map(n=>row(n)));
   }
-  html+='<p class="muted">'+({signs:t('Выберите букву, чтобы увидеть её образ и слова с ней.','Select a letter to see its imagery and the words that contain it.'),names:t('Дополнительные знаки для передачи чужого произношения.','Additional signs for sounds in foreign names.'),senses:t('Темы объединяют близкие слова. Образы и сочетания объясняют устройство слов.','Topics group related words. Images and motifs help explain how words are built.')})[tab]+'</p>';
+  html+='<p class="muted">'+({
+    signs:t('Выберите букву, чтобы увидеть её образ и слова с ней.','Select a letter to see its imagery and the words that contain it.'),
+    names:t('Дополнительные знаки для произношения имён. В рукописи есть не все символы МФА, поэтому для Flow используем печатные знаки Bloom. У Mono свой набор, у прежних начертаний — Extended.',
+      'Additional signs for sounds in foreign names. Some IPA symbols are missing from the handwriting, so we use Bloom for Flow transcriptions. Mono has its own set. Earlier styles use Extended.'),
+    senses:t('Темы объединяют близкие слова. Образы и сочетания объясняют устройство слов.','Topics group related words. Images and motifs help explain how words are built.')
+  })[tab]+'</p>';
   for(const k of {signs:['letter','tie','repeat'],senses:['field','image','motif','affix','theme'],names:['ipa']}[tab]){
     const list=all.filter(n=>n.kind===k);
     html+='<h2>'+tr(k)+' · '+list.length+'</h2>'+grid(list.map(n=>row(n)));
@@ -198,7 +203,14 @@ document.addEventListener('click',e=>{
   if(['prev','next'].includes(b.id)){cursor+=b.id==='next'?1:-1;path=[];start=''}
   render();if(start&&tab==='map')$('find').focus();
 });
-function typeface(){document.documentElement.style.setProperty('--font',$('font').value);draw();net?.redraw()}
+function typeface(){
+  const font=$('font').value;
+  // Flow lacks 13 of the base IPA symbols. Keep the whole transcription in Bloom.
+  const ipaFont=font==='MonoNarrow'?'MonoIPA':['BloomNarrow','FlowNarrow'].includes(font)?'BloomIPA':'Extended';
+  document.documentElement.style.setProperty('--font',font);
+  document.documentElement.style.setProperty('--ipa-font',ipaFont);
+  draw();net?.redraw();
+}
 $('font').onchange=()=>{save('font',$('font').value);typeface()};
 const savedFont=read('font');
 if(typefaces.some(([option])=>option.value===savedFont))$('font').value=savedFont;

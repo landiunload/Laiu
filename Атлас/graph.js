@@ -22,7 +22,7 @@ for(const [l,meaning] of Object.entries(sounds)){
   const a=meaning.split(/[·,]/)[0].trim(),b=en['@'+l].split(/[·,]/)[0].trim();
   make('!'+l,'image','',a,b);
   pair('@'+l,'!'+l,'image','symbol');
-  if(shapes[l])nodes.get('@'+l).notes.push([shapes[l],strokes[l]]);
+  if(shapes[l])nodes.get('@'+l).notes.push(['Прежний рисунок Hand. '+shapes[l],'Earlier Hand design. '+strokes[l]]);
   for(const count of [2,3]){
     const form=l.repeat(count);
     make('='+form,'repeat',form,count===2?'Одна дуга · два звука':'Две дуги · три звука',

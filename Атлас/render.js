@@ -184,13 +184,14 @@ window.atlasRenderer=function(canvas,api){
       return box;
     }
     const font=document.getElementById('font').value;
+    const ipaFont=document.documentElement.style.getPropertyValue('--ipa-font');
     candidates.sort((a,b)=>b.priority-a.priority);
     function label({p,x,y,radius,priority}){
       const n=nodes.get(p.id);
       const full=local&&scene.points.length<=24&&w>500||k>=3.4||priority>90&&!scene.pairs;
       const text=n.label||api.gloss(n);
       const glyph=full?n.glyph:'';
-      const face=n.kind==='ipa'?'Extended':n.kind==='tie'?'Compact':font;
+      const face=n.kind==='ipa'?ipaFont:n.kind==='tie'?'Compact':font;
       const offset=radius+(glyph?20:16);
       const bottom=x<258?h-64:h-16;
       let pos=caption(text,x,y+offset>bottom?y-offset:y+offset,p.color,priority>=20,glyph,face);

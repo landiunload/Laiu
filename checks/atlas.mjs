@@ -195,6 +195,20 @@ for(const id of reached){
   }
 }
 assert.equal(reached.size,nodes.size);
+// The description belongs to the old Hand drawing, never to the phoneme itself.
+assert.equal(Object.keys(shapes).length,10);
+for(const [letter,description] of Object.entries(shapes)){
+  const notes=nodes.get('@'+letter).notes;
+  assert(notes.some(([ru,en])=>ru==='Прежний рисунок Hand. '+description &&
+    en.startsWith('Earlier Hand design. ') && !en.includes('undefined')),letter);
+}
+assert.equal(Object.values(ext).filter(r=>r.pair).length,8);
+for(const [sign,r] of Object.entries(ext)){
+  const node=nodes.get('~'+sign);
+  assert.equal(node.glyph,sign);
+  const targets=r.pair?[...r.pair].map(s=>ipa.includes(s)?'@'+letters[ipa.indexOf(s)]:'~'+s):['@'+r.letter];
+  assert.deepEqual(node.edges.filter(e=>e.rel===(r.pair?'part':'shape')).map(e=>e.id),targets,sign);
+}
 for(const [a,b,rel] of [['нулун','ну','base'],['нулун','-л-','operator'],['нулун','-ун','operator'],
   ['пиас','-ас','operator'],['-ас','ас','homograph'],['мэли','!л','evokes'],['лип','+липервичная сила','motif'],
   ['мэли','=ли','tie'],['=ли','@и','letter'],['мэли','мил','related']]){
@@ -297,7 +311,12 @@ if(process.argv.includes('--check')){
       const html=elements.view.innerHTML;
       assert(html.includes('class="core"')&&!html.includes('undefined'),id);
       for(const edge of n.edges)assert(html.includes('data-id="'+edge.id+'"'),id);
+      if(n.kind==='letter' && shapes[n.label])
+        assert(html.includes(lang==='ru'?'Прежний рисунок Hand.':'Earlier Hand design.'),id);
     }
+    click({tab:'names'});
+    assert(elements.view.innerHTML.includes(lang==='ru'?'для Flow':'for Flow'));
+    for(const family of ['Bloom','Mono','Extended'])assert(elements.view.innerHTML.includes(family));
     for(const tab of ['signs','dictionary','senses','names','map'])click({tab});
     for(const term of ['moon','луночка','nulun']){
       elements.find.value=term;

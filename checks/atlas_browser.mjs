@@ -16,6 +16,7 @@ const faces={
   Laiu:'Laiu',
   Compact:'LaiuCompact'
 };
+const ipaFiles={BloomIPA:faces.BloomNarrow,MonoIPA:faces.MonoNarrow,Extended:'LaiuExtended'};
 async function checkTypefaces(width){
   const page=await browser.newPage({viewport:{width,height:815},offline:true});
   page.setDefaultTimeout(4500);
@@ -28,27 +29,37 @@ async function checkTypefaces(width){
   await page.addInitScript(()=>{
     const fill=CanvasRenderingContext2D.prototype.fillText;
     window.drawnFaces=new Set();
+    window.drawnIPA=new Set();
     CanvasRenderingContext2D.prototype.fillText=function(text,...args){
       if(this.canvas.id==='sky'&&text==='мэли')window.drawnFaces.add(this.font);
+      if(this.canvas.id==='sky'&&text==='t͡ʃ')window.drawnIPA.add(this.font);
       return fill.call(this,text,...args);
     };
   });
   const client=await page.context().newCDPSession(page);
   await client.send('DOM.enable');
   await client.send('CSS.enable');
-  async function rendered(selector,face){
+  async function platformFonts(selector,expectedNodes){
+    const {root}=await client.send('DOM.getDocument');
+    const {nodeIds}=await client.send('DOM.querySelectorAll',{nodeId:root.nodeId,selector});
+    if(expectedNodes!==null)assert.equal(nodeIds.length,expectedNodes,selector);
+    else assert.ok(nodeIds.length,selector);
+    return Promise.all(nodeIds.slice(0,expectedNodes??1).map(async nodeId=>
+      (await client.send('CSS.getPlatformFontsForNode',{nodeId})).fonts));
+  }
+  async function rendered(selector,face,glyphCount=null,expectedNodes=null){
     await page.waitForSelector(selector);
     await page.evaluate(()=>document.fonts.ready);
     assert.equal(await page.locator(selector).first().evaluate(el=>getComputedStyle(el).fontFamily),face);
     assert(await page.evaluate(name=>[...document.fonts].some(f=>f.family===name&&f.status==='loaded'),face));
-    const file=face==='Extended'?'LaiuExtended':faces[face];
+    const file=ipaFiles[face]||faces[face];
     assert(files.has(file+'.ttf'),file);
-    const {root}=await client.send('DOM.getDocument');
-    const {nodeId}=await client.send('DOM.querySelector',{nodeId:root.nodeId,selector});
-    const {fonts}=await client.send('CSS.getPlatformFontsForNode',{nodeId});
-    assert(fonts.length===1 && fonts[0].isCustomFont && fonts[0].glyphCount>0,JSON.stringify(fonts));
-    const postscript=face==='Laiu'?'LaiuScript-Regular':face.endsWith('Narrow')?file:file+'-Regular';
-    assert.equal(fonts[0].postScriptName,postscript);
+    const postscript=face==='Laiu'?'LaiuScript-Regular':file.endsWith('-Regular')?file:file+'-Regular';
+    for(const fonts of await platformFonts(selector,expectedNodes)){
+      assert(fonts.length===1 && fonts[0].isCustomFont && fonts[0].glyphCount>0,JSON.stringify(fonts));
+      assert.equal(fonts[0].postScriptName,postscript);
+      if(glyphCount!==null)assert.equal(fonts[0].glyphCount,glyphCount,selector);
+    }
   }
   await page.goto(url);
   assert.equal(await page.inputValue('#font'),'BloomNarrow');
@@ -71,8 +82,48 @@ async function checkTypefaces(width){
   await rendered('#view .glyph.tie','Compact');
   await rendered('#view .glyph.letter','BloomNarrow');
   await page.click('[data-tab=names]');
-  await rendered('#view .glyph.ipa','Extended');
+  // The actual list has 40 extra symbols and 8 tied pairs. Add the 15 base
+  // IPA symbols and the other tie spelling only on this temporary test page.
+  await page.evaluate(()=>{
+    const pairs=Object.keys(window.LAIU.ext).filter(s=>s.includes('͡')).join('');
+    for(const [id,text] of [['baseIPA',window.LAIU.ipa],['lowerIPA',pairs.replaceAll('͡','͜')],
+                            ['separateIPA',pairs.replaceAll('͡','')]]){
+      const probe=document.createElement('span');
+      probe.id=id;probe.className='glyph ipa';probe.textContent=text;
+      document.body.append(probe);
+    }
+  });
+  const choices={BloomNarrow:'BloomIPA',FlowNarrow:'BloomIPA',MonoNarrow:'MonoIPA',
+                 Hand:'Extended',Laiu:'Extended',Compact:'Extended'};
+  for(const [name,ipaFace] of Object.entries(choices)){
+    await page.selectOption('#font',name);
+    await rendered('#view .glyph.ipa',ipaFace,1,48);
+    await rendered('#baseIPA',ipaFace,15);
+    await rendered('#lowerIPA',ipaFace,8);
+    await rendered('#separateIPA',ipaFace,16);
+    // The adjacent transcription remains ordinary readable IPA.
+    for(const fonts of await platformFonts('#view .row strong',48))
+      assert.ok(fonts.length && fonts.every(f=>!f.isCustomFont));
+  }
+  await page.evaluate(()=>{
+    for(const id of ['baseIPA','lowerIPA','separateIPA'])document.getElementById(id).remove();
+  });
+  await page.click('[data-id="~t͡ʃ"]');
+  for(const [name,ipaFace] of Object.entries(choices)){
+    await page.evaluate(()=>window.drawnIPA.clear());
+    await page.selectOption('#font',name);
+    await rendered('#inspector .head .glyph.ipa',ipaFace,1);
+    await page.waitForFunction(face=>window.drawnIPA.has('19px '+face),ipaFace);
+    // The adjacent base letter follows the normal selection, even for Flow.
+    await rendered('#inspector .edge[data-id="@т"] .glyph.letter',name,1);
+  }
+  await page.click('[data-tab=signs]');
+  await page.click('[data-id="@в"]');
+  await page.click('#inspector details summary');
+  assert.match(await page.innerText('#inspector'),/Прежний рисунок Hand\. Из низкой петли/);
   await page.click('#lang');
+  await page.click('[data-tab=map]');
+  assert.match(await page.innerText('#view'),/Earlier Hand design\. A shoot rises/);
   assert.match(await page.locator('#font option[value="FlowNarrow"]').innerText(),/handwrit/i);
   await page.evaluate(()=>localStorage.setItem('laiu.font','obsolete'));
   await page.reload();

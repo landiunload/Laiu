@@ -2,7 +2,10 @@
 const $=id=>document.getElementById(id);
 const read=k=>{try{return localStorage.getItem('laiu.'+k)}catch{}};
 const save=(k,v)=>{try{localStorage.setItem('laiu.'+k,v)}catch{}};
-let english=read('language')==='en', tab='net', start='',path=[],alternative=[],filter='',cursor=0,net;
+const requestedLang=new URLSearchParams(window.location?.search).get('lang');
+const explicitLang=requestedLang==='ru'||requestedLang==='en';
+let english=(explicitLang?requestedLang:read('language'))==='en', tab='net', start='',path=[],alternative=[],filter='',cursor=0,net;
+if(explicitLang)save('language',requestedLang);
 const t=(ru,en)=>english?en:ru;
 const typefaces=Array.from(document.querySelectorAll('#font option'),option=>[option,option.textContent]);
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
@@ -10,9 +13,9 @@ const labels={
  repeat:'Повтор|Repeated sign',
  net:'Граф|Graph', map:'Карточка|Card', signs:'Буквы|Letters', dictionary:'Слова|Words', senses:'Смыслы|Meanings', names:'Имена|Names',
  change:'Одна замена|One substitution',length:'Долгота|Vowel length',
- word:'Слово|Word',letter:'Буква|Letter',image:'Образ|Image',ipa:'Звук МФА|IPA sound',tie:'Compact · историческая связка|Compact · historical ligature',
+ word:'Слово|Word',letter:'Буква|Letter',image:'Образ|Image',ipa:'Звук МФА|IPA sound',
  theme:'Раздел|Category',field:'Тема|Topic',motif:'Сочетание|Motif',affix:'Формант|Word building',
- symbol:'Знак|Sign',shape:'Основа знака|Sign based on',extension:'Расширение|Extended sign',
+ symbol:'Знак|Sign',shape:'Основа знака|Sign based on',extension:'Расширение|Additional sign',
  part:'Звук|Sound',joined:'Соединение|Joined sounds',member:'В группе|In this group',contains:'Входит в|Found in',
  standard:'Краткая форма|Short form',clear:'Ясная форма|Explicit form',base:'Основа|Base',derived:'Производное|Derivative',
  operator:'Образовано с|Formed with',opposite:'Контраст|Contrast',related:'По смыслу|Related',homograph:'Другая роль|Different role',
@@ -21,7 +24,7 @@ const labels={
 const tr=k=>labels[k].split('|')[+english];
 const kind=n=>words[n.id]?(english?en[words[n.id].group]:words[n.id].group):tr(n.kind);
 const gloss=n=>english?n.english:n.ru;
-const accent=n=>'var(--'+({letter:'blue',image:'amber',affix:'pink',field:'amber',motif:'amber',tie:'blue',ipa:'blue',theme:'amber'}[n.kind]||'lilac')+')';
+const accent=n=>'var(--'+({letter:'blue',image:'amber',affix:'pink',field:'amber',motif:'amber',ipa:'blue',theme:'amber'}[n.kind]||'lilac')+')';
 const glyph=n=>n.glyph?'<b class="glyph '+n.kind+'" aria-hidden="true">'+esc(n.glyph)+'</b>':'';
 const row=(n,rel)=>'<button class="row" data-id="'+esc(n.id)+'" style="--accent:'+accent(n)+'" title="'+esc(gloss(n))+'">'+glyph(n)+'<span><em>'+esc(rel?tr(rel):kind(n))+'</em><strong>'+esc(n.label||gloss(n))+'</strong>'+(n.label?'<small>'+esc(gloss(n))+'</small>':'')+'</span></button>';
 const chip=id=>{const n=nodes.get(id);return '<button data-id="'+esc(id)+'" title="'+esc(gloss(n))+'">'+glyph(n)+esc(n.label||gloss(n))+'</button>'};
@@ -32,6 +35,8 @@ function linkedNode(fallback='мэли'){
     const id=decodeURIComponent(location.hash.slice(1));
     if(!id)return 'мэли';
     if(nodes.has(id))return id;
+    // A ligature is a writing sample, not the identically spelled word.
+    if(['=ки','=ли','=эм','=вэ','=лу'].includes(id))return '@'+id[1];
   }catch{}
   return fallback;
 }
@@ -65,8 +70,17 @@ function render(source){
     if(option.textContent!==text)option.textContent=text;
   }
   $('lang').textContent=t('EN','RU');
-  $('useBloom').textContent=t('Выбрано прежнее начертание · Перейти на Bloom Narrow',
-                             'Earlier typeface selected · Switch to Bloom Narrow');
+  document.title=t('Laiu · Карта смыслов','Laiu · Meaning map');
+  $('font').setAttribute('aria-label',t('Шрифт','Typeface'));
+  $('handwriting').title=t('Рукописный сжатый · Flow Narrow','Narrow handwriting · Flow Narrow');
+  $('handwriting').setAttribute('aria-label',$('handwriting').title);
+  $('lang').title=t('Переключить на английский','Switch to Russian');
+  if($('kitTitle'))$('kitTitle').textContent=t('Все разделы','All sections');
+  if($('kitHome')?.href){
+    const home=new URL($('kitHome').href);
+    home.searchParams.set('lang',document.documentElement.lang);
+    $('kitHome').href=home.href;
+  }
   $('find').placeholder=start?t('С чем связать?','Connect to…'):t('Слово, образ, звук…','Word, image, sound…');
   $('find').setAttribute('aria-label',$('find').placeholder);
   $('nav').innerHTML=['net','map','signs','dictionary','senses','names'].map(k=>'<button data-tab="'+k+'" class="'+(k===tab?'on':'')+'">'+tr(k)+'</button>').join('');
@@ -81,14 +95,21 @@ function render(source){
       move(step){cursor+=step;path=[];start='';render('search')}});
     net.show(n,{start,path,alternative,cursor,total:trail.length,source});
   }
-  try{history.replaceState({laiuCursor:cursor},'','#'+encodeURIComponent(n.id))}catch{}
+  try{
+    const url=new URL(location.href);
+    url.searchParams.delete('history');
+    url.searchParams.delete('face');
+    if(url.searchParams.has('lang'))url.searchParams.set('lang',document.documentElement.lang);
+    url.hash=encodeURIComponent(n.id);
+    history.replaceState({laiuCursor:cursor},'',url.href);
+  }catch{}
   window.scrollTo(0,0);
   observer.disconnect();
   const g=document.querySelector('.graph');
   if(g)observer.observe(g);
   requestAnimationFrame(draw);
 }
-const left=['base','operator','component','standard','repeat','letter','part','shape','symbol','image','motif','evokes','tie'];
+const left=['base','operator','component','standard','repeat','letter','part','shape','symbol','image','motif','evokes'];
 const right=['homograph','clear','opposite','related','field','derived','combination','example','member','contains','extension','theme','affix','joined','length','change'];
 function branch(edges){
   return '<div class="branch">'+edges.map(e=>row(nodes.get(e.id),e.rel)).join('')+'</div>';
@@ -119,11 +140,10 @@ function map(n){
   if(r?.detailEn)notes.unshift(t(r.detail,r.detailEn));
   if(r?.derived)notes.unshift(t('Значение выведено по составу.','This reading is inferred from the parts.'));
   if(n.kind==='letter'||n.kind==='image')notes.push(t('Образ помогает запомнить слово. Сам по себе он не задаёт перевод.','Sound imagery is a memory aid. It does not determine the translation.'));
-  if(n.kind==='tie')notes.push(t('Исторический пример из Compact. Два знака пишутся слитно, звучание сохраняется.','Historical Compact example. Two signs are joined without changing the pronunciation.'));
   const parts=r?.question?['эм-',...r.question]:r?.parts;
   if(parts)html+='<div class="path"><b>'+t('Состав','Built from')+'</b>'+parts.map(chip).join('<span>+</span>')+'</div>';
   if(notes.length)html+='<div class="details">'+notes.map(x=>'<p>'+esc(x)+'</p>').join('')+'</div>';
-  html+='<div class="jump"><span class="muted">'+t('Попробуйте','Explore')+'</span>'+['нулун','мэли','+липервичная сила','@н','=ки','~ʃ'].filter(id=>nodes.has(id)).map(chip).join('')+'</div>';
+  html+='<div class="jump"><span class="muted">'+t('Попробуйте','Explore')+'</span>'+['нулун','мэли','+липервичная сила','@н','=ии','~ʃ'].filter(id=>nodes.has(id)).map(chip).join('')+'</div>';
   html+='<section id="links"><h2>'+t('Все связи','All links')+'</h2>';
   for(const rel of new Set(n.edges.map(e=>e.rel))){
     const items=n.edges.filter(e=>e.rel===rel);
@@ -141,12 +161,13 @@ function browse(){
   }
   html+='<p class="muted">'+({
     signs:t('Выберите букву, чтобы увидеть её образ и слова с ней.','Select a letter to see its imagery and the words that contain it.'),
-    names:t('Дополнительные знаки для произношения имён. В рукописи есть не все символы МФА, поэтому для Flow используем печатные знаки Bloom. У Mono свой набор, у прежних начертаний — Extended.',
-      'Additional signs for sounds in foreign names. Some IPA symbols are missing from the handwriting, so we use Bloom for Flow transcriptions. Mono has its own set. Earlier styles use Extended.'),
+    names:t('Дополнительные знаки для произношения имён. В рукописи есть не все символы МФА, поэтому для Flow используем печатные знаки Bloom. У Mono свой набор.',
+      'Additional signs for sounds in foreign names. Some IPA symbols are missing from the handwriting, so we use Bloom for Flow transcriptions. Mono has its own set.'),
     senses:t('Темы объединяют близкие слова. Образы и сочетания объясняют устройство слов.','Topics group related words. Images and motifs help explain how words are built.')
   })[tab]+'</p>';
-  for(const k of {signs:['letter','tie','repeat'],senses:['field','image','motif','affix','theme'],names:['ipa']}[tab]){
+  for(const k of {signs:['letter','repeat'],senses:['field','image','motif','affix','theme'],names:['ipa']}[tab]){
     const list=all.filter(n=>n.kind===k);
+    if(!list.length)continue;
     html+='<h2>'+tr(k)+' · '+list.length+'</h2>'+grid(list.map(n=>row(n)));
   }
   return html;
@@ -200,12 +221,6 @@ document.addEventListener('click',e=>{
   const b=e.target.closest('button');
   if(!e.target.closest('.search'))$('results').hidden=true;
   if(!b)return;
-  if(b.id==='useBloom'){
-    $('font').value='BloomNarrow';
-    applyFont();
-    $('font').focus();
-    return;
-  }
   if(b.dataset.id)return choose(b.dataset.id);
   if(b.dataset.tab){tab=b.dataset.tab;filter='';start=''}
   if(b.dataset.group!==undefined)filter=b.dataset.group;
@@ -229,16 +244,29 @@ document.addEventListener('click',e=>{
 });
 function typeface(){
   const font=$('font').value;
+  $('handwriting').setAttribute('aria-pressed',String(font==='FlowNarrow'));
   // Flow lacks 13 of the base IPA symbols. Keep the whole transcription in Bloom.
-  const ipaFont=font==='MonoNarrow'?'MonoIPA':['BloomNarrow','FlowNarrow'].includes(font)?'BloomIPA':'Extended';
-  $('useBloom').hidden=ipaFont!=='Extended';
+  const ipaFont=font==='MonoNarrow'?'MonoIPA':'BloomIPA';
   document.documentElement.style.setProperty('--font',font);
   document.documentElement.style.setProperty('--ipa-font',ipaFont);
   draw();net?.redraw();
 }
-function applyFont(){save('font',$('font').value);typeface()}
-$('font').onchange=applyFont;
-const savedFont=read('font');
-if(typefaces.some(([option])=>option.value===savedFont))$('font').value=savedFont;
+$('font').onchange=()=>{
+  save('font',$('font').value);
+  typeface();
+};
+$('handwriting').onclick=event=>{
+  event.stopPropagation();
+  $('font').value=$('font').value==='FlowNarrow'?'BloomNarrow':'FlowNarrow';
+  $('font').onchange();
+};
+function restoreFont(){
+  const saved=new URLSearchParams(window.location?.search).get('face')==='FlowNarrow'?'FlowNarrow':read('font');
+  $('font').value=typefaces.some(([o])=>o.value===saved)?saved:'BloomNarrow';
+}
+window.onpageshow=event=>{
+  if(event.persisted){restoreFont();typeface()}
+};
+restoreFont();
 typeface();render();
 })();

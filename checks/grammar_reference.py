@@ -7,6 +7,7 @@ import re
 from urllib.parse import quote as encode
 
 import course
+import interface
 import lettering
 from offline import ROOT, save_html
 from sense_frequency import inventory
@@ -592,7 +593,8 @@ def render(*, kit=False):
     }
     if set(re.findall(r"@@([A-Z]+)@@", template)) != slots.keys():
         raise ValueError("Проверьте поля шаблона справочника")
-    return re.sub(r"@@([A-Z]+)@@", lambda m: slots[m[1]], template)
+    page = re.sub(r"@@([A-Z]+)@@", lambda m: slots[m[1]], template)
+    return interface.screen(page, "grammar_reference", kit=kit)
 
 
 if __name__ == "__main__":

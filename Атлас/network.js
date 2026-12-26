@@ -1,20 +1,22 @@
 window.createNetwork=function({$,t,esc,tr,kind,gloss,glyph,choose,accent,chip,connect,card,clear,move}){
   const layers={
-    form:['Состав и формы','Word structure','#ff9fb2','Основа, состав, показатель или вариант формы.','Base, component, marker or variant.'],
-    sense:['Смысл и контраст','Meaning and contrast','#ffcf80','Тематическая связь или сопоставление по словарю.','Topic or contrast based on dictionary meanings.'],
-    image:['Образы звуков','Sound imagery','#f5b577','По разборам в лексике и фоносемантике. Образ не определяет перевод.','From lexical and sound imagery notes. An image does not determine a translation.'],
-    letter:['Вхождение букв','Letters in words','#63e5ca','Буква встречается в записи. Порядок и повторы смотри в слове.','The spelling contains this letter. See the word for order and repetition.'],
-    script:['Письмо и МФА','Script and IPA','#8ed8ff','Дуги повтора, связки Compact и начертания дополнительных звуков.','Repetition arcs, Compact ligatures and extended signs.'],
-    catalog:['Разделы словаря','Dictionary groups','#a6b0ec','Раздел исходного слова в словаре, включая его производные.','Dictionary section of the original entry, including derived forms.'],
-    role:['Разные роли одной записи','Shared spelling','#cea4ff','Написание совпадает, грамматические роли различаются.','Identical spelling in different grammatical roles.'],
-    length:['Потеря долготы','Lost vowel length','#ff817d','Если убрать повторы гласных, записи совпадут. Это модель, без проверки на слушателях.','The words coincide if repeated vowels collapse. This is a model, without listener data.'],
-    change:['Замена одного знака','One substitution','#88baff','Две записи одинаковой длины различаются в одной позиции.','Two equal-length spellings differ at one position.']
+    form:['Состав и формы','Word structure','#a34149','Основа, состав, показатель или вариант формы.','Base, component, marker or variant.'],
+    sense:['Смысл и контраст','Meaning and contrast','#90601f','Тематическая связь или сопоставление по словарю.','Topic or contrast based on dictionary meanings.'],
+    image:['Образы звуков','Sound imagery','#a14c20','По разборам в лексике и фоносемантике. Образ не определяет перевод.','From lexical and sound imagery notes. An image does not determine a translation.'],
+    letter:['Вхождение букв','Letters in words','#14755c','Буква встречается в записи. Порядок и повторы смотри в слове.','The spelling contains this letter. See the word for order and repetition.'],
+    script:['Письмо и МФА','Script and IPA','#166784',
+      'Дуги повтора и начертания дополнительных звуков.',
+      'Repetition arcs and extended signs.'],
+    catalog:['Разделы словаря','Dictionary groups','#414985','Раздел исходного слова в словаре, включая его производные.','Dictionary section of the original entry, including derived forms.'],
+    role:['Разные роли одной записи','Shared spelling','#704097','Написание совпадает, грамматические роли различаются.','Identical spelling in different grammatical roles.'],
+    length:['Потеря долготы','Lost vowel length','#b12528','Если убрать повторы гласных, записи совпадут. Это модель, без проверки на слушателях.','The words coincide if repeated vowels collapse. This is a model, without listener data.'],
+    change:['Замена одного знака','One substitution','#2f67ab','Две записи одинаковой длины различаются в одной позиции.','Two equal-length spellings differ at one position.']
   };
   const presets={all:Object.keys(layers),meaning:['form','sense','image'],writing:['letter','script','role'],risk:['length']};
   const colors=Object.fromEntries(Object.entries(layers).map(([k,a])=>[k,a[2]]));
   const counts={};
   for(const e of edges)counts[e.layer]=(counts[e.layer]||0)+1;
-  Object.assign(colors,{boundary:'#f1978c',join:'#78d6b3'});
+  Object.assign(colors,{boundary:'#af432d',join:'#397341'});
   const candidates=[...splits.keys()].sort((a,b)=>splits.get(b).length-splits.get(a).length||a.localeCompare(b,'ru'));
   let enabled=new Set(presets.all),depth=0,scene,lastKey='',current,state,useSemantic=true,hidden=false,split=false;
   const allows=e=>enabled.has(e.layer);

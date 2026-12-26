@@ -56,10 +56,14 @@ try {
       assert.match(await page.innerText('#about'), /темп не указан/);
     }
     await upload(pace === 'fast' ? fixtures.fast : fixtures.normal);
+    const english = pace === 'fast';
+    if (english) await page.click('#lang');
+    assert.equal(await page.isVisible('.en-trial'), english);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await page.click('#start');
     const intro = new Set(), test = new Set();
     for (let i=0; i<6; i++) {
+      if (english) assert.doesNotMatch(await page.innerText('#familiarizationPrompt'), /[а-яё]/i);
       await page.click('#familiarizationPlay');
       await page.waitForSelector('#familiarizationNext:enabled');
       intro.add(await page.getAttribute('#audio','src'));
@@ -67,6 +71,7 @@ try {
     }
     assert.equal(intro.size, 6);
     for (let i=0; i<testCount; i++) {
+      if (english) assert.doesNotMatch(await page.innerText('#recognition'), /[а-яё]/i);
       assert.ok(await page.locator('#first').isDisabled());
       await page.click('#play');
       await page.waitForSelector('#first:enabled');
@@ -90,6 +95,7 @@ try {
     const saved = page.waitForEvent('download');
     await page.click('#save');
     const download = await saved;
+    assert.equal(download.suggestedFilename().startsWith('EN-'), english);
     const chunks = [];
     for await (const chunk of await download.createReadStream()) chunks.push(chunk);
     await download.delete();

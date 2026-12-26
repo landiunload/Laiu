@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="ru">
+<html lang="ru" data-reader="Мысль">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; connect-src 'none'; form-action 'none'">
   <title>Карта мысли · Laiu</title>
   <script defer src="expr-gallery.js"></script>
   <script defer src="expr-reader.js"></script>
@@ -16,8 +16,8 @@
       color-scheme: light;
       font: 16px/1.5 system-ui, sans-serif;
       color: #322936; background: #f7f0e7;
-      --paper: #fffcf6; --quiet: #65566a; --line: #dfd1ca;
-      --accent: #663d5d; --green: #256658; --stroke: #8f7589;
+      --paper: #fffcf6; --quiet: #536c63; --line: #cddad1;
+      --accent: #145b49; --green: #256658; --stroke: #89a59a;
     }
     * { box-sizing: border-box }
     body { margin: 0 }
@@ -40,20 +40,20 @@
     .tabs { gap: .25rem }
     .actions { margin-block: .7rem }
     .muted, aside, details { color: var(--quiet); font-size: .9rem }
-    .panel { padding: clamp(.85rem, 2vw, 1.35rem); background: var(--paper); border: 1px solid var(--line); border-radius: 1.15rem; min-width: 0 }
+    .panel { padding: clamp(.85rem, 2vw, 1.35rem); background: var(--card); border: 1px solid var(--line); border-radius: 1.15rem; min-width: 0 }
     article { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 1rem; margin: 1rem 0; align-items: start }
     .side { min-width: 0; display: grid; gap: .9rem }
     .paper {
       overflow: auto; max-height: max(42rem, 62vh); min-height: 9rem; margin-block: .75rem;
-      background: radial-gradient(circle, #dfd1ca 1px, transparent 1px) 0 0 / 16px 16px;
+      background: radial-gradient(circle, #cddad1 1px, transparent 1px) 0 0 / 16px 16px;
       border-radius: 1rem; border: 1px solid var(--line);
     }
     #board { position: relative; min-width: 100% }
     #paths { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none }
     .node {
       display: grid; place-items: center; gap: .05rem; padding: .4rem .3rem; position: absolute;
-      background: #fff; border-color: #967f90; touch-action: none; user-select: none;
-      cursor: grab; box-shadow: 0 2px 3px #583c5010; overflow-wrap: anywhere;
+      background: #fff; border-color: #89a59a; touch-action: none; user-select: none;
+      cursor: grab; box-shadow: 0 2px 3px #145b4910; overflow-wrap: anywhere;
     }
     .node:active { cursor: grabbing }
     .node small { color: var(--quiet); font-size: .73rem }
@@ -62,13 +62,13 @@
     .node.child { border-color: var(--green); box-shadow: inset 0 0 0 1px var(--green) }
     .node[aria-current] { outline: 2px solid var(--accent); outline-offset: 1px }
     .node:focus-visible { outline: 3px solid var(--green); outline-offset: 3px }
-    .speech { font: 400 1.125rem/1.48 system-ui, sans-serif; color: #39203a; overflow-wrap: anywhere }
+    .speech { font: 400 1.125rem/1.48 system-ui, sans-serif; color: #163c34; overflow-wrap: anywhere }
     .script .speech {
       font: 400 1.625rem/2.06 var(--script-font), system-ui, sans-serif;
       letter-spacing: normal; font-kerning: normal; overflow-wrap: normal;
     }
     .script .node .speech { font-size: 1.5rem }
-    #reading { background: #f5ede6; padding: .8rem; margin: .8rem 0; border-radius: .7rem }
+    #reading { background: #e1efe6; padding: .8rem; margin: .8rem 0; border-radius: .7rem }
     #cost, #area, #step { font-variant-numeric: tabular-nums }
     #area { color: var(--green); font-weight: 600 }
     summary { font-weight: 650; color: var(--accent) }
@@ -83,10 +83,14 @@
     @media (max-width: 440px) {
       .panel { padding: .7rem }
       button, select { padding-inline: .62rem }
+      #scriptFace { font-size: .875rem; padding-inline: .4rem }
       .actions { margin-block: .4rem }
       header p, #hint { font-size: .85rem }
     }
   </style>
+<link rel="stylesheet" href="../laiu.css">
+<script defer src="en.js"></script>
+<script defer src="../laiu.js"></script>
 </head>
 <body>
   <main>
@@ -104,11 +108,11 @@
         </div>
       </div>
       <div class="actions">
-        <label><input id="script" type="checkbox"> Письмо Laiu</label>
-        <select id="scriptFace" aria-label="Начертание Laiu" disabled>
-          <option value="BloomNarrow">Печать · Bloom Narrow</option>
-          <option value="FlowNarrow">Пропись · Flow Narrow</option>
-          <option value="MonoNarrow">Таблица · Mono Narrow</option>
+        <label><input id="script" type="checkbox" checked autocomplete="off"> Письмо Laiu</label>
+        <select id="scriptFace" aria-label="Начертание Laiu" autocomplete="off">
+          <option value="BloomNarrow">Печатный · Bloom Narrow</option>
+          <option value="FlowNarrow">Рукописный сжатый · Flow Narrow</option>
+          <option value="MonoNarrow">Табличный · Mono Narrow</option>
         </select>
       </div>
     </div>
@@ -143,7 +147,7 @@
             </div>
           </div>
           <div id="answer">
-            <div id="reading"><span class="speech" id="phrase" aria-live="polite"></span></div>
+            <div id="reading"><span class="speech" id="phrase" aria-live="polite" translate="no"></span></div>
             <p class="muted" id="cost"></p>
             <button id="practice">Проверить себя</button>
           </div>
@@ -161,7 +165,7 @@
           <h2 id="focusTitle">Фрагмент</h2>
           <div id="detail" aria-live="polite">
             <p class="overline" id="role"></p>
-            <p id="fragment" class="speech"></p>
+            <p id="fragment" class="speech" translate="no"></p>
             <p id="relations" class="muted"></p>
           </div>
         </section>

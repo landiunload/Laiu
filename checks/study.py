@@ -8,6 +8,7 @@ import re
 
 import course
 import dialogue_practice as practice
+import interface
 import lettering
 from offline import ROOT, save_html
 
@@ -18,12 +19,20 @@ SPAN = re.compile(r"`([^`]+)`|\*\*([^*]+)\*\*|\[([^\]]+)\]\((?:<[^>]+>|[^() ]+)\
 
 def rich(line):
     """Render the tiny inline subset used in the book. Never copy a URL or tag."""
+    # Keep a role and its separator together. An isolated А can be a conjunction.
+    line = re.sub(r"^\*\*([АБ])\*\* · ", r"**\1 ·** ", line)
     fragments = []
     start = 0
     for hit in SPAN.finditer(line):
         fragments.append(escape(line[start:hit.start()]))
         tag = ("code", "strong", "em")[hit.lastindex-1]
-        fragments.append(f"<{tag}>{escape(hit[hit.lastindex])}</{tag}>")
+        value = hit[hit.lastindex]
+        if tag == "strong" and re.fullmatch(r"`[^`]+`", value):
+            tag, value = "code", value[1:-1]
+        # The letters in the handwriting exercise can also be Russian words.
+        if tag == "strong" and value in {"и", "к", "ки"} and "петлёй" in line:
+            tag = "code"
+        fragments.append(f"<{tag}>{escape(value)}</{tag}>")
         start = hit.end()
     return "".join(fragments) + escape(line[start:])
 
@@ -157,7 +166,7 @@ def build(lean=False):
     return lessons(source, book.exercises), dict(keys=keys, scenes=scenes, words=words, questions=questions)
 
 
-def render(content, data):
+def render(content, data, *, kit=False):
     raw = json.dumps(data, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     template = TEMPLATE.read_text(encoding="utf-8-sig")
     parts = {"LESSONS": content, "DATA": raw.replace("<", r"\u003c"),
@@ -165,7 +174,8 @@ def render(content, data):
     for label in parts:
         if template.count(f"__{label}__") != 1:
             raise ValueError("Изменился шаблон тетради")
-    return re.sub(r"__(LESSONS|DATA|FONT|FACES)__", lambda m: parts[m[1]], template)
+    page = re.sub(r"__(LESSONS|DATA|FONT|FACES)__", lambda m: parts[m[1]], template)
+    return interface.screen(page, "study", kit=kit, vocabulary=interface.atlas())
 
 
 def main():

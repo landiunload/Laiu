@@ -115,7 +115,7 @@ __LESSONS__
 </section>
 <section id="dict" hidden>
 <h2>Слово и смысл</h2>
-<label for="meaning">Введи слово на Laiu или часть русского значения</label>
+<label for="meaning">Введи слово на Laiu или часть значения на русском или английском</label>
 <div class="actions"><input id="meaning" type="search" maxlength="70" spellcheck="false" placeholder="Например, слышать">
 <select id="scope" aria-label="Набор слов"><option>Атлас</option><option>Пробы диалогов</option><option>Все записи</option><option>Краткие записи</option></select></div>
 <p class="hint" id="found" role="status"></p><div id="results"></div>
@@ -185,16 +185,27 @@ function hint(value, wanted) {
 }
 for (const [label,[wanted,meaning]] of Object.entries(keys)) {
   const f = $('q'+label), box = $('a'+label), out = f.querySelector('output');
-  const message = (text,ok=false) => {out.classList.toggle('ok',ok); out.textContent = text;};
+  const message = (text,ok=false) => {out.classList.toggle('ok',ok); out.replaceChildren(text);};
   box.oninput = () => { matched.delete(label); message(''); count(); };
   f.onsubmit = e => {
     e.preventDefault();
     const value = norm(box.value), ok = value === wanted;
-    if (ok) matched.add(label); else matched.delete(label);
-    message(ok ? 'Совпало · ' + meaning : hint(value,wanted),ok);
+    if (ok) {
+      matched.add(label);
+      message('Совпало · ',true);
+      out.append(node('span',meaning));
+    } else {
+      matched.delete(label);
+      message(hint(value,wanted));
+    }
     count();
   };
-  f.querySelector('.key').onclick = () => message(wanted + ' — ' + meaning);
+  f.querySelector('.key').onclick = () => {
+    const answer=node('span',wanted);
+    answer.translate=false;
+    message(answer);
+    out.append(' — ',node('span',meaning));
+  };
 }
 const responses = new Map();
 const order = questions.map(() => Math.random() < .5 ? [1,2,0] : [2,1,0]);
@@ -220,9 +231,13 @@ function comprehension(i) {
   }
   if (done) {
     const lead = ['Разберём вместе.','Верно.','Сверь роли и смысл.'][choice];
-    $('debrief').append(node('strong',lead+' '+correct),node('p',why));
+    const feedback=node('strong',lead+' ');
+    feedback.append(node('span',correct));
+    $('debrief').append(feedback,node('p',why));
     scenes[i].forEach(([,translation],side) => {
-      $('debrief').append(node('p',(side ? 'Б. ' : 'А. ')+translation));
+      const line=node('p',side ? 'Б. ' : 'А. ');
+      line.append(node('span',translation));
+      $('debrief').append(line);
     });
   }
   const counts = [...responses.values()];
@@ -257,14 +272,15 @@ function scene() {
   if (!valid) return;
   scenes[current-1].forEach(([text,ru,pending,note],i) => {
     const turn = node('div','','turn'), own = $('role').selectedIndex === i;
-    turn.append(node('b', i ? 'Б' : 'А','role'));
+    turn.append(node('b', i ? 'Б.' : 'А.','role'));
     if (pending) turn.append(node('span','Проба · требуется решение','tag'));
     if (test) {
       turn.append(node('code',text));
       $('turns').append(turn);
       return;
     }
-    const intent = node('p','Смысл · ' + ru), utterance = node('code',text);
+    const intent = node('p','Смысл · '), utterance = node('code',text);
+    intent.append(node('span',ru));
     const fold = node('details','');
     fold.append(node('summary',own ? 'Показать реплику' : 'Открыть перевод'),own ? utterance : intent);
     if (note) fold.append(node('aside',note));
@@ -280,7 +296,14 @@ let hits = [], seen = 0;
 function more() {
   for (const w of hits.slice(seen,seen+24)) {
     const [meaning,group,base,detail] = words[w], item = node('p','');
-    item.append(node('code',w),meaning,node('small',[group,base && 'от '+base,detail].filter(Boolean).join(' · ')));
+    const note=node('small',group);
+    if(base){
+      const form=node('span',base);
+      form.translate=false;
+      note.append(' · ',node('span','от '),form);
+    }
+    if(detail)note.append(' · ',node('span',detail));
+    item.append(node('code',w),node('span',meaning),note);
     $('results').append(item); seen++;
   }
   $('found').textContent = hits.length ? 'Показано ' + seen + ' из ' + hits.length : 'Совпадений нет. Попробуй часть слова или другой набор.';
@@ -288,11 +311,13 @@ function more() {
 }
 function lookup() {
   const q = norm($('meaning').value), set = $('scope').selectedIndex;
+  const searchEnglish = /[a-z]/.test(q) && window.laiuTranslate;
   hits = Object.keys(words).filter(w => {
     const [meaning,group,base] = words[w];
     const category = group === 'Проба' ? 1 : group === 'Краткая запись' ? 3 : 0;
     return (set === 2 || set === category) &&
-      (w.includes(q) || norm(meaning).includes(q) || (q && base === q));
+      (w.includes(q) || norm(meaning).includes(q) || (q && base === q) ||
+       (searchEnglish && norm(window.laiuTranslate(meaning)).includes(q)));
   });
   hits.sort((a,b) => Number(b === q)-Number(a === q) || a.localeCompare(b,'ru'));
   $('results').replaceChildren(); seen = 0; more();

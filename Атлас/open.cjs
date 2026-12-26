@@ -3,16 +3,17 @@ const {readFile}=require('node:fs/promises');
 const {join,extname,basename}=require('node:path');
 const types={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.ttf':'font/ttf'};
 const allowed=new Map([['/',join(__dirname,'index.html')]]);
+allowed.set('/laiu.css',join(__dirname,'..','laiu.css'));
 for(const name of ['app.js','graph.js','data.js','atlas.css','network.css','network.js','layout.js','render.js'])allowed.set('/'+name,join(__dirname,name));
-for(const name of ['Laiu','LaiuHand','LaiuCompact','LaiuExtended',
-  'LaiuBloomNarrow-Regular','LaiuFlowNarrow-Regular','LaiuMonoNarrow-Regular']){
+for(const name of ['LaiuBloomNarrow-Regular','LaiuFlowNarrow-Regular','LaiuMonoNarrow-Regular']){
   const file='Письмо/'+name+'.ttf';
   allowed.set('/'+file,join(__dirname,'..',file));
 }
 const host='127.0.0.1', port=43819;
 async function serve(req,res){
   let file;
-  try{file=allowed.get(decodeURIComponent(req.url))}catch{}
+  // Only the Atlas document accepts a query string (e.g. ?lang=en).
+  try{file=allowed.get(req.url.startsWith('/?')?'/':decodeURIComponent(req.url))}catch{}
   if(!file || req.headers.host!==host+':'+req.socket.localPort || !['HEAD','GET'].includes(req.method)){
     res.writeHead(404);res.end();return;
   }

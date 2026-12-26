@@ -96,7 +96,8 @@ for (const w of words) {
   const e = entries[w], base = e.root || w;
   if (!family.has(base)) family.set(base, []);
   family.get(base).push(w);
-  index.set(w, [w, e.root, ...e.senses.map(s => s.gloss), e.usage?.meaning, e.usage?.text,
+  const meanings = [...e.senses.map(s => s.gloss), e.usage?.meaning, ...(e.talk || []).map(t => t.gloss)].filter(Boolean);
+  index.set(w, [w, e.root, ...meanings, ...meanings.map(s=>window.laiuTranslate(s)), e.usage?.text,
       ...(e.talk || []).flatMap(t => [t.code, t.gloss]),
       ...e.refs.flatMap(i => [rows[i].sid, rows[i].position])].join(" ").toLowerCase());
 }
@@ -104,6 +105,7 @@ function put(parent, tag, text="", cls="") {
   const el = document.createElement(tag);
   el.textContent = text;
   if (cls) el.className = cls;
+  if ((['b','h2'].includes(tag) && entries[text]) || tag==='blockquote' || cls==='jump') el.translate=false;
   parent.append(el);
   return el;
 }

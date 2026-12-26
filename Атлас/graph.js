@@ -1,7 +1,23 @@
-// IDs distinguish a spelling, a sound, a meaning, a written ligature and an affix.
+// IDs distinguish a spelling, a sound, a meaning, a repeated sign and an affix.
 const {words,sounds,shapes,affixes,ext,ipa,letters,lore,en} = window.LAIU;
 const nodes=new Map();
-const strokes={л:'Two lines meet in a lower loop.',р:'An open spiral curls inward like an unseen force.',т:'A straight top and tight lower curl suggest order.',к:'A diagonal rises into a loop.',с:'A diagonal links two layers of earth.',б:'An arch opens to the right, leaving space for air.',п:'A tall, narrow loop resembles a flame.',н:'A small loop flows into a wave.',в:'A shoot rises from a low loop.',м:'An open bowl suggests fullness.'};
+const printStrokes={
+  а:'A tall arch with a rounded top.',
+  э:'A wavy line crosses a vertical stroke.',
+  и:'Two strokes spread downward from a loop at the top.',
+  о:'The curve opens to the right.',
+  у:'A sharp point sits below a teardrop loop.',
+  п:'A sharp tip sits to the left of the loop. The right stroke descends to the baseline.',
+  б:'The curve opens to the left.',
+  т:'One corner on the left and another higher on the right. The strokes cross at the bottom.',
+  к:'Two diagonals meet in a loop on the right.',
+  в:'Two loops form a bow.',
+  с:'A curve joins two corners at the top. The strokes cross at the bottom.',
+  м:'One loop above the crossbar. The lower stroke runs along the baseline to the right.',
+  н:'A curve rises from the left loop to the right stem.',
+  р:'A loop closes below the arch.',
+  л:'A single vertical stroke joins the upper and lower loops.'
+};
 function make(id,kind,label,ru,english,glyph=''){
   if(nodes.has(id)||!ru||!english)throw Error('Missing or duplicate entry '+id);
   nodes.set(id,{id,kind,label,ru,english,glyph,edges:[],notes:[],usage:[]});
@@ -22,7 +38,7 @@ for(const [l,meaning] of Object.entries(sounds)){
   const a=meaning.split(/[·,]/)[0].trim(),b=en['@'+l].split(/[·,]/)[0].trim();
   make('!'+l,'image','',a,b);
   pair('@'+l,'!'+l,'image','symbol');
-  if(shapes[l])nodes.get('@'+l).notes.push(['Прежний рисунок Hand. '+shapes[l],'Earlier Hand design. '+strokes[l]]);
+  nodes.get('@'+l).notes.push(['Bloom Narrow · '+shapes[l],'Bloom Narrow · '+printStrokes[l]]);
   for(const count of [2,3]){
     const form=l.repeat(count);
     make('='+form,'repeat',form,count===2?'Одна дуга · два звука':'Две дуги · три звука',
@@ -41,11 +57,6 @@ for(const [s,r] of Object.entries(ext)){
   make('~'+s,'ipa',s,r.d,en['~'+s],s);
   if(r.letter)pair('~'+s,'@'+r.letter,'shape','extension');
   else for(const q of r.pair)pair('~'+s,phoneId(q),'part','joined');
-}
-const ties=['ки','ли','эм','вэ','лу'];
-for(const t of ties){
-  make('='+t,'tie',t,'Связка двух знаков','Two signs in one ligature',t);
-  for(const l of t)pair('='+t,'@'+l,'letter','tie');
 }
 for(const [w,r] of Object.entries(words)){
   const usage=nodes.get(w).usage;
@@ -83,10 +94,6 @@ for(const [w,r] of Object.entries(words)){
   for(const op of r.parts||[])if(affixes[op])pair(w,op,'operator','derived');
   const units=w.match(/(.)\1*/gu);
   for(const u of units)if(u.length>1)pair(w,'='+u,'repeat','contains');
-  for(let i=0;i<units.length-1;i++){
-    const t=units[i]+units[i+1];
-    if(ties.includes(t)){pair(w,'='+t,'tie','contains');i++}
-  }
 }
 // Only documented combinations have a semantic reading. Written substrings alone never create one.
 const readings=[
@@ -208,7 +215,7 @@ for(const w of Object.keys(words)){
 const layerFor={theme:'catalog',field:'sense',related:'sense',opposite:'sense',
   base:'form',operator:'form',standard:'form',component:'form',
   evokes:'image',image:'image',motif:'image',letter:'letter',
-  part:'script',shape:'script',repeat:'script',tie:'script',homograph:'role',
+  part:'script',shape:'script',repeat:'script',homograph:'role',
   length:'length',change:'change'};
 for(const e of edges){
   e.layer=layerFor[e.rel];
@@ -223,7 +230,7 @@ function route(from,to,meaningOnly=false,allowed=()=>true){
       const link=edges[e.key];
       if(!allowed(link))continue;
       if(meaningOnly&&(!['sense','form','image'].includes(link.layer)||
-         ['letter','repeat','tie'].includes(nodes.get(e.id).kind)||['letter','repeat','tie'].includes(nodes.get(here).kind)))continue;
+         ['letter','repeat'].includes(nodes.get(e.id).kind)||['letter','repeat'].includes(nodes.get(here).kind)))continue;
       seen.set(e.id,{from:here,rel:e.rel,key:e.key});queue.push(e.id);
     }
   }

@@ -5,9 +5,9 @@ from hashlib import sha256
 from offline import ROOT
 
 FACES = {
-    "BloomNarrow": ("Печатное", "6781b771cca171aa40283e4feec338fe981f919176e9221efb66fb6ed3c5336f"),
-    "FlowNarrow": ("Рукописное", "583da1f9b61fe8a6bea24fcc4e65bc76fb9263a0b4fb0a0de0feefcfc2bd0ed5"),
-    "MonoNarrow": ("Равный шаг", "c203150afa322f7936bcaf581cb14b00c4ebe45823346daee7887ab3d4339ba5"),
+    "BloomNarrow": ("Печатный", "6781b771cca171aa40283e4feec338fe981f919176e9221efb66fb6ed3c5336f"),
+    "FlowNarrow": ("Рукописный сжатый", "583da1f9b61fe8a6bea24fcc4e65bc76fb9263a0b4fb0a0de0feefcfc2bd0ed5"),
+    "MonoNarrow": ("Табличный", "c203150afa322f7936bcaf581cb14b00c4ebe45823346daee7887ab3d4339ba5"),
 }
 
 
@@ -39,5 +39,5 @@ def css(*families, folder=None):
 
 
 def selector():
-    items = "".join(f'<option value="{f}">{name} · {f[:-6]}</option>' for f, (name, _) in FACES.items())
+    items = "".join(f'<option value="{f}">{name} · {f[:-6]} Narrow</option>' for f, (name, _) in FACES.items())
     return f'<select id="scriptFace" aria-label="Начертание Laiu">{items}</select>'

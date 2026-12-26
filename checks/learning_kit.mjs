@@ -14,6 +14,64 @@ const files = new Set(Object.keys(manifest.sha256).map(name => resolve(root, nam
 const local = name => pathToFileURL(resolve(root, name)).href;
 const home = local('index.html');
 
+async function checkLanguages(browser) {
+  const pages = Array.from(files).filter(f => f.endsWith('.html'));
+  assert.equal(pages.length,14);
+  const context = await browser.newContext({offline:true,viewport:{width:320,height:740}});
+  const page = await context.newPage();
+  page.setDefaultTimeout(5000);
+  const problems = [];
+  page.on('pageerror', e => problems.push(e.message));
+  page.on('console', e => { if (e.type()==='error') problems.push(e.text().slice(0,200)); });
+  for (const file of pages) {
+    await page.goto(local(file)+'?lang=en');
+    await page.evaluate(() => document.fonts.ready);
+    const enTitle = await page.title();
+    assert.doesNotMatch(enTitle,/[А-Яа-я]/);
+    assert.equal(await page.locator('html').getAttribute('lang'),'en',file);
+    assert.equal(await page.innerText('#lang'),'RU');
+    assert.equal(await page.evaluate(()=>getComputedStyle(document.body).backgroundColor),'rgb(250, 248, 242)');
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),file);
+    if (local(file)!==home) {
+      const link = page.locator('.laiu-bar a,#kitHome');
+      assert.equal(await link.innerText(),'All sections',file);
+      assert.equal(await link.evaluate(a=>a.href),home+'?lang=en');
+    }
+    if (file.endsWith('Словарь.html')) {
+      await page.fill('#query','cloud');
+      assert.match(await page.innerText('#detail'),/PUD · trial/);
+      assert.match(await page.innerText('#detail'),/white cloud/i);
+    }
+    if (file.endsWith('Пересказ.html')) {
+      await page.fill('#answer','Я иду. My own words.');
+      await page.click('#sample button');
+      assert.doesNotMatch(await page.innerText('#gloss'),/[гджзйфхцчшщъыьюяё]/i);
+    }
+    await page.click('#lang');
+    assert.equal(await page.locator('html').getAttribute('lang'),'ru');
+    assert.notEqual(await page.title(),enTitle,file);
+    if (file.endsWith('Пересказ.html')) assert.equal(await page.inputValue('#answer'),'Я иду. My own words.');
+    await page.click('#lang');
+    assert.equal(await page.title(),enTitle);
+  }
+  await page.goto(home+'?lang=ru');
+  await assertWriting(page,'#tryFlow i','FlowNarrow');
+  await page.click('#tryFlow');
+  await assertWriting(page,'section > div:nth-child(2) span','FlowNarrow',5);
+  await page.click('#lang');
+  await page.click('.map');
+  await page.waitForSelector('#scale:not(:empty)');
+  assert.equal(await page.locator('html').getAttribute('lang'),'en');
+  await page.click('#handwriting');
+  await assertWriting(page,'#inspector .head .glyph','FlowNarrow');
+  await page.click('#kitHome');
+  await page.waitForURL(home+'?lang=en');
+  assert.equal(await page.innerText('#lang'),'RU');
+  assert.deepEqual(problems,[]);
+  await context.close();
+  console.log('RU ↔ EN · 14 страниц · 320 px · Flow Narrow на обложке и в Атласе');
+}
+
 async function retelling(page, open) {
   await open('Пересказ.html');
   await checkFaces(page,'#sample button');
@@ -197,6 +255,7 @@ async function expression(page, open) {
 
 const browser = await chromium.launch({channel:'chrome', headless:true, args:['--mute-audio']});
 try {
+  await checkLanguages(browser);
   for (const width of [1180, 360]) {
     const context = await browser.newContext({offline:true, viewport:{width, height:820}});
     const errors = [];
@@ -356,16 +415,18 @@ try {
     await names.close();
     await open('Атлас/index.html');
     await page.waitForSelector('#scale:not(:empty)');
-    await page.selectOption('#font','Compact');
-    await assertWriting(page,'#inspector .head .glyph','Compact');
+    assert.equal(await page.locator('#font option[value="Compact"]').count(),0);
+    await page.selectOption('#font','FlowNarrow');
+    await assertWriting(page,'#inspector .head .glyph','FlowNarrow');
     await page.reload();
-    assert.equal(await page.inputValue('#font'),'Compact');
+    assert.equal(await page.inputValue('#font'),'FlowNarrow');
     await page.fill('#find','би');
     await page.press('#find','Enter');
     assert.match(await page.textContent('#inspector .head'), /слышать|hear/i);
-    await page.click('#useBloom');
+    await page.selectOption('#font','BloomNarrow');
     assert.equal(await page.inputValue('#font'),'BloomNarrow');
-    assert(await page.isHidden('#useBloom'));
+    assert.deepEqual(await page.locator('#font option').evaluateAll(options=>options.map(o=>o.value)),
+      ['BloomNarrow','FlowNarrow','MonoNarrow']);
     await assertWriting(page,'#inspector .head .glyph','BloomNarrow');
     assert.match(await page.textContent('#inspector .head'), /слышать|hear/i);
     await open('Словарь.html');

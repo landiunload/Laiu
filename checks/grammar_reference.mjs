@@ -102,6 +102,46 @@ try {
       return bad;
     });
     assert.deepEqual(failures, []);
+    const examples = page.locator('.form,dt,q,mark');
+    const original = await examples.allTextContents();
+    const untranslated = await page.evaluate(() => {
+      const missing = new Set();
+      const check = s => {
+        if (/[а-яё]/i.test(s) && window.laiuTranslate(s) === s) missing.add(s.trim());
+      };
+      for (const el of document.querySelectorAll('title,body *')) {
+        if (el.closest('script,style,[translate=no],.form,dt,q,mark')) continue;
+        for (const child of el.childNodes) if (child.nodeType === 3) check(child.data);
+        for (const attr of ['aria-label','placeholder','title','data-tags']) {
+          if (el.hasAttribute(attr)) check(el.getAttribute(attr));
+        }
+      }
+      return [...missing];
+    });
+    assert.deepEqual(untranslated, []);
+    await page.click('#lang');
+    assert.equal(await page.title(), 'Laiu reference');
+    assert.equal(await page.innerText('#count'), '45 of 45');
+    assert.equal(await query.getAttribute('placeholder'), 'Rule, word or phrase');
+    assert.match(await page.textContent('#ability .check p'), /The second/);
+    assert.deepEqual(await examples.allTextContents(), original);
+    for (const term of ['ability','способность']) {
+      await query.fill(term);
+      assert.deepEqual(await visible(), ['ability','modal','timing']);
+      assert.equal(await page.innerText('#count'), '3 of 45');
+    }
+    await query.fill('и ли лип ки');
+    assert.deepEqual(await visible(), ['ability']);
+    await query.fill('nothing to match here');
+    assert.equal(await page.innerText('#empty h2'), 'No matches');
+    await page.click('#reset');
+    assert.ok(await fits());
+    await query.fill('negation');
+    assert((await visible()).includes('quantity'));
+    await page.click('#lang');
+    assert.equal(await page.title(), 'Справочник Laiu');
+    assert((await visible()).includes('quantity'));
+    assert.deepEqual(await examples.allTextContents(), original);
     assert.deepEqual(errors, []);
     console.log(width, 'px · поиск, фильтры, цитаты, переходы и ответы проверены');
     await page.close();

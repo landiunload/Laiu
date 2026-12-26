@@ -1,6 +1,7 @@
 (() => {
   const {read, speak, label} = window.exprReader;
   const $ = id => document.getElementById(id);
+  const local = text => window.laiuLocal?.(text) ?? text;
   const topics = ['Возвращение', 'Момент', 'Рядом с тобой', 'Опасность', 'Желание',
     'Событие', 'Точка обзора', 'Источник', 'Сила чувства', 'Сходство'];
   const roles = {
@@ -139,13 +140,14 @@
     el.className = 'node' + (node === root ? ' root' : node.parents.length > 1 ? ' shared' : '');
     el.style.width = width + 'px';
     const title = document.createElement('small');
-    title.textContent = '№ ' + node.id + ' · ' + roles[node.kind];
+    title.textContent = local('№ ' + node.id + ' · ' + roles[node.kind]);
     const content = document.createElement('span');
     content.className = 'speech';
+    content.translate = false;
     content.textContent = label(node);
     el.append(title, content);
     const edges = node.kids.map((n,i) => 'ветвь ' + (i+1) + (visible(n) ? ', вершина ' + n.id : ' скрыта'));
-    el.setAttribute('aria-label', [title.textContent, content.textContent, ...edges].join('. '));
+    el.setAttribute('aria-label', [title.textContent, content.textContent, ...edges.map(local)].join('. '));
     el.onfocus = el.onclick = () => inspect(node);
     el.onkeydown = event => {
       const delta = {ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[event.key];
@@ -316,5 +318,6 @@
     $('graphTitle').scrollIntoView({block:'start'});
   }
   window.addEventListener('resize', arrange);
+  window.addEventListener('laiu-language', arrange);
   if ($('script').checked) changeScript();
 })();

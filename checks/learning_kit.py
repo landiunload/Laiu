@@ -14,6 +14,7 @@ from zipfile import BadZipFile, ZipFile, ZipInfo, ZIP_DEFLATED
 import check_docs
 import expr_graph
 import grammar_reference
+import interface
 import lettering
 from offline import ROOT
 import pud_handout
@@ -27,10 +28,10 @@ STATIC = {
     "Атлас": "index.html atlas.css network.css app.js data.js graph.js layout.js network.js render.js",
     "Письмо": ("Проверка.html input_trials.js short_seams.js input_check.js input_short.js input_syntax.js input_dialogue.js "
                "input_roles.js input_numbers.js input_links.js input_relations.js input_restrict.js input_feelings.js "
-               "input_page.js Имена.html Имена.js Имена.svg Расширение.js Laiu.ttf LaiuHand.ttf Чтение.html reading_trial.js "
-               "LaiuCompact.ttf LaiuExtended.ttf Мысль.html expr-gallery.js expr-reader.js expr-board.js "
+               "input_page.js Имена.html Имена.js Имена.svg en.js LaiuHand.ttf Чтение.html reading_trial.js "
+               "Мысль.html expr-gallery.js expr-reader.js expr-board.js "
                + " ".join(map(lettering.filename, lettering.FACES))),
-    "Звучание": "Проба.html recording.js Выразительность.html expr-listening.js",
+    "Звучание": "en.js Проба.html recording.js Выразительность.html expr-listening.js",
     "Корпус": "pud-terms.tsv",
 }
 SYNTHETIC = "practices timing love dialogue invitation conditions modal-time group-time".split()
@@ -55,11 +56,22 @@ SOURCE = f"""Laiu · автор Вишно · проект https://github.com/la
 В «Репликах» собраны 117 новых фраз. Часть подсказок взята из словаря проб PUD.
 Английские предложения и тексты прежних пересказов в комплект не входят.
 Синтетические записи Laiu созданы с помощью eSpeak NG.
+
+Laiu by Vishno · https://github.com/landiunload/Laiu
+Typefaces by Vishno · Studio 1.331 · Bloom Narrow, Flow Narrow, Mono Narrow
+The translation trials, pud-terms.tsv glosses and the PUD index in the
+trial dictionary use UD English PUD r2.19 (Google, Universal Dependencies).
+Source · {ORIGINAL}
+Translation and adaptation for Laiu · CC BY-SA 3.0 · {LICENSE}
+In your own words contains trial translations of 1,000 messages.
+Short exchanges contains 117 new lines. Some hints use the PUD trial glossary.
+The original English sentences and earlier retellings are omitted.
+The synthetic Laiu recordings were generated with eSpeak NG.
 """
 
 
 def home(lessons, tasks, dialogues, recordings):
-    return f"""<!doctype html>
+    page = f"""<!doctype html>
 <html lang="ru"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -71,37 +83,65 @@ body{{margin:0 auto;padding:1.6rem 5% 3rem;max-width:62rem;background:#fffaf0;co
 font:1.05rem/1.53 system-ui,sans-serif}}
 header,footer{{font-size:.92rem}}
 header{{display:flex;justify-content:space-between;align-items:center;gap:.8rem;flex-wrap:wrap}}
-header b{{font:bold 2rem Georgia,serif}}
-header span{{text-align:right;margin-left:auto}}
+header{{font-size:.84rem;color:var(--gray)}}
 header samp{{font-size:1em;font-weight:600;user-select:all}}
 h1{{font:normal clamp(2rem,6vw,3.8rem)/1.07 Georgia,serif;margin:1.4rem 0 1rem}}
-section,nav{{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(18rem,100%),1fr));gap:1rem}}
-section{{margin:1rem 0;padding:1.2rem;background:#dcece3;border-radius:1rem}}
-section span{{display:block;font:3.65rem/1.84 var(--writing),serif;color:#184d43}}
+nav{{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(17rem,100%),1fr));gap:.8rem}}
+.intro,.primary{{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,5fr);gap:2rem;align-items:center}}
+.intro{{margin:2rem 0}}
+.intro h1{{font-size:clamp(2.6rem,6.65vw,4.6rem);letter-spacing:-.04em;margin:.45rem 0 .8rem}}
+.eyebrow{{font-size:.75rem;text-transform:uppercase;letter-spacing:.13em;color:var(--copper);font-weight:700;margin:0}}
+.sample{{font-size:.94rem;background:var(--card);border-radius:1.35rem;overflow:hidden;border:1px solid var(--line);box-shadow:0 10px 24px #204a3610}}
+.flow{{width:100%;text-align:left;font:600 .92rem/1.45 var(--sans);color:var(--copper);
+border:none;border-top:1px solid #e6d6c6;background:#fff2e7;padding:1rem 1.45rem;cursor:pointer;
+display:grid;grid-template-columns:1fr max-content;gap:0 .55rem;align-items:center}}
+html button.flow{{border-radius:0}}
+.flow:hover,:root:has(#scriptFace option[value="FlowNarrow"]:checked) .flow{{background:#ffe5cf}}
+.flow i{{font:normal clamp(1.7rem,5vw,2.4rem)/1.7 FlowNarrow;grid-column:1}}
+.flow b{{font-size:1.4rem;grid-row:1/3;grid-column:2}}
+.primary{{align-items:stretch;gap:.8rem;font-size:.95rem}}
+.primary a,nav a{{padding:1.05rem 1.3rem;border-radius:1rem;display:block;text-decoration:none}}
+.primary .map{{background:var(--mint)}}
+.primary strong,nav strong{{margin-bottom:.28rem}}
+nav a{{background:var(--card);font-size:.92rem}}
+main h2{{font:normal 2rem var(--display);margin:2rem 0 1rem}}
+@media(max-width:720px){{.intro,.primary{{grid-template-columns:minmax(0,1fr);gap:1rem}}.intro{{margin-top:1.2rem}}}}
+section{{display:grid;grid-template-columns:1fr 1fr;padding:1rem .7rem 1.4rem;text-align:center}}
+section span{{display:block;font:clamp(2.5rem,7vw,3.8rem)/1.7 var(--writing),serif;color:#184d43}}
 select{{font:inherit;max-width:100%;padding:.46rem .65rem;background:white;color:inherit;
 border:1px solid #799d8f;border-radius:.5rem;min-height:44px}}
 a{{color:#125548;text-underline-offset:.2em}}
 nav a,.start{{display:block;border-radius:.9rem;padding:1rem;text-decoration:none}}
 .start{{background:#155444;color:white}}
-nav a{{border:1px solid #8da49b}}
+nav a{{border:1px solid var(--line)}}
 a:hover,a:focus-visible{{outline:3px solid #b65828;outline-offset:2px}}
 strong{{display:block;font-size:1.2rem}}
 footer{{border-top:1px solid #8da49b;margin-top:1.2rem}}
 </style></head>
-<body><header><b>Laiu</b><span>Учебная проба · Шрифты Studio 1.331<br>
-Код комплекта <samp id="edition"></samp></span></header>
-<main><h1>Кто идёт?</h1>
+<body><header><span>Учебная проба · Шрифты Studio 1.331</span>
+<span>Код комплекта <samp id="edition"></samp></span></header>
+<main>
+<div class="intro">
+<div><p class="eyebrow">01 &nbsp; / &nbsp; Письмо и звучание</p>
+<h1>Кто идёт?</h1>
 <p>Прочти обе фразы вслух. Во второй продли первый звук на одну долю.
 Найди в письме Laiu дугу над первым знаком.</p>
-{lettering.selector()}
+{lettering.selector()}</div>
+<div class="sample">
 <section aria-label="Две фразы">
-<div><span aria-hidden="true">и ки.</span><b>и ки.</b> &nbsp; Я иду.</div>
-<div><span aria-hidden="true">ии ки.</span><b>ии ки.</b> &nbsp; Мы идём.</div>
+<div><span aria-hidden="true">и ки.</span><b translate="no">и ки.</b> &nbsp; Я иду.</div>
+<div><span aria-hidden="true">ии ки.</span><b translate="no">ии ки.</b> &nbsp; Мы идём.</div>
 </section>
+<button type="button" class="flow" id="tryFlow" onclick="document.getElementById('scriptFace').value='FlowNarrow'">
+<span>Рукописный сжатый · Flow Narrow</span>
+<i aria-hidden="true" translate="no">и ки. &nbsp; ии ки.</i><b aria-hidden="true">↗</b></button>
+</div></div>
+<div class="primary">
 <a class="start" href="Тетрадь.html"><strong>Открыть первый урок →</strong>
-В тетради {lessons} уроков, {tasks} заданий с ключами и {dialogues} разговоров.
-Начни с первого урока и сравни печать с рукописью.</a>
-<p>Чтобы вернуться сюда, нажми «Назад» в браузере или открой <b>index.html</b> в корне комплекта.</p>
+В тетради {lessons} уроков, {tasks} задания с ключами и {dialogues} разговоров.</a>
+<a class="map" href="Атлас/index.html"><strong>Открыть Атлас →</strong>
+Поищи «слышать» и «слушать». Сравни слова и их связи на карте.</a></div>
+<h2>Самостоятельная практика</h2>
 <nav aria-label="Самостоятельная практика">
 <a href="Тетрадь.html#dialogues"><strong>Проверить понимание</strong>
 Прочти обе реплики и ответь на вопрос. В ста разговорах можно поменяться ролями и увидеть перевод.</a>
@@ -109,8 +149,6 @@ footer{{border-top:1px solid #8da49b;margin-top:1.2rem}}
 Введи «и ли лип ки» и сравни два способа отрицания. Проверь себя, затем открой ответ.</a>
 <a href="Письмо/Проверка.html"><strong>Набрать фразу</strong>
 Введи «а ки эм?» и найди знак вопроса. Проверка охватывает часть грамматики.</a>
-<a href="Атлас/index.html"><strong>Открыть Атлас</strong>
-Поищи «слышать» и «слушать». Сравни слова и их связи на карте.</a>
 <a href="Письмо/Чтение.html"><strong>Различить долготу на письме</strong>
 Прочти 16 фраз в четырёх начертаниях. Выбери точную запись или отметь, где дугу трудно различить.</a>
 <a href="Звучание/Проба.html"><strong>Сравнить на слух</strong>
@@ -131,13 +169,14 @@ footer{{border-top:1px solid #8da49b;margin-top:1.2rem}}
 <a href="Звучание/Выразительность.html"><strong>Как звучит мысль</strong>
 Для этой пробы нужны ведущий и набор записей живого голоса. Открой «Ведущему · подготовка».</a>
 </nav></main><footer>
-<p>Для занятий достаточно распакованной папки. Внешние ссылки словаря и таблица МФА
+<p>Для занятий достаточно этой папки. Внешние ссылки словаря и таблица МФА
 требуют сети. Пробы PUD можно подключить вручную в проверке ввода,
 выбрав <b>Корпус/pud-terms.tsv</b>. Это экспериментальные толкования.</p>
 <p>Автор Laiu — Вишно. Синтез речи — eSpeak NG. Адаптация UD English PUD r2.19 ·
 Google, Universal Dependencies · CC BY-SA 3.0 · <a href="{CREDIT}">Источники и лицензия PUD</a>.</p>
 </footer></body></html>
 """
+    return interface.screen(page, "home")
 
 
 def public_file(name):
@@ -257,7 +296,9 @@ def expression(files):
     if files[page].count(link) != 1:
         raise ValueError("Изменилась ссылка на памятку EXPR")
     files[page] = files[page].replace(link, 'href="Ведущему.html"'.encode())
-    files["Звучание/Ведущему.html"] = expr_guide()
+    sheet = expr_guide().decode()
+    files["Звучание/Ведущему.html"] = interface.screen(sheet, "guide", kit=True).replace(
+        'data-home="index.html"', 'data-home="../index.html"', 1).encode()
 
 
 def dictionary(data=None):
@@ -294,7 +335,7 @@ def dictionary(data=None):
                not re.fullmatch(r"Корпус/dialogue-practice-back\.tsv:\d+", t.get("back", ""))
                for t in entry.get("talk", [])):
             raise ValueError("Лишние данные в указателе разговоров")
-    return trial_lexicon.render(data)
+    return trial_lexicon.render(data, kit=True)
 
 
 class References(HTMLParser):
@@ -350,20 +391,30 @@ def edition(hashes):
 def build():
     files = {f"{folder}/{item}": public_file(f"{folder}/{item}")
              for folder, names in STATIC.items() for item in names.split()}
+    for name in ("laiu.css", "laiu.js"):
+        files[name] = public_file(name)
+    for name, value in files.items():
+        if not name.endswith(".html"):
+            continue
+        if name == "Атлас/index.html":
+            link = '<a href="../index.html" id="kitHome"><span id="kitTitle">Все разделы</span></a>'
+            files[name] = value.replace(b'<div class="search">', link.encode() + b'<div class="search">', 1)
+        else:
+            files[name] = value.replace(b'<html ', b'<html data-home="../index.html" ', 1)
     count = listening(files)
     expression(files)
     content, data = study.build()
     if data.keys() != {"keys", "scenes", "words", "questions"}:
         raise ValueError("Изменился формат тетради")
-    files["Тетрадь.html"] = study.render(content, data).encode()
+    files["Тетрадь.html"] = study.render(content, data, kit=True).encode()
     files["Справочник.html"] = grammar_reference.render(kit=True).encode()
-    files["Пересказ.html"] = pud_handout.render(pud_handout.current()).encode()
+    files["Пересказ.html"] = pud_handout.render(pud_handout.current(), kit=True).encode()
     trial = trial_lexicon.build()
     files["Словарь.html"] = dictionary(trial).encode()
     entries, stock = trial["entries"], trial_usage.pud.inventory()
     cards = [c for _, _, c, *_ in trial_usage.read_usage(entries, stock) if c]
     hints = trial_usage.hints(cards, entries, stock)
-    files["Реплики.html"] = pud_handout.render(cards, hints=hints).encode()
+    files["Реплики.html"] = pud_handout.render(cards, hints=hints, kit=True).encode()
     files["index.html"] = home(content.count("<article "), len(data["keys"]),
                                len(data["scenes"]), count).encode()
     files[CREDIT] = SOURCE.encode("utf-8-sig")
@@ -439,6 +490,21 @@ def outside(path):
     return resolved
 
 
+def write_folder(root, files):
+    """Write only a new directory. No source tree or existing user file is overwritten."""
+    root = outside(root)
+    if any(not name or "\\" in name or ":" in name or name.startswith("/") or
+           any(part in {"", ".", ".."} for part in name.split("/")) for name in files):
+        raise ValueError("Недопустимый путь в комплекте")
+    root.mkdir()
+    for name, value in files.items():
+        dest = root / name
+        dest.parent.mkdir(exist_ok=True)
+        with dest.open("xb") as out:
+            out.write(value)
+    verify_folder(root, files)
+
+
 def run(*, target=None, source=None, unpack=None):
     if (target is None) == (source is None):
         raise ValueError("Укажите сборку или сверку")
@@ -464,19 +530,14 @@ def run(*, target=None, source=None, unpack=None):
         with target.open("xb") as out:
             out.write(payload)
     if unpack:
-        unpack.mkdir()
-        # Все байты проверены, для создания путей берём только имена из белого списка.
-        for name, value in files.items():
-            dest = unpack / name
-            dest.parent.mkdir(exist_ok=True)
-            with dest.open("xb") as out:
-                out.write(value)
+        write_folder(unpack, files)
     return len(files), len(payload), sha256(payload).hexdigest()
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     action = parser.add_mutually_exclusive_group(required=True)
+    action.add_argument("--folder", type=Path, help="собрать комплект сразу в новую папку")
     action.add_argument("--zip", type=Path, help="новый ZIP за пределами проекта")
     action.add_argument("--check", type=Path, help="сверить ZIP с этой редакцией источников")
     action.add_argument("--edition", action="store_true", help="показать код комплекта без записи файлов")
@@ -484,10 +545,13 @@ def main():
     parser.add_argument("--unpack", type=Path, help="распаковать после проверки в новую папку")
     args = parser.parse_args()
     try:
-        if args.edition or args.check_dir:
+        if args.edition or args.check_dir or args.folder:
             if args.unpack:
                 parser.error("Для распаковки укажите --zip или --check")
             files = build()
+            if args.folder:
+                write_folder(args.folder, files)
+                print(args.folder / "index.html")
             if args.check_dir:
                 verify_folder(args.check_dir, files)
                 print(f"Проверено файлов — {len(files)}. Код комплекта ", end="")

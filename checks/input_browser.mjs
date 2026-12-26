@@ -23,6 +23,11 @@ try {
     });
     page.setDefaultTimeout(5000);
     await page.goto(url);
+    const studio = ['Печатный · Bloom Narrow', 'Рукописный сжатый · Flow Narrow', 'Табличный · Mono Narrow'];
+    assert.deepEqual(await page.locator('#font option').allTextContents(), studio);
+    assert.equal(await page.locator('#archive').count(), 0);
+    assert.deepEqual(await page.evaluate(() => [...document.fonts].map(face => face.family)
+      .filter(f => ['Hand', 'Compact', 'Script'].includes(f))), []);
     const input = page.locator('#phrase');
     const words = await page.evaluate(() => Object.keys(window.LAIU.words));
     assert.equal(words.length, 830);
@@ -33,6 +38,27 @@ try {
     const syntax = () => page.innerText('#syntax');
     assert.equal(await title(), 'Сообщение');
     assert.match(await syntax(), /Вопрос внутри мысли/);
+    const initial = await input.inputValue();
+    await page.click('#lang');
+    assert.equal(await title(), 'Statement');
+    assert.match(await syntax(), /Question within a thought/);
+    assert.equal(await page.textContent('#count'), '830 Atlas forms');
+    assert.deepEqual(await page.evaluate(() => {
+      const {words, en} = window.LAIU;
+      return Object.keys(words).filter(word => !en[word] || window.laiuTranslate(words[word].d) !== en[word]);
+    }), []);
+    assert.equal(await page.textContent('#writing'), initial);
+    assert.equal(await page.innerText('#font option[value="FlowNarrow"]'), 'Narrow handwriting · Flow Narrow');
+    await input.fill('И тал вэл а эм?');
+    assert.match(await page.innerText('#items'), /hug/);
+    await input.fill('вэма');
+    assert.match(await page.innerText('#items'), /Trial · Doctor/);
+    await input.fill('‹Кто или что› «Вопрос»');
+    assert.equal(await page.textContent('#writing'), '‹Кто или что› «Вопрос»');
+    await page.click('#lang');
+    assert.equal(await input.inputValue(), '‹Кто или что› «Вопрос»');
+    await input.fill(initial);
+    assert.equal(await title(), 'Сообщение');
     for (const [phrase, label, selection, state] of [
       ['И ри ов лик эн  у.', 'С кем сравниваем', 'эн  у', 'ok'],
       ['куа тив эла куа там эла куа ти', 'Путь 3', 'куа ти', 'group'],
@@ -436,11 +462,8 @@ try {
       return (await client.send('CSS.getPlatformFontsForNode', {nodeId})).fonts;
     }
     assert.equal(await page.inputValue('#font'), 'BloomNarrow');
-    assert.deepEqual(await page.locator('#font option').allTextContents(), [
-      'BloomNarrow', 'FlowNarrow', 'MonoNarrow', 'Hand · ранее', 'Compact · связки', 'Script · эскиз',
-    ]);
     const quote = '‹Dáňa [daːna]› «киив [θɛʃ]»';
-    for (const font of ['BloomNarrow', 'FlowNarrow', 'MonoNarrow', 'Hand', 'Compact', 'Script']) {
+    for (const font of ['BloomNarrow', 'FlowNarrow', 'MonoNarrow']) {
       const sample = 'киив ' + quote;
       await input.fill(sample);
       if (font !== 'BloomNarrow') await page.selectOption('#font', font);
@@ -583,7 +606,7 @@ try {
     assert.deepEqual(errors, []);
     await page.close();
   }
-  console.log('Без сети, 1180 и 360 px, шесть шрифтов, клавиатура, вставки, 830 форм, роли, выделение и копирование через заглушку, отказы, TSV и отсутствие модулей.');
+  console.log('Без сети, 1180 и 360 px, три шрифта Studio, клавиатура, вставки, 830 форм, роли, выделение и копирование через заглушку, отказы, TSV и отсутствие модулей.');
 } finally {
   await browser.close();
 }

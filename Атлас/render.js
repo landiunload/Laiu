@@ -152,10 +152,10 @@ window.atlasRenderer=function(canvas,api){
       if(chosen||neighbor){
         ctx.fillStyle=p.color+(chosen?'44':'26');ctx.beginPath();ctx.arc(x,y,radius+(chosen?7:3),0,pi);ctx.fill();
       }
-      ctx.fillStyle=chosen?'#faffff':p.color;
+      ctx.fillStyle=chosen?'#fffefa':p.color;
       ctx.beginPath();ctx.arc(x,y,radius,0,pi);ctx.fill();
       if(chosen||neighbor){
-        ctx.strokeStyle=chosen?p.color:'#1e2738';ctx.lineWidth=chosen?2:1;ctx.stroke();
+        ctx.strokeStyle=chosen?p.color:'#fffefa';ctx.lineWidth=chosen?2:1;ctx.stroke();
       }
       if(chosen||local||k>1.3||neighbor&&rel>1.5||k>.62&&p.rank>0){
         candidates.push({p,x,y,radius,priority:(chosen?100:neighbor?20:0)+p.rank});
@@ -176,11 +176,11 @@ window.atlasRenderer=function(canvas,api){
       if(labels.some(r=>a<r.x+r.w+3&&a+width+3>r.x&&b<r.y+r.h+3&&b+height+3>r.y))return;
       const box={x:a,y:b,w:width,h:height};labels.push(box);
       ctx.beginPath();ctx.roundRect(a,b,width,height,6);
-      ctx.fillStyle='#0d1323ef';ctx.fill();
+      ctx.fillStyle='#fffefaef';ctx.fill();
       ctx.strokeStyle=color+(priority?'a0':'44');ctx.lineWidth=1;ctx.stroke();
       ctx.textBaseline='middle';ctx.fillStyle=color;
       if(glyph)ctx.fillText(glyph,a+7,y);
-      ctx.font=font;ctx.fillStyle=priority?'#f6f7ff':color;ctx.fillText(text,a+7+gw,y);
+      ctx.font=font;ctx.fillStyle=priority?'#163c34':color;ctx.fillText(text,a+7+gw,y);
       return box;
     }
     const font=document.getElementById('font').value;
@@ -191,7 +191,7 @@ window.atlasRenderer=function(canvas,api){
       const full=local&&scene.points.length<=24&&w>500||k>=3.4||priority>90&&!scene.pairs;
       const text=n.label||api.gloss(n);
       const glyph=full?n.glyph:'';
-      const face=n.kind==='ipa'?ipaFont:n.kind==='tie'?'Compact':font;
+      const face=n.kind==='ipa'?ipaFont:font;
       const offset=radius+(glyph?20:16);
       const bottom=x<258?h-64:h-16;
       let pos=caption(text,x,y+offset>bottom?y-offset:y+offset,p.color,priority>=20,glyph,face);
@@ -238,11 +238,11 @@ window.atlasRenderer=function(canvas,api){
       mini={left,top,s,x,y,right:w-20,bottom:h-20};
       const dx=v=>left+(v-x)*s,dy=v=>top+(v-y)*s;
       ctx.save();ctx.beginPath();ctx.roundRect(left-7,top-7,(a-x)*s+14,(b-y)*s+14,9);
-      ctx.fillStyle='#0c1220f5';ctx.fill();ctx.strokeStyle='#566080';ctx.lineWidth=1;ctx.stroke();ctx.clip();
-      ctx.fillStyle='#a7bce784';
+      ctx.fillStyle='#fffefaf5';ctx.fill();ctx.strokeStyle='#739485';ctx.lineWidth=1;ctx.stroke();ctx.clip();
+      ctx.fillStyle='#73948584';
       for(const p of scene.points)ctx.fillRect(dx(p.x),dy(p.y),1.2,1.2);
       const topLeft=here(0,0);
-      ctx.strokeStyle='#aaf6de';ctx.strokeRect(dx(topLeft[0]),dy(topLeft[1]),w*s/k,h*s/k);
+      ctx.strokeStyle='#145b49';ctx.strokeRect(dx(topLeft[0]),dy(topLeft[1]),w*s/k,h*s/k);
       if(pivot){ctx.fillStyle='#fff';ctx.fillRect(dx(pivot.x)-2,dy(pivot.y)-2,4,4)}
       ctx.restore();
     }

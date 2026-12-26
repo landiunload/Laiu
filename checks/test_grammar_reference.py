@@ -111,6 +111,21 @@ class GrammarReferenceTest(unittest.TestCase):
         for key in ("experiment-only", "experiment-feelings"):
             self.assertIn(f'id="{key}" data-status="trial"', self.page)
 
+    def test_english_covers_every_example_gloss_and_topic(self):
+        labels = guide.interface.english("grammar_reference")
+        for chapter, topics in guide.CHAPTERS:
+            for topic in topics:
+                sources = [chapter, topic.title, topic.rule, topic.question, topic.answer,
+                           topic.tags, "↑ " + topic.title, topic.source + " · цитаты"]
+                for quote, translation, gloss in self.data[topic.key]:
+                    sources.extend([translation, quote.heading + " · строка {0}"])
+                    sources.extend(label for _, label in gloss)
+                for source in sources:
+                    self.assertRegex(labels[" ".join(source.split())], r"[A-Za-z]", topic.key)
+        for source, translation in labels.items():
+            self.assertEqual(sorted(re.findall(r"\{\d+\}", source)),
+                             sorted(re.findall(r"\{\d+\}", translation)), source)
+
     def test_unique_fragments_and_in_page_paths(self):
         ids = set(self.audit.ids)
         self.assertEqual(len(ids), len(self.audit.ids))

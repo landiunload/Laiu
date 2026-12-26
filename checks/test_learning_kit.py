@@ -44,7 +44,7 @@ class LearningKit(unittest.TestCase):
         self.assertEqual({name for name in self.files if name.startswith("Корпус/")},
                          {kit.CREDIT, "Корпус/pud-terms.tsv"})
         self.assertEqual({name for name in self.files if name.startswith("Звучание/")},
-                         {"Звучание/Проба.html", "Звучание/recording.js", "Звучание/Выразительность.html",
+                         {"Звучание/en.js", "Звучание/Проба.html", "Звучание/recording.js", "Звучание/Выразительность.html",
                           "Звучание/Ведущему.html", "Звучание/expr-listening.js", "Звучание/expr-cards.js",
                           "Звучание/expr-edges.js", "Звучание/expr-cuts.js", "Звучание/expr-length.js",
                           "Звучание/expr-speech.js", "Звучание/expr-roles.js", "Звучание/expr-continuation.js",
@@ -55,7 +55,7 @@ class LearningKit(unittest.TestCase):
         self.assertEqual(len(self.files), 78)
         self.assertIn("Письмо/Имена.svg", self.files)
         self.assertIn("Studio 1.331", self.files["index.html"].decode())
-        self.assertEqual(self.files["Пересказ.html"], kit.pud_handout.render(kit.pud_handout.current()).encode())
+        self.assertEqual(self.files["Пересказ.html"], kit.pud_handout.render(kit.pud_handout.current(), kit=True).encode())
         for font in kit.lettering.FACES:
             path = "Письмо/" + kit.lettering.filename(font)
             self.assertEqual(self.files[path], kit.lettering.content(font))
@@ -136,7 +136,10 @@ class LearningKit(unittest.TestCase):
                        "Детали разговора", "25 фраз", "Не договаривайте её", "Путь и речь", "12 фраз",
                        "Начало разговора", "15 фраз"):
             self.assertIn(phrase, guide)
-        for other in ("[[", ".md", "https:", "<script", "Границы смысла</h2>"):
+        self.assertEqual(guide.count("<script"), 1)
+        self.assertIn(kit.interface.read("laiu.js") + "</script>", guide)
+        self.assertNotIn("<script", kit.expr_guide().decode())
+        for other in ("[[", ".md", "https:", "Границы смысла</h2>"):
             self.assertNotIn(other, guide)
         with patch.object(kit.check_docs, "read_trial_script", return_value=[{"attempt": "x"}]):
             with self.assertRaises(ValueError):
@@ -195,6 +198,53 @@ class LearningKit(unittest.TestCase):
             self.assertEqual(answers.read_bytes(), b"private")
             self.assertEqual(old_page.read_bytes(), b"previous")
             self.assertFalse(absent.exists())
+
+    def test_folder_without_packaging(self):
+        with TemporaryDirectory() as work, patch.object(kit, "pack", side_effect=AssertionError):
+            root = Path(work) / "Laiu"
+            kit.write_folder(root, self.files)
+            self.assertEqual(list(Path(work).iterdir()), [root])
+            self.assertEqual({p.relative_to(root).as_posix(): p.read_bytes()
+                              for p in root.rglob("*") if p.is_file()}, self.files)
+            for other in (root, kit.ROOT / "проба"):
+                with self.assertRaises(ValueError):
+                    kit.write_folder(other, self.files)
+            for name in ("../outside", "/absolute", "sub/../file", "C:/file", "path\\file"):
+                with self.subTest(name=name), self.assertRaises(ValueError):
+                    kit.write_folder(Path(work) / "bad", {name: b""})
+                self.assertFalse((Path(work) / "bad").exists())
+
+    def test_bilingual_screens_and_glosses(self):
+        screens = {name: data.decode() for name, data in self.files.items() if name.endswith(".html")}
+        self.assertEqual(len(screens), 14)
+        for name, page in screens.items():
+            with self.subTest(name=name):
+                if name == "Атлас/index.html":
+                    self.assertIn('id="kitHome"', page)
+                    self.assertIn('id="handwriting"', page)
+                    self.assertNotIn('value="Compact"', page)
+                elif name != "index.html":
+                    self.assertIn('data-home="', page)
+                if 'src="../laiu.js"' in page:
+                    self.assertIn('href="../laiu.css"', page)
+                    self.assertIn('src="en.js"', page)
+                elif name != "Атлас/index.html":
+                    self.assertIn(kit.interface.read("laiu.js"), page)
+                    self.assertIn(kit.interface.read("laiu.css"), page)
+        terms = kit.interface.lexicon()
+        data = kit.trial_lexicon.build()
+        for entry in data["entries"].values():
+            for sense in entry["senses"]:
+                self.assertTrue(terms.get(sense["gloss"]), sense["gloss"])
+            example = entry.get("usage", {})
+            for key in ("meaning", "note"):
+                if key in example:
+                    self.assertTrue(terms.get(example[key]), example[key])
+        for label in data["labels"].values():
+            self.assertTrue(terms.get(label), label)
+        for name in ("Пересказ.html", "Реплики.html"):
+            self.assertNotIn("Замысел ·", screens[name])
+            self.assertNotIn("Intended meaning", screens[name])
 
     def test_roundtrip_new_files_only(self):
         with TemporaryDirectory() as folder:

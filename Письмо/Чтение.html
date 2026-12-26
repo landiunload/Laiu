@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ru">
+<html lang="ru" data-reader="Чтение">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -45,6 +45,9 @@ body{padding-top:.8rem}.panel{padding:.75rem;margin:.85rem 0}#prompt{font-size:3
 #test{margin-top:1rem}th,td{font-size:.83rem}#unknown{margin:.75rem auto}}
 </style>
 <script defer src="reading_trial.js"></script>
+<link rel="stylesheet" href="../laiu.css">
+<script defer src="en.js"></script>
+<script defer src="../laiu.js"></script>
 </head>
 <body>
 <header><b>Laiu</b><span>Проба чтения</span></header>
@@ -55,7 +58,8 @@ body{padding-top:.8rem}.panel{padding:.75rem;margin:.85rem 0}#prompt{font-size:3
 <div class="panel"><div class="sub">Пример · не входит в зачёт</div>
 <div class="example" lang="und">ну&nbsp;&nbsp;&nbsp;нуу</div>
 <div>ну · луна &nbsp;&nbsp; нуу · ночью</div></div>
-<p>Будет 16 фраз в четырёх начертаниях. Не спеши. Держи масштаб и размер окна постоянными. Ответы и время выбора видны в конце.</p>
+<p>В пробе 16 фраз. Сравним три современных начертания и одно контрольное. Названия шрифтов, ответы и время выбора появятся в конце.</p>
+<p>Не спеши. Держи масштаб и размер окна постоянными.</p>
 <div class="row"><label>Набор <select id="plan" aria-label="Номер набора"></select></label>
 <button class="primary" id="start" disabled>Начать пробу</button></div>
 <p id="status" role="status">Проверяем шрифты…</p>
@@ -64,14 +68,15 @@ body{padding-top:.8rem}.panel{padding:.75rem;margin:.85rem 0}#prompt{font-size:3
 <section hidden id="test" aria-label="Выбор записи">
 <div class="row"><span class="sub" id="step" aria-live="polite"></span><span id="notice"></span></div>
 <progress max="16" value="0" aria-label="Отвечено"></progress>
-<div class="panel"><div id="prompt" lang="und" tabindex="-1"></div></div>
-<div id="options"><button id="L"></button><button id="R"></button></div>
+<div class="panel"><div id="prompt" lang="und" tabindex="-1" translate="no"></div></div>
+<div id="options" translate="no"><button id="L"></button><button id="R"></button></div>
 <button id="unknown">Не различаю</button>
 </section>
 <section hidden id="result">
 <h2 id="score" tabindex="-1"></h2>
 <table><thead><tr><th>Шрифт</th><th>Верно</th><th>Ошибки</th><th>Неясно</th><th>Пауза</th></tr></thead>
 <tbody></tbody></table>
+<p>Bloom, Flow и Mono входят в серию Narrow. Hand — контрольное начертание для сравнения.</p>
 <p id="context"></p>
 <p>По одной пробе нельзя выбрать самый удобный шрифт. Время включает сравнение вариантов и нажатие. Прерванные задания исключены.</p>
 <div class="row"><a id="save" download>Сохранить ответы · TSV</a>

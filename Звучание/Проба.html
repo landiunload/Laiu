@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ru">
+<html lang="ru" data-reader="Проба">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -8,35 +8,39 @@
     :root { color-scheme: light; font: 17px/1.55 system-ui, sans-serif; color: #292330; background: #f7f1e8; }
     * { box-sizing: border-box; }
     body { margin: 0; padding: clamp(16px, 5vw, 64px); }
-    main { max-width: 660px; margin: 0 auto; padding: clamp(18px, 5vw, 44px); border: 1px solid #dcc8c0; border-radius: 24px; background: #fffaf4; }
+    main { max-width: 660px; margin: 0 auto; padding: clamp(18px, 5vw, 44px); border: 1px solid #cddad1; border-radius: 24px; background: #fffefa; }
     h1 { margin: 0; font: 600 clamp(32px, 8vw, 51px)/1.1 Georgia, serif; }
     h2 { margin: 0 0 12px; font-size: 1.3rem; }
     p { margin: 0 0 18px; }
-    header { border-bottom: 1px solid #dcc8c0; margin-bottom: 26px; padding-bottom: 19px; }
-    header p { margin: 7px 0 0; color: #615469; }
-    button, select { font: inherit; border: 1px solid #8b6d82; border-radius: 12px; padding: 10px 15px; min-height: 46px; background: #fffaf4; color: inherit; }
+    header { border-bottom: 1px solid #cddad1; margin-bottom: 26px; padding-bottom: 19px; }
+    header p { margin: 7px 0 0; color: #536c63; }
+    button, select { font: inherit; border: 1px solid #89a59a; border-radius: 12px; padding: 10px 15px; min-height: 46px; background: #fffefa; color: inherit; }
     button { cursor: pointer; }
-    button.primary { background: #583c50; color: white; }
-    button:hover:enabled { box-shadow: inset 0 0 0 2px #8b6d82; }
+    button.primary { background: #145b49; color: white; }
+    button:hover:enabled { box-shadow: inset 0 0 0 2px #89a59a; }
     button:disabled, select:disabled { opacity: .55; cursor: default; }
-    :focus-visible { outline: 3px solid #8b4e77; outline-offset: 3px; }
-    a { color: #583c50; text-underline-offset: .17em; }
+    :focus-visible { outline: 3px solid #a34829; outline-offset: 3px; }
+    a { color: #145b49; text-underline-offset: .17em; }
     nav { display: flex; flex-wrap: wrap; column-gap: 18px; row-gap: 8px; }
     .actions, .answer-options, .ratings { display: flex; flex-wrap: wrap; gap: 12px; margin: 16px 0; }
     .answer-options > button { flex: 1 1 160px; text-align: left; }
-    .ratings fieldset { flex: 1 1 175px; min-width: 0; border: 1px solid #dcc8c0; border-radius: 14px; margin: 0; padding: 12px; }
+    .ratings fieldset { flex: 1 1 175px; min-width: 0; border: 1px solid #cddad1; border-radius: 14px; margin: 0; padding: 12px; }
     .ratings label { display: block; margin-top: 10px; }
     .ratings select { display: block; width: 100%; margin-top: 7px; }
-    progress { display: block; width: 100%; accent-color: #745170; margin: 9px 0 22px; }
+    progress { display: block; width: 100%; accent-color: #145b49; margin: 9px 0 22px; }
     .prompt { margin: 0 0 18px; font: 600 clamp(25px, 6vw, 38px)/1.25 Georgia, serif; }
     audio[controls] { width: 100%; }
-    .muted { color: #615469; font-size: .9rem; }
+    .muted { color: #536c63; font-size: .9rem; }
     #message { color: #8a3744; }
     table { width: 100%; border-collapse: collapse; margin: 16px 0; text-align: left; }
-    th, td { border-bottom: 1px solid #dcc8c0; padding: 7px 5px; vertical-align: top; }
+    th, td { border-bottom: 1px solid #cddad1; padding: 7px 5px; vertical-align: top; }
     [hidden] { display: none !important; }
+    :root:not(:lang(en)) .en-trial { display: none }
   </style>
   <script src="recording.js" defer></script>
+<link rel="stylesheet" href="../laiu.css">
+<script defer src="en.js"></script>
+<script defer src="../laiu.js"></script>
 </head>
 <body>
   <main>
@@ -44,6 +48,7 @@
       <h1>Проба на слух</h1>
       <p id="studyTitle">Звучание Laiu</p>
     </header>
+    <p class="en-trial muted" lang="en" translate="no">English practice trial. Keep EN results separate from the Russian study.</p>
     <section id="intro">
       <p id="about">Подготавливаются записи.</p>
       <p id="instructions">Сначала выберите услышанные фразы. Затем прослушайте несколько пар и оцените мягкость и приятность каждой записи.</p>
@@ -302,7 +307,14 @@
       nextFamiliarization();
     };
 
+    let englishTrial = false;
+    window.addEventListener('laiu-language', event => {
+      if (attempt && !result && event.detail === 'en') englishTrial = true;
+    });
+
     function start() {
+      result = undefined;
+      englishTrial = document.documentElement.lang === 'en';
       attempt = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte =>
         byte.toString(16).padStart(2, '0')).join('');
       familiarizationItems = shuffle(makeFamiliarizationItems());
@@ -462,7 +474,7 @@
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
 
-    $('save').onclick = () => downloadJson(result, `laiu-listening-results${suffix}.json`);
+    $('save').onclick = () => downloadJson(result, (englishTrial ? 'EN-' : '') + `laiu-listening-results${suffix}.json`);
 
     $('restart').onclick = start;
     $('start').onclick = start;

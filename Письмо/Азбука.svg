@@ -1,9 +1,13 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="720" height="840" viewBox="0 0 720 840" role="img" aria-labelledby="title">
-<title id="title">Буквы Laiu · печать, рукопись и долгота</title>
+<svg xmlns="http://www.w3.org/2000/svg" id="en" width="720" height="840" viewBox="0 0 720 840" role="img" aria-labelledby="title">
+<title id="title">Буквы Laiu · печать, рукопись и долгота / Laiu letters · print, handwriting and length</title>
 <rect width="720" height="840" rx="18" fill="#faf7ed"/>
-<text x="360" y="48" text-anchor="middle" fill="#153a34" font-family="Arial,sans-serif" font-size="32">Письмо Laiu</text>
-<text x="242" y="89" text-anchor="middle" fill="#11584b" font-family="Arial,sans-serif" font-size="25">Печать</text>
-<text x="476" y="89" text-anchor="middle" fill="#9d462d" font-family="Arial,sans-serif" font-size="25">Рукопись</text>
+<style>.en,#en:target .ru{display:none}#en:target .en{display:inline}</style>
+<text class="ru" x="360" y="48" text-anchor="middle" fill="#153a34" font-family="Arial,sans-serif" font-size="32">Письмо Laiu</text>
+<text class="en" x="360" y="48" text-anchor="middle" fill="#153a34" font-family="Arial,sans-serif" font-size="32">Laiu script</text>
+<text class="ru" x="242" y="89" text-anchor="middle" fill="#11584b" font-family="Arial,sans-serif" font-size="25">Печатный</text>
+<text class="en" x="242" y="89" text-anchor="middle" fill="#11584b" font-family="Arial,sans-serif" font-size="25">Print</text>
+<text class="ru" x="476" y="89" text-anchor="middle" fill="#9d462d" font-family="Arial,sans-serif" font-size="25">Рукописный сжатый</text>
+<text class="en" x="476" y="89" text-anchor="middle" fill="#9d462d" font-family="Arial,sans-serif" font-size="25">Narrow handwriting</text>
 <rect x="25" y="113" width="126" height="135" rx="12" fill="#ffffff"/>
 <text x="88" y="147" text-anchor="middle" fill="#395f55" font-family="Arial,sans-serif" font-size="29">а</text>
 <g fill="#11584b" transform="translate(59 212) scale(0.059 -0.059) translate(-245.0 0)"><title>а</title>
@@ -124,7 +128,8 @@
 <g fill="#9d462d" transform="translate(661 502) scale(0.059 -0.059) translate(-291.0 0)"><title>л</title>
 <path transform="translate(0 0)" d="M29 94Q33 98 37 102Q44 109 53 120Q59 127 70 140V141L87 162L104 182Q181 276 234 344L237 366L243 424L250 482L257 540L264 597Q269 627 273 654Q278 684 282 712Q288 740 293 768Q299 798 306 824Q314 857 321 881Q331 915 343 940Q358 973 378 994Q403 1021 432 1029Q444 1032 455 1032Q476 1032 496 1021Q524 1006 543 973Q558 945 565 908Q570 878 570 842Q569 813 565 780Q562 761 558 745Q552 724 541 697Q510 623 457 538Q404 453 309 331Q303 323 296 315L294 300L288 242L282 184L275 125L268 67L265 43Q265 41 265 38Q265 35 264 32L261 8L252 -50L250 -66L243 -108Q237 -143 233 -167Q226 -204 219 -230Q208 -267 192 -292Q171 -326 143 -338Q129 -344 114 -344Q112 -344 109 -344Q92 -343 76 -334Q48 -318 31 -281Q17 -251 13 -212Q10 -178 15 -141Q20 -107 31 -76Q43 -45 61 -20Q79 6 102 25Q124 43 150 56Q173 67 200 73Q202 73 204 74V76L211 134L218 192L221 221Q189 182 152 136L135 116L118 95V94Q107 81 101 73Q91 61 82 52Q77 46 72 41Q69 39 67 37Q64 36 61 34Q58 33 55 33Q53 33 50 33Q49 33 48 33Q45 33 42 34Q39 35 36 36Q33 38 31 40Q28 42 26 44Q24 47 23 50Q21 53 20 56Q19 60 18 63Q18 66 18 70Q18 73 19 77Q20 80 21 83Q23 86 25 89Q27 92 29 94ZM310 443Q367 520 404 578Q454 657 482 726Q492 748 496 765Q499 776 501 791Q505 819 505 844Q506 872 502 895Q497 919 488 936Q479 952 467 958Q461 962 454 962Q451 962 447 961Q435 958 423 945Q411 931 400 908Q391 888 382 859Q375 837 368 807Q362 781 356 753Q351 726 346 698Q341 672 336 643Q332 616 328 586L321 530L314 473ZM194 -1Q185 -4 176 -8Q157 -17 141 -30Q125 -44 112 -62Q99 -81 91 -103Q82 -126 78 -152Q75 -179 77 -204Q80 -231 88 -249Q96 -266 106 -272Q110 -274 114 -274Q117 -274 119 -273Q129 -269 139 -253Q149 -237 157 -208Q164 -187 170 -153Q174 -130 180 -96L186 -55L189 -39Z"/>
 </g>
-<text x="360" y="594" text-anchor="middle" fill="#395f55" font-family="Arial,sans-serif" font-size="26">Один звук · одна дуга · две дуги</text>
+<text class="ru" x="360" y="594" text-anchor="middle" fill="#395f55" font-family="Arial,sans-serif" font-size="26">Один звук · одна дуга · две дуги</text>
+<text class="en" x="360" y="594" text-anchor="middle" fill="#395f55" font-family="Arial,sans-serif" font-size="26">One sound · one arc · two arcs</text>
 <g fill="#11584b" transform="translate(88 678) scale(0.054 -0.054) translate(-304.0 0)"><title>и</title>
 <path transform="translate(0 0)" d="M41 54Q73 86 88 102Q113 128 131 150Q152 177 190 234L204 255Q225 287 263 341Q242 371 231 390Q206 430 195 465Q182 506 183 547Q184 589 199 621Q215 653 245 671Q272 688 304 688Q336 688 363 671Q393 653 409 621Q424 589 425 547Q426 506 413 465Q402 430 377 390Q366 371 345 341Q383 287 404 255L418 234Q456 177 477 150Q495 128 520 102Q535 86 567 54Q568 53 569 51Q570 50 570 48Q570 47 569 45Q569 44 568 42L534 3Q533 2 532 1Q530 0 529 0Q527 0 526 1Q525 1 524 2Q491 35 475 52Q448 80 429 104Q405 133 366 193L352 214Q334 241 304 284Q274 241 256 214L242 193Q203 133 179 104Q160 80 133 52Q117 35 84 2Q83 1 82 1Q81 0 79 0Q78 0 76 1Q75 2 74 3L40 42Q39 44 39 45Q38 47 38 48Q38 50 39 51Q40 53 41 54ZM304 399Q316 417 324 428Q344 462 353 488Q362 517 361 545Q360 571 352 588Q345 602 332 610Q319 618 304 618Q289 618 276 610Q263 602 256 588Q248 571 247 545Q246 517 255 488Q264 462 284 428Q292 417 304 399Z"/>
 </g>

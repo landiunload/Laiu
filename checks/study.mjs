@@ -8,6 +8,134 @@ import {checkFaces} from './lettering.mjs';
 const {chromium} = createRequire(import.meta.url)(process.env.PLAYWRIGHT_CORE || 'playwright-core');
 if (!process.argv[2]) throw Error('Укажите путь к тетради');
 const url = pathToFileURL(resolve(process.argv[2])).href;
+
+async function alphabet(page) {
+  return page.locator('#l1 img').evaluate(async image => {
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = image.naturalWidth;
+    const crop = (top,height) => {
+      canvas.height = height;
+      canvas.getContext('2d').drawImage(image,0,-top);
+      return canvas.toDataURL();
+    };
+    return {heading:crop(0,103),letters:crop(113,425),fragment:new URL(image.src).hash};
+  });
+}
+
+async function checkEnglish(page) {
+  const examples = page.locator('article code');
+  const original = await examples.allTextContents();
+  const russian = await alphabet(page);
+  assert.equal(russian.fragment,'');
+  await page.fill('#a9в','и роки лу.');
+  await page.click('#lang');
+  assert.equal(await page.title(),'Laiu Workbook');
+  const english = await alphabet(page);
+  assert.equal(english.fragment,'#en');
+  assert.ok(english.heading !== russian.heading, 'The alphabet headings must switch languages');
+  assert.ok(english.letters === russian.letters, 'The fifteen letter forms must stay the same');
+  assert.equal(await page.inputValue('#a9в'),'и роки лу.');
+  assert.deepEqual(await examples.allTextContents(),original);
+  assert.ok((await page.locator('#l1 code').allTextContents()).includes('к'));
+  assert.match(await page.textContent('#l3'),/And и ли ролу ки лу эм\? can be shortened/);
+  assert.doesNotMatch(await page.textContent('#l3'),/`/);
+  assert.equal(await page.getAttribute('#meaning','placeholder'),'Try “hear”');
+  const report = await page.evaluate(async () => {
+    const $ = id => document.getElementById(id);
+    const {keys,scenes,questions,words} = JSON.parse($('data').textContent);
+    const check = (condition,label) => { if (!condition) throw Error(label); };
+    const translation = source => {
+      const english = window.laiuTranslate(source);
+      check(english !== source && /[a-z]/i.test(english),source);
+      return english;
+    };
+    const fit = () => check(document.documentElement.scrollWidth <= innerWidth,'Overflow');
+    const tab = id => document.querySelector('[aria-controls="'+id+'"]').click();
+    tab('book');
+    // Keep individual Laiu letters, forms and phonetic examples in Cyrillic.
+    // A Russian paragraph or an untranslated exercise prompt is a regression.
+    const walker = document.createTreeWalker($('book'),NodeFilter.SHOW_TEXT);
+    for (let text=walker.nextNode();text;text=walker.nextNode()) {
+      if (!text.parentElement.closest('code,[translate=no]') && /[гдёжзйфхцчшщъыьюя]/i.test(text.data))
+        check(/[a-z]/i.test(text.data),text.data);
+    }
+    for (const [label,[wanted,meaning]] of Object.entries(keys)) {
+      $('lesson').selectedIndex = Number(label.slice(0,-1))-1;
+      $('lesson').dispatchEvent(new Event('change'));
+      const form = $('q'+label), output = form.querySelector('output');
+      form.querySelector('.key').click();
+      await Promise.resolve();
+      check(output.textContent===wanted+' — '+translation(meaning),label+' key');
+      $('a'+label).value = wanted;
+      form.requestSubmit();
+      await Promise.resolve();
+      check(output.textContent==='Match · '+translation(meaning),label+' answer');
+      fit();
+    }
+    tab('play');
+    for (const [i,scene] of scenes.entries()) {
+      $('scene').value=i+1;
+      const role = async value => {
+        $('role').value=value;
+        $('role').dispatchEvent(new Event('change'));
+        await Promise.resolve();
+        fit();
+      };
+      await role('2');
+      for (const [j,[line,meaning,trial,note]] of scene.entries()) {
+        const turn = $('turns').children[j];
+        check(turn.querySelector('code').textContent===line,'line '+i);
+        check(turn.querySelector('p').textContent==='Meaning · '+translation(meaning),'turn '+i);
+        if (trial) check(turn.querySelector('.tag').textContent==='Trial form · awaiting review','trial '+i);
+        if (note) check(turn.querySelector('aside').textContent===translation(note),'note '+i);
+      }
+      await role('3');
+      const [task,correct,other,why] = questions[i].map(translation);
+      const buttons = [...$('options').querySelectorAll('button')];
+      check($('task').textContent===task && correct!==other,'question '+i);
+      check(buttons.some(b=>b.textContent===other),'alternative '+i);
+      buttons.find(b=>b.textContent===correct).click();
+      await Promise.resolve();
+      check($('debrief').textContent.includes(why) &&
+        scene.every(t=>$('debrief').textContent.includes(translation(t[1]))),'feedback '+i);
+      fit();
+    }
+    tab('dict');
+    $('scope').selectedIndex=2;
+    $('scope').dispatchEvent(new Event('change'));
+    for (let i=0;i<Object.keys(words).length && !$('more').hidden;i+=24) $('more').click();
+    await Promise.resolve();
+    const entries = [...$('results').children];
+    check(entries.length===Object.keys(words).length,'dictionary length');
+    for (const entry of entries) {
+      const word = entry.querySelector('code').textContent;
+      const [meaning,group,base,detail] = words[word];
+      check(entry.querySelector('span').textContent===translation(meaning),word);
+      check(entry.querySelector('small').textContent.startsWith(translation(group)),group);
+      if (base) check(entry.querySelector('[translate=no]').textContent===base,base);
+      if (detail) {
+        const explanation = entry.querySelector('small').lastElementChild.textContent;
+        const lettersOnly = /^[аэиоупбтквсмнрл +]+$/.test(detail);
+        check(explanation===(lettersOnly?detail:translation(detail)),detail);
+      }
+    }
+    return [$('score').textContent,$('progress').textContent,$('found').textContent];
+  });
+  assert.deepEqual(report,['Matches · 32 of 32','Completed 100 of 100 · Correct 100 · Unsure 0','Showing 851 of 851']);
+  for (const term of ['hear','Слышать']) {
+    await page.fill('#meaning',term);
+    assert.ok((await page.locator('#results code').allTextContents()).includes('би'));
+  }
+  await page.click('#lang');
+  assert.equal(await page.title(),'Тетрадь Laiu');
+  assert.ok((await alphabet(page)).heading === russian.heading);
+  assert.equal(await page.inputValue('#meaning'),'Слышать');
+  assert.match(await page.textContent('#progress'),/100 из 100 · Верно 100/);
+  await page.fill('#meaning','hear');
+  assert.ok((await page.locator('#results code').allTextContents()).includes('би'));
+}
+
 const browser = await chromium.launch({channel:'chrome', headless:true});
 try {
   for (const width of [1180, 360]) {
@@ -147,6 +275,9 @@ try {
     await tab('play');
     await page.selectOption('#role','3');
     assert.match(await page.innerText('#progress'), /0 из 100/);
+    await tab('book');
+    await page.selectOption('#lesson',{index:8});
+    await checkEnglish(page);
     assert.deepEqual(errors,[]);
     console.log(width,'offline, lessons, exercises, roles, trial labels, dictionary');
     await page.close();

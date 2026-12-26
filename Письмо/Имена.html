@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="ru">
+<html lang="ru" data-reader="Имена">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -11,9 +11,9 @@
       color: #29213a;
       background: #f7f0e7;
       --paper: #fffcf6;
-      --quiet: #5f5269;
+      --quiet: #536c63;
       --line: #ded0d5;
-      --accent: #6a3b60;
+      --accent: #145b49;
       --ipa: "Charis SIL", "Doulos SIL", "Segoe UI", serif;
     }
     * { box-sizing: border-box; }
@@ -26,30 +26,29 @@
     p { margin: .55rem 0; }
     a { color: var(--accent); text-underline-offset: .2em; }
     .workspace { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: 1rem; align-items: start; }
-    section { min-width: 0; padding: clamp(1rem, 3vw, 1.5rem); background: var(--paper); border: 1px solid var(--line); border-radius: 1rem; }
+    section { min-width: 0; padding: clamp(1rem, 3vw, 1.5rem); background: var(--card); border: 1px solid var(--line); border-radius: 1rem; }
     label { display: block; margin-top: .9rem; font-weight: 650; }
     input, textarea, button { font: inherit; color: inherit; }
     input, textarea {
       display: block; width: 100%; margin-top: .3rem; padding: .55rem .7rem;
-      background: #fff; border: 1px solid #aa96a6; border-radius: .55rem;
+      background: #fff; border: 1px solid #89a59a; border-radius: .55rem;
     }
     textarea { min-height: 4.5rem; resize: vertical; }
     #ipa, #result { font: 1.3rem/1.45 var(--ipa); }
-    #result { background: #f8eff5; }
+    #result { background: #e1efe6; }
     #extended-preview { margin-top: .9rem; }
     @font-face { font-family: BloomNarrow; src: url("LaiuBloomNarrow-Regular.ttf") }
     @font-face { font-family: MonoNarrow; src: url("LaiuMonoNarrow-Regular.ttf") }
     #extended-result { font: 2.2rem/2.06 var(--ipa); overflow-wrap: anywhere; }
     #ipaFace { font: inherit; max-width: 100%; color: inherit; background: transparent; padding: .45rem; }
-    .extended-letter { font-family: BloomNarrow, "Laiu Extended", var(--ipa); white-space: nowrap; }
-    #extended-preview:has(option[value="mono"]:checked) .extended-letter { font-family: MonoNarrow, "Laiu Extended", var(--ipa); }
-    #extended-preview:has(option[value="extended"]:checked) .extended-letter { font-family: "Laiu Extended", var(--ipa); }
+    .extended-letter { font-family: BloomNarrow, var(--ipa); white-space: nowrap; }
+    #extended-preview:has(option[value="mono"]:checked) .extended-letter { font-family: MonoNarrow, var(--ipa); }
     .hint, #status, #noSounds { font-size: .9rem; color: var(--quiet); }
     #status { min-height: 1.4em; }
     button {
       border: 1px solid var(--line); border-radius: .5rem; padding: .45rem .7rem; background: #fff; cursor: pointer;
     }
-    button:hover { border-color: var(--accent); background: #f8eff5; }
+    button:hover { border-color: var(--accent); background: #e1efe6; }
     button:focus-visible, input:focus-visible, textarea:focus-visible, summary:focus-visible, a:focus-visible {
       outline: 2px solid var(--accent); outline-offset: 3px;
     }
@@ -59,7 +58,7 @@
     summary { font-weight: 650; cursor: pointer; }
     .keys { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .5rem; }
     .keys button { font: 1.22rem/1.3 var(--ipa); min-width: 2.55rem; min-height: 2.55rem; }
-    .guide { margin: 1rem 0; padding: .8rem 1rem; background: #f4ecdf; border-radius: .65rem; }
+    .guide { margin: 1rem 0; padding: .8rem 1rem; background: #e1efe6; border-radius: .65rem; }
     #ipaChart { margin-top: 1rem; }
     #ipaChart summary { cursor: pointer; font-weight: 650; }
     #ipaChart img { display: block; width: 100%; margin-top: .75rem; }
@@ -72,8 +71,10 @@
     }
     [hidden] { display: none !important; }
   </style>
-  <script src="Расширение.js" defer></script>
   <script src="Имена.js" defer></script>
+<link rel="stylesheet" href="../laiu.css">
+<script defer src="en.js"></script>
+<script defer src="../laiu.js"></script>
 </head>
 <body>
   <main>
@@ -96,12 +97,12 @@
         <div id="extended-preview" hidden>
           <strong>Расширенные знаки Laiu</strong>
           <label for="ipaFace">Начертание произношения</label>
-          <select id="ipaFace">
-            <option value="bloom">Печатное · Bloom</option>
-            <option value="mono">Равный шаг · Mono</option>
-            <option value="extended" disabled>Прежнее · Extended</option>
+          <select id="ipaFace" autocomplete="off">
+            <option value="bloom">Печатный · Bloom Narrow</option>
+            <option value="mono">Табличный · Mono Narrow</option>
           </select>
-          <p id="extended-result"></p>
+          <p id="extended-result" translate="no"></p>
+          <p class="hint">Если в шрифте нет знака, он остаётся в записи МФА.</p>
         </div>
       </section>
       <section aria-labelledby="sounds-title">

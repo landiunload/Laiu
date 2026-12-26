@@ -13,6 +13,10 @@
     n.className = cls;
     return n;
   };
+  // Keep the messages separate so changing languages preserves each reading.
+  function messages(...lines) {
+    return lines.map((line, i) => document.createTextNode((i ? ' ' : '') + line));
+  }
   function reveal(start, end) {
     phrase.focus();
     phrase.setSelectionRange(start, end);
@@ -21,6 +25,7 @@
     const li = node('li', '', t.error ? 'problem' : '');
     const head = node('div', '', 'row');
     const select = node('button', t.raw);
+    select.translate = false;
     select.onclick = () => reveal(t.start, t.end);
     head.append(select);
     if (t.source === 'Атлас') {
@@ -45,7 +50,9 @@
     function part(row, label, first, last = first, hint) {
       if (!first) return;
       const button = node('button', '');
-      button.append(node('small', label), phrase.value.slice(first.start, last.end));
+      const source = node('span', phrase.value.slice(first.start, last.end));
+      source.translate = false;
+      button.append(node('small', label), source);
       button.title = hint || last.gloss;
       button.onclick = () => reveal(first.start, last.end);
       row.append(button);
@@ -148,7 +155,11 @@
       } else if (verb && !time && !sharedNote && !clause.moment) notes.push('Время без частицы.');
       if (question && question.word !== 'эм')
         notes.push('Ожидается «' + (question.word === 'лам' ? 'ла' : 'ли') + '».');
-      if (notes.length) parent.append(node('p', notes.join(' ')));
+      if (notes.length) {
+        const detail = node('p', '');
+        detail.append(...messages(...notes));
+        parent.append(detail);
+      }
     }
     if (!tokens.length) return;
     try {
@@ -269,10 +280,11 @@
           const subject = phrase.value.slice(first.start, main.question.start).trimEnd();
           explanation = (answer.word === 'ла' ? '«Ла» подтверждает' : '«Ли» отвергает') +
             ' «' + subject + '» целиком' + (main.negative || main.objectNegative ? ', включая отрицание.' : '.');
-          if (main.replyCoverage)
-            explanation += ' Охват в ответе — ' + quantityMeaning(main, main.replyCoverage) + '.';
         }
-        box.append(row, node('p', explanation));
+        const detail = node('p', explanation);
+        if (main?.replyCoverage)
+          detail.append(' Охват в ответе — ' + quantityMeaning(main, main.replyCoverage) + '.');
+        box.append(row, detail);
       }
     } catch {
       title.dataset.state = 'outside';
@@ -285,7 +297,9 @@
     for (const [label,i,j] of parts) {
       const {start} = tokens[i], {end} = tokens[j];
       const button = node('button', '');
-      button.append(node('small', label), phrase.value.slice(start,end));
+      const source = node('span', phrase.value.slice(start,end));
+      source.translate = false;
+      button.append(node('small', label), source);
       button.onclick = () => reveal(start,end);
       row.append(button);
     }
@@ -516,8 +530,8 @@
       $('loadState').textContent = 'Проб PUD подключено — ' + words.size +
         '. Значения Атласа сохранены.' + (archived ? ' Снятое «вэну» пропущено.' : '');
     } catch (error) {
-      if (id === fileRequest) $('loadState').textContent =
-        'Файл не подключён. Предыдущий набор сохранён. ' + error.message;
+      if (id === fileRequest) $('loadState').replaceChildren(
+        ...messages('Файл не подключён. Предыдущий набор сохранён.', error.message));
     }
   };
   $('detach').onclick = () => {

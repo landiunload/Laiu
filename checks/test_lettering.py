@@ -16,6 +16,22 @@ import trial_lexicon
 
 
 class Lettering(unittest.TestCase):
+    def test_chart_languages(self):
+        ns = "{http://www.w3.org/2000/svg}"
+        plates = output()
+        for name, headings in (
+            ("Азбука.svg", ["Laiu script", "Print", "Narrow handwriting", "One sound · one arc · two arcs"]),
+            ("Имена.svg", ["Names · IPA in Bloom Narrow", "Basic Laiu sounds", "Other vowels",
+                           "Other consonants", "Affricates"]),
+        ):
+            svg = ElementTree.fromstring(plates[name])
+            self.assertEqual(svg.get("id"), "en")
+            ru = svg.findall(ns + 'text[@class="ru"]')
+            en = svg.findall(ns + 'text[@class="en"]')
+            self.assertEqual([t.text for t in en], headings)
+            self.assertEqual([(t.get("x"), t.get("y")) for t in ru],
+                             [(t.get("x"), t.get("y")) for t in en])
+
     def test_ipa_chart(self):
         svg = ElementTree.fromstring(output()["Имена.svg"])
         ns = "{http://www.w3.org/2000/svg}"

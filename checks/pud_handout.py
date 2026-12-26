@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import re
 
+import interface
 import lettering
 from offline import save_html
 import pud_laiu as pud
@@ -51,7 +52,7 @@ def earlier(cards):
             for sid, c in before.items() if c != by_id[sid]]
 
 
-def render(cards, *, hints=None):
+def render(cards, *, hints=None, kit=False):
     cards = list(cards)
     old = [] if hints is not None else earlier(cards)
     template = Path(__file__).with_suffix(".html").read_text(encoding="utf-8-sig")
@@ -66,7 +67,8 @@ def render(cards, *, hints=None):
     }
     if set(re.findall(r"@@([A-Z]+)@@", template)) != slots.keys():
         raise ValueError("Изменились поля выдачи")
-    return re.sub(r"@@([A-Z]+)@@", lambda m: slots[m[1]], template)
+    page = re.sub(r"@@([A-Z]+)@@", lambda m: slots[m[1]], template)
+    return interface.screen(page, "pud_handout", kit=kit, vocabulary=interface.hints(data(cards, hints=hints)["words"]))
 
 
 if __name__ == "__main__":

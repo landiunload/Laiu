@@ -165,6 +165,11 @@ function renderSounds() {
 
 for (const field of [original, ipa]) field.addEventListener("input", refreshResult);
 $("search").addEventListener("input", renderSounds);
+window.addEventListener("laiu-language", event => {
+  const chart = event.detail === "en" ? "Имена.svg#en" : "Имена.svg";
+  $("ipaChart").querySelector("img").src = chart;
+  $("ipaChart").querySelector("a").href = chart;
+});
 copy.addEventListener("click", async () => {
   try {
     await navigator.clipboard.writeText(result.value);
@@ -177,10 +182,3 @@ copy.addEventListener("click", async () => {
 });
 refreshResult();
 renderSounds();
-if (window.laiuExtended?.font && "FontFace" in window) {
-  const font = new FontFace("Laiu Extended", `url(data:font/ttf;base64,${window.laiuExtended.font})`);
-  font.load().then(ready => {
-    document.fonts.add(ready);
-    $("ipaFace").querySelector('[value="extended"]').disabled = false;
-  }).catch(() => {});
-}

@@ -14,9 +14,13 @@ try {
   page.setDefaultTimeout(5000);
   await page.goto(pageURL);
   await page.waitForSelector('#start:enabled');
+  assert.match(await page.innerText('#intro'), /контрольное/);
+  assert.doesNotMatch(await page.innerText('#intro'), /Hand/);
   for (let plan=1; plan<=16; plan++) {
     await page.selectOption('#plan', String(plan));
     await page.click('#start');
+    assert.ok(await page.isHidden('#intro') && await page.isHidden('#result'));
+    assert.doesNotMatch(await page.innerText('#test'), /Hand|Bloom|Flow|Mono/);
     for (let i=0; i<16; i++) {
       await page.waitForSelector('#L:enabled');
       const [font, text, left, right, fits] = await page.evaluate(() => {
@@ -32,6 +36,14 @@ try {
       await page.evaluate(id => document.getElementById(id).click(), text === left ? 'L' : 'R');
     }
     assert.equal(await page.textContent('#score'), 'Верно 16 из 16');
+    assert.match(await page.innerText('#result'), /Hand — контрольное/);
+    if (plan === 1) {
+      await page.click('#lang');
+      assert.equal(await page.textContent('#score'), 'Correct 16 of 16');
+      assert.match(await page.innerText('#result'), /Hand is a control typeface/);
+      await page.click('#lang');
+      assert.equal(await page.textContent('#score'), 'Верно 16 из 16');
+    }
     runs.push(await page.$eval('#save', async a => (await fetch(a.href)).text()));
     await page.click('#again');
   }

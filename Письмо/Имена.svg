@@ -1,8 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="720" height="2578" viewBox="0 0 720 2578" role="img" aria-labelledby="title">
-<title id="title">Произношение имён · знаки МФА в Bloom Narrow</title>
+<svg xmlns="http://www.w3.org/2000/svg" id="en" width="720" height="2578" viewBox="0 0 720 2578" role="img" aria-labelledby="title">
+<title id="title">Произношение имён · знаки МФА в Bloom Narrow / Name pronunciation · IPA symbols in Bloom Narrow</title>
 <rect width="720" height="2578" rx="18" fill="#faf7ed"/>
-<text x="360" y="48" text-anchor="middle" fill="#153a34" font-family="Arial,sans-serif" font-size="32">Имена · МФА в Bloom Narrow</text>
-<text x="360" y="104" text-anchor="middle" fill="#395f55" font-family="Arial,sans-serif" font-size="28">Основные звуки Laiu</text>
+<style>.en,#en:target .ru{display:none}#en:target .en{display:inline}</style>
+<text class="ru" x="360" y="48" text-anchor="middle" fill="#153a34" font-family="Arial,sans-serif" font-size="32">Имена · МФА в Bloom Narrow</text>
+<text class="en" x="360" y="48" text-anchor="middle" fill="#153a34" font-family="Arial,sans-serif" font-size="32">Names · IPA in Bloom Narrow</text>
+<text class="ru" x="360" y="104" text-anchor="middle" fill="#395f55" font-family="Arial,sans-serif" font-size="28">Основные звуки Laiu</text>
+<text class="en" x="360" y="104" text-anchor="middle" fill="#395f55" font-family="Arial,sans-serif" font-size="28">Basic Laiu sounds</text>
 <rect x="25" y="122" width="126" height="140" rx="12" fill="#ffffff"/>
 <g fill="#11584b" transform="translate(88 195) scale(0.061 -0.061) translate(-245.0 0)"><title>a</title>
 <path transform="translate(0 0)" d="M103 0H38L75 209Q101 352 112 420L115 441Q125 501 131 528Q140 575 151 604Q166 642 189 664Q215 688 245 688Q275 688 301 664Q324 642 339 604Q350 575 359 528Q365 501 375 441L378 420Q389 352 415 209L452 0H387L351 196Q325 340 314 408L311 428Q302 487 296 513Q288 554 279 577Q270 600 259 611Q251 618 245 618Q239 618 231 611Q220 600 211 577Q202 554 194 513Q188 487 179 428L176 408Q165 340 139 196Z"/>
@@ -78,7 +81,8 @@
 <path transform="translate(0 0)" d="M55 388Q102 412 126 429Q166 455 204 493Q219 509 235 527V599Q235 675 235 708Q236 764 238 801Q241 847 247 879Q254 917 267 945Q280 976 301 997Q324 1020 351 1028Q365 1032 379 1032Q394 1032 408 1027Q438 1018 459 992Q479 967 489 930Q498 894 496 855Q493 815 477 773Q461 731 427 676Q391 617 344 555Q321 525 299 499V259Q335 293 374 319Q401 337 451 363Q453 364 454 364Q456 364 457 364Q458 363 459 362Q460 361 461 360L483 311Q483 310 483 308Q484 306 483 305Q483 303 482 302Q481 301 479 300Q432 276 408 259Q368 233 330 195Q315 179 299 161V89Q299 13 299 -20Q298 -75 296 -113Q293 -159 287 -191Q280 -229 267 -257Q254 -288 233 -309Q210 -332 183 -340Q169 -344 155 -344Q140 -344 126 -339Q96 -330 75 -304Q55 -279 45 -242Q36 -206 38 -167Q41 -127 57 -85Q73 -43 107 13Q143 71 190 133Q213 163 235 189V429Q199 395 160 369Q133 351 83 325Q81 324 80 324Q78 324 77 324Q76 325 75 326Q74 327 73 328L51 377Q51 378 51 380Q50 382 51 383Q51 385 52 386Q53 387 55 388ZM235 81Q193 25 161 -26Q130 -76 117 -112Q104 -144 102 -172Q101 -199 107 -223Q113 -245 123 -258Q132 -268 144 -272Q149 -274 155 -274Q161 -274 166 -272Q178 -269 189 -258Q201 -245 209 -226Q226 -188 231 -108Q234 -73 234 -19Q235 12 235 81ZM299 607Q341 663 373 714Q404 764 417 800Q430 832 432 860Q433 887 427 911Q421 933 411 946Q402 956 390 960Q385 962 379 962Q373 962 368 960Q356 957 345 946Q333 933 325 914Q308 876 303 797Q300 761 300 707Q299 676 299 607Z"/>
 </g>
 <text x="632" y="548" text-anchor="middle" fill="#9d462d" font-family="Arial,sans-serif" font-size="29">[l]</text>
-<text x="360" y="616" text-anchor="middle" fill="#395f55" font-family="Arial,sans-serif" font-size="28">Другие гласные</text>
+<text class="ru" x="360" y="616" text-anchor="middle" fill="#395f55" font-family="Arial,sans-serif" font-size="28">Другие гласные</text>
+<text class="en" x="360" y="616" text-anchor="middle" fill="#395f55" font-family="Arial,sans-serif" font-size="28">Other vowels</text>
 <rect x="25" y="634" width="160" height="140" rx="12" fill="#ffffff"/>
 <g fill="#11584b" transform="translate(105 707) scale(0.061 -0.061) translate(-366.0 0)"><title>ɪ</title>
 <path transform="translate(0 0)" d="M38 70Q90 70 129 97Q166 123 196 176Q223 225 251 306Q268 357 302 474Q324 548 335 587L366 688L397 587Q408 548 430 474Q464 357 481 306Q509 225 536 176Q566 123 603 97Q642 70 694 70V0Q623 0 568 38Q519 72 481 139Q450 194 420 282Q403 334 368 453Q367 457 366 461Q365 457 364 453Q329 334 312 282Q282 194 251 139Q213 72 164 38Q109 0 38 0Z"/>
@@ -139,7 +143,8 @@
 <path transform="translate(0 0)" d="M38 70H137Q139 185 149 258Q162 344 191 389Q220 435 270 451Q290 457 316 460Q325 460 336 461Q337 464 338 468Q355 529 384 576Q416 628 459 656Q506 688 563 688H595V391H387Q382 367 380 341Q376 286 382 235Q389 184 404 146Q435 70 489 70H557H694V0H557H489Q439 0 400 34Q367 64 345 118Q326 165 318 226Q311 285 316 347Q318 369 321 390Q300 388 288 384Q260 375 244 350Q223 317 213 247Q201 169 201 35V0H38ZM404 461H531V614Q476 600 438 537Q417 504 404 461Z"/>
 </g>
 <text x="615" y="1060" text-anchor="middle" fill="#9d462d" font-family="Arial,sans-serif" font-size="29">[ʊ]</text>
-<text x="360" y="1128" text-anchor="middle" fill="#395f55" font-family="Arial,sans-serif" font-size="28">Другие согласные</text>
+<text class="ru" x="360" y="1128" text-anchor="middle" fill="#395f55" font-family="Arial,sans-serif" font-size="28">Другие согласные</text>
+<text class="en" x="360" y="1128" text-anchor="middle" fill="#395f55" font-family="Arial,sans-serif" font-size="28">Other consonants</text>
 <rect x="25" y="1146" width="160" height="140" rx="12" fill="#ffffff"/>
 <g fill="#11584b" transform="translate(105 1219) scale(0.061 -0.061) translate(-366.0 0)"><title>d</title>
 <path transform="translate(0 0)" d="M38 70Q99 70 150 115Q206 163 248 262Q279 336 300 435H80L228 705L406 1032V905Q406 685 380 512Q379 509 379 505H623L426 70H694V0H322L519 435H366Q343 319 306 232Q258 119 190 60Q121 0 38 0ZM313 505Q315 514 316 524Q334 637 339 772L283 669L193 505Z"/>
@@ -280,7 +285,8 @@
 <path transform="translate(0 0)" d="M38 72Q92 72 123 110Q155 149 172 232Q187 307 191 433Q194 510 194 688H259Q259 588 301 511Q303 545 312 575Q323 609 344 634Q364 659 390 672Q416 684 444 684Q472 684 498 672Q524 659 544 634Q565 609 576 575Q587 539 587 496Q587 444 569 405Q552 367 519 346Q490 328 452 328Q451 328 450 328Q415 328 378 345Q372 348 365 352V-154Q376 -129 385 -108Q421 -30 454 10Q487 50 528 63Q545 69 566 70Q580 72 604 72H694V2H604Q564 2 546 -4Q523 -12 502 -37Q475 -70 443 -139Q409 -213 363 -344L301 -332V401Q276 426 257 457Q256 442 256 430Q251 298 234 217Q214 116 171 64Q120 2 38 2ZM365 433Q384 419 403 410Q428 398 451 398Q452 398 452 398Q473 398 487 407Q503 417 512 436Q522 460 522 496Q522 555 496 588Q485 601 471 608Q458 614 444 614Q430 614 417 608Q403 601 392 588Q365 555 365 496Z"/>
 </g>
 <text x="615" y="2172" text-anchor="middle" fill="#9d462d" font-family="Arial,sans-serif" font-size="29">[ʁ]</text>
-<text x="360" y="2240" text-anchor="middle" fill="#395f55" font-family="Arial,sans-serif" font-size="28">Слитные согласные</text>
+<text class="ru" x="360" y="2240" text-anchor="middle" fill="#395f55" font-family="Arial,sans-serif" font-size="28">Слитные согласные</text>
+<text class="en" x="360" y="2240" text-anchor="middle" fill="#395f55" font-family="Arial,sans-serif" font-size="28">Affricates</text>
 <rect x="25" y="2258" width="160" height="140" rx="12" fill="#ffffff"/>
 <g fill="#11584b" transform="translate(105 2331) scale(0.061 -0.061) translate(-366.0 0)"><title>t͡s</title>
 <path transform="translate(0 0)" d="M38 70Q76 70 106 94Q136 116 162 162Q185 203 209 266Q223 305 249 387Q272 459 284 492Q304 549 324 586Q378 688 456 688Q493 688 522 670Q550 652 566 621Q581 592 584 556Q587 522 577 486Q568 449 547 417Q525 383 493 359Q444 321 379 309L420 256L502 151Q523 125 539 110Q555 95 573 87Q592 78 620 74Q649 70 694 70V0Q645 0 612 5Q575 10 548 23Q521 35 497 57Q477 75 453 106L371 211L293 311Q278 266 269 240Q243 171 217 125Q145 0 38 0ZM313 373H314Q400 373 456 416Q479 434 494 458Q509 480 515 505Q521 528 520 550Q518 571 510 586Q494 618 456 618Q436 618 417 602Q398 586 379 550Q362 518 344 467Q333 437 313 373Z"/>

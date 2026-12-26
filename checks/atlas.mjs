@@ -29,7 +29,17 @@ assert(Object.values(words).every(w=>w.group));
 const phono=read('Фоносемантика.md');
 const sounds=Object.fromEntries(rows(phono).filter(([w])=>w.length===1 && letters.includes(w)).map(([w,...d])=>[w,d.join(' · ')]));
 assert.equal(Object.keys(sounds).length,15);
-const shapes=Object.fromEntries(rows(read('Письменность.md')).filter(([w])=>w.length===1 && letters.includes(w)));
+const writing=read('Письменность.md');
+function letterShapes(section, alphabet){
+  const text=writing.split('\n## '+section+'\n')[1]?.split('\n## ')[0];
+  assert(text,section);
+  const entries=rows(text).slice(2);
+  assert.equal(entries.length,alphabet.length,section);
+  const result=Object.fromEntries(entries);
+  for(const letter of alphabet)assert(result[letter],section+' · '+letter);
+  return result;
+}
+const shapes=letterShapes('Печатные знаки Bloom Narrow',letters);
 const examples = {};
 for(const [w,d] of rows(read('Деривация.md'))) if(activeInv.includes(w) && !d.includes('+'))examples[w]=d;
 for(const line of read('Деривация.md').split('\n')){
@@ -178,9 +188,13 @@ for(const [w,r] of Object.entries(words)){
   assert(en[w]&&!en[w].includes('undefined'),w);
 }
 const data={words,sounds,shapes,affixes,ext,ipa,letters,lore,en};
-globalThis.window={LAIU:data};
-await import('../Атлас/graph.js');
-const {nodes,route,roman,edges,splits}=globalThis.laiuGraph;
+const graph=createContext({window:{LAIU:data}});
+runInContext(read('Атлас/graph.js'),graph,{filename:'graph.js'});
+const {nodes,route,roman,edges,splits}=graph.laiuGraph;
+assert.equal(nodes.size,1067);
+assert.equal(edges.length,7775);
+assert.equal(edges.some(e=>e.rel==='tie'||e.inverse==='tie'),false);
+for(const pair of ['ки','ли','эм','вэ','лу'])assert.equal(nodes.has('='+pair),false);
 const reached=new Set(['мэли']);
 for(const id of reached){
   const n=nodes.get(id);
@@ -195,23 +209,28 @@ for(const id of reached){
   }
 }
 assert.equal(reached.size,nodes.size);
-// The description belongs to the old Hand drawing, never to the phoneme itself.
-assert.equal(Object.keys(shapes).length,10);
-for(const [letter,description] of Object.entries(shapes)){
-  const notes=nodes.get('@'+letter).notes;
-  assert(notes.some(([ru,en])=>ru==='Прежний рисунок Hand. '+description &&
-    en.startsWith('Earlier Hand design. ') && !en.includes('undefined')),letter);
+{
+  assert.equal(Object.keys(shapes).length,15);
+  for(const [letter,description] of Object.entries(shapes)){
+    const notes=nodes.get('@'+letter).notes;
+    assert(notes.some(([ru,en])=>ru==='Bloom Narrow · '+description &&
+      /^Bloom Narrow · [A-Z]/.test(en) && !en.includes('undefined')),letter);
+    assert(!notes.some(([ru,en])=>ru.includes('Hand')||en.includes('Hand')),letter);
+  }
+  for(const [letter,ru,en] of [['б','влево','left'],['о','вправо','right'],['в','бант','bow']]){
+    assert(nodes.get('@'+letter).notes.some(([a,b])=>a.includes(ru)&&b.includes(en)),letter);
+  }
 }
 assert.equal(Object.values(ext).filter(r=>r.pair).length,8);
 for(const [sign,r] of Object.entries(ext)){
   const node=nodes.get('~'+sign);
   assert.equal(node.glyph,sign);
   const targets=r.pair?[...r.pair].map(s=>ipa.includes(s)?'@'+letters[ipa.indexOf(s)]:'~'+s):['@'+r.letter];
-  assert.deepEqual(node.edges.filter(e=>e.rel===(r.pair?'part':'shape')).map(e=>e.id),targets,sign);
+  assert.deepEqual(Array.from(node.edges.filter(e=>e.rel===(r.pair?'part':'shape')),e=>e.id),targets,sign);
 }
 for(const [a,b,rel] of [['нулун','ну','base'],['нулун','-л-','operator'],['нулун','-ун','operator'],
   ['пиас','-ас','operator'],['-ас','ас','homograph'],['мэли','!л','evokes'],['лип','+липервичная сила','motif'],
-  ['мэли','=ли','tie'],['=ли','@и','letter'],['мэли','мил','related']]){
+  ['мэли','@л','letter'],['мэли','@и','letter'],['мэли','мил','related']]){
   assert(nodes.get(a).edges.some(e=>e.id===b&&e.rel===rel),a+' / '+b);
 }
 assert(!nodes.get('мэли').edges.some(e=>['ли','+липервичная сила'].includes(e.id)));
@@ -226,8 +245,8 @@ for(const [v,n] of [['но','нори'],['мил','милри'],['рэл','рэ�
   assert.equal(words[n].base,v);
 }
 assert(splits.get('милур').some(([a,b])=>a==='мил'&&b==='ур'));
-assert.deepEqual(route('мэли','нулун',true).map(p=>p.id),['мэли',':привязанность','-ун','нулун']);
-assert.deepEqual(route('@и','@л',true),[]);
+assert.deepEqual(Array.from(route('мэли','нулун',true),p=>p.id),['мэли',':привязанность','-ун','нулун']);
+assert.deepEqual(Array.from(route('@и','@л',true)),[]);
 assert.equal(roman('мэли'),'meli');
 assert.equal(new Set(activeInv.map(roman)).size,activeInv.length);
 for(const [w,r] of Object.entries(words)){
@@ -240,9 +259,9 @@ assert(!nodes.get('но').edges.some(e=>e.id==='!н'));
 assert(!nodes.get('ул').edges.some(e=>e.id==='!л'));
 assert.equal(words.ваау.base,'ваа');
 assert.equal(words.вииу.base,'вии');
-assert.deepEqual(splits.get('ила'),[['и','ла'],['ил','а']]);
-assert.deepEqual(route('ну','нуу',false,e=>e.layer==='length').map(p=>p.id),['ну','нуу']);
-assert.deepEqual(route('ну','нуу',true,e=>e.layer==='length'),[]);
+assert.deepEqual(structuredClone(splits.get('ила')),[['и','ла'],['ил','а']]);
+assert.deepEqual(Array.from(route('ну','нуу',false,e=>e.layer==='length'),p=>p.id),['ну','нуу']);
+assert.deepEqual(Array.from(route('ну','нуу',true,e=>e.layer==='length')),[]);
 // Independent cross-product oracle for all pairs, including repeated tokens.
 const collapsed=activeInv.map(w=>[...w].filter((c,i)=>!('аэиоу'.includes(c)&&w[i-1]===c)).join(''));
 const pairs=new Set();
@@ -260,11 +279,13 @@ for(const [i,a] of activeInv.entries())for(const [j,b] of activeInv.entries()){
 }
 assert.equal(pairs.size,0);
 assert.equal(splitCount,[...splits.values()].flat().length);
-console.log(nodes.size,'nodes,',Array.from(nodes.values()).reduce((s,n)=>s+n.edges.length,0)/2,'links');
 const file='Атлас/data.js';
 const output='window.LAIU = '+JSON.stringify(data)+';\n';
 if(process.argv.includes('--check'))assert(read(file)===output,'Обнови индекс командой node checks/atlas.mjs');
 else writeFileSync(file,output);
+console.log('Atlas:',activeRoots.length,'entries,',activeInv.length,'forms,',Object.keys(ext).length,'additional signs and ligatures.');
+
+console.log('Studio',nodes.size,'nodes,',Array.from(nodes.values()).reduce((s,n)=>s+n.edges.length,0)/2,'links');
 // Exercise the offline scripts in the same order as in the HTML. This checks
 // markup and actions only. Font shaping and actual layout have separate tests.
 if(process.argv.includes('--check')){
@@ -279,7 +300,7 @@ if(process.argv.includes('--check')){
     addEventListener(k,f){events[k]=f},
     querySelector(){return null},querySelectorAll(){return []}
   };
-  const page=createContext({window:{scrollTo(){}},document,devicePixelRatio:1,matchMedia:()=>({addEventListener(){}}),
+  const page=createContext({window:{scrollTo(){},location:{search:""}},URLSearchParams,document,devicePixelRatio:1,matchMedia:()=>({addEventListener(){}}),
     requestAnimationFrame(){},ResizeObserver:class{disconnect(){} observe(){}}});
   for(const [,file] of read('Атлас/index.html').matchAll(/<script src="([a-z]+\.js)">/g)){
     runInContext(read('Атлас/'+file),page,{filename:file});
@@ -303,6 +324,8 @@ if(process.argv.includes('--check')){
   for(const [w,options] of splits)assert.equal(layout.boundaries(w).points.length,1+2*options.length);
   for(const lang of ['ru','en']){
     assert.equal(document.documentElement.lang,lang);
+    assert.equal(document.title,lang==='ru'?'Laiu · Карта смыслов':'Laiu · Meaning map');
+    assert.equal(elements.kitTitle.textContent,lang==='ru'?'Все разделы':'All sections');
     click({tab:'net'});
     assert(elements.toolbar.innerHTML.includes('data-act="layers"'));
     click({tab:'map'});
@@ -311,12 +334,14 @@ if(process.argv.includes('--check')){
       const html=elements.view.innerHTML;
       assert(html.includes('class="core"')&&!html.includes('undefined'),id);
       for(const edge of n.edges)assert(html.includes('data-id="'+edge.id+'"'),id);
-      if(n.kind==='letter' && shapes[n.label])
-        assert(html.includes(lang==='ru'?'Прежний рисунок Hand.':'Earlier Hand design.'),id);
+      if(n.kind==='letter')assert(html.includes('Bloom Narrow · '),id);
     }
     click({tab:'names'});
     assert(elements.view.innerHTML.includes(lang==='ru'?'для Flow':'for Flow'));
-    for(const family of ['Bloom','Mono','Extended'])assert(elements.view.innerHTML.includes(family));
+    for(const family of ['Bloom','Mono'])assert(elements.view.innerHTML.includes(family));
+    assert.equal(elements.view.innerHTML.includes('Extended'),false);
+    click({tab:'signs'});
+    assert.equal(elements.view.innerHTML.includes('Compact'),false);
     for(const tab of ['signs','dictionary','senses','names','map'])click({tab});
     for(const term of ['moon','луночка','nulun']){
       elements.find.value=term;
@@ -346,4 +371,3 @@ if(process.argv.includes('--check')){
     assert(elements.view.innerHTML.includes(':привязанность'));
   }
 }
-console.log('Atlas:',activeRoots.length,'entries,',activeInv.length,'forms,',Object.keys(ext).length,'additional signs and ligatures.');

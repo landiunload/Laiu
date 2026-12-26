@@ -16,19 +16,28 @@ PRINT, HAND = "BloomNarrow", "FlowNarrow"
 
 
 class Plate:
-    def __init__(self, title, width, height):
-        self.items = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
+    def __init__(self, title, width, height, *, en=None):
+        language = ' id="en"' if en else ''
+        if en:
+            title = f"{title} / {en}"
+        self.items = [f'<svg xmlns="http://www.w3.org/2000/svg"{language} width="{width}" height="{height}" '
                       f'viewBox="0 0 {width} {height}" role="img" aria-labelledby="title">',
                       f'<title id="title">{escape(title)}</title>',
                       f'<rect width="{width}" height="{height}" rx="18" fill="#faf7ed"/>']
+        if en:
+            # The #en fragment also works in a standalone workbook's data URL.
+            self.items.append('<style>.en,#en:target .ru{display:none}#en:target .en{display:inline}</style>')
         self.faces = {}
         for family in (PRINT, HAND):
             data = content(family)
             self.faces[family] = hb.Font(hb.Face(data)), TTFont(BytesIO(data))
 
-    def label(self, x, y, text, size, color="#395f55"):
-        self.items.append(f'<text x="{x}" y="{y}" text-anchor="middle" fill="{color}" '
-                          f'font-family="Arial,sans-serif" font-size="{size}">{escape(text)}</text>')
+    def label(self, x, y, text, size, color="#395f55", *, en=None):
+        captions = (("ru", text), ("en", en)) if en else (("", text),)
+        for language, caption in captions:
+            style = f' class="{language}"' if language else ""
+            self.items.append(f'<text{style} x="{x}" y="{y}" text-anchor="middle" fill="{color}" '
+                              f'font-family="Arial,sans-serif" font-size="{size}">{escape(caption)}</text>')
 
     def word(self, x, y, text, size, face, color):
         font, tt = self.faces[face]
@@ -57,17 +66,17 @@ class Plate:
 
 
 def chart():
-    p = Plate("Буквы Laiu · печать, рукопись и долгота", 720, 840)
-    p.label(360, 48, "Письмо Laiu", 32, "#153a34")
-    p.label(242, 89, "Печать", 25, "#11584b")
-    p.label(476, 89, "Рукопись", 25, "#9d462d")
+    p = Plate("Буквы Laiu · печать, рукопись и долгота", 720, 840, en="Laiu letters · print, handwriting and length")
+    p.label(360, 48, "Письмо Laiu", 32, "#153a34", en="Laiu script")
+    p.label(242, 89, "Печатный", 25, "#11584b", en="Print")
+    p.label(476, 89, "Рукописный сжатый", 25, "#9d462d", en="Narrow handwriting")
     for i, letter in enumerate(LETTERS):
         x, y = 88 + 136 * (i % 5), 113 + 145 * (i // 5)
         p.items.append(f'<rect x="{x-63}" y="{y}" width="126" height="135" rx="12" fill="#ffffff"/>')
         p.label(x, y+34, letter, 29)
         p.word(x-29, y+99, letter, 59, PRINT, "#11584b")
         p.word(x+29, y+99, letter, 59, HAND, "#9d462d")
-    p.label(360, 594, "Один звук · одна дуга · две дуги", 26)
+    p.label(360, 594, "Один звук · одна дуга · две дуги", 26, en="One sound · one arc · two arcs")
     for i, term in enumerate(("и", "ии", "иии", "и ки.", "ии ки.")):
         x = 88 + 136 * i
         p.word(x, 678, term, 54, PRINT, "#11584b")
@@ -85,17 +94,18 @@ def banner():
 
 def names():
     sections = (
-        ("Основные звуки Laiu", tuple(BASE), 5),
-        ("Другие гласные", "ɪyɨɯeøœəæɑɔʊ", 4),
-        ("Другие согласные", "dɡzfʃʒɕʑʂʐʈɖθðxɣɸβʔhŋɲjwɹɻɾʁ", 4),
-        ("Слитные согласные", tuple("͡".join(pair) for pair in AFFRICATES), 4),
+        ("Основные звуки Laiu", "Basic Laiu sounds", tuple(BASE), 5),
+        ("Другие гласные", "Other vowels", "ɪyɨɯeøœəæɑɔʊ", 4),
+        ("Другие согласные", "Other consonants", "dɡzfʃʒɕʑʂʐʈɖθðxɣɸβʔhŋɲjwɹɻɾʁ", 4),
+        ("Слитные согласные", "Affricates", tuple("͡".join(pair) for pair in AFFRICATES), 4),
     )
-    height = 80 + sum(62 + 150 * ceil(len(sounds) / columns) for _, sounds, columns in sections)
-    p = Plate("Произношение имён · знаки МФА в Bloom Narrow", 720, height)
-    p.label(360, 48, "Имена · МФА в Bloom Narrow", 32, "#153a34")
+    height = 80 + sum(62 + 150 * ceil(len(sounds) / columns) for _, _, sounds, columns in sections)
+    p = Plate("Произношение имён · знаки МФА в Bloom Narrow", 720, height,
+              en="Name pronunciation · IPA symbols in Bloom Narrow")
+    p.label(360, 48, "Имена · МФА в Bloom Narrow", 32, "#153a34", en="Names · IPA in Bloom Narrow")
     top = 60
-    for heading, sounds, columns in sections:
-        p.label(360, top + 44, heading, 28)
+    for heading, en, sounds, columns in sections:
+        p.label(360, top + 44, heading, 28, en=en)
         top += 62
         step = 680 // columns
         for i, sound in enumerate(sounds):

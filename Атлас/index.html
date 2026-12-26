@@ -2,24 +2,22 @@
 <html lang="ru"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Laiu · Карта смыслов / Meaning map</title>
+<title>Laiu · Карта смыслов</title>
 <link rel="stylesheet" href="atlas.css">
 <link rel="stylesheet" href="network.css">
+<link rel="stylesheet" href="../laiu.css">
 </head><body>
 <header>
 <div class="brand"><b class="glyph">лаиу</b> Laiu</div>
 <div class="search"><input type="search" id="find" autocomplete="off" spellcheck="false"><div id="results" hidden></div></div>
-<select id="font" aria-label="Шрифт / Typeface">
-  <option value="BloomNarrow" data-en="Bloom Narrow · print">Bloom Narrow · печатный</option>
-  <option value="FlowNarrow" data-en="Flow Narrow · handwriting">Flow Narrow · рукописный</option>
-  <option value="MonoNarrow" data-en="Mono Narrow · tabular">Mono Narrow · табличный</option>
-  <option value="Hand" data-en="Hand · historical handwriting">Hand · прежнее рукописное</option>
-  <option value="Compact" data-en="Compact · historical ligatures">Compact · прежние связки</option>
-  <option value="Laiu" data-en="Laiu Script · first sketch">Laiu Script · первый эскиз</option>
+<select id="font" aria-label="Шрифт">
+  <option value="BloomNarrow" data-en="Print · Bloom Narrow">Печатный · Bloom Narrow</option>
+  <option value="FlowNarrow" data-en="Narrow handwriting · Flow Narrow">Рукописный сжатый · Flow Narrow</option>
+  <option value="MonoNarrow" data-en="Tabular · Mono Narrow">Табличный · Mono Narrow</option>
 </select>
+<button id="handwriting" type="button" aria-pressed="false"><span aria-hidden="true">мэли</span> Flow</button>
 <button id="lang" title="Русский / English"></button>
 </header>
-<button id="useBloom" type="button" hidden></button>
 <nav id="nav"></nav>
 <div id="atlas" hidden>
   <div id="toolbar"></div>

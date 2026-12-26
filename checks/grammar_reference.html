@@ -194,11 +194,12 @@ const index = Array.from(document.querySelectorAll('article'), article => {
   for (const form of forms) for (const word of form.split(' ')) vocabulary.add(word);
   const excerpt = byId('src-' + article.id);
   const link = document.querySelector('nav a[href="#' + article.id + '"]');
-  const fields = Array.from(article.querySelectorAll(
-    'h2,header,p,summary,.translation,dd,.source'), el => el.textContent);
-  const text = normalize([...fields,article.dataset.tags,
-    ...Array.from(excerpt.querySelectorAll('li span'), el => el.textContent)].join(' '));
-  return {article, excerpt, link, forms, text};
+  // Capture the individual Russian labels before the language switch rewrites them.
+  const fields = [article.dataset.tags, ...Array.from(article.querySelectorAll(
+    'h2,header span,header strong,p,summary span,.translation,dd,.source'), el => el.textContent),
+    article.querySelector('summary').lastChild.textContent,
+    ...Array.from(excerpt.querySelectorAll('li span'), el => el.textContent)];
+  return {article, excerpt, link, forms, fields, text:normalize(fields.join(' '))};
 });
 function fitMenu() {
   toc.open = !compact.matches;
@@ -217,6 +218,14 @@ function filter() {
   const phrase = normalize(query.value);
   const terms = phrase.split(' ');
   const laiu = terms.every(term => vocabulary.has(term));
+  // The translator loads after this script. Index both languages once on first use.
+  if (/[a-z]/.test(phrase) && window.laiuTranslate) {
+    for (const row of index) {
+      if (!row.fields) continue;
+      row.text += ' ' + normalize(row.fields.map(field => window.laiuTranslate(field)).join(' '));
+      row.fields = null;
+    }
+  }
   let hits = 0;
   for (const {article,excerpt,link,forms,text} of index) {
     const exact = forms.some(form => (' ' + form + ' ').includes(' ' + phrase + ' '));

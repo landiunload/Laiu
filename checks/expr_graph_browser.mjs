@@ -4,6 +4,7 @@ import {createRequire} from 'node:module';
 import {execFileSync} from 'node:child_process';
 import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
+import {assertWriting} from './lettering.mjs';
 const {chromium} = createRequire(import.meta.url)(process.env.PLAYWRIGHT_CORE || 'playwright-core');
 const url = pathToFileURL(resolve('Письмо/Мысль.html')).href;
 const {pairs, extra} = JSON.parse(execFileSync(process.env.PYTHON || 'python', ['-X','utf8','-c',`
@@ -59,6 +60,25 @@ try {
       });
       assert.deepEqual(result, {overflow:false, overlap:false, obscured:false, clipped:false});
     };
+    assert.ok(await page.isChecked('#script'));
+    assert.ok(await page.isEnabled('#scriptFace'));
+    assert.deepEqual(await page.locator('#scriptFace option').allTextContents(), [
+      'Печатный · Bloom Narrow', 'Рукописный сжатый · Flow Narrow', 'Табличный · Mono Narrow',
+    ]);
+    await page.waitForSelector('body.script');
+    await assertWriting(page, '#phrase');
+    await layout();
+    await page.click('#lang');
+    for (const [i, pair] of pairs.entries()) {
+      await page.selectOption('#card', String(i));
+      assert.equal(await text(), pair[0].compact);
+      assert.ok(await page.locator('.node small').evaluateAll(nodes =>
+        nodes.every(n => !/[а-яё]/i.test(n.textContent))));
+      await layout();
+    }
+    await page.selectOption('#card', '0');
+    await page.click('#lang');
+    await page.uncheck('#script');
     const areas = [];
     for (const [i, pair] of pairs.entries()) {
       await page.selectOption('#card', String(i));
@@ -177,7 +197,8 @@ try {
     assert.match(await page.textContent('#feedback'), /совпала/);
     // Model a missing optional file in memory. The other faces still work.
     await page.evaluate(() => {
-      const flow = [...document.styleSheets[0].cssRules].find(r => r.style?.fontFamily === 'FlowNarrow');
+      const flow = [...document.querySelectorAll('style')].flatMap(s => [...s.sheet.cssRules])
+        .find(r => r.style?.fontFamily === 'FlowNarrow');
       flow.style.setProperty('src', 'url("MissingTypeface.ttf") format("truetype")');
     });
     await page.check('#script');

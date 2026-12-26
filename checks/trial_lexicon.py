@@ -9,6 +9,7 @@ import subprocess
 import dialogue_practice as practice
 import dialogue_release
 import input_trials
+import interface
 import lettering
 from offline import save_html
 from one_vowel_duration import one_step
@@ -422,13 +423,14 @@ def build(lean=False, *, historical=False):
                 flags=FLAGS, sources={**{k: len(v) for k, v in pools.items()}, "PUD": len(terms)})
 
 
-def render(data):
+def render(data, *, kit=False):
     raw = json.dumps(data, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     template = TEMPLATE.read_text(encoding="utf-8-sig")
     if template.count("__TRIAL_DATA__") != 1:
         raise ValueError("Проверьте шаблон указателя")
-    return (template.replace("__FONTS__", lettering.css()).replace("__FACES__", lettering.selector())
+    page = (template.replace("__FONTS__", lettering.css()).replace("__FACES__", lettering.selector())
             .replace("__TRIAL_DATA__", raw.replace("<", r"\u003c")))
+    return interface.screen(page, "trial_lexicon", kit=kit, vocabulary=interface.lexicon())
 
 
 def publish_local(data, target=None):

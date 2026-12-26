@@ -116,12 +116,13 @@ function display(i) {
   for (const token of items[at][1].split(/([иуаоэлртксбпнвм]+)/u)) {
     if (!Object.hasOwn(words,token)) { $('sample').append(token); continue; }
     const el = document.createElement('button');
+    el.translate = false;
     el.textContent = token;
     el.setAttribute('aria-pressed','false');
     el.onclick = () => {
       for (const other of $('sample').querySelectorAll('button')) other.setAttribute('aria-pressed','false');
       el.setAttribute('aria-pressed','true');
-      $('gloss').textContent = token + ' — ' + words[token];
+      $('gloss').replaceChildren(token + ' — ', words[token]);
     };
     $('sample').append(el);
   }
@@ -149,7 +150,7 @@ $('save').onclick = () => {
   }
   const link = document.createElement('a');
   link.href = URL.createObjectURL(new Blob(['\ufeff',lines.join('\n'),'\n'],{type:'text/tab-separated-values;charset=utf-8'}));
-  link.download = 'Laiu-@@NAME@@-'+live.size+'.tsv';
+  link.download = 'Laiu-@@NAME@@-'+(document.documentElement.lang==='en'?'EN-':'')+live.size+'.tsv';
   link.click();
   setTimeout(()=>URL.revokeObjectURL(link.href),30000);
   $('notice').textContent = 'Проверь загрузку перед закрытием. В файле ответы записаны по одной строке.';
@@ -187,7 +188,7 @@ $('file').onchange = async () => {
       (changed.length ? ' Прежние ответы оставлены в файле. Изменились задания '+
         changed.map(i=>i+1).join(', ')+'.' : '');
   } catch(e) {
-    if (request === id) $('notice').textContent = 'Файл не применён. '+e.message;
+    if (request === id) $('notice').replaceChildren('Файл не применён. ',e.message);
   }
 };
 display(0);

@@ -16,9 +16,21 @@ server.listen(0, '127.0.0.1');
 await once(server, 'listening');
 try {
   const {port} = server.address();
-  assert.equal(await checkAtlas(port), 16);
-  assert.equal(seen.size, 16);
-  assert.ok(seen.has('/Письмо/LaiuBloomNarrow-Regular.ttf'));
+  assert.equal(await checkAtlas(port), 13);
+  assert.equal(seen.size, 13);
+  assert.ok(seen.has('/laiu.css'));
+  assert.deepEqual([...seen].filter(url=>url.endsWith('.ttf')).sort(),
+    ['Bloom','Flow','Mono'].map(name=>'/Письмо/Laiu'+name+'Narrow-Regular.ttf'));
+
+  const origin='http://127.0.0.1:'+port;
+  for(const query of ['?history=1','?history=1&face=Compact','?lang=en','?lang=ru&history=1']){
+    const response=await fetch(origin+'/'+query);
+    assert.equal(response.status,200,query);
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()),index);
+  }
+  for(const url of ['/missing?lang=en','/app.js?lang=en','/laiu.css?lang=en',
+    '/Письмо/Laiu.ttf','/Письмо/LaiuHand.ttf','/Письмо/LaiuCompact.ttf','/Письмо/LaiuExtended.ttf'])
+    assert.equal((await fetch(origin+url)).status,404,url);
 
   const stale = Buffer.from(index);
   stale[stale.length - 1] ^= 1;

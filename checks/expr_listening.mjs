@@ -83,10 +83,11 @@ try {
         name:'test.json', mimeType:'application/json', buffer:Buffer.from(JSON.stringify(bundle)),
       });
     };
-    const downloadResult = async () => {
+    const downloadResult = async (english = false) => {
       const saved = page.waitForEvent('download');
       await page.click('#save');
       const download = await saved;
+      assert.equal(download.suggestedFilename().startsWith('EN-'), english);
       const chunks = [];
       for await (const chunk of await download.createReadStream()) chunks.push(chunk);
       await download.delete();
@@ -197,6 +198,14 @@ try {
       const prompt = await page.innerText('#prompt');
       const card = cards.find(c => prompt === c.question);
       assert.ok(card && !seen.has(card.id));
+      if (block === 'core') {
+        await page.click('#lang');
+        assert.ok(await page.isVisible('.en-trial'));
+        assert.doesNotMatch(await page.innerText('#choice'), /[а-яё]/i);
+        await layout();
+        await page.click('#lang');
+        assert.equal(await page.innerText('#prompt'), card.question);
+      }
       seen.add(card.id);
       const target = card.variants[(series-1+card.id-1)%card.variants.length];
       await page.check('#options input[value="' + target.key + '"]');
@@ -206,7 +215,7 @@ try {
       await layout();
       await page.click('#choiceForm button');
     }
-    const result = await downloadResult();
+    const result = await downloadResult(block === 'core');
     assert.equal(result.study, 'expr');
     assert.equal(result.block, block);
     assert.equal(result.audioSet, currentVoice.audioSet);

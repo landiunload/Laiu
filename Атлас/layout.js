@@ -4,11 +4,11 @@ globalThis.atlasLayout=(()=>{
   const {nodes,edges}=laiuGraph;
   const tau=Math.PI*2;
   const groups=new Map();
-  const palette=['#beaaff','#f0a8c6','#5bdbc5','#a0bcff','#f4be87','#8dd3fc','#bd9cff','#7edca5','#ffbd97','#ffc983','#e5a1cb','#88c0f6','#8fddc1','#fea8c1','#82dada','#afb6ff'];
-  const extras={letter:['Звуки','Sounds','#70e7d2'],ipa:['Имена','Names','#75cbfe'],image:['Образы','Imagery','#f0cb85'],
-    field:['Смыслы','Meanings','#ffd58a'],affix:['Состав','Word building','#ff9fb2'],tie:['Письмо','Script','#8cdeff']};
+  const palette=['#654694','#ad4266','#007264','#45568c','#995722','#246b91','#805492','#377846','#b34f31','#91651a','#93447b','#3a6891','#13765a','#ac4052','#116c77','#56548d'];
+  const extras={letter:['Звуки','Sounds','#126555'],ipa:['Имена','Names','#26578b'],image:['Образы','Imagery','#95601c'],
+    field:['Смыслы','Meanings','#86500e'],affix:['Состав','Word building','#a34149'],repeat:['Письмо','Script','#166784']};
   function groupOf(n){
-    const type=({repeat:'tie',motif:'image'})[n.kind]||n.kind;
+    const type=n.kind==='motif'?'image':n.kind;
     const topic=n.kind==='theme'?n.id.slice(1):words[n.id]?.theme;
     const key=topic?'#'+topic:type;
     if(!groups.has(key)){

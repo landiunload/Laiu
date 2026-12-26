@@ -167,32 +167,44 @@ def reviews(deck, path=REVIEWS, *, require_all=False):
         raise ValueError("Отсутствует обратная проверка")
 
 
-def latest_reviews(deck, *, perspective=True, repair=True, through=None):
-    """Keep the original order and use every revision, including regressions."""
+def review_batches(deck, *, perspective=True, repair=True, through=None):
+    """Source files in issue order. Two separate trials shared one return file."""
     if through is not None and (not perspective or not repair or through not in dict(CHAIN)):
         raise ValueError("Нет такого среза последующих редакций")
     second = revisions(deck)
     third = revisions(second, THIRD)
     contrast = revisions(deck, CONTRAST)
-    trials = [(deck, REVIEWS), (second, RETEST), (third, THIRD_BACK), (contrast, FOLLOW_UP)]
+    trials = [([(FORMS, deck)], REVIEWS), ([(EDITS, second)], RETEST),
+              ([(THIRD, third)], THIRD_BACK), ([(CONTRAST, contrast)], FOLLOW_UP)]
     independent = [second, contrast]
     if perspective:
         stance, scope = revisions(deck, STANCE), revisions(deck, SCOPE)
         independent.extend((stance, scope))
-        trials.append((stance | scope, PERSPECTIVE_BACK))
+        trials.append(([(STANCE, stance), (SCOPE, scope)], PERSPECTIVE_BACK))
     if sum(map(len, independent)) != len(set().union(*independent)):
         raise ValueError("Две независимые редакции одной исходной строки")
     latest = {}
-    for cards, answers in trials:
-        latest.update((r[0].sid, r) for r in reviews(cards, answers, require_all=True))
+    for groups, answers in trials:
+        for _, cards in groups:
+            latest.update(cards)
+        yield groups, answers
     if perspective and repair:
         # Some texts have already been revised. Check the digest against the
         # exact version seen by the previous reader, even if it scored worse.
         for forms, answers in CHAIN:
-            changed = revisions({sid: r[0] for sid, r in latest.items()}, forms)
-            latest.update((r[0].sid, r) for r in reviews(changed, answers, require_all=True))
+            changed = revisions(latest, forms)
+            latest.update(changed)
+            yield [(forms, changed)], answers
             if through == forms:
                 break
+
+
+def latest_reviews(deck, *, perspective=True, repair=True, through=None):
+    """Keep the original order and use every revision, including regressions."""
+    latest = {}
+    for groups, answers in review_batches(deck, perspective=perspective, repair=repair, through=through):
+        cards = {sid: c for _, group in groups for sid, c in group.items()}
+        latest.update((r[0].sid, r) for r in reviews(cards, answers, require_all=True))
     return [latest[sid] for sid in deck]
 
 

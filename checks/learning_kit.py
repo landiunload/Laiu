@@ -235,11 +235,17 @@ def dictionary():
     if data.keys() != {"entries", "labels", "rows", "grammar", "flags", "sources"}:
         raise ValueError("Изменился формат словаря проб")
     # Метки и координаты публичного разбора допустимы, самих ответов нет.
+    sources = {"laiu": "back", "retest": "back-retest", "third": "back-third",
+               "contrast": "back-contrast", "stance": "back-perspective", "scope": "back-perspective",
+               "repair": "back-repair", "focus": "back-focus", "binding": "back-binding"}
     for row in data["rows"]:
+        origin = re.fullmatch(r"Корпус/pud-([a-z]+)\.tsv:[1-9][0-9]*", row.get("ref", ""))
+        answer = re.fullmatch(r"Корпус/pud-([a-z-]+)\.tsv:[1-9][0-9]*", row.get("back") or "")
         if (row.keys() - {"sid", "position", "version", "ref", "result", "back", "next"} or
+                not origin or origin[1] not in sources or
                 row.get("result") not in {"ядро", "риск", "потеря", "ждёт"} or
-                row.get("back") is not None and
-                not re.fullmatch(r"Корпус/pud-back(?:-retest)?\.tsv:\d+", row["back"])):
+                (row.get("back") is None) != (row.get("result") == "ждёт") or
+                row.get("back") is not None and (not answer or answer[1] != sources[origin[1]])):
             raise ValueError("Лишние данные в указателе PUD")
     for entry in data["entries"].values():
         if any(t.keys() - {"code", "ref", "back", "gloss"} or

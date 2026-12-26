@@ -34,6 +34,16 @@ try {
     assert.match(await card(),/В новой редакции формы нет/);
     assert.equal(await page.locator('#detail details[open]').count(),0);
     assert.ok(await fit());
+    await query.fill('рамис');
+    assert.equal(await title(),'рамис');
+    const active = page.locator('#detail details[open] .row').filter({hasText:'738 · w01146099'});
+    assert.equal(await active.count(),1);
+    assert.match(await active.textContent(), /редакция · ядро/);
+    const links = await active.locator('a').evaluateAll(nodes=>nodes.map(a=>decodeURI(a.href)));
+    assert.ok(links.some(link=>link.endsWith('/Корпус/pud-binding.tsv#L3')));
+    assert.ok(links.some(link=>link.endsWith('/Корпус/pud-back-binding.tsv#L3')));
+    assert.equal(await page.locator('#detail details:not([open]) .row').filter({hasText:'738 · w01146099'}).count(),3);
+    assert.ok(await fit());
     await query.fill('рядом с');
     await page.selectOption('#source','EXPR');
     assert.equal(await title(),'лэмэ');

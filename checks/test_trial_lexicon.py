@@ -14,7 +14,7 @@ import trial_lexicon as lex
 class LexiconTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.data = lex.build()
+        cls.data = lex.build(historical=True)
         cls.entries = cls.data["entries"]
         cls.rows = cls.data["rows"]
         cls.stock = pud.inventory()
@@ -86,6 +86,49 @@ class LexiconTest(unittest.TestCase):
                 self.assertEqual((fields[0], fields[2], fields[4]), (sid, card.digest, row["result"]))
             else:
                 self.assertEqual(row["result"], "ждёт")
+
+    def test_every_revision_links_to_the_latest(self):
+        data = lex.build()
+        rows = data["rows"]
+        entries = data["entries"]
+        self.assertEqual(len(rows), 1134)
+        current = {c.sid: (c, status) for c, _, status, _ in pud.latest_reviews(self.deck)}
+        live = [i for i, row in enumerate(rows) if row["version"] != "архив"]
+        self.assertCountEqual([rows[i]["sid"] for i in live], current)
+        seen = [set() for _ in rows]
+        for word, entry in entries.items():
+            available = [rows[n] for n in entry["refs"] if rows[n]["version"] != "архив"]
+            self.assertEqual("example" in entry["flags"], bool(available or "example" in entry))
+            self.assertEqual("risk" in entry["flags"], any(r["result"] in {"риск", "потеря"} for r in available))
+            self.assertEqual("revised" in entry["flags"], any(r["version"] == "редакция" for r in available))
+            for n in entry["refs"]:
+                seen[n].add(word)
+        files = {}
+
+        def fields(ref):
+            name, number = ref.rsplit(":", 1)
+            if name not in files:
+                files[name] = (pud.ROOT / name).read_text(encoding="utf-8-sig").splitlines()
+            return files[name][int(number) - 1].split("\t")
+
+        self.assertEqual(len({r["ref"] for r in rows}), len(rows))
+        self.assertEqual(len({r["back"] for r in rows}), len(rows))
+        for i, row in enumerate(rows):
+            sid = row["sid"]
+            source = fields(row["ref"])
+            self.assertEqual(source[1 if i < 1000 else 0], sid)
+            c = pud.card(row["position"], sid, source[-1], self.terms, self.stock)
+            back = fields(row["back"])
+            self.assertEqual((back[0], back[2], back[4]), (sid, c.digest, row["result"]))
+            self.assertEqual(seen[i], set(c.words) & entries.keys())
+            if row["version"] == "архив":
+                self.assertGreater(row["next"], i)
+                latest = rows[row["next"]]
+                self.assertEqual((latest["sid"], latest["version"]), (sid, "редакция"))
+            else:
+                self.assertEqual((c, row["result"]), current[sid])
+        self.assertEqual([r["result"] for r in rows if r["position"] == 738],
+                         ["потеря", "потеря", "потеря", "ядро"])
 
     def test_pending_retest_does_not_inherit_a_past_reading(self):
         sid = "n12345678"

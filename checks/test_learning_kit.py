@@ -112,7 +112,12 @@ class LearningKit(unittest.TestCase):
     def test_reject_extra_dictionary_fields(self):
         clean = dict(entries={}, rows=[], labels={}, grammar={}, flags={}, sources={})
         for patch_data in ({"session": "x"}, {"rows": [{"answer": "x"}]},
-                           {"rows": [{"result": "ядро", "back": "здесь был текст ответа"}]},
+                           {"rows": [{"result": "ядро", "ref": "Корпус/pud-laiu.tsv:2",
+                                      "back": "здесь был текст ответа"}]},
+                           {"rows": [{"result": "ядро", "ref": "Корпус/pud-binding.tsv:3",
+                                      "back": "Корпус/pud-back-focus.tsv:7"}]},
+                           {"rows": [{"result": "риск", "ref": "Корпус/pud-other.tsv:2",
+                                      "back": "Корпус/pud-back.tsv:2"}]},
                            {"entries": {"и": {"talk": [{"listener": "x"}]}}}):
             with patch.object(kit.trial_lexicon, "build", return_value=clean | patch_data):
                 with self.assertRaises(ValueError):

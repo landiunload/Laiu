@@ -169,21 +169,34 @@ def readings(deck, path):
 
 
 def references(entries, deck, changes, initial, repeated):
+    return index_references(entries, [(pud.FORMS, deck, initial), (pud.EDITS, changes, repeated)])
+
+
+def current_sources(deck):
+    for groups, back in pud.review_batches(deck):
+        cards = {sid: c for _, batch in groups for sid, c in batch.items()}
+        results = readings(cards, back)
+        for path, group in groups:
+            yield path, group, results
+
+
+def index_references(entries, sources):
     rows = []
-    for revised, path, cards, reviews in (
-        (False, pud.FORMS, deck, initial), (True, pud.EDITS, changes, repeated)
-    ):
+    latest = {}
+    for path, cards, reviews in sources:
         for line, (sid, card) in enumerate(cards.items(), 2):
-            version = "редакция" if revised else ("архив" if sid in changes else "исходная")
+            version = "редакция" if sid in latest else "исходная"
+            if sid in latest:
+                rows[latest[sid]]["version"] = "архив"
+            latest[sid] = len(rows)
             result, ref = reviews.get(sid, ("ждёт", None))
             for w in entries.keys() & set(card.words):
                 entries[w]["refs"].append(len(rows))
             rows.append(dict(sid=sid, position=card.position, version=version,
                              ref=location(path, line), result=result, back=ref))
-    updated = {r["sid"]: i for i, r in enumerate(rows) if r["version"] == "редакция"}
     for r in rows:
         if r["version"] == "архив":
-            r["next"] = updated[r["sid"]]
+            r["next"] = latest[r["sid"]]
     return rows
 
 
@@ -378,7 +391,7 @@ def classify(word, entry, rows):
     return sorted(flags)
 
 
-def build(lean=False):
+def build(lean=False, *, historical=False):
     stock = pud.inventory()
     pools = sound.vocabularies()
     terms = pud.glossary()
@@ -386,8 +399,11 @@ def build(lean=False):
     if max(map(len, entries)) > 64:
         raise ValueError("Предел перебора — 64 буквы на слово")
     deck = pud.build(terms=terms)
-    changes = pud.revisions(deck)
-    rows = references(entries, deck, changes, readings(deck, pud.REVIEWS), readings(changes, pud.RETEST))
+    if historical:
+        changes = pud.revisions(deck)
+        rows = references(entries, deck, changes, readings(deck, pud.REVIEWS), readings(changes, pud.RETEST))
+    else:
+        rows = index_references(entries, current_sources(deck))
     examples(entries, stock.keys() | entries.keys())
     grammar = frames(entries, lean)
     labels = contrast(entries, stock)
@@ -417,10 +433,11 @@ def publish_local(data, target=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--lean", action="store_true", help="сверить профили и словари с Lean")
+    parser.add_argument("--historical", action="store_true", help="срез после первых 45 редакций PUD")
     parser.add_argument("--word", help="показать одну точную форму")
     parser.add_argument("--html", nargs="?", const="", help="новый автономный файл вне репозитория")
     args = parser.parse_args()
-    data = build(args.lean)
+    data = build(args.lean, historical=args.historical)
     entries = data["entries"]
     if args.word:
         if args.word not in entries:

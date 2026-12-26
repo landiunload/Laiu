@@ -29,7 +29,9 @@ private def readLine (text : String) : Option String := do
   let normalized := Pronouns.normalize body
   let marked := normalized == clause.render true
   guard (marked || normalized == clause.render false)
+  let scope ← clause.coverage
   let mut answer := ""
+  let mut reply := ""
   if let some question := marker then
     let reading ← YesNoQuestions.parse words
     guard (reading.question == question && reading.predicate == .event (.quantified clause))
@@ -39,10 +41,12 @@ private def readLine (text : String) : Option String := do
       let agreement ← PolarityAnswers.readAgreement (some action) ((withoutPeriod tail).trimAscii.toString.splitOn " ")
       guard (!agreement.thanks)
       answer := agreement.answer.word
+      let updated ← (PolarityAnswers.quantifiedAnswer agreement.answer clause).coverage
+      reply := updated.word
   return String.intercalate "|" [person.word, if predicate.negative then "ли" else "",
     predicate.verb.word, String.join predicate.time.words, if marked then "ас" else "",
     noun, quantity.word, if negative then "ли" else "",
-    (marker.map Particles.Question.word).getD "", answer]
+    (marker.map Particles.Question.word).getD "", answer, scope.word, reply]
 
 def main : IO Unit := do
   let input ← IO.getStdin

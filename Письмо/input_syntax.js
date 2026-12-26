@@ -10,7 +10,8 @@ window.inputSyntax = (() => {
   const voice = new Set(['пи', 'би', 'бис', 'ко', 'мил', 'та']);
   // Quantifiers.parseAfterArgument excludes мэви in the patient position.
   const objectQuantifiers = new Set(['ам', 'иам', 'нэ']);
-  const quantifiedNouns = new Set(['ир', 'ти', 'тив', 'мон', 'пиур']);
+  // Morphology.nouns also contains three nouns grouped by register in the Atlas.
+  const registerNouns = new Set(['савак', 'тусар', 'пэкат']);
   const plural = new Set(['ии','ила','инэ','аа','уу','оо','ээ']);
   const nominalSuffixes = new Set(['-ур','-ас','-ив','-ум','-ри','-эвэ','-ал','-ам']);
   const moments = new Set(['лэлэ','лоло','лулу','нуу','аруу']);
@@ -35,6 +36,14 @@ window.inputSyntax = (() => {
   }
   function outside(text, token) { throw new Stop('outside', text, token); }
   function check(text, token) { throw new Stop('check', text, token); }
+
+  // Only for an active clause with a named subject. A negative answer
+  // denies the complete proposition without changing either participant.
+  function coverage(main, reject = false) {
+    const denied = (Boolean(main.negative) !== Boolean(main.objectNegative)) !== reject;
+    if (main.quantity.word === 'ам') return denied ? 'notAll' : 'all';
+    return (main.quantity.word === 'иам') !== denied ? 'some' : 'none';
+  }
 
   function prepare(stock) {
     const person = t => t && stock[t.word]?.theme === 'Местоимения' &&
@@ -115,10 +124,10 @@ window.inputSyntax = (() => {
             const complete = tokens.length === q+2;
             const spatial = tokens.length === q+4 && ['ин','эн','куа'].includes(tokens[q+2].word) &&
               places.has(tokens[q+3].word);
-            if (noun(head) && stock[head.word].op !== '-ам' && (complete || spatial)) {
-              if (!complete || !quantifiedNouns.has(head.word) || q-i > 1 || dependent ||
+            if ((noun(head) || registerNouns.has(head?.word)) && stock[head.word].op !== '-ам' && (complete || spatial)) {
+              if (!complete || q-i > 1 || dependent ||
                   who.supplied || directive || phase || again || continuing || result)
-                outside('Квантор объекта здесь проверяется только в простом действии с явным участником и одним существительным из проверенного набора.', tokens[i]);
+                outside('Квантор объекта здесь проверяется только в простом действии с явным участником и одним существительным в единственном числе.', tokens[i]);
               return {...part, objectNegative:q === i ? null : tokens[i], quantity:tokens[q], object:head};
             }
           }
@@ -440,6 +449,10 @@ window.inputSyntax = (() => {
           result.preface = preface;
         }
         if (answer) result.answer = answer;
+        if (result.main?.quantity) {
+          result.main.coverage = coverage(result.main);
+          if (answer) result.main.replyCoverage = coverage(result.main, answer.word === 'ли');
+        }
         return {status:'ok', ...result};
       } catch (e) {
         if (e instanceof Stop) return e;

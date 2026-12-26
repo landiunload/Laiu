@@ -42,7 +42,7 @@ class InputQuantifier(unittest.TestCase):
                    for verb in ("пи", "би", "бис", "мил", "та", "ко")
                    for mark in ("", "ас ") for neg in ("", "ли ")
                    for quantity in ("ам", "иам", "нэ")]
-        self.assert_status(phrases + ["и ли пи ли ам ир", "и ли пи иам ир"], "ok")
+        self.assert_status(phrases + ["и ли пи ли ам ир", "и ли пи иам ир", "и пи ли ам ил"], "ok")
 
     def test_outside_matrix_stays_outside(self):
         phrases = [f"и {verb} {mark}ли ли {quantity} ир."
@@ -51,7 +51,7 @@ class InputQuantifier(unittest.TestCase):
         self.assert_status(phrases + [
             "а пи ло ка ли ам пиур эм?", "и пи ли ам ир ин тив", "и ми пи ли ам ир",
             "и та тэ а пи ли ам ир эт.", "и пи ам ир бу", "а мо пи ли ам ир",
-            "и пи ли ам ил", "мали, и пи ам ир.", "ли, и пи ам ир.", "и пи ам ир!",
+            "мали, и пи ам ир.", "ли, и пи ам ир.", "и пи ам ир!",
         ], "outside")
 
     def test_both_negatives_and_reply_stay_distinct(self):

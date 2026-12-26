@@ -48,17 +48,14 @@
       button.onclick = () => reveal(first.start, last.end);
       row.append(button);
     }
-    // Quantifiers.Clause.holds for a named subject: the predicate negation
-    // encloses the whole patient, whose quantifier may itself be negated.
-    function quantityMeaning({negative, objectNegative, quantity, object}) {
-      const denied = Boolean(negative) !== Boolean(objectNegative);
-      const people = ['ир','пиур'].includes(object.word);
-      if (quantity.word === 'ам') {
-        if (!denied) return 'все без исключения';
-        return (people ? 'не всех' : 'не все') + ' (есть хотя бы одно исключение)';
-      }
-      const some = (quantity.word === 'иам') !== denied;
-      return some ? 'хотя бы один' : people ? 'никого (ни одного из группы)' : 'ни одного';
+    function quantityMeaning({object, coverage}, scope = coverage) {
+      const people = ['ир', 'ор', 'ур', 'иру'].includes(object.word) || stock[object.word].op === '-ур';
+      return {
+        all: 'все без исключения',
+        notAll: (people ? 'не всех' : 'не все') + ' (есть хотя бы одно исключение)',
+        some: 'хотя бы один',
+        none: people ? 'никого (ни одного из группы)' : 'ни одного',
+      }[scope];
     }
     function describe(parent, clause, sharedNote, ask, gap) {
       const {who, holder, negative, verb, time, mark, object, role, question, focus, quantity, objectNegative} = clause;
@@ -117,7 +114,7 @@
       if (quantity) {
         if (negative) notes.push('«Ли» перед глаголом отрицает действие вместе с указанием количества.');
         if (objectNegative) notes.push('«Ли» перед «' + quantity.word + '» отрицает сам квантор.');
-        notes.push('Охват группы — ' + quantityMeaning(clause) + '.');
+        notes.push((question ? 'Охват в вопросе — ' : 'Охват группы — ') + quantityMeaning(clause) + '.');
       } else if (negative) notes.push('«Ли» отрицает «' + verb.word + '».');
       if (clause.shared) {
         notes.push('Действует тот же участник.');
@@ -230,6 +227,8 @@
           const subject = phrase.value.slice(first.start, main.question.start).trimEnd();
           explanation = (answer.word === 'ла' ? '«Ла» подтверждает' : '«Ли» отвергает') +
             ' «' + subject + '» целиком' + (main.negative || main.objectNegative ? ', включая отрицание.' : '.');
+          if (main.replyCoverage)
+            explanation += ' Охват в ответе — ' + quantityMeaning(main, main.replyCoverage) + '.';
         }
         box.append(row, node('p', explanation));
       }

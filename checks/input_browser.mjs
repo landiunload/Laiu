@@ -62,6 +62,8 @@ try {
     assert.equal(await title(), 'Вопрос и ответ');
     assert.match(await syntax(), /не всех .*хотя бы одно исключение/);
     assert.match(await page.textContent('#syntax'), /отвергает «И пи ас ли  ам ир» целиком, включая отрицание/);
+    assert.match(await syntax(), /Охват в вопросе — не всех/);
+    assert.match(await syntax(), /Охват в ответе — все без исключения/);
     for (const [label, expected] of [['Знак объекта','ас'], ['Количество','ли  ам'],
                                      ['Объект','ир'], ['Опровержение','ли']]) {
       await page.locator('#syntax button').filter({has:page.getByText(label, {exact:true})}).click();
@@ -85,6 +87,9 @@ try {
     await input.fill('и пи ли ам ир ин тив.');
     assert.equal(await title(), 'За границей разбора');
     assert.doesNotMatch(await syntax(), /перед глаголом/);
+    await input.fill('о пи ас иам там эм? ли.');
+    assert.match(await syntax(), /Охват в вопросе — хотя бы один/);
+    assert.match(await syntax(), /Охват в ответе — ни одного/);
     await input.fill('пи ам ир эм?');
     assert.equal(await title(), 'За границей разбора');
     assert.equal(await page.getByRole('button', {name:'Обращаюсь на «ты»'}).count(), 0);

@@ -312,6 +312,82 @@ theorem complement_twice (clause : Clause) : clause.complement.complement = clau
   rcases clause with ⟨passive, agent, patient, predicate, jointly⟩
   cases passive <;> cases agent <;> cases patient <;> cases predicate <;> simp [Clause.complement]
 
+/-- The four object readings used by the learner's explanation. -/
+inductive Coverage where
+  | all | notAll | some | none
+  deriving DecidableEq, Repr
+
+def Coverage.word : Coverage → String
+  | .all => "all"
+  | .notAll => "notAll"
+  | .some => "some"
+  | .none => "none"
+
+def Coverage.complement : Coverage → Coverage
+  | .all => .notAll
+  | .notAll => .all
+  | .some => .none
+  | .none => .some
+
+/-- With an active named subject the two negations both act on the object
+    quantifier. A quantified subject or a passive clause needs its own explanation. -/
+def Clause.coverage (clause : Clause) : Option Coverage :=
+  match clause.passive, clause.agent, clause.patient, clause.jointly with
+  | false, .named _, .quantified quantity _ negative, false => do
+    let base : Coverage ← match quantity with
+      | .participation .all => some .all
+      | .participation .each => none
+      | .some => some .some
+      | .none => some .none
+    return if clause.predicate.negative != negative then base.complement else base
+  | _, _, _, _ => none
+
+theorem complement_coverage (clause : Clause) :
+    clause.complement.coverage = clause.coverage.map Coverage.complement := by
+  rcases clause with ⟨passive, agent, patient, predicate, jointly⟩
+  cases passive <;> cases agent <;> cases patient <;> cases jointly <;> try rfl
+  rename_i subject quantity noun negative
+  rcases quantity with (_ | _) | _ | _ <;> cases negative <;> cases polarity : predicate.negative <;>
+    simp [Clause.complement, Clause.coverage, polarity, Coverage.complement]
+
+def Coverage.holds {α : Type _} (coverage : Coverage) (members : Logic.Group α) (test : α → Prop) : Prop :=
+  match coverage with
+  | .all => ∀ item, members item → test item
+  | .notAll => ¬ ∀ item, members item → test item
+  | .some => ∃ item, members item ∧ test item
+  | .none => ¬ ∃ item, members item ∧ test item
+
+/-- The explanation concerns the positive action on this very group, for
+    arbitrary domains (including the empty one) and both positions of ли. -/
+theorem coverage_iff_holds {α : Type _} (world : Situation α) (clause : Clause)
+    {coverage : Coverage} (read : clause.coverage = some coverage) :
+    ∃ subject noun, clause.agent = .named subject ∧
+      (∃ quantity negative, clause.patient = .quantified quantity noun negative) ∧
+      (clause.holds world ↔ coverage.holds (world.domain noun)
+        (world.action { clause.predicate with negative := false } (world.namedAgents subject))) := by
+  classical
+  rcases clause with ⟨passive, agent, patient, predicate, jointly⟩
+  cases passive <;> cases agent <;> cases patient <;> cases jointly <;> try contradiction
+  rename_i subject quantity noun negative
+  refine ⟨subject, noun, rfl, ⟨quantity, negative, rfl⟩, ?_⟩
+  rcases quantity with (_ | _) | _ | _ <;> cases negative <;> cases polarity : predicate.negative <;>
+    simp [Clause.coverage, polarity, Coverage.complement] at read
+  all_goals
+    subst coverage
+    simp [Clause.holds, bindAgent, bindPatient, deny, polarity, Quantity.bind, Coverage.holds]
+
+theorem coverage_empty {α : Type _} (test : α → Prop) :
+    Coverage.all.holds (fun _ => False) test ∧ Coverage.none.holds (fun _ => False) test ∧
+    ¬ Coverage.some.holds (fun _ => False) test ∧ ¬ Coverage.notAll.holds (fun _ => False) test := by
+  simp [Coverage.holds]
+
+/-- With a nonempty group, seeing nobody is one way of not seeing everyone. -/
+theorem none_implies_not_all {α : Type _} {members : Logic.Group α} {test : α → Prop}
+    (inhabited : ∃ item, members item) (nobody : Coverage.none.holds members test) :
+    Coverage.notAll.holds members test := by
+  obtain ⟨item, inside⟩ := inhabited
+  exact fun everyone => nobody ⟨item, inside, everyone item inside⟩
+
 private def Argument.rename (name : String → Option String) : Argument → Option Argument
   | .named word => (name word).map .named
   | argument => some argument

@@ -8,7 +8,7 @@ import subprocess
 
 from expression_persons import _profile
 from expression_trial import PROBES, flat
-from pud_laiu import PILOT_POSITIONS, ROOT, TOKEN, VOWELS, WORD, build, glossary, inventory
+from pud_laiu import PILOT_POSITIONS, ROOT, TOKEN, VOWELS, WORD, build, glossary, inventory, latest_reviews
 
 PILOT_TERMS = 144  # Includes bases that only occur with affixes in the first 20 rows.
 
@@ -201,9 +201,12 @@ def terms : List String := """ + json.dumps(sample, ensure_ascii=False) + """
         raise ValueError("Расхождение с Lean. Сверьте словарь и правила речи")
 
 
-def audit(full=False, lean=False):
+def audit(full=False, lean=False, *, latest=False):
+    if latest and not full:
+        raise ValueError("Для последних редакций нужен полный набор PUD")
     terms = glossary()
-    cards = list(build(terms=terms).values())
+    deck = build(terms=terms)
+    cards = [c for c, *_ in latest_reviews(deck)] if latest else list(deck.values())
     if not full:
         terms = dict(list(terms.items())[:PILOT_TERMS])
         cards = cards[:len(PILOT_POSITIONS)]
@@ -243,13 +246,16 @@ def audit(full=False, lean=False):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--all", action="store_true", help="включить строки после пилота")
+    parser.add_argument("--latest", action="store_true", help="все 1 000 с последними проверенными редакциями")
     parser.add_argument("--lean", action="store_true", help="сверить Атлас, TALK и профили со сборкой Lean")
     parser.add_argument("--json", action="store_true", help="все свидетельства")
     args = parser.parse_args()
-    data = audit(args.all, args.lean)
+    data = audit(args.all or args.latest, args.lean, latest=args.latest)
     if args.json:
         print(json.dumps(data, ensure_ascii=False, indent=2))
         return
+    if args.latest:
+        print("Последние проверенные редакции")
     print("Строки, глоссы, формы вне текста", data["cards"], data["terms"], len(data["unused"]))
     print("Нарушения формы, нежелательные слова и окна", data["shape"], data["avoided"], data["windows"])
     print("Источник · объём · пересечения · глоссы с соседом в одну правку")

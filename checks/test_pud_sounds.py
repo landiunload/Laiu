@@ -1,10 +1,26 @@
 import unittest
+import pud_laiu
 
 import pud_sounds as audit
 from expression_persons import _profile
 
 
 class Profiles(unittest.TestCase):
+    def test_latest_uses_all_reviewed_revisions(self):
+        data = audit.audit(full=True, latest=True)
+        deck = [c for c, *_ in pud_laiu.latest_reviews(pud_laiu.build())]
+        self.assertEqual(len(deck), 1000)
+        words = set(audit.glossary())
+        self.assertEqual(set(data["unused"]), words.difference(*(c.words for c in deck)))
+        edges = [(c.position, a, b) for c in deck for run in audit.groups(c.form)
+                 for a, b in zip(run, run[1:]) if a in words or b in words]
+        for key in ("intact", "loss"):
+            self.assertEqual(data[key]["checked"], len(edges))
+            self.assertEqual(data[key]["shared"], [(i, a, b) for i, a, b in edges if a[-1] == b[0]])
+            self.assertTrue({(i, a, b) for i, a, b, _ in data[key]["recut"]} <= set(edges))
+        with self.assertRaises(ValueError):
+            audit.audit(latest=True)
+
     def test_loss_across_boundary(self):
         lex = audit.index({"ар", "ри", "и", "им"}, _profile)
         self.assertIn(("ар", "ри"), audit.cuts("ари", lex, True))

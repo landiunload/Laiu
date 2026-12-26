@@ -7,6 +7,7 @@ import unittest
 from unittest.mock import patch
 
 import learning_kit as kit
+from reading_pairs import pairs
 
 
 class LearningKit(unittest.TestCase):
@@ -31,7 +32,7 @@ class LearningKit(unittest.TestCase):
                          {"Звучание/" + name for name in kit.SOUNDS})
         self.assertEqual({name for name in self.files if name.endswith(".html")},
                          set(kit.PAGES) | {"index.html", "Письмо/Имена.html", "Звучание/Ведущему.html"})
-        self.assertEqual(len(self.files), 62)
+        self.assertEqual(len(self.files), 64)
         for font in kit.lettering.FACES:
             path = "Письмо/" + kit.lettering.filename(font)
             self.assertEqual(self.files[path], kit.lettering.content(font))
@@ -41,9 +42,16 @@ class LearningKit(unittest.TestCase):
         for marker in (kit.LICENSE, kit.ORIGINAL, "Google", "CC BY-SA 3.0", "Вишно", "eSpeak NG"):
             self.assertIn(marker, self.files[kit.CREDIT].decode())
 
+    def test_reading_pairs_match_the_strategy(self):
+        js = self.files["Письмо/reading_trial.js"].decode()
+        dataset = js.split("const pairs = ", 1)[1].split(";", 1)[0]
+        self.assertEqual([tuple(p) for p in json.loads(dataset)], pairs())
+        self.assertIn("Письмо/Чтение.html", kit.PAGES)
+
     def test_local_links_and_credits(self):
         for name in ("Атлас/data.js", "Письмо/LaiuHand.ttf", kit.CREDIT, "Письмо/Имена.html", "Справочник.html",
-                     "Письмо/expr-gallery.js", "Звучание/expr-length.js", "Звучание/Ведущему.html"):
+                     "Письмо/expr-gallery.js", "Звучание/expr-length.js", "Звучание/Ведущему.html",
+                     "Письмо/Чтение.html", "Письмо/reading_trial.js"):
             with self.subTest(name=name), self.assertRaises(ValueError):
                 kit.verify_links({k: v for k, v in self.files.items() if k != name})
         for name, old, new in (("Словарь.html", kit.LICENSE, ""),

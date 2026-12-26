@@ -120,6 +120,38 @@ try {
     await page.evaluate(() => document.fonts.ready);
     await checkFaces(page,'section > div:nth-child(2) span',5);
     await expression(page, open);
+    await open('Письмо/Чтение.html');
+    await page.selectOption('#plan', '1');
+    await page.click('#start');
+    const seen = new Set();
+    for (let i=0; i<16; i++) {
+      await page.waitForSelector('#L:enabled');
+      const font = await page.$eval('#prompt', e => e.style.fontFamily);
+      if (!seen.has(font)) await assertWriting(page, '#prompt', font === 'Hand' ? font : font + 'Narrow');
+      seen.add(font);
+      assert.equal(await page.textContent('#step'), 'Фраза ' + (i+1) + ' из 16');
+      const match = await page.evaluate(() => {
+        const label = id => document.getElementById(id).textContent;
+        return ['L','R'].filter(id => label(id) === label('prompt'));
+      });
+      assert.equal(match.length, 1);
+      if (i===2) await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+      await page.click(i===1 ? '#unknown' : '#' + match[0]);
+    }
+    assert.equal(seen.size, 4);
+    assert.equal(await page.textContent('#score'), 'Верно 14 из 15');
+    const waiting = page.waitForEvent('download');
+    await page.click('#save');
+    const download = await waiting;
+    const tsv = readFileSync(await download.path(), 'utf8');
+    await download.delete();
+    const rows = tsv.trim().split('\n').slice(1).map(s => s.split('\t'));
+    assert.equal(rows.length, 16);
+    assert.equal(rows[1][7], '?');
+    assert.equal(rows[2][9], '1');
+    await page.click('#again');
+    assert.equal(await page.inputValue('#plan'), '2');
+    assert.equal(await page.getAttribute('#save','href'), null);
     await open('Тетрадь.html');
     assert.equal(await page.locator('#lesson option').count(), 9);
     assert.equal(await page.locator('article form').count(), 28);

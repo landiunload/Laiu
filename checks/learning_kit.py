@@ -24,7 +24,7 @@ import trial_lexicon
 STATIC = {
     "Атлас": "index.html atlas.css network.css app.js data.js graph.js layout.js network.js render.js",
     "Письмо": ("Проверка.html input_trials.js input_check.js input_syntax.js input_dialogue.js "
-               "input_page.js Имена.html Имена.js Расширение.js Laiu.ttf LaiuHand.ttf "
+               "input_page.js Имена.html Имена.js Расширение.js Laiu.ttf LaiuHand.ttf Чтение.html reading_trial.js "
                "LaiuCompact.ttf LaiuExtended.ttf Мысль.html expr-gallery.js expr-reader.js expr-board.js "
                + " ".join(map(lettering.filename, lettering.FACES))),
     "Звучание": "Проба.html recording.js Выразительность.html expr-listening.js",
@@ -34,7 +34,8 @@ SYNTHETIC = "practices timing love dialogue invitation conditions modal-time gro
 PROMPTS = "quantifiers comfort echo warm locations desire water affection".split()
 SOUNDS = {s + ".js" for s in SYNTHETIC + PROMPTS}
 PAGES = ("Тетрадь.html", "Письмо/Проверка.html", "Атлас/index.html", "Звучание/Проба.html",
-         "Словарь.html", "Справочник.html", "Письмо/Мысль.html", "Звучание/Выразительность.html")
+         "Словарь.html", "Справочник.html", "Письмо/Мысль.html", "Звучание/Выразительность.html",
+         "Письмо/Чтение.html")
 MANIFEST = "manifest.json"
 CREDIT = "Корпус/Источник.txt"
 LICENSE = "https://creativecommons.org/licenses/by-sa/3.0/"
@@ -100,6 +101,8 @@ footer{{border-top:1px solid #8da49b;margin-top:1.2rem}}
 Введи «а ки эм?» и найди знак вопроса. Проверка охватывает часть грамматики.</a>
 <a href="Атлас/index.html"><strong>Открыть Атлас</strong>
 Поищи «слышать» и «слушать». Сравни слова и их связи на карте.</a>
+<a href="Письмо/Чтение.html"><strong>Различить долготу на письме</strong>
+Прочти 16 фраз в четырёх начертаниях. Выбери точную запись или отметь, где дугу трудно различить.</a>
 <a href="Звучание/Проба.html"><strong>Сравнить на слух</strong>
 Нажми «Начать пробу». В восьми пробах звучит синтезатор. Всего записей — {recordings}.
 Ещё восемь требуют своего голоса или локального файла.</a>

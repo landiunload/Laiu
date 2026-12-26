@@ -32,6 +32,7 @@ inductive Role where
   | belowPercent | kilometer | aboveKm | roughTens
   | earlyDecade | doctors | perInhabitants
   | hectare
+  | pair | daysPerYear | monthBoundary | onlyAge
   | nextYears | days | months | celsius | belowCelsius | abovePercent
   | degreeFraction (denominatorMinusOne : Nat)
   deriving BEq, Repr
@@ -46,7 +47,7 @@ def Reading.quantity (r : Reading) : Quantity :=
   match r.role with
   | .rank | .grade | .year | .ad | .bc | .october | .december | .june | .dayIndex | .decade
   | .september | .anniversary | .march | .april | .may | .august | .january | .midDecade
-  | .november | .hourIndex | .earlyDecade =>
+  | .november | .hourIndex | .earlyDecade | .monthBoundary =>
     .ordinal (r.value - 1)
   | .decadeOfCentury | .midDecadeOfCentury | .century | .centuryAD | .centuryBC | .midYear =>
     .ordinal (r.value - 1)
@@ -154,6 +155,16 @@ private def morningRange (xs : List String) : Option (Nat × Nat) := do
   guard (a < b)
   return (a, b)
 
+private def laiuMonths := ["тарэк","турэпу","турику","тупэн","турибэ","тибон",
+  "тупол","тупоси","тутал","тупа","туроми","тубом"]
+
+-- Month names carry their index. Keep the two boundaries in textual order,
+-- even across New Year. Neither endpoint by itself supplies a year.
+private def monthSpan (names : List String) (start stop : String) : Option (Reading × Reading) := do
+  let a ← names.idxOf? start
+  let b ← names.idxOf? stop
+  return (⟨.monthBoundary,a+1,false⟩, ⟨.monthBoundary,b+1,false⟩)
+
 private def tokenize (s : String) : List String := Id.run do
   let mut text := ""
   for c in s.toList do
@@ -175,6 +186,11 @@ def extract (s : String) : Except String (List Reading) := do
     if token == "томис" && start == i && words[i+1]? != some "си" then throw "не указано число часов"
     if token.any Char.isDigit then throw s!"ожидались слова Laiu, получено {token}"
     if numericWords.contains token then continue
+    if token == "лумэ" then readings := readings.push (⟨.pair,2,false⟩ : Reading)
+    if token == "тэлакам" then readings := readings.push (⟨.multipleYears,10,false⟩ : Reading)
+    if token == "эн" && words[i+2]? == some "лурос" then
+      if let some (a,b) := monthSpan laiuMonths (words.getD (i+1) "") (words.getD (i+3) "") then
+        readings := readings.push a |>.push b
     if token == "мэпи" && i ≥ 1 && words[i-1]? == some "ин" &&
         words[i+1]? == some "си" && words[i+2]? == some "туло" then
       readings := readings.push (⟨.initialPhase,1,false⟩ : Reading)
@@ -205,6 +221,13 @@ def extract (s : String) : Except String (List Reading) := do
         continue
       else if r.role == .year && start ≥ 3 && (words.extract (start-3) start).toList == ["лаку","тосу","си"] then
         readings := readings.push {r with role := .midYear}
+      else if r.role == .days &&
+          ((words.extract (i+1) (i+4)).toList == ["ин","мэви","тумо"] ||
+           (words.extract (i+1) (i+5)).toList == ["бу","ин","мэви","тумо"]) then
+        readings := readings.push {r with role := .daysPerYear}
+      else if r.role == .years && start ≥ 2 && prev == "вэри" &&
+          ["и","а","у","о"].contains (words.getD (start-2) "") && words[i+1]? == some "бу" then
+        readings := readings.push {r with role := .onlyAge}
       else if r.role == .years && (words.extract (i+1) (i+4)).toList == ["эн","мэпи","си"] then
         readings := readings.push {r with role := .initialYears}
       else if prev == "лувэ" && r.role == .years then
@@ -318,6 +341,8 @@ def extract (s : String) : Except String (List Reading) := do
    28th — NOUN, а в No. 1 у единицы стоит NumType=Card. -/
 
 private inductive Annotation where
+  | paired | pluralDecades | dual
+  | distributive
   | parentheticYear | ageInClause
   | ordinary | ordinal (n : Nat) | multiple | named (label : String) | firstInName
   | decadeName | idiom | titleNumber | code (label : String) (index : Nat) | firstOccurrence
@@ -347,6 +372,9 @@ private def annotated (lemma feats : String) : Except String Annotation := do
 private def tokens (block : String) : Except String (Array Token) := do
   let mut result := #[]
   let mut priorName := none
+  let mut dualHeads := #[]
+  let mut appositions := #[]
+  let mut joinedNames := #[]
   for line in block.splitOn "\n" do
     if line.startsWith "#" || line.isEmpty then continue
     let [id, form, lemma, pos, xpos, feats, head, rel, _, _] := line.splitOn "\t"
@@ -354,6 +382,17 @@ private def tokens (block : String) : Except String (Array Token) := do
     if !id.isNat then continue  -- пропускаем диапазоны слов и пустые узлы UD
     let numeric := pos == "NUM" || feats.contains "NumType=" || form.any Char.isDigit
     let mut tag ← annotated lemma.toLower feats
+    if pos == "NOUN" && ["pair","couple"].contains lemma.toLower && feats.contains "Number=Sing" then
+      tag := .paired
+    if pos == "NOUN" && lemma == "decade" && feats.contains "Number=Plur" then tag := .pluralDecades
+    if lemma == "one" && pos == "NUM" && rel == "nummod" && head.toNat? == some (id.toNat! + 1) then
+      tag := .distributive
+    if pos == "DET" && lemma.toLower == "both" && feats.contains "PronType=Tot" &&
+        ["nmod","advmod","obj","det"].contains rel then
+      tag := .dual
+      if rel == "det" then dualHeads := dualHeads.push (result.size, head)
+    if pos == "PROPN" && rel == "appos" then appositions := appositions.push (head, id)
+    if pos == "PROPN" && rel == "conj" then joinedNames := joinedNames.push head
     if rel == "nmod:unmarked" && form.length == 4 && form.isNat then tag := .parentheticYear
     if rel == "advcl" && form.isNat then tag := .ageInClause
     if xpos == "NNS" && form.endsWith "ties" && pos == "NOUN" &&
@@ -377,6 +416,10 @@ private def tokens (block : String) : Except String (Array Token) := do
         tag := .named name
     result := result.push (⟨lemma.toLower, numeric || tag == .multiple, tag⟩ : Token)
     priorName := if pos == "PROPN" then some (id, form.toLower) else none
+  -- Both + noun with two names in apposition: the list gives the participants.
+  for (i,head) in dualHeads do
+    if appositions.any (fun (h,id) => head == h && joinedNames.contains id) then
+      result := result.modify i (fun t => {t with annotation := .ordinary})
   return result
 
 private def englishNumber (s : String) : Option Nat := do
@@ -464,6 +507,16 @@ private def english (ts : Array Token) : Except String (List Reading) := do
     let prev := if i > 0 then word (i-1) else ""
     let before := if i ≥ 2 then word (i-2) else ""
     let next := word (i+1)
+    if ["to","-","–"].contains next then
+      if let some (a,b) := monthSpan monthNames t.lemma (word (i+2)) then
+        readings := readings.push a |>.push b
+    if t.annotation == .paired then
+      if t.lemma == "couple" && next == "of" then throw "неопределённое a couple of"
+      readings := readings.push (⟨.pair,2,false⟩ : Reading)
+      continue
+    if t.annotation == .pluralDecades && prev == "for" then
+      readings := readings.push (⟨.multipleYears,10,false⟩ : Reading)
+      continue
     if t.lemma == "decade" && prev == "next" then
       readings := readings.push (⟨.nextYears, 10, false⟩ : Reading)
       continue
@@ -499,16 +552,13 @@ private def english (ts : Array Token) : Except String (List Reading) := do
     if t.lemma == "sixtieth" && next == "anniversary" then
       readings := readings.push (⟨.anniversary,60,false⟩ : Reading)
       continue
-    if t.lemma == "both" && (prev == "to" || (next == "of" && word (i+3) == "monarchy") ||
-        ["he","she","they","we","you"].contains prev ||
-        word (i+2) == "would" || next == "artist") then
-      readings := readings.push (⟨.count,2,false⟩ : Reading)
+    -- Do not count the coordinating conjunction or an anaphoric "of which".
+    if t.annotation == .dual then
+      let role := if next == "case" then Role.occurrences else Role.count
+      readings := readings.push (⟨role,2,false⟩ : Reading)
       continue
     if t.lemma == "top" && next == "seed" then
       readings := readings.push (⟨.rank,1,false⟩ : Reading)
-      continue
-    if t.lemma == "both" && next == "case" then
-      readings := readings.push (⟨.occurrences,2,false⟩ : Reading)
       continue
     if t.lemma == "seat" && prev == "a" && word (i+2) == "the" && word (i+3) == "board" then
       readings := readings.push (⟨.count,1,false⟩ : Reading)
@@ -531,7 +581,7 @@ private def english (ts : Array Token) : Except String (List Reading) := do
       readings := readings.push (⟨.century,13,false⟩ : Reading)
       continue
     if !t.numeric then continue
-    if t.lemma == "one" && prev == "between" && next == "area" && word (i+2) == "to" &&
+    if t.annotation == .distributive && prev == "between" && word (i+2) == "to" &&
         word (i+3) == "the" && word (i+4) == "next" then continue
     if let .code name n := t.annotation then
       readings := readings.push (⟨.designation name,n,false⟩ : Reading)
@@ -746,6 +796,7 @@ private def english (ts : Array Token) : Except String (List Reading) := do
       else if prev == "between" && next == "and" && (englishNumber (word (i+2))).isSome &&
           word (i+3) == "year" then .years
       else if next == "week" || (next == "-" && word (i+2) == "week") then .weeks
+      else if next == "day" && word (i+2) == "per" && word (i+3) == "year" then .daysPerYear
       else if next == "day" then .days
       else if next == "month" then .months
       else if next == "minute" then .minutes
@@ -754,7 +805,7 @@ private def english (ts : Array Token) : Except String (List Reading) := do
       else if next == "bc" || next == "bce" then .bc
       else if next == "ad" then .ad
       else if before == "at" && prev == "just" && next == "," &&
-        ["she","he","i"].contains (word (i+2)) && word (i+3) == "be" && n < 130 then .years
+        ["she","he","i"].contains (word (i+2)) && word (i+3) == "be" && n < 130 then .onlyAge
       else if yearNumber t.lemma && next == "presidential" && ["election","campaign"].contains (word (i+2)) then .year
       else if yearNumber t.lemma && next == "general" && word (i+2) == "election" then .year
       else if yearNumber t.lemma && prev == "for" && next == "at" && word (i+2) == "least" then .year
@@ -902,18 +953,19 @@ run_cmd
   | .error e => throwError "pud-retest.tsv — {e}"
   | .ok count => logInfo m!"PUD · проверено редакций — {count}"
   let nonempty := data.filter (!·.readings.isEmpty)
-  unless data.size == 1000 && n == 551 && nonempty.size == 370 do
-    throwError "изменился состав первой тысячи PUD. Сверьте полный набор с LAIU_PUD_ROOT"
   let root? ← IO.getEnv "LAIU_PUD_ROOT"
   if let some root := root? then
     if root.trimAscii.isEmpty then throwError "пустой путь LAIU_PUD_ROOT"
     let path := System.FilePath.mk root / "UD_English-PUD" / "en_pud-ud-test.conllu"
     let source ← IO.FS.readFile path
     if let .error e := compareSource data source then throwError "{e}"
+  unless data.size == 1000 && n == 563 && nonempty.size == 376 do
+    throwError "изменение PUD — {n} групп в {nonempty.size} из {data.size} строк. Проверьте с LAIU_PUD_ROOT"
   -- Защита от одновременного пропуска чисел с обеих сторон. Новые строки
   -- участвуют в сверке, но не меняют контрольные объёмы первого пилота.
   let initial := data.extract 0 pilot.length
-  unless initial.foldl (fun acc r => acc + r.readings.length) 0 == 17 &&
+  unless initial.foldl (fun acc r => acc + (r.readings.filter (·.role != .pair)).length) 0 == 17 &&
+      initial.foldl (fun acc r => acc + r.readings.length) 0 == 18 &&
       (initial.filter (!·.readings.isEmpty)).size == 11 do
     throwError "изменилось количество чисел в пилоте. Проверьте с LAIU_PUD_ROOT"
   if root?.isSome then
@@ -922,6 +974,32 @@ run_cmd
     logInfo m!"PUD · Laiu, {n} чисел в {nonempty.size} из {data.size} строк. Для сверки задайте LAIU_PUD_ROOT."
 
 -- Независимые примеры и контрпримеры вне переводов.
+#guard (extract "лумэ си таурам").toOption != (extract "таурам").toOption
+#guard (extract "у киран ло тэлакам.").toOption != (extract "у киран ло.").toOption
+#guard (extract "о вэри китим тумо бу.").toOption != (extract "китим тумо бу.").toOption
+#guard (extract "ин ики тум бу ин мэви тумо.").toOption != (extract "ин ики тум бу.").toOption
+#guard (extract "эн тибон лурос тупоси ин ит китик катим тумо").toOption !=
+  (extract "эн тупоси лурос тибон ин ит китик катим тумо").toOption
+#guard (english #[⟨"pair",false,.paired⟩]).toOption == some [⟨.pair,2,false⟩]
+#guard (english #[⟨"couple",false,.paired⟩, ⟨"of",false,.ordinary⟩]).toOption == none
+#guard (english #[⟨"both",false,.ordinary⟩, ⟨"friends",false,.ordinary⟩]).toOption == some []
+#guard (english #[⟨"both",false,.dual⟩, ⟨"friends",false,.ordinary⟩]).toOption == some [⟨.count,2,false⟩]
+#guard (english #[⟨"for",false,.ordinary⟩, ⟨"decade",false,.pluralDecades⟩]).toOption ==
+  some [⟨.multipleYears,10,false⟩]
+#guard (extract "эн тубом лурос тарэк").toOption ==
+  some [⟨.monthBoundary,12,false⟩, ⟨.monthBoundary,1,false⟩]
+#guard (english #[⟨"december",false,.ordinary⟩, ⟨"-",false,.ordinary⟩, ⟨"january",false,.ordinary⟩]).toOption ==
+  some [⟨.monthBoundary,12,false⟩, ⟨.monthBoundary,1,false⟩]
+#guard !agree [⟨.monthBoundary,6,false⟩, ⟨.monthBoundary,8,false⟩]
+  [⟨.monthBoundary,8,false⟩, ⟨.monthBoundary,6,false⟩]
+#guard !agree [⟨.pair,2,false⟩] [⟨.count,2,false⟩]
+#guard !agree [⟨.multipleYears,10,false⟩] [⟨.years,10,false⟩]
+#guard (english #[⟨"between",false,.ordinary⟩, ⟨"one",true,.distributive⟩, ⟨"house",false,.ordinary⟩,
+  ⟨"to",false,.ordinary⟩, ⟨"the",false,.ordinary⟩, ⟨"next",false,.ordinary⟩]).toOption == some []
+#guard (english #[⟨"between",false,.ordinary⟩, ⟨"one",true,.distributive⟩, ⟨"house",false,.ordinary⟩,
+  ⟨"and",false,.ordinary⟩, ⟨"two",true,.ordinary⟩, ⟨"others",false,.ordinary⟩]).toOption ==
+  some [⟨.count,1,false⟩, ⟨.count,2,false⟩]
+#guard (english #[⟨"for",false,.ordinary⟩, ⟨"decade",false,.ordinary⟩]).toOption == some []
 #guard (english #[⟨"first",true,.ordinal 1⟩, ⟨"greek",false,.ordinary⟩,
   ⟨"text",false,.ordinary⟩, ⟨"begin",false,.ordinary⟩]).toOption == some [⟨.rank,1,false⟩]
 #guard (current #[⟨1, "x", [], "ир."⟩]

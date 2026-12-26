@@ -1,5 +1,12 @@
 {
 	"nodes":[
+		{"id":"kit","type":"file","file":"Комплект.md","subpath":"#Где взять комплект","x":-1240,"y":0,"width":338,"height":198,"color":"6"},
+		{"id":"course","type":"file","file":"Учебник Laiu.md","subpath":"#1. Встреча у калитки","x":-1760,"y":0,"width":338,"height":198,"color":"6"},
+		{"id":"workbook","type":"file","file":"Тетрадь.md","subpath":"#Первое занятие","x":-1760,"y":360,"width":338,"height":198,"color":"6"},
+		{"id":"paired","type":"file","file":"Корпус/Практика разговоров.md","subpath":"#Начните вдвоём","x":-1760,"y":720,"width":338,"height":198,"color":"6"},
+		{"id":"guide","type":"file","file":"Справочник Laiu.md","subpath":"#Как найти ответ","x":-1760,"y":-360,"width":338,"height":198,"color":"6"},
+		{"id":"checker","type":"file","file":"Письмо/Проверка ввода.md","subpath":"#Попробуйте две границы вопроса","x":-1240,"y":360,"width":338,"height":198,"color":"6"},
+		{"id":"atlas","type":"file","file":"Карта смыслов.md","x":-1240,"y":-360,"width":338,"height":198,"color":"6"},
 		{"id":"expr","type":"file","file":"Выразительность.md","x":-720,"y":840,"width":370,"height":250,"color":"5"},
 		{"id":"expr-trial","type":"file","file":"Пробы выразительности.md","x":-180,"y":960,"width":370,"height":210,"color":"5"},
 		{"id":"readme","type":"file","file":"README.md","subpath":"#Принцип","x":-720,"y":0,"width":320,"height":180,"color":"6"},
@@ -24,6 +31,13 @@
 		{"id":"formal","type":"file","file":"Формальный анализ.md","x":-720,"y":430,"width":320,"height":180,"color":"6"}
 	],
 	"edges":[
+		{"id":"study-kit","fromNode":"readme","fromSide":"left","toNode":"kit","toSide":"right","color":"6","label":"занятия"},
+		{"id":"study-course","fromNode":"kit","fromSide":"left","toNode":"course","toSide":"right","color":"6","label":"первый урок"},
+		{"id":"study-workbook","fromNode":"course","fromSide":"bottom","toNode":"workbook","toSide":"top","color":"6","label":"упражнения"},
+		{"id":"study-paired","fromNode":"workbook","fromSide":"bottom","toNode":"paired","toSide":"top","color":"6","label":"вдвоём"},
+		{"id":"study-guide","fromNode":"course","fromSide":"top","toNode":"guide","toSide":"bottom","color":"6","label":"правила"},
+		{"id":"study-checker","fromNode":"workbook","fromSide":"right","toNode":"checker","toSide":"left","color":"6","label":"своя фраза"},
+		{"id":"study-atlas","fromNode":"guide","fromSide":"right","toNode":"atlas","toSide":"left","color":"6","label":"найти слово"},
 		{"id":"expr-link","fromNode":"formal","fromSide":"bottom","toNode":"expr","toSide":"top","color":"5","label":"EXPR · эксперимент"},
 		{"id":"expr-listen","fromNode":"expr","fromSide":"right","toNode":"expr-trial","toSide":"left","color":"5","label":"на слух"},
 		{"id":"e1","fromNode":"readme","fromSide":"top","toNode":"phonology","toSide":"bottom","color":"2"},

@@ -219,6 +219,10 @@ try {
     await page.goto(home);
     await page.evaluate(() => document.fonts.ready);
     assert.match(await page.innerText('header'),/Studio 1\.331/);
+    assert.match(manifest.edition, /^[0-9a-f]{12}$/);
+    assert.equal(await page.textContent('header #edition'), manifest.edition);
+    assert.ok(await page.isVisible('header #edition'));
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await checkFaces(page,'section > div:nth-child(2) span',5);
     await expression(page, open);
     await retelling(page,open);

@@ -16,6 +16,24 @@ class LearningKit(unittest.TestCase):
     def setUpClass(cls):
         cls.files = kit.build()
 
+    def test_edition_tracks_the_whole_kit(self):
+        manifest = json.loads(self.files[kit.MANIFEST])
+        code = manifest.get("edition", "")
+        self.assertRegex(code, r"^[0-9a-f]{12}$")
+        label = f'<samp id="edition">{code}</samp>'.encode()
+        start = self.files["index.html"]
+        self.assertEqual(start.count(label), 1)
+        # Reconstruct the ID independently. The final index hash stored in
+        # the manifest covers the visible code, the provisional one cannot.
+        original = start.replace(label, b'<samp id="edition"></samp>')
+        provisional = manifest["sha256"] | {"index.html": sha256(original).hexdigest()}
+        serial = json.dumps(provisional, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        self.assertEqual(code, sha256(serial.encode()).hexdigest()[:12])
+        self.assertEqual(kit.edition(dict(reversed(list(provisional.items())))), code)
+        for name in ("index.html", "Письмо/input_page.js", "Атлас/data.js", "Тетрадь.html"):
+            altered = provisional | {name: sha256(b"old").hexdigest()}
+            self.assertNotEqual(kit.edition(altered), code)
+
     def test_inventory(self):
         manifest = json.loads(self.files[kit.MANIFEST])
         self.assertEqual(manifest["start"], "index.html")
@@ -154,6 +172,29 @@ class LearningKit(unittest.TestCase):
             with patch.object(kit.trial_lexicon, "build", return_value=clean | patch_data):
                 with self.assertRaises(ValueError):
                     kit.dictionary()
+
+    def test_folder_catches_stale_pages_despite_current_cover(self):
+        with TemporaryDirectory() as work:
+            root = Path(work)
+            for name, value in self.files.items():
+                target = root / name
+                target.parent.mkdir(exist_ok=True, parents=True)
+                target.write_bytes(value)
+            answers = root / "Мои ответы.tsv"
+            answers.write_bytes(b"private")
+            kit.verify_folder(root, self.files)
+            old_page = root / "Письмо/input_page.js"
+            old_page.write_bytes(b"previous")
+            absent = root / "Атлас/data.js"
+            absent.unlink()
+            with self.assertRaises(ValueError) as problem:
+                kit.verify_folder(root, self.files)
+            self.assertIn("Письмо/input_page.js", str(problem.exception))
+            self.assertIn("Атлас/data.js", str(problem.exception))
+            self.assertNotIn(answers.name, str(problem.exception))
+            self.assertEqual(answers.read_bytes(), b"private")
+            self.assertEqual(old_page.read_bytes(), b"previous")
+            self.assertFalse(absent.exists())
 
     def test_roundtrip_new_files_only(self):
         with TemporaryDirectory() as folder:

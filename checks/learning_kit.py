@@ -70,8 +70,10 @@ def home(lessons, tasks, dialogues, recordings):
 body{{margin:0 auto;padding:1.6rem 5% 3rem;max-width:62rem;background:#fffaf0;color:#163f3a;
 font:1.05rem/1.53 system-ui,sans-serif}}
 header,footer{{font-size:.92rem}}
-header{{display:flex;justify-content:space-between;align-items:center}}
+header{{display:flex;justify-content:space-between;align-items:center;gap:.8rem;flex-wrap:wrap}}
 header b{{font:bold 2rem Georgia,serif}}
+header span{{text-align:right;margin-left:auto}}
+header samp{{font-size:1em;font-weight:600;user-select:all}}
 h1{{font:normal clamp(2rem,6vw,3.8rem)/1.07 Georgia,serif;margin:1.4rem 0 1rem}}
 section,nav{{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(18rem,100%),1fr));gap:1rem}}
 section{{margin:1rem 0;padding:1.2rem;background:#dcece3;border-radius:1rem}}
@@ -86,7 +88,8 @@ a:hover,a:focus-visible{{outline:3px solid #b65828;outline-offset:2px}}
 strong{{display:block;font-size:1.2rem}}
 footer{{border-top:1px solid #8da49b;margin-top:1.2rem}}
 </style></head>
-<body><header><b>Laiu</b><span>Учебная проба · Studio 1.331</span></header>
+<body><header><b>Laiu</b><span>Учебная проба · Шрифты Studio 1.331<br>
+Код комплекта <samp id="edition"></samp></span></header>
 <main><h1>Кто идёт?</h1>
 <p>Прочти обе фразы вслух. Во второй продли первый звук на одну долю.
 Найди в письме Laiu дугу над первым знаком.</p>
@@ -338,6 +341,12 @@ def verify_links(files):
                 raise ValueError(f"{name} — недоступный ресурс {link[:90]}")
 
 
+def edition(hashes):
+    """Короткая метка материалов до вставки кода на обложку."""
+    catalog = json.dumps(hashes, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    return sha256(catalog.encode()).hexdigest()[:12]
+
+
 def build():
     files = {f"{folder}/{item}": public_file(f"{folder}/{item}")
              for folder, names in STATIC.items() for item in names.split()}
@@ -363,9 +372,18 @@ def build():
     recordings = {"Звучание/" + filename for filename in SOUNDS}
     if not recordings <= files.keys():
         raise ValueError("Нет материалов для одной из проб")
+    # Include the cover itself, with only its code left blank to avoid a cycle.
+    # The manifest retains the full hash of every *final* file.
+    hashes = {name: sha256(value).hexdigest() for name, value in files.items()}
+    code = edition(hashes)
+    slot = b'<samp id="edition">'
+    if files["index.html"].count(slot + b"</samp>") != 1:
+        raise ValueError("На обложке нужно одно место для кода комплекта")
+    files["index.html"] = files["index.html"].replace(slot, slot + code.encode(), 1)
+    hashes["index.html"] = sha256(files["index.html"]).hexdigest()
     verify_links(files)
     manifest = {"schema": "laiu-learning/1", "start": "index.html", "credits": CREDIT,
-                "sha256": {name: sha256(value).hexdigest() for name, value in files.items()}}
+                "edition": code, "sha256": hashes}
     files[MANIFEST] = (json.dumps(manifest, ensure_ascii=False, sort_keys=True, indent=2) + "\n").encode()
     return files
 
@@ -395,6 +413,23 @@ def verify(payload, files):
                     entry.external_attr >> 16 != 0o100644 or entry.compress_type != ZIP_DEFLATED or
                     entry.file_size != len(expected) or archive.read(entry) != expected):
                 raise ValueError(f"Файл изменён или устарел — {name}")
+
+
+def verify_folder(root, files):
+    """Сверить только публичные материалы, не обходя папки с ответами."""
+    root = root.resolve(strict=True)
+    if not root.is_dir():
+        raise ValueError("Укажите папку с index.html")
+    changed = []
+    for name, expected in files.items():
+        path = root / name
+        if path.resolve() == path and path.is_file() and path.stat().st_size == len(expected):
+            with path.open("rb") as stream:
+                if stream.read(len(expected) + 1) == expected:
+                    continue
+        changed.append(name)
+    if changed:
+        raise ValueError("Отсутствуют или отличаются от этой редакции — " + ", ".join(sorted(changed)))
 
 
 def outside(path):
@@ -444,9 +479,20 @@ def main():
     action = parser.add_mutually_exclusive_group(required=True)
     action.add_argument("--zip", type=Path, help="новый ZIP за пределами проекта")
     action.add_argument("--check", type=Path, help="сверить ZIP с этой редакцией источников")
+    action.add_argument("--edition", action="store_true", help="показать код комплекта без записи файлов")
+    action.add_argument("--check-dir", type=Path, help="сверить уже распакованные материалы без перезаписи")
     parser.add_argument("--unpack", type=Path, help="распаковать после проверки в новую папку")
     args = parser.parse_args()
     try:
+        if args.edition or args.check_dir:
+            if args.unpack:
+                parser.error("Для распаковки укажите --zip или --check")
+            files = build()
+            if args.check_dir:
+                verify_folder(args.check_dir, files)
+                print(f"Проверено файлов — {len(files)}. Код комплекта ", end="")
+            print(json.loads(files[MANIFEST])["edition"])
+            return
         count, size, digest = run(target=args.zip, source=args.check, unpack=args.unpack)
     except (ValueError, OSError, BadZipFile, ZlibError) as exc:
         parser.error(str(exc))

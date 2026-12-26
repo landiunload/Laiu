@@ -22,6 +22,17 @@ class GlossReview(unittest.TestCase):
         canon = {w for w, senses in self.words.items() if any(s["status"] == "канон" for s in senses)}
         self.assertEqual(canon, {"коасам", "мури"})
 
+    def test_vote_transfer_and_trial_hints(self):
+        readings = [i for i, (card, *_) in self.current.items()
+                    if " мури си туран " in " " + " ".join(card.words) + " "]
+        self.assertEqual(sorted(readings), [139, 157, 317, 323, 872])
+        self.assertIn(", ".join(map(str, sorted(readings))), self.text)
+        section = self.text.split("## Что можно уточнить без новых слов", 1)[1].split("## ", 1)[0]
+        labels = [line.split("|")[1].strip() for line in section.splitlines() if line.startswith("| ")][2:]
+        self.assertCountEqual(labels, "пум лэм рэв тунри тумам вэмари сулсии тэпу".split())
+        self.assertTrue(set(labels) <= self.words.keys())
+        self.assertTrue(all(s["status"] != "канон" for key in labels for s in self.words[key]))
+
     def test_separate_units(self):
         self.assertEqual(self.hits[868], {"тун": 2})
         self.assertEqual(self.hits[655], {"мури": 1, "пумри": 1})

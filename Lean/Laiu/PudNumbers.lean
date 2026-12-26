@@ -24,6 +24,7 @@ inductive Role where
   | upToPercent | kiloWatt | upToKiloWatt | multipleYears
   | hours | almostYears | midYear
   | september | initialYears | anniversary | initialPhase
+  | march | april | lastDecades | midDecade | halfYears
   | nextYears | days | months | celsius | belowCelsius | abovePercent
   | degreeFraction (denominatorMinusOne : Nat)
   deriving BEq, Repr
@@ -37,11 +38,12 @@ structure Reading where
 def Reading.quantity (r : Reading) : Quantity :=
   match r.role with
   | .rank | .grade | .year | .ad | .bc | .october | .december | .june | .dayIndex | .decade
-  | .september | .anniversary =>
+  | .september | .anniversary | .march | .april | .midDecade =>
     .ordinal (r.value - 1)
   | .decadeOfCentury | .midDecadeOfCentury | .century | .centuryAD | .centuryBC | .midYear =>
     .ordinal (r.value - 1)
   | .percent | .abovePercent | .almostPercent | .upToPercent => .fraction r.value 99
+  | .halfYears => .fraction r.value 1
   | .degreeFraction d | .proportion d => .fraction r.value d
   | _ => .cardinal r.value
 
@@ -82,12 +84,15 @@ def readGroup (xs : List String) (approx : Bool) (after : List String) : Option 
     | "тум" :: "си" :: "тубом" :: _ => some ⟨.december, i+1, approx⟩
     | "тум" :: "си" :: "тибон" :: _ => some ⟨.june, i+1, approx⟩
     | "тум" :: "си" :: "тутал" :: _ => some ⟨.september, i+1, approx⟩
+    | "тум" :: "си" :: "турику" :: _ => some ⟨.march, i+1, approx⟩
+    | "тум" :: "си" :: "тупэн" :: _ => some ⟨.april, i+1, approx⟩
     | "тум" :: _ => some ⟨.dayIndex, i+1, approx⟩
     | "тутон" :: _ => some ⟨.grade, i+1, approx⟩
     | _ => some ⟨.rank, i+1, approx⟩
   | .fraction n d =>
     match after with
     | "тубил" :: _ => some ⟨.degreeFraction d, n, approx⟩
+    | "тумо" :: _ => if d == 1 then some ⟨.halfYears, n, approx⟩ else none
     | _ => if d == 99 then some ⟨.percent, n, approx⟩
            else if n ≤ d+1 then some ⟨.proportion d, n, approx⟩ else none
 
@@ -170,6 +175,8 @@ def extract (s : String) : Except String (List Reading) := do
         readings := readings.push {r with role := .initialYears}
       else if prev == "лувэ" && r.role == .years then
         readings := readings.push {r with role := .almostYears}
+      else if prev == "току" && token == "тэлак" && r.role == .count then
+        readings := readings.push {r with role := .lastDecades}
       else if prev == "эн" && start ≥ 2 && words[start - 2]? == some "тэлак" && r.role == .year then
         unless r.value % 10 == 0 do throw "начало десятилетия"
         if r.value < 100 then
@@ -177,7 +184,9 @@ def extract (s : String) : Except String (List Reading) := do
               throw "уточните отсутствие названия века"
           let middle := start ≥ 5 && (words.extract (start-5) (start-2)).toList == ["лаку","тосу","си"]
           readings := readings.push {r with role := if middle then .midDecadeOfCentury else .decadeOfCentury}
-        else readings := readings.push {r with role := .decade}
+        else
+          let middle := start ≥ 5 && (words.extract (start-5) (start-2)).toList == ["лаку","тосу","си"]
+          readings := readings.push {r with role := if middle then .midDecade else .decade}
       else if prev == "борэ" && r.role == .count then
         readings := readings.push {r with role := .seriesNumber}
       else if start ≥ 4 && words[start - 4]? == some "лэлэ" &&
@@ -287,6 +296,8 @@ private def tokens (block : String) : Except String (Array Token) := do
       let first := (form.take 1).toString
       if first.toList.all Char.isUpper then
         if let some n := (form.drop 1).toString.toNat? then tag := .code first.toLower n
+        if (lemma.drop 1).toString.startsWith "-" then
+          if let some n := (lemma.drop 2).toString.toNat? then tag := .code first.toLower n
     if let some (position,name) := priorName then
       if head == position && rel == "flat" && form.isNat && tag == .ordinary then
         tag := .named name
@@ -379,6 +390,11 @@ private def english (ts : Array Token) : Except String (List Reading) := do
       readings := readings.push (⟨.years, 10, false⟩ : Reading)
       continue
     if t.lemma.startsWith "mid-" then
+      if t.lemma.endsWith "0s" then
+        let year := ((t.lemma.drop 4).dropEnd 1).toString
+        unless yearNumber year do throw "середина десятилетия"
+        readings := readings.push (⟨.midDecade,year.toNat!,false⟩ : Reading)
+        continue
       if let some start := englishNumber (t.lemma.drop 4).toString then
         if yearNumber (t.lemma.drop 4).toString then
           readings := readings.push (⟨.midYear,start,false⟩ : Reading)
@@ -404,6 +420,10 @@ private def english (ts : Array Token) : Except String (List Reading) := do
       continue
     if t.lemma == "both" && (prev == "to" || ["he","she","they","we","you"].contains prev) then
       readings := readings.push (⟨.count,2,false⟩ : Reading)
+      continue
+    if t.lemma == "year" && prev == "a" && word (i+1) == "and" && word (i+2) == "a" && word (i+3) == "half" then
+      readings := readings.push (⟨.years,1,false⟩ : Reading) |>.push ⟨.halfYears,1,false⟩
+      consumed := i+4
       continue
     if !t.numeric then continue
     if let .code name n := t.annotation then
@@ -543,6 +563,9 @@ private def english (ts : Array Token) : Except String (List Reading) := do
       else if before == "," && prev == "now" && next == "," && n < 130 then .ageNow
       else if prev == "october" && next == "," && yearNumber (word (i+2)) then .october
       else if prev == "september" && next == "," && yearNumber (word (i+2)) then .september
+      else if prev == "march" && next == "," && yearNumber (word (i+2)) then .march
+      else if next == "march" && yearNumber (word (i+2)) then .march
+      else if next == "april" && yearNumber (word (i+2)) then .april
       else if next == "october" || (ordinal && next == "of" && word (i+2) == "october") then .october
       else if next == "december" || (ordinal && next == "of" && word (i+2) == "december") then .december
       else if next == "june" || (ordinal && next == "of" && word (i+2) == "june") then .june
@@ -555,6 +578,8 @@ private def english (ts : Array Token) : Except String (List Reading) := do
       else if prev == "day" then .dayIndex
       -- "three times more" is a ratio, not a count of events.
       else if next == "time" && !["more","less","as"].contains (word (i+2)) then .occurrences
+      else if next == "occasion" then .occurrences
+      else if prev == "last" && next == "decade" then .lastDecades
       else if prev == "no." || ordinal then .rank
       else if next == "year" && prev == "almost" then .almostYears
       else if next == "year" || (next == "-" && word (i+2) == "year") then .years
@@ -570,6 +595,7 @@ private def english (ts : Array Token) : Except String (List Reading) := do
       else if before == "at" && prev == "just" && next == "," &&
         ["she","he","i"].contains (word (i+2)) && word (i+3) == "be" && n < 130 then .years
       else if yearNumber t.lemma && next == "presidential" && word (i+2) == "election" then .year
+      else if yearNumber t.lemma && ["treaty","convention"].contains next && word (i+2) == "of" then .year
       else if yearNumber t.lemma && before == "year" && prev == "be" then .year
       else if inYearPair ts i then .year
       else if yearNumber t.lemma && prev == "to" && before == "forward" then .year
@@ -579,7 +605,7 @@ private def english (ts : Array Token) : Except String (List Reading) := do
       else if yearNumber t.lemma && monthNames.contains prev then .year
       else if yearNumber t.lemma && ["winter","summer"].contains next &&
           ["universiade","olympic"].contains (word (i+2)) then .year
-      else if yearNumber t.lemma && prev == "," && i ≥ 3 && ["october","september"].contains (word (i-3)) &&
+      else if yearNumber t.lemma && prev == "," && i ≥ 3 && ["october","september","march"].contains (word (i-3)) &&
           (word (i-2)).isNat then .year
       else if yearNumber t.lemma && ((next == "or" && yearNumber (word (i+2))) ||
           (prev == "or" && yearNumber before)) then .year
@@ -766,6 +792,17 @@ run_cmd
 #guard (extract "лаку тосу си ит китик тумо").toOption == some [⟨.midYear,2000,false⟩]
 #guard (english #[⟨"mid-2000",true,.ordinary⟩]).toOption == some [⟨.midYear,2000,false⟩]
 #guard !agree [⟨.midYear,2000,false⟩] [⟨.year,2000,false⟩]
+#guard (extract "лаку тосу си тэлак эн ит китик тумо").toOption == some [⟨.midDecade,2000,false⟩]
+#guard !agree [⟨.midDecade,1980,false⟩] [⟨.decade,1980,false⟩]
+#guard (extract "току кити тэлак").toOption == some [⟨.lastDecades,2,false⟩]
+#guard (extract "кати тумо на кати тэл кити тумо").toOption ==
+  some [⟨.years,1,false⟩, ⟨.halfYears,1,false⟩]
+#guard !agree [⟨.halfYears,1,false⟩] [⟨.proportion 1,1,false⟩]
+#guard (extract "кати тэл коти тумо").toOption == none
+#guard (extract "ит кати тум си турику").toOption == some [⟨.march,1,false⟩]
+#guard !agree [⟨.march,1,false⟩] [⟨.april,1,false⟩]
+#guard (english #[⟨"mid-1980s",true,.ordinary⟩]).toOption == some [⟨.midDecade,1980,false⟩]
+#guard (english #[⟨"mid-1985s",true,.ordinary⟩]).toOption == none
 #guard (english #[⟨"day",false,.ordinary⟩, ⟨"two",true,.ordinary⟩, ⟨"thousand",true,.ordinary⟩,
   ⟨"year",false,.ordinary⟩]).toOption == some [⟨.years,2000,false⟩]
 #guard (english #[⟨"in",false,.ordinary⟩, ⟨"393",true,.ordinary⟩, ⟨"day",false,.ordinary⟩]).toOption ==

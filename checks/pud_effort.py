@@ -30,7 +30,7 @@ class Message:
         return self.original, self.initial
 
 
-def sample(limit=None, aligned=None):
+def sample(limit=None, aligned=None, *, retests=None):
     deck = pud.build(aligned=aligned)
     if limit is None:
         limit = len(deck)
@@ -39,6 +39,12 @@ def sample(limit=None, aligned=None):
     review = {c.sid: result for c, _, result, _ in pud.reviews(deck)}
     changes = pud.revisions(deck)
     later = {c.sid: result for c, _, result, _ in pud.reviews(changes, pud.RETEST, require_all=True)}
+    if retests is not None:
+        if not 0 <= retests <= len(changes):
+            raise ValueError(f"Допустимо от 0 до {len(changes)} редакций")
+        # The retest archive has its own chronological order, independent of the pilot.
+        changes = dict(list(changes.items())[:retests])
+        later = {sid: later[sid] for sid in changes}
     rows = []
     for sid, c in list(deck.items())[:limit]:
         if sid not in review:
@@ -143,12 +149,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path, nargs="?")
     parser.add_argument("--limit", type=int, help="сколько строк от начала архива, включая пилот")
+    parser.add_argument("--retests", type=int, help="сколько первых редакций учитывать до отбора строк")
     parser.add_argument("--row", type=int, help="позиция PUD для разбора одной передачи")
     args = parser.parse_args()
     aligned = pud.load_rows(args.source, json.loads(pud.LOCK.read_text(encoding="utf-8"))) if args.source else None
     terms = pud.glossary()
     try:
-        rows = sample(args.limit, aligned)
+        rows = sample(args.limit, aligned, retests=args.retests)
     except ValueError as err:
         parser.error(str(err))
     if args.row is not None:

@@ -56,6 +56,17 @@ class Effort(unittest.TestCase):
             self.assertTrue(set(a.words).isdisjoint(b.words))
             self.assertEqual(a.card.sid, b.card.sid)
 
+    def test_revision_cutoff(self):
+        baseline = effort.sample(359, retests=0)
+        self.assertEqual(list(effort.repair(baseline, self.terms)), [])
+        early = effort.sample(359, retests=15)
+        pairs = list(effort.repair(early, self.terms))
+        self.assertEqual((len(pairs), sum(n for _,_,n in pairs)), (15, 4804))
+        self.assertEqual(sum(d.text for d in effort.delivery(early, self.terms, revised=True)), 30548)
+        for n in (-1, 1001):
+            with self.assertRaises(ValueError):
+                effort.sample(359, retests=n)
+
     def test_refuse_unaligned(self):
         d, = effort.delivery(self.rows[:1], self.terms)
         ref = dict(sent_id=d.card.sid)

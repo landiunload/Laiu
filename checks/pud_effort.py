@@ -23,6 +23,7 @@ class Message:
     initial: str
     replacement: pud.Card | None = None
     reviewed: str | None = None
+    intermediate: tuple[tuple[pud.Card, str], ...] = ()
 
     def version(self, revised):
         if revised and self.replacement:
@@ -30,12 +31,28 @@ class Message:
         return self.original, self.initial
 
 
-def sample(limit=None, aligned=None, *, retests=None):
+def sample(limit=None, aligned=None, *, retests=None, latest=False):
     deck = pud.build(aligned=aligned)
     if limit is None:
         limit = len(deck)
     if not 1 <= limit <= len(deck):
         raise ValueError(f"Допустимый размер от 1 до {len(deck)}")
+    if latest:
+        if retests is not None:
+            raise ValueError("Для исторического среза укажите только --retests")
+        # Read all revisions before selecting pilot positions. Grouping by SID
+        # preserves each chain even when successive files use different orders.
+        versions = {sid: [] for sid in deck}
+        for groups, back in pud.review_batches(deck):
+            cards = {sid: c for _, batch in groups for sid, c in batch.items()}
+            for c, _, result, _ in pud.reviews(cards, back, require_all=True):
+                versions[c.sid].append((c, result))
+        rows = []
+        for sid in list(deck)[:limit]:
+            history = versions[sid]
+            final = history[-1] if len(history) > 1 else (None, None)
+            rows.append(Message(*history[0], *final, tuple(history[1:-1])))
+        return rows
     review = {c.sid: result for c, _, result, _ in pud.reviews(deck)}
     changes = pud.revisions(deck)
     later = {c.sid: result for c, _, result, _ in pud.reviews(changes, pud.RETEST, require_all=True)}
@@ -87,15 +104,43 @@ def send(card, outcome, terms, seen):
     return Delivery(card, outcome, needed, card.labels, signs(card.form), notes)
 
 
-def repair(rows, terms):
-    """Hypothetical exchanges. A fresh reader per pair, one glossary within a pair."""
+def exchanges(rows, terms, *, shared=False):
+    """Include every delivery, with a clarification request before each edit."""
+    seen = set()
     for row in rows:
-        if row.replacement is None:
-            continue
-        seen = set()
-        first = send(row.original, row.initial, terms, seen)
-        second = send(row.replacement, row.reviewed, terms, seen)
-        yield first, second, first.total + signs(REQUEST) + second.total
+        if not shared:
+            seen.clear()
+        sent = [send(row.original, row.initial, terms, seen)]
+        if row.replacement is not None:
+            sent.extend(send(c, outcome, terms, seen) for c, outcome in row.intermediate)
+            sent.append(send(row.replacement, row.reviewed, terms, seen))
+        yield sent, sum(d.total for d in sent) + (len(sent) - 1) * signs(REQUEST)
+
+
+def repair(rows, terms):
+    """Legacy one-revision reports with a fresh reader per revised position."""
+    changed = (r for r in rows if r.replacement is not None)
+    for sent, total in exchanges(changed, terms):
+        yield sent[0], sent[-1], total
+
+
+def report_exchanges(rows, terms):
+    changed = [r for r in rows if r.replacement is not None]
+    dialog = list(exchanges(changed, terms))
+    print("Число переспросов на позицию", dict(sorted(Counter(len(s)-1 for s, _ in dialog).items())))
+    if dialog:
+        costs = [n for _, n in dialog]
+        transitions = Counter((a.outcome, b.outcome) for s, _ in dialog for a, b in zip(s, s[1:]))
+        print("Переспросы", transitions.total(), dict(transitions))
+        print("По читателю на изменённую позицию", len(dialog), sum(costs), median(costs), min(costs), max(costs))
+        print("Начальные тексты, просьбы, все уточнения, глоссы",
+              sum(s[0].text for s, _ in dialog), transitions.total() * signs(REQUEST),
+              sum(d.text for s, _ in dialog for d in s[1:]), sum(d.notes for s, _ in dialog for d in s))
+        print("Сразу конечные формы с глоссами на позицию",
+              sum(d.total for d in delivery(changed, terms, reset=1, revised=True)))
+    shared = list(exchanges(rows, terms, shared=True))
+    print("Один читатель на все сообщения с уточнениями", sum(n for _, n in shared),
+          "в том числе глоссы", sum(d.notes for s, _ in shared for d in s))
 
 
 def compare(sent, aligned, lang):
@@ -158,13 +203,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path, nargs="?")
     parser.add_argument("--limit", type=int, help="сколько строк от начала архива, включая пилот")
-    parser.add_argument("--retests", type=int, help="сколько первых редакций учитывать до отбора строк")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--retests", type=int, help="сколько первых редакций учитывать до отбора строк")
+    mode.add_argument("--latest", action="store_true", help="все проверенные редакции и все этапы переспроса")
     parser.add_argument("--row", type=int, help="позиция PUD для разбора одной передачи")
     args = parser.parse_args()
     aligned = pud.load_rows(args.source, json.loads(pud.LOCK.read_text(encoding="utf-8"))) if args.source else None
     terms = pud.glossary()
     try:
-        rows = sample(args.limit, aligned, retests=args.retests)
+        rows = sample(args.limit, aligned, retests=args.retests, latest=args.latest)
     except ValueError as err:
         parser.error(str(err))
     if args.row is not None:
@@ -177,6 +224,9 @@ def main():
                 print(w, "—", terms[w])
     for revised in (False, True):
         profile(rows, terms, aligned, revised)
+    if args.latest:
+        report_exchanges(rows, terms)
+        return
     attempts = list(repair(rows, terms))
     print("Повторные версии", len(attempts), dict(Counter((a.outcome,b.outcome) for a,b,_ in attempts)))
     if attempts:

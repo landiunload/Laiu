@@ -92,6 +92,59 @@ class Effort(unittest.TestCase):
                 self.assertEqual((sum(x.text for x in data), sum(x.notes for x in data),
                                   sum(x.labels for x in data)), expected)
 
+    def test_latest_agrees_with_full_review_sequence(self):
+        rows = effort.sample(latest=True)
+        expected = effort.pud.latest_reviews(effort.pud.build())
+        self.assertEqual([r.version(True) for r in rows], [(c, result) for c, _, result, _ in expected])
+        self.assertEqual(len(rows), 1000)
+        changed = [r for r in rows if r.replacement is not None]
+        self.assertEqual(len(changed), 116)
+        self.assertEqual(sum(len(r.intermediate) for r in changed), 18)
+        self.assertEqual(effort.sample(20, latest=True), rows[:20])
+        for reset, expected in [(1, (7124, 158899)), (20, (5611, 129855)), (0, (1471, 37687))]:
+            sent = list(effort.delivery(rows, self.terms, reset, revised=True))
+            self.assertEqual((sum(len(d.words) for d in sent), sum(d.notes for d in sent)), expected)
+            self.assertEqual(sum(d.text for d in sent), 94429)
+            self.assertEqual(sum(d.labels for d in sent), 1562)
+            self.assertEqual(sum(d.card.beats for d in sent), 36377)
+            self.assertEqual([sum(d.outcome == k for d in sent) for k in effort.OUTCOMES], [587, 413, 0])
+        direct = effort.delivery(changed, self.terms, reset=1, revised=True)
+        self.assertEqual(sum(d.total for d in direct), 33121)
+        chains = list(effort.exchanges(changed, self.terms))
+        self.assertEqual([sum(len(s) == n for s, _ in chains) for n in (2, 3, 4)], [101, 12, 3])
+        self.assertEqual(sum(len(s)-1 for s, _ in chains), 134)
+        self.assertEqual(sum(total for _, total in chains), 51536)
+        self.assertEqual(sum(s[0].text for s, _ in chains), 10810)
+        self.assertEqual(sum(d.text for s, _ in chains for d in s[1:]), 14390)
+        self.assertEqual(sum(d.notes for s, _ in chains for d in s), 24728)
+        border, = [(s, n) for s, n in chains if s[0].card.position == 715]
+        self.assertEqual(border[1], 1052)
+        self.assertEqual([d.text for d in border[0]], [146, 155, 176, 180])
+        self.assertEqual([d.notes for d in border[0]], [228, 49, 35, 47])
+        self.assertEqual([d.outcome for d in border[0]], ["потеря"] * 3 + ["риск"])
+        shared = list(effort.exchanges(rows, self.terms, shared=True))
+        self.assertEqual(sum(d.notes for s, _ in shared for d in s), 37850)
+        self.assertEqual(sum(total for _, total in shared), 146817)
+        with self.assertRaises(ValueError):
+            effort.sample(latest=True, retests=0)
+
+    def test_long_exchange(self):
+        row = self.rows[0]
+        a = replace(row.original, form="ива.", words=("ива",))
+        b = replace(row.original, form="ива ила.", words=("ива", "ила"))
+        c = replace(row.original, form="ила.", words=("ила",))
+        story = effort.Message(a, "потеря", c, "риск", ((b, "ядро"),))
+        terms = {"ива": "а", "ила": "б"}
+        (sent, total), = effort.exchanges([story], terms)
+        self.assertEqual([d.card for d in sent], [a, b, c])
+        self.assertEqual([d.outcome for d in sent], ["потеря", "ядро", "риск"])
+        self.assertEqual([d.words for d in sent], [("ива",), ("ила",), ()])
+        self.assertEqual(total, 4 + 7 + 4 + 2 * 12 + 5 + 5)
+        twice = list(effort.exchanges([story, story], terms))
+        self.assertEqual(twice[1][1], total)
+        twice = list(effort.exchanges([story, story], terms, shared=True))
+        self.assertEqual(twice[1][1], total - 10)
+
     def test_refuse_unaligned(self):
         d, = effort.delivery(self.rows[:1], self.terms)
         ref = dict(sent_id=d.card.sid)

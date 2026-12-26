@@ -51,6 +51,34 @@ class GlossReview(unittest.TestCase):
                 [(r["position"], r["result"]) for r in rows if r["version"] != "архив"],
                 [(i, self.current[i][2]) for i in hits if word in hits[i]])
 
+    def test_latest_all_rounds_and_membership(self):
+        hits = audit.collect(self.current, self.words)
+        self.assertEqual(len(self.current), 1000)
+        self.assertEqual(audit.totals(self.current, hits),
+                         (289, 337, 369, {"ядро": 159, "риск": 130}))
+        self.assertEqual(hits.keys() - self.hits.keys(), {113, 227, 257, 293, 368, 397, 524, 573, 649, 810, 867})
+        self.assertEqual(self.hits.keys() - hits.keys(), {133, 180, 333, 757, 796, 819, 821, 912, 913})
+        self.assertEqual(hits[750], {"лэром": 1, "сулсии": 1})
+        self.assertEqual(hits[264], {"лэм": 1})
+        self.assertEqual(hits[738], {"лэм": 1})
+        self.assertEqual(self.current[738][2], "ядро")
+        # Follow even those old losses that no longer contain a disputed form.
+        old_losses = {i for i in self.hits if self.fixed[i][2] == "потеря"}
+        self.assertEqual(len(old_losses & hits.keys()), 17)
+        self.assertEqual(sum(self.current[i][2] == "ядро" for i in old_losses), 12)
+        self.assertEqual(sum(self.current[i][2] == "риск" for i in old_losses), 12)
+        self.assertEqual(sum(self.current[i][2] == "риск" for i in self.current.keys() - hits.keys()), 283)
+
+    def test_latest_quotations(self):
+        audit.verify_current(self.text, self.words, self.current)
+        row = next(line for line in self.text.splitlines() if line.startswith("| 106 `"))
+        for old, new in [(row, ""), (row, row + "\n" + row), ("106 `кити тумо", "333 `кити тумо"),
+                         ("50/21", "50/22"), ("289 | 337", "287 | 337"),
+                         ("118 `вулус лупу вэмаас` | `вэмаас` | 1/0 | ядро", "118 `вулус лупу вэмаас` | `вэмаас` | 1/0 | риск")]:
+            with self.subTest(old=old), self.assertRaises(ValueError):
+                self.assertIn(old, self.text)
+                audit.verify_current(self.text.replace(old, new), self.words, self.current)
+
     def test_reject_stale_examples(self):
         row = next(line for line in self.text.splitlines() if line.startswith("| `лэром`"))
         for old, new in [(row, ""), (row, row + "\n" + row), ("24/4", "24/3"),

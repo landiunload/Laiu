@@ -17,7 +17,8 @@ inductive Role where
   | dollar | aboveDollar | aboveCount | minimumCount
   | december | june | euro | aboveEuro | euroMultiples
   | proportion (denominatorMinusOne : Nat)
-  | decade | midDecadeOfCentury | dayIndex | occurrences | opensAt | closesAt
+  | decade | decadeOfCentury | midDecadeOfCentury | dayIndex | occurrences | opensAt | closesAt
+  | seriesNumber | ageNow
   | nextYears | days | months | celsius | belowCelsius | abovePercent
   | degreeFraction (denominatorMinusOne : Nat)
   deriving BEq, Repr
@@ -32,7 +33,7 @@ def Reading.quantity (r : Reading) : Quantity :=
   match r.role with
   | .rank | .grade | .year | .ad | .bc | .october | .december | .june | .dayIndex | .decade =>
     .ordinal (r.value - 1)
-  | .midDecadeOfCentury => .ordinal (r.value - 1)
+  | .decadeOfCentury | .midDecadeOfCentury => .ordinal (r.value - 1)
   | .percent | .abovePercent => .fraction r.value 99
   | .degreeFraction d | .proportion d => .fraction r.value d
   | _ => .cardinal r.value
@@ -144,11 +145,16 @@ def extract (s : String) : Except String (List Reading) := do
       if prev == "эн" && start ≥ 2 && words[start - 2]? == some "тэлак" && r.role == .year then
         unless r.value % 10 == 0 do throw "начало десятилетия"
         if r.value < 100 then
-          unless start ≥ 5 && (words.extract (start-5) (start-2)).toList == ["лаку","тосу","си"] &&
-            (words.extract (i+1) (i+7)).toList == ["(","нуку","лукун","си","томак",")"] do
-              throw "уточните середину десятилетия и отсутствие названия века"
-          readings := readings.push {r with role := .midDecadeOfCentury}
+          unless (words.extract (i+1) (i+7)).toList == ["(","нуку","лукун","си","томак",")"] do
+              throw "уточните отсутствие названия века"
+          let middle := start ≥ 5 && (words.extract (start-5) (start-2)).toList == ["лаку","тосу","си"]
+          readings := readings.push {r with role := if middle then .midDecadeOfCentury else .decadeOfCentury}
         else readings := readings.push {r with role := .decade}
+      else if prev == "борэ" && r.role == .count then
+        readings := readings.push {r with role := .seriesNumber}
+      else if start ≥ 4 && words[start - 4]? == some "лэлэ" &&
+        words[start - 2]? == some "вэри" && prev == "ло" && r.role == .years then
+        readings := readings.push {r with role := .ageNow}
       else if prev == "морэ" && r.role == .euro then
         unless [1000000000,10000000000].contains r.value do throw "неподдержанный разряд евро"
         readings := readings.push {r with role := .euroMultiples}
@@ -188,6 +194,7 @@ def extract (s : String) : Except String (List Reading) := do
 
 private inductive Annotation where
   | ordinary | ordinal (n : Nat) | multiple | named (label : String) | firstInName
+  | decadeName | idiom
   deriving BEq, Inhabited
 
 private structure Token where
@@ -221,6 +228,10 @@ private def tokens (block : String) : Except String (Array Token) := do
     if !id.isNat then continue  -- пропускаем диапазоны слов и пустые узлы UD
     let numeric := pos == "NUM" || feats.contains "NumType=" || form.any Char.isDigit
     let mut tag ← annotated lemma.toLower feats
+    if xpos == "NNS" && form.endsWith "ties" && pos == "NOUN" &&
+        ["twenty","thirty","forty","fifty","sixty","seventy","eighty","ninety"].contains lemma.toLower then
+      tag := .decadeName
+    if lemma == "zero" && rel == "compound" then tag := .idiom
     if tag == .ordinal 1 && xpos == "NNP" && form == "First" then tag := .firstInName
     if let some (position,name) := priorName then
       if head == position && rel == "flat" && form.isNat && tag == .ordinary then
@@ -310,6 +321,11 @@ private def english (ts : Array Token) : Except String (List Reading) := do
         unless start ≥ 10 && start < 100 && start % 10 == 0 do throw "неподдержанное десятилетие"
         readings := readings.push (⟨.midDecadeOfCentury,start,false⟩ : Reading)
         continue
+    if t.annotation == .decadeName then
+      let some n := englishNumber t.lemma | throw "название десятилетия"
+      readings := readings.push (⟨.decadeOfCentury,n,false⟩ : Reading)
+      continue
+    if prev == "ground" && t.lemma == "zero" && t.annotation == .idiom then continue
     if !t.numeric then continue
     if t.annotation == .multiple && next == "of" then
       let tens := t.lemma == "ten" && word (i+2) == "billion" &&
@@ -379,10 +395,13 @@ private def english (ts : Array Token) : Except String (List Reading) := do
       else if prev == "£" then .gbp
       else if prev == "€" then
         if i ≥ 3 && before == "than" && word (i-3) == "more" then .aboveEuro else .euro
+      else if next == "%" || next == "percent" then
+        if prev == "over" || (before == "more" && prev == "than") then .abovePercent else .percent
       else if before == "more" && prev == "than" then .aboveCount
       else if before == "at" && prev == "least" then .minimumCount
-      else if next == "%" || next == "percent" then
-        if prev == "over" then .abovePercent else .percent
+      else if prev == "series" then .seriesNumber
+      else if before == "," && prev == "now" && next == "," && n < 130 then .ageNow
+      else if prev == "october" && next == "," && yearNumber (word (i+2)) then .october
       else if next == "october" || (ordinal && next == "of" && word (i+2) == "october") then .october
       else if next == "december" || (ordinal && next == "of" && word (i+2) == "december") then .december
       else if next == "june" || (ordinal && next == "of" && word (i+2) == "june") then .june
@@ -407,6 +426,10 @@ private def english (ts : Array Token) : Except String (List Reading) := do
       else if yearNumber t.lemma && prev == "to" && before == "forward" then .year
       else if yearNumber t.lemma && next == "handover" && before == "since" then .year
       else if yearNumber t.lemma && ["october","june","december"].contains prev then .year
+      else if yearNumber t.lemma && prev == "," && i ≥ 3 && word (i-3) == "october" &&
+          (word (i-2)).isNat then .year
+      else if yearNumber t.lemma && ((next == "or" && yearNumber (word (i+2))) ||
+          (prev == "or" && yearNumber before)) then .year
       else if ["in","until","by"].contains prev && n >= 1000 && n < 10000 then .year
       else .count
     let approx := ["around","about"].contains prev ||
@@ -646,5 +669,13 @@ run_cmd
 #guard !agree [⟨.euroMultiples,10000000000,false⟩] [⟨.euro,10000000000,false⟩]
 #guard !agree [⟨.aboveEuro,7,false⟩] [⟨.euro,7,false⟩]
 #guard !agree [⟨.june,9,false⟩] [⟨.dayIndex,9,false⟩]
+#guard (extract "тэлак эн ит отом тумо (нуку лукун си томак)").toOption ==
+  some [⟨.decadeOfCentury,50,false⟩]
+#guard !agree [⟨.decadeOfCentury,50,false⟩] [⟨.midDecadeOfCentury,50,false⟩]
+#guard (english #[⟨"ground",false,.ordinary⟩, ⟨"zero",true,.ordinary⟩]).toOption ==
+  some [⟨.count,0,false⟩]
+#guard (english #[⟨"ground",false,.ordinary⟩, ⟨"zero",true,.idiom⟩]).toOption == some []
+#guard !agree [⟨.seriesNumber,2,false⟩] [⟨.count,2,false⟩]
+#guard !agree [⟨.ageNow,31,false⟩] [⟨.years,31,false⟩]
 
 end Laiu.PudNumbers

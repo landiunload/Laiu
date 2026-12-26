@@ -65,6 +65,31 @@ def missing_target(source, target, *, wiki=False):
     return fragment not in (titles if wiki else map(github_slug, titles))
 
 
+def table_errors(label, text):
+    """Validate pipe tables in notes. A wiki alias can hide an entire cell on GitHub."""
+    width = None
+    fence = None
+    for number, line in enumerate(text.splitlines(), 1):
+        body = line.lstrip(" >").rstrip()
+        if fence:
+            if body.startswith(fence) and not body.strip(fence[0]):
+                fence = None
+            continue
+        if start := re.match(r"^(`{3,}|~{3,})", body):
+            fence = start[0]
+            continue
+        if not body.startswith("|"):
+            width = None
+            continue
+        cells = re.split(r"(?<!\\)\|", body)[1:]
+        if cells and not cells[-1]:
+            cells.pop()
+        if width is None:
+            width = len(cells)
+        elif len(cells) != width:
+            yield f"{label}:{number}: в строке {len(cells)} ячеек вместо {width}. Проверьте разделители |"
+
+
 def check_notes():
     errors = []
     count = 0
@@ -74,6 +99,7 @@ def check_notes():
     for path in sorted(notes):
         label = path.relative_to(ROOT).as_posix()
         text = path.read_text(encoding="utf-8")
+        errors.extend(table_errors(label, text))
         for target in WIKILINK.findall(text):
             count += 1
             if missing_target(path, target, wiki=True):

@@ -36,6 +36,22 @@ class LinkTest(unittest.TestCase):
         self.assertEqual((count,len(errors)), (4,4))
         self.assertTrue(all("Корпус/Выбор.md" in e for e in errors))
 
+    def test_table_width_and_links(self):
+        table = (
+            "| Сцена | Проверка | Итог |\n"
+            "| :--- | :---: | ---: |\n"
+            "| 1 | [[Диалоги 1.0#Кто идёт\\|Роли]] | Виден конец |\n"
+            "| 2 | [Курс](../Учебник%20Laiu.md) | Виден конец |\n")
+        self.source.write_text(table, encoding="utf-8")
+        self.assertEqual(docs.check_notes(), (2, []))
+        for bad in (table.replace("\\|Роли", "|Роли"), table.replace("| 1 |", "| 1 | ещё |"),
+                    table.replace("| 1 |", "| 1 ")):
+            self.source.write_text(bad, encoding="utf-8")
+            count, errors = docs.check_notes()
+            self.assertEqual(count, 2)
+            self.assertEqual(len(errors), 1)
+            self.assertIn("Корпус/Выбор.md:3", errors[0])
+
     def test_do_not_scan_builds(self):
         folder = docs.ROOT / "Lean" / ".lake"
         folder.mkdir(parents=True)

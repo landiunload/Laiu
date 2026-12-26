@@ -6,6 +6,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from expression_persons import PEOPLE, CLEAR, _profile
+import expr_transfer
 from pud_laiu import CORPUS, ROOT, glossary, read
 from sense_frequency import VOWELS, inventory
 
@@ -104,6 +105,9 @@ class PurposeScope(unittest.TestCase):
         aliases.update(zip(CLEAR.values(), PEOPLE))
         cases = {s: f"{normal}|{truth(scope)}" for s, normal, scope in rows(aliases.items())}
         self.assertEqual(len(cases), 9576)
+        transfer = [c.form.removesuffix(".") for c in expr_transfer.cards() if c.sid.startswith("a")]
+        for text, kind in zip(transfer, ("both", "wide", "positive", "positive"), strict=True):
+            self.assertEqual(cases[text], text + "|" + truth(kind))
         for s, kind in zip(evidence(), ("both", "wide", "wide", "both", "positive"), strict=True):
             cases[s] = s.replace("эмэ", "ээ") + "|" + truth(kind)
         cases.update(dict.fromkeys(REJECT, "reject"))

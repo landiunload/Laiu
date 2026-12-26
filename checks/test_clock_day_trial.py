@@ -5,6 +5,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 from expression_persons import _profile
+import expr_transfer
 from number_edges import Vocabulary
 from pud_laiu import build, glossary
 from sense_frequency import ROOT, VOWELS
@@ -142,6 +143,10 @@ class ClockDayTrial(unittest.TestCase):
     def test_parser(self):
         rows = list(probes(self.v))
         self.assertEqual(len(rows), 3207)
+        forms = [c.form.removesuffix(".") for c in expr_transfer.cards() if c.sid.startswith("c")]
+        cases = dict(rows)
+        self.assertEqual([cases[text].split("|")[:2] for text in forms],
+                         [["hour", "18"], ["full", "1080"], ["short", "462"], ["full", "462"]])
         with TemporaryDirectory() as temp:
             path = Path(temp) / "Probe.lean"
             path.write_text(DRIVER, encoding="utf-8")

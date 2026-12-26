@@ -141,4 +141,14 @@ private def elsewhere : Scene :=
 #guard readings ("и нэо ки ло каи нум ил".splitOn " ") elsewhere == some [true]
 #guard readings ("тэ и нэо ки ло каи нум ил эт ли ри тисэк".splitOn " ") elsewhere == some [false]
 
+-- Цель увидеть луну не равна цели избежать её вида. Само появление луны
+-- не требуется для истинности высказывания о намерении.
+private def seekingMoon : Scene :=
+  ⟨fun _ => true, fun _ act g => act && !g.negative && g.target == .moon, fun _ _ => false⟩
+
+#guard readings ("и нэо ки ло каи пи ну".splitOn " ") seekingMoon == some [true]
+#guard readings ("и нэо ки ло каи ли пи ну".splitOn " ") seekingMoon == some [false]
+#guard readings ("тэ и нэо ки ло каи ли пи ну эт ли ри тисэк".splitOn " ") seekingMoon == some [true]
+#guard readings ("и нэо ки ло каи нум ил".splitOn " ") seekingMoon == some [false]
+
 end Laiu.PurposeScopeTrial

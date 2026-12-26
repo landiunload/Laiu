@@ -69,6 +69,12 @@ def matrix():
 
 
 class NominalDegree(unittest.TestCase):
+    def test_transfer(self):
+        import expr_transfer
+        forms = [c.form.removesuffix(".") for c in expr_transfer.cards() if c.sid.startswith("b")]
+        expected = ["ти|place|ол|тив|", "ти|max|ол|тив|", "ти|ув|ол|там|", "ти|нал|ол|там|"]
+        self.compare_readers(dict(zip(forms, expected, strict=True)))
+
     def compare_readers(self, rows):
         self.assertEqual(run(['node', '-e', JS], rows, ROOT), list(rows.values()))
         if (BUILT / 'NominalDegreeTrial.olean').is_file():

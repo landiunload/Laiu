@@ -139,6 +139,7 @@ import Laiu.References
 import Laiu.ReferenceReview
 import Laiu.Repetitions
 import Laiu.RepeatQuestions
+import Laiu.RepeatScopeTrial
 import Laiu.Restriction
 import Laiu.RestrictionReview
 import Laiu.Script

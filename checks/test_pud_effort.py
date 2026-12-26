@@ -67,6 +67,31 @@ class Effort(unittest.TestCase):
             with self.assertRaises(ValueError):
                 effort.sample(359, retests=n)
 
+    def test_thousand_messages_and_45_retests(self):
+        rows = effort.sample(1000, retests=45)
+        pairs = list(effort.repair(rows, self.terms))
+        self.assertEqual((len(pairs), sum(n for _, _, n in pairs)), (45, 15812))
+        self.assertEqual(sum(a.notes + b.notes for a, b, _ in pairs), 7201)
+        self.assertEqual(sum(a.text for a, _, _ in pairs), 3891)
+        self.assertEqual(sum(b.text for _, b, _ in pairs), 4180)
+        for revised, text, sizes, counts, genres in (
+            (False, 92969, [156769, 127714, 37780], [530, 374, 96],
+             [(42087, 26291, 576), (50882, 25104, 974)]),
+            (True, 93258, [156990, 127956, 37759], [550, 377, 73],
+             [(42204, 26301, 576), (51054, 25101, 978)]),
+        ):
+            for reset, expected in zip((1, 20, 0), sizes, strict=True):
+                group = list(effort.delivery(rows, self.terms, reset, revised))
+                self.assertEqual(sum(x.text for x in group), text)
+                self.assertEqual(sum(x.notes for x in group), expected)
+                self.assertEqual([sum(x.outcome == k for x in group) for k in effort.OUTCOMES], counts)
+            for prefix, expected in zip("nw", genres, strict=True):
+                cohort = [r for r in rows if r.original.sid.startswith(prefix)]
+                data = list(effort.delivery(cohort, self.terms, revised=revised))
+                self.assertEqual(len(data), 500)
+                self.assertEqual((sum(x.text for x in data), sum(x.notes for x in data),
+                                  sum(x.labels for x in data)), expected)
+
     def test_refuse_unaligned(self):
         d, = effort.delivery(self.rows[:1], self.terms)
         ref = dict(sent_id=d.card.sid)

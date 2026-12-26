@@ -127,6 +127,15 @@ def profile(rows, terms, aligned=None, revised=False):
     print("Именования", sum(x.labels for x in batch), "доли без именований", sum(x.card.beats for x in batch))
     once = Counter(w for d in batches[1] for w in d.words)
     print("Только в одной строке", sum(n == 1 for n in once.values()))
+    for genre in ("n", "w"):
+        # A reader starts each genre with the Atlas but no extra glosses.
+        subset = [r for r in rows if r.original.sid.startswith(genre)]
+        if subset:
+            genre_batch = list(delivery(subset, terms, revised=revised))
+            print(genre, len(genre_batch), "текст", sum(d.text for d in genre_batch),
+                  "глоссы", sum(d.notes for d in genre_batch),
+                  "имена", sum(d.labels for d in genre_batch),
+                  dict(Counter(d.outcome for d in genre_batch)))
     print("Только текст, результат и знаки по группам")
     for result in OUTCOMES:
         items = [d for d in batch if d.outcome == result]

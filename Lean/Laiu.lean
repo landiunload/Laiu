@@ -67,6 +67,7 @@ import Laiu.ModalSpeech
 import Laiu.ModalReplies
 import Laiu.ModalChoice
 import Laiu.DecisionTrial
+import Laiu.MarketTrial
 import Laiu.DurationGap
 import Laiu.MorningTrial
 import Laiu.AgeAtTrial

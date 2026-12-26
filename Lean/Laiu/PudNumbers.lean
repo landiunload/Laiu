@@ -25,6 +25,7 @@ inductive Role where
   | hours | almostYears | midYear
   | september | initialYears | anniversary | initialPhase
   | march | april | lastDecades | midDecade | halfYears
+  | lastYears | perWeek
   | nextYears | days | months | celsius | belowCelsius | abovePercent
   | degreeFraction (denominatorMinusOne : Nat)
   deriving BEq, Repr
@@ -177,6 +178,10 @@ def extract (s : String) : Except String (List Reading) := do
         readings := readings.push {r with role := .almostYears}
       else if prev == "току" && token == "тэлак" && r.role == .count then
         readings := readings.push {r with role := .lastDecades}
+      else if prev == "току" && r.role == .years then
+        readings := readings.push {r with role := .lastYears}
+      else if r.role == .occurrences && (words.extract (i+1) (i+4)).toList == ["ин","мэви","тумэр"] then
+        readings := readings.push {r with role := .perWeek}
       else if prev == "эн" && start ≥ 2 && words[start - 2]? == some "тэлак" && r.role == .year then
         unless r.value % 10 == 0 do throw "начало десятилетия"
         if r.value < 100 then
@@ -292,6 +297,7 @@ private def tokens (block : String) : Except String (Array Token) := do
       tag := .firstOccurrence
     if tag == .ordinal 1 && xpos == "NNP" && form == "First" then tag := .firstInName
     if form == "Nine" && rel == "compound" then tag := .titleNumber
+    if form == "Five" && rel == "nummod" then tag := .titleNumber
     if pos == "PROPN" && form.length ≥ 2 then
       let first := (form.take 1).toString
       if first.toList.all Char.isUpper then
@@ -347,6 +353,10 @@ private def titleAt (ts : Array Token) (i : Nat) : Option String := do
   | .firstInName, "nations" => some "‹First Nations›"
   | .firstInName, "lady" => some "‹First Lady›"
   | .titleNumber, "news" => some "‹Nine News›"
+  | .titleNumber, "-" => do
+    guard (i ≥ 1 && (← ts[i-1]?).lemma == "the" && (← ts[i+2]?).lemma == "year" &&
+        (← ts[i+3]?).lemma == "engagement")
+    return "‹The Five-Year Engagement›"
   | _, _ => none
 
 private def monthNames := ["january","february","march","april","may","june",
@@ -425,6 +435,9 @@ private def english (ts : Array Token) : Except String (List Reading) := do
       readings := readings.push (⟨.years,1,false⟩ : Reading) |>.push ⟨.halfYears,1,false⟩
       consumed := i+4
       continue
+    if t.lemma == "runner" && next == "-" && word (i+2) == "up" then
+      readings := readings.push (⟨.rank,2,false⟩ : Reading)
+      continue
     if !t.numeric then continue
     if let .code name n := t.annotation then
       readings := readings.push (⟨.designation name,n,false⟩ : Reading)
@@ -490,6 +503,9 @@ private def english (ts : Array Token) : Except String (List Reading) := do
       readings := readings.push (⟨.decade,n,false⟩ : Reading)
       continue
     if t.lemma == "once" && next == "again" then continue  -- lexical repetition
+    if t.lemma == "twice" && next == "more" then
+      readings := readings.push (⟨.occurrences,2,false⟩ : Reading)
+      continue
     if t.lemma == "once" && prev == "be" && next == "do" && before == "as" then
       continue  -- habitual past does not count occurrences
     if t.lemma == "once" && next == "per" then
@@ -559,6 +575,7 @@ private def english (ts : Array Token) : Except String (List Reading) := do
         if i ≥ 3 && word (i-3) == "as" && before == "much" && prev == "as" then .upToKiloWatt else .kiloWatt
       else if (before == "more" && prev == "than") || prev == "over" then .aboveCount
       else if before == "at" && prev == "least" then .minimumCount
+      else if prev == "billboard" then .designation prev
       else if prev == "series" then .seriesNumber
       else if before == "," && prev == "now" && next == "," && n < 130 then .ageNow
       else if prev == "october" && next == "," && yearNumber (word (i+2)) then .october
@@ -580,6 +597,8 @@ private def english (ts : Array Token) : Except String (List Reading) := do
       else if next == "time" && !["more","less","as"].contains (word (i+2)) then .occurrences
       else if next == "occasion" then .occurrences
       else if prev == "last" && next == "decade" then .lastDecades
+      else if ["last","final"].contains prev && next == "year" then .lastYears
+      else if next == "session" && word (i+2) == "per" && word (i+3) == "week" then .perWeek
       else if prev == "no." || ordinal then .rank
       else if next == "year" && prev == "almost" then .almostYears
       else if next == "year" || (next == "-" && word (i+2) == "year") then .years
@@ -595,6 +614,10 @@ private def english (ts : Array Token) : Except String (List Reading) := do
       else if before == "at" && prev == "just" && next == "," &&
         ["she","he","i"].contains (word (i+2)) && word (i+3) == "be" && n < 130 then .years
       else if yearNumber t.lemma && next == "presidential" && word (i+2) == "election" then .year
+      else if yearNumber t.lemma && (["album","film","nascar"].contains next ||
+          word (i+3) == "film") then .year
+      else if yearNumber t.lemma && prev == "(" && next == ")" &&
+          ["prayer","head"].contains before then .year
       else if yearNumber t.lemma && ["treaty","convention"].contains next && word (i+2) == "of" then .year
       else if yearNumber t.lemma && before == "year" && prev == "be" then .year
       else if inYearPair ts i then .year
@@ -801,6 +824,16 @@ run_cmd
 #guard (extract "кати тэл коти тумо").toOption == none
 #guard (extract "ит кати тум си турику").toOption == some [⟨.march,1,false⟩]
 #guard !agree [⟨.march,1,false⟩] [⟨.april,1,false⟩]
+#guard (extract "коти росута ин мэви тумэр").toOption == some [⟨.perWeek,3,false⟩]
+#guard !agree [⟨.perWeek,3,false⟩] [⟨.occurrences,3,false⟩]
+#guard (extract "току кити тумо").toOption == some [⟨.lastYears,2,false⟩]
+#guard !agree [⟨.lastYears,2,false⟩] [⟨.lastDecades,2,false⟩]
+#guard (english #[⟨"runner",false,.ordinary⟩, ⟨"-",false,.ordinary⟩,
+  ⟨"up",false,.ordinary⟩]).toOption == some [⟨.rank,2,false⟩]
+#guard (english #[⟨"billboard",false,.ordinary⟩, ⟨"200",true,.ordinary⟩]).toOption ==
+  some [⟨.designation "billboard",200,false⟩]
+#guard (english #[⟨"five",true,.titleNumber⟩, ⟨"-",false,.ordinary⟩,
+  ⟨"year",false,.ordinary⟩, ⟨"plan",false,.ordinary⟩]).toOption == some [⟨.years,5,false⟩]
 #guard (english #[⟨"mid-1980s",true,.ordinary⟩]).toOption == some [⟨.midDecade,1980,false⟩]
 #guard (english #[⟨"mid-1985s",true,.ordinary⟩]).toOption == none
 #guard (english #[⟨"day",false,.ordinary⟩, ⟨"two",true,.ordinary⟩, ⟨"thousand",true,.ordinary⟩,

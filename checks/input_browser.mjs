@@ -280,6 +280,28 @@ try {
     assert.match(await syntax(), /отрицает «ки»/);
     await page.locator('#syntax .nested button').filter({hasText:'Отрицание'}).click();
     assert.equal(await read(), 'ли');
+    for (const [phrase,modal,completed,negated] of [
+      ['и ко ло там.', false, false],
+      ['и лип ло ко там.', true, false],
+      ['и лип ло ко ка там.', true, true],
+      ['и ко ло ка там.', false, true],
+      ['и ли ко ло ка там.', false, true, 'ко'],
+      ['и ли лип ло ко там.', true, false, 'лип'],
+      ['и ли лип ло ко ка там.', true, true, 'лип'],
+      ['и лип ло ли ко ка там.', true, true, 'ко'],
+    ]) {
+      await input.fill(phrase);
+      assert.equal(await title(), 'Сообщение', phrase);
+      assert.equal(await page.locator('#syntax .nested').count(), Number(modal), phrase);
+      if (negated) assert.ok((await syntax()).includes('отрицает «'+negated+'»'), phrase);
+      const completedParts = page.locator('#syntax button').filter({hasText:'Результат'});
+      assert.equal(await completedParts.count(), Number(completed), phrase);
+      if (completed) {
+        assert.equal(await completedParts.evaluate(b => !!b.closest('.nested')), modal, phrase);
+        await completedParts.click();
+        assert.equal(await read(), 'ка');
+      }
+    }
     await input.fill('и ми тэ а ри тоу.');
     assert.match(await syntax(), /Зависимое действие/);
     assert.doesNotMatch(await syntax(), /Действует тот же участник/);

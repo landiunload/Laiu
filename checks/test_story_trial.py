@@ -1,7 +1,9 @@
 """Regression checks for the public scenes and the key-free worksheet."""
 import hashlib
 from io import StringIO
+import json
 import re
+import subprocess
 import unittest
 
 import story_trial as trial
@@ -60,6 +62,39 @@ class Stories(unittest.TestCase):
             self.assertEqual(hashlib.sha256(data.encode()).hexdigest(), digest)
             rows = trial.collect(self.deck, full, StringIO(data))
             self.assertEqual([x[0] for x in rows], [story.number for story in self.deck])
+
+    def test_protection(self):
+        guarded = trial.protected(self.deck)
+        changed = [b.number for a, b in zip(self.deck, guarded, strict=True) if a != b]
+        self.assertEqual(changed, ["06"])
+        self.assertEqual(trial.protected(guarded), guarded)
+        self.assertEqual(trial.cost(guarded[5].form())["beats"], 24)
+        self.assertEqual(sum(trial.cost(s.form())["beats"] for s in guarded), 173)
+        data = trial.SOURCE.with_name("stories-protected-back.tsv").read_text(encoding="utf-8-sig")
+        self.assertEqual(hashlib.sha256(data.encode()).hexdigest(),
+                         "e7d6f97b386d63869327b817d83de24ca670b6780231df2527b377e134ab4d1b")
+        self.assertEqual(len(trial.collect(guarded, False, StringIO(data))), 8)
+        for full in (False, True):
+            with self.assertRaises(ValueError):
+                trial.collect(self.deck, full, StringIO(data))
+
+    @unittest.skipUnless((trial.ROOT / "Lean/.lake/build/lib/lean/Laiu/StoryBoundary.olean").is_file(),
+                         "Сначала lake build")
+    def test_actual_scope(self):
+        def words(s):
+            return json.dumps(s.removesuffix(".").split(), ensure_ascii=False)
+
+        base = self.deck[5]
+        guarded = trial.protected([base])[0]
+        commands = ["import Laiu.StoryBoundary", "open Laiu.EmotionalContent Laiu.StoryBoundary"]
+        for short, target, full in zip(base.compact.split(". "), guarded.compact.split(". "),
+                                       base.expanded.split(". "), strict=True):
+            commands.extend((
+                f"#guard (parseFinishedUtterance {words(short)}).bind protect == some {words(target)}",
+                f"#guard parseFinishedUtterance {words(target)} == parseUtterance {words(full)}",
+            ))
+        subprocess.run(["lake", "env", "lean", "--stdin"], input="\n".join(commands),
+                       cwd=trial.ROOT / "Lean", encoding="utf-8", check=True, timeout=90)
 
     def test_blind_and_collect(self):
         for full in (False, True):

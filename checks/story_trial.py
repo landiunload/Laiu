@@ -1,7 +1,7 @@
 """Read the public miniatures, measure whole utterances and issue a key-free sheet."""
 import argparse
 import csv
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import hashlib
 from pathlib import Path
 import re
@@ -82,6 +82,20 @@ def build(source=None):
     return deck
 
 
+def protected(deck):
+    """Keep the supplied closing word only after a final embedded question."""
+    result = []
+    for story in deck:
+        short = story.compact
+        if short.endswith((" эм.", " лам.", " лим.")) and story.expanded.endswith(" эт."):
+            candidate = short[:-1] + " эт."
+            if candidate.split(". ")[-1] != story.expanded.split(". ")[-1]:
+                raise ValueError(f"Изменилась и другая часть фразы {story.number}")
+            story = replace(story, compact=candidate)
+        result.append(story)
+    return result
+
+
 def sheet(deck, full=False):
     items = {}
     for story in deck:
@@ -126,9 +140,13 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--blind", action="store_true", help="выдать пустой лист для пересказа")
     mode.add_argument("--collect", type=Path, help="проверить заполненный лист")
-    parser.add_argument("--full", action="store_true", help="использовать развёртки для слепой пробы")
+    form = parser.add_mutually_exclusive_group()
+    form.add_argument("--full", action="store_true", help="использовать развёртки для слепой пробы")
+    form.add_argument("--protect", action="store_true", help="сохранить эт после внутреннего вопроса")
     args = parser.parse_args()
     deck = build()
+    if args.protect:
+        deck = protected(deck)
     if args.blind:
         blind(deck, args.full, sys.stdout)
     elif args.collect:

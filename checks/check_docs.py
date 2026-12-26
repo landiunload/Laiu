@@ -4,6 +4,7 @@ import base64
 import hashlib
 import io
 import json
+import os
 import re
 import wave
 from pathlib import Path
@@ -11,7 +12,7 @@ from urllib.parse import unquote, urlsplit
 
 
 ROOT = Path(__file__).resolve().parents[1]
-WIKILINK = re.compile(r"\[\[([^\]|]+)(?:\|[^\]]+)?\]\]")
+WIKILINK = re.compile(r"\[\[([^\]|\n]+?)(?:\\?\|[^\]\n]+)?\]\]")
 MARKDOWN_LINK = re.compile(r"(?<!\[)\[[^\]\n]+\]\((<[^>]+>|[^()\s]+)\)")
 HTML_IMAGE = re.compile(r'<img\b[^>]*\bsrc="([^"]+)"')
 HEADING = re.compile(r"^#{1,6}\s+(.+)$", re.MULTILINE)
@@ -25,6 +26,19 @@ def github_slug(heading):
     return re.sub(r"[^\w\- ]", "", heading.lower()).replace(" ", "-")
 
 
+def exact_path(path):
+    """Require the spelling GitHub will see, even on a case-insensitive disk."""
+    location = Path(os.path.abspath(path))
+    if not location.is_relative_to(ROOT) or not location.exists():
+        return False
+    if os.name == "nt":
+        for part in location.relative_to(ROOT).parts[::-1]:
+            if part not in os.listdir(location.parent):
+                return False
+            location = location.parent
+    return True
+
+
 def missing_target(source, target, *, wiki=False):
     path, _, fragment = target.partition("#")
     if not wiki:
@@ -33,9 +47,17 @@ def missing_target(source, target, *, wiki=False):
             return False
         path, fragment = unquote(url.path), unquote(fragment)
     location = ((ROOT if wiki else source.parent) / path) if path else source
-    if wiki and not location.suffix:
-        location = location.with_suffix(".md")
-    if not location.exists():
+    if wiki and path:
+        # A dot in a note title, for example «Диалоги 1.0», is not an extension.
+        candidates = [location]
+        if Path(path).name == path and source.parent != ROOT:
+            candidates.append(source.parent / path)
+        matches = [p for base in candidates if base.name
+                   for p in (base, base.with_name(base.name + ".md")) if exact_path(p) and p.is_file()]
+        if len(matches) != 1:
+            return True
+        location, = matches
+    elif not exact_path(location):
         return True
     if not fragment or location.suffix != ".md":
         return False
@@ -46,16 +68,20 @@ def missing_target(source, target, *, wiki=False):
 def check_notes():
     errors = []
     count = 0
-    for path in sorted(ROOT.glob("*.md")):
+    notes = list(ROOT.glob("*.md"))
+    for folder in ("Письмо", "Корпус", "Звучание", "Атлас"):
+        notes.extend((ROOT / folder).rglob("*.md"))
+    for path in sorted(notes):
+        label = path.relative_to(ROOT).as_posix()
         text = path.read_text(encoding="utf-8")
         for target in WIKILINK.findall(text):
             count += 1
             if missing_target(path, target, wiki=True):
-                errors.append(f"{path.name}: [[{target}]]")
+                errors.append(f"{label}: [[{target}]]")
         for target in MARKDOWN_LINK.findall(text) + HTML_IMAGE.findall(text):
             count += 1
             if missing_target(path, target.strip("<>")):
-                errors.append(f"{path.name}: {target}")
+                errors.append(f"{label}: {target}")
     return count, errors
 
 

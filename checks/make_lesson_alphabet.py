@@ -1,0 +1,99 @@
+"""Render teaching specimens from the actual shaped outlines, including contextual joins."""
+from argparse import ArgumentParser
+from html import escape
+from io import BytesIO
+
+from fontTools.pens.svgPathPen import SVGPathPen
+from fontTools.ttLib import TTFont
+import uharfbuzz as hb
+
+from lettering import ROOT, content
+
+LETTERS = "аэиоупбтквсмнрл"
+PRINT, HAND = "BloomNarrow", "FlowNarrow"
+
+
+class Plate:
+    def __init__(self, title, width, height):
+        self.items = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
+                      f'viewBox="0 0 {width} {height}" role="img" aria-labelledby="title">',
+                      f'<title id="title">{escape(title)}</title>',
+                      f'<rect width="{width}" height="{height}" rx="18" fill="#faf7ed"/>']
+        self.faces = {}
+        for family in (PRINT, HAND):
+            data = content(family)
+            self.faces[family] = hb.Font(hb.Face(data)), TTFont(BytesIO(data))
+
+    def label(self, x, y, text, size, color="#395f55"):
+        self.items.append(f'<text x="{x}" y="{y}" text-anchor="middle" fill="{color}" '
+                          f'font-family="Arial,sans-serif" font-size="{size}">{escape(text)}</text>')
+
+    def word(self, x, y, text, size, face, color):
+        font, tt = self.faces[face]
+        buf = hb.Buffer()
+        buf.add_str(text)
+        buf.guess_segment_properties()
+        hb.shape(font, buf)
+        width = sum(p.x_advance for p in buf.glyph_positions)
+        scale = size / font.face.upem
+        self.items.append(f'<g fill="{color}" transform="translate({x} {y}) scale({scale} {-scale}) '
+                          f'translate({-width / 2} 0)"><title>{escape(text)}</title>')
+        glyphs = tt.getGlyphSet()
+        advance = 0
+        for info, pos in zip(buf.glyph_infos, buf.glyph_positions, strict=True):
+            if not info.codepoint:
+                raise ValueError((face, text))
+            pen = SVGPathPen(glyphs)
+            glyphs[tt.getGlyphName(info.codepoint)].draw(pen)
+            if path := pen.getCommands():
+                self.items.append(f'<path transform="translate({advance + pos.x_offset} {pos.y_offset})" d="{path}"/>')
+            advance += pos.x_advance
+        self.items.append('</g>')
+
+    def render(self):
+        return "\n".join([*self.items, "</svg>", ""])
+
+
+def chart():
+    p = Plate("Буквы Laiu · печать, рукопись и долгота", 720, 840)
+    p.label(360, 48, "Письмо Laiu", 32, "#153a34")
+    p.label(242, 89, "Печать", 25, "#11584b")
+    p.label(476, 89, "Рукопись", 25, "#9d462d")
+    for i, letter in enumerate(LETTERS):
+        x, y = 88 + 136 * (i % 5), 113 + 145 * (i // 5)
+        p.items.append(f'<rect x="{x-63}" y="{y}" width="126" height="135" rx="12" fill="#ffffff"/>')
+        p.label(x, y+34, letter, 29)
+        p.word(x-29, y+99, letter, 59, PRINT, "#11584b")
+        p.word(x+29, y+99, letter, 59, HAND, "#9d462d")
+    p.label(360, 594, "Один звук · одна дуга · две дуги", 26)
+    for i, term in enumerate(("и", "ии", "иии", "и ки.", "ии ки.")):
+        x = 88 + 136 * i
+        p.word(x, 678, term, 54, PRINT, "#11584b")
+        p.word(x, 759, term, 54, HAND, "#9d462d")
+        p.label(x, 813, term, 28)
+    return p.render()
+
+
+def banner():
+    p = Plate("Название Laiu · печать и рукопись", 560, 140)
+    p.word(140, 96, "лаиу", 92, PRINT, "#11584b")
+    p.word(420, 96, "лаиу", 92, HAND, "#9d462d")
+    return p.render()
+
+
+def output():
+    return {"Азбука.svg": chart(), "Название.svg": banner()}
+
+
+if __name__ == "__main__":
+    parser = ArgumentParser()
+    parser.add_argument("--check", action="store_true")
+    args = parser.parse_args()
+    for name, svg in output().items():
+        target = ROOT / "Письмо" / name
+        if args.check:
+            if target.read_text(encoding="utf-8") != svg:
+                raise SystemExit(f"Обновите {name}")
+        else:
+            target.write_text(svg, encoding="utf-8", newline="\n")
+        print(name, len(svg))

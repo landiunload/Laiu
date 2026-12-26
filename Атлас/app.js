@@ -49,6 +49,8 @@ function render(source){
     if(option.textContent!==text)option.textContent=text;
   }
   $('lang').textContent=t('EN','RU');
+  $('useBloom').textContent=t('Выбрано прежнее начертание · Перейти на Bloom Narrow',
+                             'Earlier typeface selected · Switch to Bloom Narrow');
   $('find').placeholder=start?t('С чем связать?','Connect to…'):t('Слово, образ, звук…','Word, image, sound…');
   $('find').setAttribute('aria-label',$('find').placeholder);
   $('nav').innerHTML=['net','map','signs','dictionary','senses','names'].map(k=>'<button data-tab="'+k+'" class="'+(k===tab?'on':'')+'">'+tr(k)+'</button>').join('');
@@ -182,6 +184,12 @@ document.addEventListener('click',e=>{
   const b=e.target.closest('button');
   if(!e.target.closest('.search'))$('results').hidden=true;
   if(!b)return;
+  if(b.id==='useBloom'){
+    $('font').value='BloomNarrow';
+    applyFont();
+    $('font').focus();
+    return;
+  }
   if(b.dataset.id)return choose(b.dataset.id);
   if(b.dataset.tab){tab=b.dataset.tab;filter='';start=''}
   if(b.dataset.group!==undefined)filter=b.dataset.group;
@@ -207,11 +215,13 @@ function typeface(){
   const font=$('font').value;
   // Flow lacks 13 of the base IPA symbols. Keep the whole transcription in Bloom.
   const ipaFont=font==='MonoNarrow'?'MonoIPA':['BloomNarrow','FlowNarrow'].includes(font)?'BloomIPA':'Extended';
+  $('useBloom').hidden=ipaFont!=='Extended';
   document.documentElement.style.setProperty('--font',font);
   document.documentElement.style.setProperty('--ipa-font',ipaFont);
   draw();net?.redraw();
 }
-$('font').onchange=()=>{save('font',$('font').value);typeface()};
+function applyFont(){save('font',$('font').value);typeface()}
+$('font').onchange=applyFont;
 const savedFont=read('font');
 if(typefaces.some(([option])=>option.value===savedFont))$('font').value=savedFont;
 typeface();render();

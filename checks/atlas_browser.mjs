@@ -64,8 +64,13 @@ async function checkTypefaces(width){
   await page.goto(url);
   assert.equal(await page.inputValue('#font'),'BloomNarrow');
   assert.equal(await page.evaluate(()=>localStorage.getItem('laiu.font')),null);
+  const restore=page.locator('#useBloom');
+  assert.equal(await restore.count(),1);
+  assert(await restore.isHidden());
   for(const name of Object.keys(faces)){
     await page.selectOption('#font',name);
+    const historical=['Laiu','Hand','Compact'].includes(name);
+    assert.equal(await restore.isVisible(),historical);
     await rendered('#inspector .head .glyph',name);
     await page.waitForFunction(name=>window.drawnFaces.has('19px '+name),name);
     await page.click('[data-tab=map]');
@@ -73,9 +78,26 @@ async function checkTypefaces(width){
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     await page.reload();
     assert.equal(await page.inputValue('#font'),name);
+    assert.equal(await restore.isVisible(),historical);
     await rendered('#inspector .head .glyph',name);
   }
-  await page.selectOption('#font','BloomNarrow');
+  assert.match(await restore.innerText(),/прежнее.*Bloom Narrow/i);
+  await page.click('#lang');
+  assert.match(await restore.innerText(),/earlier.*Bloom Narrow/i);
+  await page.click('#lang');
+  await page.fill('#find','нар ил');
+  await restore.press('Enter');
+  assert.equal(await page.inputValue('#find'),'нар ил');
+  assert.equal(await page.inputValue('#font'),'BloomNarrow');
+  await page.selectOption('#font','Hand');
+  await restore.click();
+  assert(await restore.isHidden());
+  assert.equal(await page.inputValue('#find'),'нар ил');
+  assert.equal(await page.inputValue('#font'),'BloomNarrow');
+  assert.equal(await page.evaluate(()=>localStorage.getItem('laiu.font')),'BloomNarrow');
+  await page.reload();
+  assert(await restore.isHidden());
+  await rendered('#inspector .head .glyph','BloomNarrow');
   await page.click('[data-tab=signs]');
   assert.deepEqual(await page.locator('#view .glyph.tie').allTextContents(),['ки','ли','эм','вэ','лу']);
   assert.match(await page.innerText('#view'),/Compact.*историч/i);

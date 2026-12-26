@@ -451,7 +451,11 @@ window.inputSyntax = (() => {
         if (locations.has(a.word)) return 'location';
         if (moments.has(a.word)) return 'moment';
       }
+      if (a.word === 'па')
+        check('«Па» разделяет части большого числа. Сначала назовите число, например «кити па нэ».', a);
       const digit = stock[a.word]?.group === 'Числительные' && !['ит','тэл'].includes(a.word);
+      if (digit && !c && stock[b?.word]?.op === '-ам')
+        check('После числа используйте имя без «-ам». Попробуйте «' + a.word + ' ' + stock[b.word].base + '».', b);
       if (digit && (!b || (noun(b) && !c))) return 'count';
       const prep = ['ин','ба','ни','бо'].includes(a.word);
       const value = prep || adjective(a) ? b : a;

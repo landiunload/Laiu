@@ -277,7 +277,9 @@ private def fragment (words : Words) : Option String := do
     if (TemporalAdverbs.splitAdverb words).isSome then return "moment"
   let first :: tail := words | none
   if (NumberWords.parse [first]).isSome then
-    guard (tail.isEmpty || (Morphology.readNounPhrase tail).isSome)
+    if !tail.isEmpty then
+      let phrase ← Morphology.readNounPhrase tail
+      guard (phrase.noun.number == .singular)
     return "count"
   let core := if (Possessives.parse [words.getLast!]).isSome then words.dropLast else words
   if (Morphology.readNounPhrase core).isSome then return "noun"

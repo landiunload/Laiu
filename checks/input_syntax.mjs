@@ -327,6 +327,19 @@ for (const form of degrees) {
 for (const text of ['и ри симу', 'там ри симу', 'и ри ваау', 'там ри вииу']) add([text], false);
 const totalFailures = [...cases.values()].filter(s => s === 'reject').length;
 console.log('Уникальных входов', cases.size, 'принято', cases.size-totalFailures, 'отказов', totalFailures);
+// A rank separator is not a digit. Counted nouns do not also take -ам.
+const digits = ['нэ','кати','кити','коти','оти','ото','уки','ики','оки','ати'];
+for (const w of [...digits,'па','ит','тэл']) {
+  for (const n of ['', 'ти', 'тиам', 'ир', 'ирам', 'киур', 'киурам']) {
+    const text = [w,n].join(' ').trim();
+    const valid = digits.includes(w) && !n.endsWith('ам');
+    const result = read(text);
+    assert.equal(result.fragment, valid ? 'count' : undefined, text);
+    if (digits.includes(w) && n.endsWith('ам')) assert.equal(result.status, 'check', text);
+    assert.notEqual(result.status, 'ok', text);
+    cases.set('~ ' + text, valid ? 'fragment:count' : 'reject');
+  }
+}
 if (process.argv.includes('--dialogues')) {
   const turns = JSON.parse(readFileSync(0,'utf8'));
   let admitted = 0, restored = 0, groups = 0;

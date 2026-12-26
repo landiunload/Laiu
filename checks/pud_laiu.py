@@ -23,6 +23,9 @@ THIRD = CORPUS / "pud-third.tsv"
 THIRD_BACK = CORPUS / "pud-back-third.tsv"
 CONTRAST = CORPUS / "pud-contrast.tsv"
 FOLLOW_UP = CORPUS / "pud-back-contrast.tsv"
+STANCE = CORPUS / "pud-stance.tsv"
+SCOPE = CORPUS / "pud-scope.tsv"
+PERSPECTIVE_BACK = CORPUS / "pud-back-perspective.tsv"
 BACK_HEADER = "sent_id code digest reading result note"
 ORDER = (*PILOT_POSITIONS, *(p for p in range(1, 1001) if p not in PILOT_POSITIONS))
 WORD = r"[аэиоупбтквсмнрл]+"
@@ -157,15 +160,21 @@ def reviews(deck, path=REVIEWS, *, require_all=False):
         raise ValueError("Отсутствует обратная проверка")
 
 
-def latest_reviews(deck):
+def latest_reviews(deck, *, perspective=True):
     """Keep the original order and use every revision, including regressions."""
     second = revisions(deck)
     third = revisions(second, THIRD)
     contrast = revisions(deck, CONTRAST)
-    if second.keys() & contrast.keys():
+    trials = [(deck, REVIEWS), (second, RETEST), (third, THIRD_BACK), (contrast, FOLLOW_UP)]
+    independent = [second, contrast]
+    if perspective:
+        stance, scope = revisions(deck, STANCE), revisions(deck, SCOPE)
+        independent.extend((stance, scope))
+        trials.append((stance | scope, PERSPECTIVE_BACK))
+    if sum(map(len, independent)) != len(set().union(*independent)):
         raise ValueError("Две независимые редакции одной исходной строки")
     latest = {}
-    for cards, answers in [(deck, REVIEWS), (second, RETEST), (third, THIRD_BACK), (contrast, FOLLOW_UP)]:
+    for cards, answers in trials:
         latest.update((r[0].sid, r) for r in reviews(cards, answers, require_all=True))
     return [latest[sid] for sid in deck]
 

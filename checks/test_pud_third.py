@@ -24,6 +24,31 @@ class ThirdTrial(unittest.TestCase):
         cls.second = pud.revisions(cls.first)
         cls.third = pud.revisions(cls.second, FORMS)
         cls.contrast = pud.revisions(cls.first, CONTRAST)
+        cls.stance = pud.revisions(cls.first, pud.STANCE)
+        cls.scope = pud.revisions(cls.first, pud.SCOPE)
+        cls.perspective = cls.stance | cls.scope
+
+    def test_perspective(self):
+        trial = self.perspective
+        self.assertEqual([c.position for c in self.stance.values()], [66, 86, 171, 208, 479, 527])
+        self.assertEqual([c.position for c in self.scope.values()], [98, 113, 186, 193, 206, 420, 481, 810])
+        self.assertEqual(len(trial), 14)
+        self.assertTrue(trial.keys().isdisjoint(self.second | self.contrast))
+        original = {c.sid: status for c, _, status, _ in pud.reviews(self.first)}
+        self.assertEqual({original[sid] for sid in trial}, {"потеря"})
+        for sid, c in trial.items():
+            self.assertEqual(pud.tokenize(c.form)[1], pud.tokenize(self.first[sid].form)[1])
+        with self.assertRaises(ValueError):
+            list(pud.reviews(self.first, pud.PERSPECTIVE_BACK))
+        for sid, code, digest, *_ in pud.read(pud.PERSPECTIVE_BACK, pud.BACK_HEADER):
+            self.assertEqual((code, digest), (trial[sid].digest[:16], trial[sid].digest))
+        for deck, totals in [(self.first,(588,16,365,1784)),(trial,(604,16,379,1848))]:
+            rows = [deck[sid] for sid in trial]
+            self.assertEqual((sum(c.beats for c in rows), sum(c.labels for c in rows),
+                              sum(len(c.words) for c in rows), sum(len(c.form) for c in rows)), totals)
+        self.assertEqual(len(set(w for c in trial.values() for w in c.words)), 184)
+        lost = [c.position for c, _, code, _ in pud.reviews(trial, pud.PERSPECTIVE_BACK) if code == "потеря"]
+        self.assertEqual(lost, [810])
 
     def test_ten_additional_losses(self):
         trial = self.contrast
@@ -89,13 +114,21 @@ class ThirdTrial(unittest.TestCase):
             self.assertEqual(c.labels - self.second[sid].labels, 2 if c.position == 912 else 0)
 
     def test_whole_deck_for_retesting(self):
-        answers = pud.latest_reviews(self.first)
+        answers = pud.latest_reviews(self.first, perspective=False)
         cards = [c for c, *_ in answers]
         self.assertEqual(cards, list((self.first | self.second | self.third | self.contrast).values()))
         self.assertEqual(sum(c.digest != self.first[c.sid].digest for c in cards), 55)
         self.assertEqual(Counter(r[2] for r in answers), {"ядро":556, "риск":382, "потеря":62})
         self.assertEqual((sum(c.beats for c in cards), sum(c.labels for c in cards),
                           sum(len(c.words) for c in cards)), (36041, 1558, 22337))
+
+        answers = pud.latest_reviews(self.first)
+        cards = [c for c, *_ in answers]
+        self.assertEqual(cards, list((self.first | self.second | self.third | self.contrast | self.perspective).values()))
+        self.assertEqual(sum(c.digest != self.first[c.sid].digest for c in cards), 69)
+        self.assertEqual(Counter(r[2] for r in answers), {"ядро":564, "риск":387, "потеря":49})
+        self.assertEqual((sum(c.beats for c in cards), sum(c.labels for c in cards),
+                          sum(len(c.words) for c in cards)), (36057, 1558, 22351))
 
         def run(*flags):
             return subprocess.run([sys.executable, "-X", "utf8", str(Path(pud.__file__)), *flags],
@@ -119,7 +152,8 @@ class ThirdTrial(unittest.TestCase):
         for deck, answers, counts in [(self.first, pud.REVIEWS, (530, 374, 96)),
                                        (self.second, pud.RETEST, (550, 377, 73)),
                                        (self.third, BACK, (552, 377, 71)),
-                                       (self.contrast, FOLLOW_UP, (556, 382, 62))]:
+                                       (self.contrast, FOLLOW_UP, (556, 382, 62)),
+                                       (self.perspective, pud.PERSPECTIVE_BACK, (564, 387, 49))]:
             latest.update({c.sid: status for c, _, status, _ in pud.reviews(deck, answers, require_all=True)})
             self.assertEqual(len(latest), 1000)
             self.assertEqual(Counter(latest.values()), dict(zip(("ядро", "риск", "потеря"), counts)))

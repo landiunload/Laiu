@@ -896,6 +896,8 @@ private def corpus := include_str "../../Корпус/pud-laiu.tsv"
 private def revisions := include_str "../../Корпус/pud-retest.tsv"
 private def third := include_str "../../Корпус/pud-third.tsv"
 private def contrast := include_str "../../Корпус/pud-contrast.tsv"
+private def stance := include_str "../../Корпус/pud-stance.tsv"
+private def scope := include_str "../../Корпус/pud-scope.tsv"
 
 -- The first pass missed an ordinal. Pin the historical correction by ID,
 -- verify the insertion and check the new reading against unmodified UD.
@@ -964,6 +966,12 @@ run_cmd
   | .ok count =>
     unless count == 10 do throwError "pud-contrast.tsv — ожидалось десять проб"
     logInfo m!"PUD · дополнительные чтения — {count}"
+  for (name, forms, expected) in [("stance", stance, 6), ("scope", scope, 8)] do
+    match checkRevisions data forms with
+    | .error e => throwError "pud-{name}.tsv — {e}"
+    | .ok count =>
+      unless count == expected do throwError "pud-{name}.tsv — ожидалось {expected} проб"
+      logInfo m!"PUD · {name} — {count}"
   let nonempty := data.filter (!·.readings.isEmpty)
   let root? ← IO.getEnv "LAIU_PUD_ROOT"
   if let some root := root? then

@@ -354,9 +354,10 @@ def inspectNumbers (s : String) : Except String (List Reading × List (Nat × Se
 def extract (s : String) : Except String (List Reading) :=
   (inspectNumbers s).map Prod.fst
 
-/-- Помимо числовой сверки требуем однозначный порядковый номер.
-    Название и постпозиция сами по себе не подтверждают эту интерпретацию. -/
+/-- Проверка локальной группы в сообщении без цитат. Без разбора границ
+    названия даже явный порядковый номер может принадлежать его тексту. -/
 def explicitSeriesIndex (s : String) (n : Nat) : Bool :=
+  if s.contains '«' || s.contains '»' then false else
   match inspectNumbers s with
   | .ok (rs, tags) => tags == [(n,.index)] &&
       rs.filter (·.role == .seriesNumber) == [⟨.seriesNumber,n,false⟩]
@@ -1198,6 +1199,9 @@ run_cmd
 #guard !(explicitSeriesIndex "ит кити тувома си бинэкам" 3)
 #guard !(explicitSeriesIndex "борэ кити" 2)
 #guard !(explicitSeriesIndex "тувома лан лукун «кити»" 2)
+#guard !(explicitSeriesIndex "тувома лан лукун «ит кити тувома си бинэкам»" 2)
+#guard !(explicitSeriesIndex "«ит кити тувома си бинэкам" 2)
+#guard !(explicitSeriesIndex "ит кити тувома си бинэкам»" 2)
 #guard !(explicitSeriesIndex "тосик лан лукун «кити»" 2)
 #guard !(explicitSeriesIndex "кити тувома си бинэкам" 2)
 #guard !(explicitSeriesIndex "ит кити тувома си бинэкам на борэ коти" 2)

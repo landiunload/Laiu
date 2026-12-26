@@ -44,6 +44,14 @@ async function retelling(page, open) {
     await page.waitForFunction(value=>document.getElementById('notice').textContent.includes(value),expected);
   };
   await page.reload();
+  for (const prefix of ['-', '+', '=', '@']) {
+    const invalid = b.replace('Второй ответ.', prefix+' Не знаю');
+    await restore(Buffer.from([header,a,invalid].join('\n')),'ответ');
+    assert.match(await page.textContent('#notice'),/Файл не применён/);
+    assert.ok(await page.isDisabled('#save'));
+    assert.equal(await page.inputValue('#answer'),'');
+    await page.reload();
+  }
   await restore(Buffer.from([header,a,b,b].join('\n')),'Файл не применён');
   assert.ok(await page.isDisabled('#save'));
   await restore(buffer,'Прочитано ответов из файла — 3');

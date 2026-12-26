@@ -66,14 +66,14 @@ input[type=file]{font-size:.85rem;width:100%}
 <footer>
 <div class="row"><button id="save" disabled>Скачать ответы TSV</button><span id="saved"></span></div>
 <p id="notice" role="status"></p>
-<p>Пересказы хранятся во вкладке до её закрытия. Скачай их, чтобы продолжить позже. Не указывай личные данные. Файл остаётся на устройстве.</p>
+<p>Скачай ответы до перезагрузки, перехода на другую страницу или закрытия вкладки. Не указывай личные данные. Файл остаётся на устройстве.</p>
 <details><summary>Продолжить по файлу ответов</summary>
 <p><label>Открой TSV от той же версии. Противоречащие друг другу ответы не перезаписываются.
 <input id="file" type="file" accept=".tsv,text/tab-separated-values"></label></p>
 </details>
 <p>Вишно · Laiu. Экспериментальные переводы и значения слов могут требовать уточнения.
-Материал адаптирован из <a href="https://github.com/UniversalDependencies/UD_English-PUD/blob/b476442618b0bd52c973bbc0235205397f765f03/en_pud-ud-test.conllu">Google · UD English PUD r2.19</a>
-по <a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</a>. Изменены язык, формулировки и разбиение. Открывай источник после пересказа.</p>
+Материал адаптирован из <a target="_blank" rel="noopener noreferrer" href="https://github.com/UniversalDependencies/UD_English-PUD/blob/b476442618b0bd52c973bbc0235205397f765f03/en_pud-ud-test.conllu">Google · UD English PUD r2.19</a>
+по <a target="_blank" rel="noopener noreferrer" href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</a>. Изменены язык, формулировки и разбиение. Открывай источник после пересказа.</p>
 </footer>
 </main>
 <script id="data" type="application/json">@@DATA@@</script>
@@ -86,6 +86,7 @@ const head = 'code\tform\treading';
 let at = 0, request = 0;
 const group = () => Math.floor(at/5);
 const clean = s => s.replace(/[\p{C}\p{Z}\s]+/gu,' ').trim();
+const badStart = value => /^[=+@-]/.test(value);
 const text = i => live.get(i) || '';
 for (let i=0;i<items.length;i+=5) $('group').add(new Option((i+1)+'–'+Math.min(i+5,items.length),i/5));
 function update() {
@@ -135,7 +136,7 @@ $('save').onclick = () => {
   const lines = [head];
   for (const i of [...live.keys()].sort((a,b)=>a-b)) {
     const value = clean(text(i));
-    if (/^[=+@-]/.test(value)) {
+    if (badStart(value)) {
       display(i);
       $('notice').textContent = 'Начни ответ со слова. Этот знак в начале строки могут принять за формулу.';
       return;
@@ -166,6 +167,7 @@ $('file').onchange = async () => {
       const [code,form,value] = row, i = index.get(code);
       if (row.length!==3 || i===undefined || items[i][1]!==form || proposed.has(i) ||
           !value || value.length>4096 || clean(value)!==value) fail('Проверь состав ответов и версию задания.');
+      if (badStart(value)) fail('Начни ответ на сообщение '+(i+1)+' со слова. Этот знак могут принять за формулу.');
       if (live.has(i) && clean(text(i))!==value) fail('Ответ на сообщение '+(i+1)+' отличается.');
       proposed.set(i,value);
     }

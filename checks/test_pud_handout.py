@@ -113,7 +113,12 @@ class BlindText(unittest.TestCase):
             self.assertNotEqual(subprocess.run(cmd, capture_output=True, timeout=30).returncode, 0)
             with self.assertRaises(ValueError):
                 pud.collect(self.cards, answers)
-            for bad in ["", line * 2, line.replace(c.form, "и ки."), line.replace("Пересказ", " ")]:
+            for value in ["— Не знаю", "🌿" * 2048, "я" * 4096]:
+                answers.write_text(header + line.replace("Пересказ", value), encoding="utf-8")
+                self.assertEqual(pud.collect(self.cards, answers, partial=True), [(c, value)])
+            incompatible = [line.replace("Пересказ", value) for value in
+                            [" ", "- Не знаю", "=1", "+0", "@слово", "два  пробела", "🌿" * 2049]]
+            for bad in ["", line * 2, line.replace(c.form, "и ки."), *incompatible]:
                 answers.write_text(header + bad, encoding="utf-8")
                 with self.assertRaises(ValueError):
                     pud.collect(self.cards, answers, partial=True)

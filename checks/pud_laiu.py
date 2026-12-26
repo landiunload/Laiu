@@ -212,6 +212,11 @@ def collect(cards, path, *, partial=False):
         item = remaining.pop(code, None)
         if not item or item.form != form:
             raise ValueError(f"Изменённый или повторный стимул {code}")
+        # Partial files are for the offline page. Keep the historical full
+        # corpus interface, which measured code points rather than UTF-16.
+        if partial and (reading[0] in "=+@-" or "  " in reading
+                        or len(reading.encode("utf-16-le")) > 2 * 4096):
+            raise ValueError(f"Ответ не подходит для страницы пересказа {code}")
         results.append((item, reading))
     if remaining and not (partial and results):
         raise ValueError("Неполная выдача")

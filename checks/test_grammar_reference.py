@@ -58,6 +58,8 @@ class GrammarReferenceTest(unittest.TestCase):
         stock = guide.inventory()
         files = set()
         expected = []
+        original = []
+        course = guide.course.read_course(guide.course.BOOK.read_text(encoding="utf-8-sig"))
         for _, topics in guide.CHAPTERS:
             for topic in topics:
                 files.add(topic.source)
@@ -71,11 +73,20 @@ class GrammarReferenceTest(unittest.TestCase):
                     self.assertEqual(quote.heading, header.lstrip("# ").replace("`", ""))
                     self.assertTrue(translation.strip())
                     words = re.findall("[а-яё]+", quote.text.lower())
-                    self.assertEqual(gloss, [(w, stock[w]["d"].replace("`", "")) for w in words])
+                    if topic.key.startswith("short-"):
+                        self.assertEqual(topic.source, guide.BOOK)
+                        self.assertIn(quote.text, course.forms)
+                    else:
+                        self.assertTrue(all(w in stock for w in words))
+                        original.extend(words)
+                    self.assertEqual(gloss, [(w, stock[w]["d"].replace("`", "") if w in stock else
+                                              "Краткая запись · " + guide.course.SHORT[w]) for w in words])
                     expected.extend(words)
         self.assertEqual(len(files), 15)
         self.assertEqual(expected, self.audit.words)
-        self.assertEqual((len(expected), len(set(expected))), (560, 105))
+        self.assertEqual((len(original), len(set(original))), (560, 105))
+        self.assertEqual((len(expected), len(set(expected))), (633, 117))
+        self.assertEqual([w for w in expected if w not in stock], ["нонки","рунки","сул","мав","мав","ирман"])
 
     def test_reply_cites_the_question_it_answers(self):
         lines = (guide.ROOT / "Вопросительные слова.md").read_text(encoding="utf-8-sig").splitlines()
@@ -92,11 +103,11 @@ class GrammarReferenceTest(unittest.TestCase):
         static = re.sub(r'url\("data:font/ttf;base64,[A-Za-z0-9+/=]+"\)', "", self.page)
         self.assertNotRegex(static, r"(?i)https?:|@import|\burl\s*\(|\bfetch\s*\(")
         self.assertEqual(self.audit.other, [])
-        self.assertEqual(self.audit.statuses, {"trial": 2, "rule": 38})
-        self.assertEqual(self.audit.tags["q"], 120)
-        self.assertEqual(self.audit.tags["dl"], 120)
-        self.assertEqual(self.audit.tags["article"], 40)
-        self.assertEqual(self.page.count('class="check"'), 40)
+        self.assertEqual(self.audit.statuses, {"trial": 2, "rule": 43})
+        self.assertEqual(self.audit.tags["q"], 138)
+        self.assertEqual(self.audit.tags["dl"], 138)
+        self.assertEqual(self.audit.tags["article"], 45)
+        self.assertEqual(self.page.count('class="check"'), 45)
         for key in ("experiment-only", "experiment-feelings"):
             self.assertIn(f'id="{key}" data-status="trial"', self.page)
 

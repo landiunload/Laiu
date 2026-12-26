@@ -154,20 +154,38 @@ try {
     assert.equal(await page.getAttribute('#save','href'), null);
     await open('Тетрадь.html');
     assert.equal(await page.locator('#lesson option').count(), 9);
-    assert.equal(await page.locator('article form').count(), 28);
+    assert.equal(await page.locator('article form').count(), 32);
     assert.equal(await page.locator('#data').evaluate(n => JSON.parse(n.textContent).scenes.length), 100);
     await page.check('#script');
     await page.evaluate(() => document.fonts.ready);
     await checkFaces(page,'h1 span',4);
     await assertWriting(page,'.talk code');
     await open('Справочник.html');
-    assert.equal(await page.locator('article').count(), 40);
+    assert.equal(await page.locator('article').count(), 45);
+    const quotes = await page.locator('article .form').evaluateAll(nodes =>
+      nodes.map(n => [n.closest('article').id, n.textContent]));
     await page.fill('#query','и ли лип ки');
     await page.waitForSelector('article#ability:visible');
     await checkFaces(page,'#ability .form');
     assert.equal(await page.locator('article:visible').count(), 1);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await open('Письмо/Проверка.html');
+    const readings = await page.evaluate(rows => {
+      const field = document.getElementById('phrase');
+      return rows.map(([id,text]) => {
+        field.value = text;
+        field.dispatchEvent(new Event('input'));
+        const title = document.getElementById('syntaxTitle');
+        return [id,text,title.dataset.state,title.textContent,document.getElementById('fatal').textContent];
+      });
+    }, quotes);
+    assert.equal(readings.length,138);
+    assert.deepEqual(readings.filter(r => r[4]),[]);
+    const contractions = readings.filter(r => r[0].startsWith('short-'));
+    assert.equal(contractions.length,18);
+    assert.deepEqual(contractions.filter(r => r[2] !== 'ok'),[]);
+    assert.equal(readings.filter(r => r[2] === 'ok').length,90);
+    assert.ok(readings.some(([,s,status]) => s === 'а бис мон сули эм?' && status === 'ok'));
     await page.fill('#phrase', 'а ки эм?');
     assert.equal(await page.innerText('#syntaxTitle'), 'Вопрос');
     await page.click('summary');

@@ -129,9 +129,16 @@ def choices (ws : List String) : Option (String × String) := do
 def selectFrom (ws : List String) : Option (String × Person × Voice.Verb) := do
   let ["эмас", "эн", group, subject, action] := ws | none
   let ⟨stem, .plural⟩ ← readNounForm group | none
-  let who ← readPerson subject
+  let who ← readPerson subject <|> readClearPerson subject
   let verb ← Voice.readVerb action
   return (stem, who, verb)
+
+theorem selectFrom_clear (group action : String) (p : Person) :
+    selectFrom ["эмас", "эн", group, p.clearWord, action] =
+      selectFrom ["эмас", "эн", group, p.word, action] := by
+  have same : (readPerson p.clearWord <|> readClearPerson p.clearWord) =
+      (readPerson p.word <|> readClearPerson p.word) := by cases p <;> decide
+  simp only [selectFrom, same]
 
 /-- An ordered pair question denotes a relation, not a claim of reciprocity. -/
 def askPair : List String → Option Voice.Verb

@@ -66,7 +66,7 @@
         <input type="file" id="bundleFile" accept=".json,application/json" hidden>
       </div>
       <nav id="studyLinks" aria-label="Пробы на слух" hidden>
-        <a href="Проба.html">Открыть общую пробу</a>
+        <a href="Проба.html">Общая проба с готовыми записями</a>
         <a href="?study=time">Короткая проба «Скоро и недавно»</a>
         <a href="?study=love">Короткая проба «Люблю и любил»</a>
         <a href="?study=dialogue">Реплики в разговоре</a>
@@ -104,6 +104,7 @@
     <section id="recording" hidden aria-labelledby="recordingTitle">
       <h2 id="recordingTitle" tabindex="-1">Запись голоса</h2>
       <p id="recordingInstructions">Читайте в обычном темпе, сохраняя одинаковую громкость. Для каждого голоса соберите свой набор.</p>
+      <p class="en-trial muted" lang="en" translate="no">Read the Latin transcription aloud. The vowels a, e, i, o, u sound like [a], [ɛ] or [e], [i], [o], [u]. Give each written vowel one beat, with no stress.</p>
       <p id="recordProgress" class="muted" role="status"></p>
       <p id="recordPhrase" class="prompt" aria-live="polite"></p>
       <div class="actions">
@@ -307,14 +308,14 @@
       nextFamiliarization();
     };
 
-    let englishTrial = false;
+    let interfaceLanguage;
     window.addEventListener('laiu-language', event => {
-      if (attempt && !result && event.detail === 'en') englishTrial = true;
+      if (attempt && !result && interfaceLanguage !== event.detail) interfaceLanguage = 'mixed';
     });
 
     function start() {
       result = undefined;
-      englishTrial = document.documentElement.lang === 'en';
+      interfaceLanguage = document.documentElement.lang;
       attempt = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte =>
         byte.toString(16).padStart(2, '0')).join('');
       familiarizationItems = shuffle(makeFamiliarizationItems());
@@ -430,6 +431,7 @@
       result = {
         version: 5,
         attempt,
+        interfaceLanguage,
         source: data.source,
         audioSet: data.audioSet,
         primaryLabel: primaryRatingLabel,
@@ -474,7 +476,7 @@
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     }
 
-    $('save').onclick = () => downloadJson(result, (englishTrial ? 'EN-' : '') + `laiu-listening-results${suffix}.json`);
+    $('save').onclick = () => downloadJson(result, (result.interfaceLanguage === 'ru' ? '' : 'EN-') + `laiu-listening-results${suffix}.json`);
 
     $('restart').onclick = start;
     $('start').onclick = start;
@@ -585,10 +587,11 @@
         $('studyNote').hidden = false;
       }
       $('quantifierGuide').hidden = studyId !== 'quantifiers';
-      const activeLink = paced
-        ? `?study=${studyId}&pace=${pace}`
-        : study ? `?study=${studyId}` : 'Проба.html';
-      $('studyLinks').querySelectorAll('a').forEach(link => { link.hidden = link.getAttribute('href') === activeLink; });
+      $('studyLinks').querySelectorAll('a').forEach(link => {
+        const params = new URL(link.href).searchParams;
+        link.hidden = params.get('study') === (study ? studyId : null) &&
+          (!paced || params.get('pace') === pace);
+      });
       $('studyLinks').hidden = false;
       if (window.enableLaiuRecording) {
         const bundleName = `laiu-voice${suffix}${pace ? `-${pace}` : ''}`;

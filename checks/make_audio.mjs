@@ -1,10 +1,12 @@
 // Rebuild with @echogarden/espeak-ng-emscripten 0.3.5.
 // Pass the absolute path to espeak-ng.js if installed outside the repository.
 import { createHash } from "node:crypto";
+import { deepStrictEqual } from "node:assert";
 import { constants } from "node:fs";
 import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { makeVoice, sampleRate, synthesize, wave } from "./speech.mjs";
 
 const output = new URL("../Звучание/", import.meta.url);
 const notes = (await readFile(new URL("../Фонология.md", import.meta.url), "utf8")).replaceAll("\r\n", "\n");
@@ -66,24 +68,23 @@ function meaningStudy(config, recognitionHeading, ratingHeading) {
   return { ...config, pairs, preference };
 }
 const dialogue = meaningStudy(
-  // The Spanish voice weakens intervocalic б to [β].
-  { file: "dialogue.js", global: "laiuDialogue", study: "dialogue", language: "pt" },
+  { file: "dialogue.js", global: "laiuDialogue", study: "dialogue" },
   "Разборчивость реплик", "Мягкость разговорных реплик",
 );
 const invitation = meaningStudy(
-  { file: "invitation.js", global: "laiuInvitation", study: "invitation", language: "pt" },
+  { file: "invitation.js", global: "laiuInvitation", study: "invitation" },
   "Разборчивость приглашений", "Мягкость приглашений",
 );
 const conditions = meaningStudy(
-  { file: "conditions.js", global: "laiuConditions", study: "conditions", language: "pt" },
+  { file: "conditions.js", global: "laiuConditions", study: "conditions" },
   "Разборчивость условий", "Мягкость условий",
 );
 const modalTime = meaningStudy(
-  { file: "modal-time.js", global: "laiuModalTime", study: "modal-time", language: "pt" },
+  { file: "modal-time.js", global: "laiuModalTime", study: "modal-time" },
   "Разборчивость времени в условиях", "Мягкость условий со временем",
 );
 const groupTime = meaningStudy(
-  { file: "group-time.js", global: "laiuGroupTime", study: "group-time", language: "pt" },
+  { file: "group-time.js", global: "laiuGroupTime", study: "group-time" },
   "Разборчивость общего времени", "Мягкость общего времени",
 );
 const quantifiers = meaningStudy(
@@ -180,103 +181,25 @@ if (mode === "--list") {
 }
 const isHuman = mode === "--recordings";
 let destination = output;
-let makeVoice;
-let voice;
+const check = mode === "--check";
+const enginePath = check ? folder : mode;
+const queue = [];
+async function stage(url, payload) {
+  const bytes = Buffer.from(payload);
+  if (check) {
+    const current = url.pathname.endsWith(".js")
+      ? Buffer.from((await readFile(url, "utf8")).replaceAll("\r\n", "\n")) : await readFile(url);
+    if (!current.equals(bytes)) throw Error("Нужно обновить " + fileURLToPath(url));
+  } else {
+    queue.push([url, bytes]);
+  }
+}
 if (isHuman) {
   if (!folder) throw new Error("Укажите отдельную папку со сделанными WAV-записями");
   destination = pathToFileURL(resolve(folder) + sep);
   if (resolve(fileURLToPath(destination)).toLowerCase() === resolve(fileURLToPath(output)).toLowerCase()) {
     throw new Error("Выберите отдельную папку для живых записей, чтобы сохранить публичные материалы пробы");
   }
-} else if (!selected.recordingOnly) {
-  const engine = mode ? pathToFileURL(resolve(mode)).href : "@echogarden/espeak-ng-emscripten";
-  const { default: init } = await import(engine);
-  makeVoice = async (language = "es") => {
-    const module = await init();
-    const worker = new module.eSpeakNGWorker();
-    worker.set_voice(language);
-    worker.set_rate(145);
-    worker.set_pitch(53);
-    return worker;
-  };
-  voice = await makeVoice(selected.language);
-}
-
-const phonemes = {
-  а: "a", э: "E", и: "i", о: "o", у: "u", п: "p", б: "b", т: "t",
-  к: "k", в: "v", с: "s", м: "m", н: "n", р: "*", л: "l",
-};
-const vowels = new Set("аэиоу");
-const sampleRate = 22_050;
-const ipaExceptions = { э: "ɛ", р: "ɾ" };
-
-function pronounce(word) {
-  let sounds = "";
-  let stressed = false;
-  let previous = "";
-  for (const run of word.match(/(.)\1*/gu)) {
-    const letter = run[0];
-    if (!(letter in phonemes)) throw new Error(`Неизвестный знак ${letter} в слове ${word}`);
-    if (!vowels.has(letter)) {
-      sounds += phonemes[letter].repeat(run.length);
-    } else {
-      if (vowels.has(previous)) sounds += "|";
-      if (!stressed) sounds += "'";
-      sounds += phonemes[letter] + ":".repeat(run.length - 1);
-      stressed = true;
-    }
-    previous = letter;
-  }
-  return sounds;
-}
-
-class PronunciationMismatch extends Error {}
-
-function synthesize(text, speaker = voice) {
-  const input = text.toLowerCase().split(/([,.?!])/u).map((group) => {
-    if (/^[,.?!]$/u.test(group)) return group + " ";
-    const words = group.trim().split(/\s+/u).filter(Boolean);
-    return words.length ? `[[${words.map(pronounce).join(" ")}]]` : "";
-  }).join("");
-  const audio = [];
-  const heard = [];
-  speaker.synthesize(input, (samples, events) => {
-    for (const event of events) {
-      if (event.type === "phoneme" && event.id) heard.push(event.id.replace(/[ˈˌː]/gu, ""));
-    }
-    // Copy each buffer before the synthesizer reuses it.
-    if (!samples.length) return;
-    const chunk = Buffer.alloc(samples.length * 2);
-    for (let i = 0; i < samples.length; i++) chunk.writeInt16LE(samples[i], 2 * i);
-    audio.push(chunk);
-  });
-  if (audio.length === 0) throw new Error(`Пустой звук для «${text}»`);
-  const expected = (text.toLowerCase().match(/[а-яё]+/gu) ?? []).flatMap((word) =>
-    word.match(/(.)\1*/gu).flatMap((run) =>
-      Array(vowels.has(run[0]) ? 1 : run.length).fill(ipaExceptions[run[0]] ?? phonemes[run[0]]),
-    ),
-  );
-  if (heard.join(" ") !== expected.join(" ")) {
-    throw new PronunciationMismatch(`Звуковой состав «${text}»: ожидалось ${expected.join(" ")}, получено ${heard.join(" ")}`);
-  }
-  return Buffer.concat(audio);
-}
-
-function wave(pcm) {
-  const header = Buffer.alloc(44);
-  header.write("RIFF", 0);
-  header.writeUInt32LE(36 + pcm.length, 4);
-  header.write("WAVEfmt ", 8);
-  header.writeUInt32LE(16, 16);
-  header.writeUInt16LE(1, 20);
-  header.writeUInt16LE(1, 22);
-  header.writeUInt32LE(sampleRate, 24);
-  header.writeUInt32LE(sampleRate * 2, 28);
-  header.writeUInt16LE(2, 32);
-  header.writeUInt16LE(16, 34);
-  header.write("data", 36);
-  header.writeUInt32LE(pcm.length, 40);
-  return Buffer.concat([header, pcm]);
 }
 
 function synthesizeExample(lines, speaker) {
@@ -287,19 +210,10 @@ function synthesizeExample(lines, speaker) {
 }
 
 async function writeExamples(examples) {
-  let alternateVoice;
+  const voice = await makeVoice("pt", enginePath);
   for (const [, filename, transcript] of examples) {
-    const lines = transcriptLines(transcript);
-    let pcm;
-    try {
-      pcm = synthesizeExample(lines, voice);
-    } catch (error) {
-      if (!(error instanceof PronunciationMismatch)) throw error;
-      // Retry the whole example so both variants still use the same voice.
-      alternateVoice ??= await makeVoice("pt");
-      pcm = synthesizeExample(lines, alternateVoice);
-    }
-    await writeFile(new URL(encodeURIComponent(filename), output), wave(pcm));
+    const pcm = synthesizeExample(transcriptLines(transcript), voice);
+    await stage(new URL(encodeURIComponent(filename), output), wave(pcm));
     console.log(`${filename}: ${(pcm.length / (2 * sampleRate)).toFixed(2)} с`);
   }
 }
@@ -316,15 +230,24 @@ async function writeTrial({
   };
   if (recordingOnly && !isHuman) {
     const data = { study, ...metadata, pairs, preference };
-    await writeFile(new URL(file, destination), `window.${global} = ${JSON.stringify(data)};\n`);
+    const url = new URL(file, destination);
+    const prefix = `window.${global} = `;
+    if (check) {
+      // Hand-prepared recording sheets may use indentation. Keep it untouched.
+      const current = (await readFile(url, "utf8")).trim();
+      if (!current.startsWith(prefix) || !current.endsWith(";")) throw Error(file);
+      deepStrictEqual(JSON.parse(current.slice(prefix.length, -1)), data, file);
+    } else await stage(url, prefix + JSON.stringify(data) + ";\n");
     console.log(`${file}: пар — ${pairs.length}, реплик для записи — ${recordingFiles(data).size}.`);
     return;
   }
+  // A fresh worker per study keeps the samples stable across partial builds.
+  const voice = isHuman ? null : await makeVoice("pt", enginePath);
   const recordings = recordingFiles({ training, pairs, preference });
   const audio = {};
   const fingerprint = createHash("sha256");
   for (const [phrase, filename] of recordings) {
-    const wav = isHuman ? await readFile(new URL(filename, destination)) : wave(synthesize(phrase));
+    const wav = isHuman ? await readFile(new URL(filename, destination)) : wave(synthesize(phrase, voice));
     if (wav.length <= 44 || wav.toString("ascii", 0, 4) !== "RIFF" || wav.toString("ascii", 8, 12) !== "WAVE") {
       throw new Error(`Нужна непустая WAV-запись: ${filename}`);
     }
@@ -335,12 +258,21 @@ async function writeTrial({
     source: isHuman ? "human" : "synthetic", audioSet: fingerprint.digest("hex"),
     study, ...metadata, pairs, preference, audio,
   };
-  await writeFile(new URL(file, destination), `window.${global} = ${JSON.stringify(data)};\n`);
+  await stage(new URL(file, destination), `window.${global} = ${JSON.stringify(data)};\n`);
   console.log(`${file}: пар — ${pairs.length}, записей — ${recordings.size}.`);
 }
 
-if (!isHuman) await mkdir(output, { recursive: true });
 await writeTrial(selected);
+if (!isHuman && !shortStudy) {
+  await writeExamples(clips);
+  for (const trial of shortStudies.values()) {
+    // Voice-only studies carry no synthesis. Do not rewrite their metadata.
+    if (!trial.recordingOnly || check) await writeTrial(trial);
+  }
+}
+// Nothing is replaced until every requested clip has passed validation.
+if (!isHuman && !check) await mkdir(output, { recursive: true });
+for (const [url, bytes] of queue) await writeFile(url, bytes);
 if (isHuman) {
   await Promise.all(["Проба.html", "recording.js"].map(file =>
     copyFile(new URL(file, output), new URL(file, destination))));
@@ -351,14 +283,5 @@ if (isHuman) {
     } catch (error) {
       if (error.code !== "EEXIST") throw error;
     }
-  }
-}
-if (!isHuman && !shortStudy) {
-  // Keep synthesis state separate so changes to one group leave other recordings intact.
-  voice = await makeVoice();
-  await writeExamples(clips);
-  for (const trial of shortStudies.values()) {
-    if (!trial.recordingOnly) voice = await makeVoice(trial.language);
-    await writeTrial(trial);
   }
 }

@@ -28,6 +28,67 @@ print(json.dumps(sets))
 
 const browser = await chromium.launch({channel:'chrome', headless:true, args:['--mute-audio']});
 try {
+  const preview = await browser.newPage({offline:true,viewport:{width:320,height:780}});
+  preview.setDefaultTimeout(5000);
+  await preview.addInitScript(() => {
+    Object.defineProperty(navigator,'mediaDevices',{value:{
+      async getUserMedia() { throw new DOMException('Denied','NotAllowedError'); },
+    }});
+  });
+  const assertEnglish = async selector => {
+    assert.doesNotMatch(await preview.innerText(selector), /[а-яё]/i);
+    assert.ok(await preview.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  };
+  for (const study of ['quantifiers','affection','time']) {
+    await preview.goto(url.href + '?lang=en&study=' + study);
+    await preview.waitForSelector('#openBundle:enabled');
+    if (study === 'quantifiers') {
+      await preview.click('#quantifierGuide summary');
+      assert.match(await preview.innerText('#quantifierGuide'), /mevi — each separately/);
+    }
+    await assertEnglish('#intro');
+    assert.equal(await preview.locator('#studyLinks a[hidden]').count(), 1);
+    assert.ok(await preview.isVisible('#studyLinks a[href^="Проба.html"]'));
+    await preview.click('#recordVoice');
+    await assertEnglish('#recording');
+    const reading = await preview.innerText('#recordPhrase');
+    await preview.click('#lang');
+    assert.match(await preview.innerText('#recordPhrase'), /[а-я]/i);
+    await preview.click('#lang');
+    assert.equal(await preview.innerText('#recordPhrase'), reading);
+    await preview.click('#capture');
+    await preview.waitForSelector('#message:visible');
+    assert.match(await preview.innerText('#message'), /microphone/);
+    await preview.click('#backToIntro');
+  }
+  // The actual timing recordings use Cyrillic keys even in the English UI.
+  await preview.click('#start');
+  for (let i=0; i<8; i++) {
+    await assertEnglish('#recognition');
+    await preview.click('#play');
+    await preview.waitForSelector('#first:enabled');
+    assert.ok(await preview.evaluate(() => document.getElementById('audio').duration > 0));
+    await preview.click('#first');
+  }
+  for (let i=0; i<2; i++) {
+    for (const side of ['A','B']) {
+      await preview.click('#play'+side);
+      await preview.waitForSelector('#primary'+side+':enabled');
+      await preview.selectOption('#primary'+side,'3');
+      await preview.selectOption('#rating'+side,'4');
+    }
+    await preview.click('#finish');
+  }
+  await assertEnglish('#results');
+  assert.match(await preview.innerText('#scores'), /u ki lu em\?/);
+  await preview.click('#lang');
+  assert.match(await preview.innerText('#scores'), /у ки лу эм\?/);
+  assert.equal(await preview.evaluate(() => result.interfaceLanguage), 'en');
+  await preview.click('#lang');
+  await assertEnglish('#results');
+  assert.ok(await preview.evaluate(() => result.answers.every(a =>
+    Object.hasOwn(window.laiuTiming.audio, a.played) && Object.hasOwn(window.laiuTiming.audio, a.answer))));
+  await preview.close();
   const scenarios = Object.keys(fixtureSets).flatMap(study =>
     [[study, 'natural', 1200], [study, 'fast', 360]]);
   for (const [study, pace, width] of scenarios) {
@@ -61,6 +122,11 @@ try {
     assert.equal(await page.isVisible('.en-trial'), english);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await page.click('#start');
+    const mixed = english && study === 'water';
+    if (mixed) {
+      await page.click('#lang');
+      await page.click('#lang');
+    }
     const intro = new Set(), test = new Set();
     for (let i=0; i<6; i++) {
       if (english) assert.doesNotMatch(await page.innerText('#familiarizationPrompt'), /[а-яё]/i);
@@ -92,6 +158,7 @@ try {
       await page.click('#finish');
     }
     await page.waitForSelector('#save:visible');
+    if (english) assert.doesNotMatch(await page.innerText('#results'), /[а-яё]/i);
     const saved = page.waitForEvent('download');
     await page.click('#save');
     const download = await saved;
@@ -101,6 +168,7 @@ try {
     await download.delete();
     const result = JSON.parse(Buffer.concat(chunks).toString('utf8'));
     assert.equal(result.study, study);
+    assert.equal(result.interfaceLanguage, mixed ? 'mixed' : english ? 'en' : 'ru');
     assert.equal(result.pace, pace);
     assert.equal(result.audioSet, (pace === 'fast' ? fixtures.fast : fixtures.normal).audioSet);
     execFileSync(process.env.PYTHON || 'python', ['-X','utf8','-c',`

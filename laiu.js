@@ -2,6 +2,22 @@
 (() => {
   'use strict';
   const root = document.documentElement;
+  // A reversible keyboard spelling. Fold neither repeated vowels nor boundaries.
+  const cyrillic = 'аэиоупбтквсмнрл', latin = 'aeioupbtkvsmnrl';
+  function transcribe(text, from, to) {
+    return text.replace(/‹[^›]*(?:›|$)|[\p{L}\p{M}]+/gu, word => {
+      if (word.startsWith('‹')) return word;
+      const lower = word.toLowerCase();
+      const plain = from===latin ? lower.replaceAll('ɛ','e').replaceAll('ɾ','r') : lower;
+      if (plain.length!==word.length || ![...plain].every(c => from.includes(c))) return word;
+      return [...plain].map((c,i) => {
+        const mapped = to[from.indexOf(c)];
+        return word[i]===lower[i] ? mapped : mapped.toUpperCase();
+      }).join('');
+    });
+  }
+  window.laiuRoman = text => transcribe(text,cyrillic,latin);
+  window.laiuInput = text => transcribe(text,latin,cyrillic);
   const atlas = window.LAIU;
   const words = Object.create(null);
   if (atlas) for (const [word, item] of Object.entries(atlas.words)) {
@@ -46,8 +62,8 @@
     }
     return value ? source.replace(source.trim(), () => value) : source;
   }
-  window.laiuTranslate = translate;
-  window.laiuLocal = s => root.lang==='en' ? translate(s) : s;
+  window.laiuTranslate = s => window.laiuRoman(translate(s));
+  window.laiuLocal = s => root.lang==='en' ? window.laiuTranslate(s) : s;
   const original = new WeakMap();
   const attributes = ['placeholder','title','aria-label','alt','label'];
   function localize(node, field, raw) {
@@ -61,7 +77,7 @@
     if (field) node.setAttribute(field,shown);
     else node.data = shown;
   }
-  const skip = 'script,style,code,kbd,samp,[translate=no],[contenteditable=true],.glyph,.native,.ref,[data-reader=grammar_reference] :is(.form,dt,q,mark)';
+  const skip = 'script,style,code,kbd,samp,[translate=no],[contenteditable=true],.glyph,.native,.ref,[lang=und],[data-reader=grammar_reference] :is(.form,dt,q,mark)';
   function visit(node) {
     if (node.nodeType===3) {
       if (node.data.trim() && node.parentElement?.tagName!=='TEXTAREA') localize(node,'',node.data);

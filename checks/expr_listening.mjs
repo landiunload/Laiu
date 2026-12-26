@@ -109,6 +109,9 @@ try {
       await upload(sets.draft);
       await page.waitForSelector('#recording:visible');
       assert.equal(await page.innerText('#recordPhrase'), sets.core.phrases[1]);
+      await page.click('#lang');
+      assert.doesNotMatch(await page.innerText('#recording'), /[а-яё]/i);
+      assert.ok(await page.isVisible('#recording .en-trial'));
       await page.click('#capture');
       await page.waitForFunction(() => window.testTrack?.readyState === 'live');
       await page.waitForTimeout(500);
@@ -116,6 +119,8 @@ try {
       await page.waitForSelector('#acceptTake:visible');
       assert.equal(await page.evaluate(() => window.testTrack.readyState), 'ended');
       await page.click('#acceptTake');
+      assert.doesNotMatch(await page.innerText('#recording'), /[а-яё]/i);
+      await page.click('#lang');
       assert.equal(await page.innerText('#recordPhrase'), sets.core.phrases[2]);
       await page.click('#backToIntro');
       assert.ok(await page.isDisabled('#start'));
@@ -217,6 +222,7 @@ try {
     }
     const result = await downloadResult(block === 'core');
     assert.equal(result.study, 'expr');
+    assert.equal(result.interfaceLanguage, block === 'core' ? 'mixed' : 'ru');
     assert.equal(result.block, block);
     assert.equal(result.audioSet, currentVoice.audioSet);
     assert.equal(result.pace, pace);
@@ -258,6 +264,7 @@ try {
     const partial = await downloadResult();
     assert.notEqual(result.attempt,partial.attempt);
     assert.equal(partial.completed,false);
+    assert.equal(partial.interfaceLanguage, 'ru');
     assert.deepEqual(partial.answers,[]);
     execFileSync(process.env.PYTHON || 'python', ['-X','utf8','-c',
       'import json, sys; from expr_report import validate; assert all(validate(r) == 0 for r in json.load(sys.stdin))'],

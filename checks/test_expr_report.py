@@ -45,6 +45,21 @@ class Report(unittest.TestCase):
         path.write_text(json.dumps(data, sort_keys=True), encoding="utf-8-sig")
         return path
 
+    def test_languages_stay_separate_with_the_same_voice_and_condition(self):
+        runs = [fixture()] + [dict(fixture(), interfaceLanguage=x) for x in ("ru", "en", "mixed")]
+        for run in runs:
+            self.assertEqual(e.validate(run), 0)
+        report = "\n".join(e.report(runs))
+        for label in ("Язык интерфейса не указан", "Русский интерфейс",
+                      "Английский интерфейс", "Смена языка во время пробы"):
+            self.assertEqual(report.count(label), 1)
+        for tag in ("", "EN", None, False, [], "ru/en"):
+            with self.assertRaisesRegex(ValueError, "метка языка"):
+                e.validate(dict(runs[0], interfaceLanguage=tag))
+        with self.assertRaisesRegex(ValueError, "одного сеанса"):
+            e.collect([self.store("first.json", runs[1]),
+                       self.store("other.json", dict(runs[1], interfaceLanguage="en"))])
+
     def test_assignment(self):
         for block, count in (("core", 3), ("frames", 8), ("all", 11), ("edges", 9), ("cuts", 2),
                              ("length", 5), ("speech", 8), ("roles", 5), ("continuation", 4), ("first", 5)):

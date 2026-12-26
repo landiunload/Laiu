@@ -17,9 +17,8 @@
   const phrases = cards.flatMap(card => card.variants.map(item => item.text));
   const audio = $('audio');
   let voice, session, trials, index, active, playToken, askStart, phaseStart, started;
-  let englishTrial = false;
   window.addEventListener('laiu-language', event => {
-    if (active && event.detail === 'en') englishTrial = true;
+    if (active && session.interfaceLanguage !== event.detail) session.interfaceLanguage = 'mixed';
   });
   const local = text => window.laiuLocal?.(text) ?? text;
 
@@ -122,12 +121,12 @@
       return {card, variant};
     });
     session = {
+      interfaceLanguage:document.documentElement.lang,
       study:'expr', version:1, attempt:crypto.randomUUID(), audioSet:voice.audioSet,
       ...(voice.pace ? {pace:voice.pace} : {}),
       block, series, condition:$('condition').value, trainingMs:0, answers:[], interruptions:[],
     };
     active = true;
-    englishTrial = document.documentElement.lang === 'en';
     started = now();
     index = 0;
     $('progress').max = cards.length * 2;
@@ -332,7 +331,7 @@
   $('stop').onclick = () => {
     if (confirm(local('Остановить пробу? В протоколе останутся только подтверждённые ответы.'))) finish(false);
   };
-  $('save').onclick = () => downloadJson(session, (englishTrial ? 'EN-' : '') + 'laiu-expr-' + session.attempt + '.json');
+  $('save').onclick = () => downloadJson(session, (session.interfaceLanguage === 'ru' ? '' : 'EN-') + 'laiu-expr-' + session.attempt + '.json');
   $('restart').onclick = () => {
     if (!confirm(local('Начать заново? Сначала скачайте ответы, иначе они будут потеряны.'))) return;
     session = null;

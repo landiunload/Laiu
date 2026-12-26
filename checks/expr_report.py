@@ -9,7 +9,7 @@ import re
 from statistics import median
 
 from check_docs import ROOT, read_trial_script
-from report_listening import in_range
+from report_listening import INTERFACE, check_interface, in_range
 
 
 def cards():
@@ -155,8 +155,9 @@ def check_row(row, expected):
 def validate(run):
     fields = set("study version attempt audioSet block series condition trainingMs answers "
                  "interruptions completed elapsedMs".split())
-    require(type(run) is dict and fields <= run.keys() <= fields | {"pace", "explanation"}
+    require(type(run) is dict and fields <= run.keys() <= fields | {"pace", "explanation", "interfaceLanguage"}
             and run["study"] == "expr" and in_range(run["version"], 1, 1), "Нужен протокол EXPR v1")
+    check_interface(run)
     require(isinstance(run["attempt"], str)
             and re.fullmatch(r"[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}", run["attempt"])
             and isinstance(run["audioSet"], str) and re.fullmatch(r"[0-9a-f]{64}", run["audioSet"]),
@@ -355,12 +356,12 @@ def report(runs, duplicates=0, stale=0, marks=None):
     voices = {v: i for i, v in enumerate(sorted({r["audioSet"] for r in runs}), 1)}
     for run in runs:
         key = (voices[run["audioSet"]], run["block"], PACES[run.get("pace")], CONDITIONS[run["condition"]],
-               run["completed"], bool(run["interruptions"]))
+               run["completed"], bool(run["interruptions"]), INTERFACE[run.get("interfaceLanguage")])
         groups[key].append(run)
-    for (voice, block, pace, condition, ok, hidden), group in sorted(groups.items()):
+    for (voice, block, pace, condition, ok, hidden, language), group in sorted(groups.items()):
         state = "завершены" if ok else "остановлены"
         tabs = "со сменой видимости" if hidden else "без смены видимости"
-        yield f"## Набор голоса {voice} · {block} · {pace} · {condition} · {state} · {tabs}"
+        yield f"## Набор голоса {voice} · {block} · {pace} · {condition} · {state} · {tabs} · {language}"
         yield ""
         series = Counter(r["series"] for r in group)
         yield f"Сеансов {len(group)}. Серии " + ", ".join(f"{n} × {count}" for n, count in sorted(series.items()))

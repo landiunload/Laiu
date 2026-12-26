@@ -18,6 +18,45 @@ PACED = {"affection": "Луночка, спи", "warm": "Мне тоже", "echo
          "comfort": "Можно тебя обнять?", "locations": "Где камень?", "desire": "Услышать или послушать?"}
 
 
+# Existing v3–v5 exports identify the audio separately from the answer sheet.
+# The second digest covers the new audio ID, source, prompts, choices and order.
+PRIOR_DEMOS = {
+    "conditions": ("6fca92d0138b789dfb85845aa04cf55bdd799f6ad09f34b0ddeee4ac17622a17",
+             "e2db4ce186c5dc8cd3bdad1a90b6d1d95bb4a13594cc29e6cbe5c86f3044aec9"),
+    "dialogue": ("3e530d8e0a4f8d48c3517d563d596eece9c86d918f605c0b3e5062f09d0ff95a",
+             "4fc56f10344cb7f2433061e0b93c92dc7e2ba1c4353e9ae773d18e9665e2908d"),
+    "group-time": ("e342bcc9f26e21a633c8ca3ed260a905bb44588b9df4e84705dffec50cc571f7",
+             "a76d095a8a5ae99ccee39a96c721bacac97cfb1d3ee393773d7acea71002b928"),
+    "invitation": ("0743a7cc097f17c202bd12e337faa9334df11c94ef33fa7474cbd10006fb4f17",
+             "d82349f42e8543896a47dfcc51a28a1531a57f676cbbde4ba5abd0f6c7a5a0fe"),
+    "love": ("85f064c2f1bfad6b85220d72986bfe7ffdc35043b090f39642eb177319d58b21",
+             "c24a4ee95b46e370840d9b9670517a3a19566e384bbb5c61169e54b58a64fe37"),
+    "modal-time": ("eb1cb9443e01377c6ae2d31b9808391bbabbd81d941c557cc4236465143f38fa",
+             "a8e5afc99dbd350042206f56f57bb9e950d56733a1d11bf9fbaae0b79ecb5444"),
+    None: ("97ec3d5643fa6a9f265ac455e81b46b3fd7fdae98f049b10a60fa421e95f0c44",
+             "28931345f507991e58c6288ab0f1eda99512eee90b95b3832c2d1ddb5da3ed67"),
+    "time": ("758b0f603caf080215145dc9389ca3b9e0621829688052f50630b5c22b146fe8",
+             "827d76a4252552c362c265de41479cbd776d32b196a4c832770308df749c8095"),
+}
+
+
+def demo_ids(trial, digest):
+    if "audioSet" not in trial:
+        return set()
+    ids = {trial["audioSet"]}
+    prior = PRIOR_DEMOS.get(trial.get("study"))
+    if prior and digest == prior[0]:
+        material = {k: v for k, v in trial.items() if k != "audio"}
+        payload = json.dumps(material, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        phrases = listening_phrases(trial)
+        if (hashlib.sha256(payload.encode()).hexdigest() != prior[1]
+                or list(trial.get("audio", {})) != phrases
+                or listening_fingerprint(trial["audio"], phrases) != trial["audioSet"]):
+            raise ValueError("Изменены материалы прежней демонстрационной пробы")
+        ids.add(prior[0])
+    return ids
+
+
 def load_voice(path, trial):
     phrases = listening_phrases(trial)
     if path.suffix == ".js":
@@ -36,7 +75,7 @@ def load_voice(path, trial):
     if pace is not None and (trial.get("study") not in PACED or pace not in ("natural", "fast")):
         raise ValueError("темп можно указать только для пробы с двумя темпами")
     digest = listening_fingerprint(bundle["audio"], phrases, pace)
-    if digest != bundle["audioSet"] or digest == trial.get("audioSet"):
+    if digest != bundle["audioSet"] or digest in demo_ids(trial, digest):
         raise ValueError("записи не совпадают с идентификатором или дублируют демонстрационный набор")
     return (digest, pace), bundle["audio"]
 
@@ -62,7 +101,21 @@ def in_range(value, low, high=None):
     return type(value) is int and value >= low and (high is None or value <= high)
 
 
+INTERFACE = {
+    None: "Язык интерфейса не указан",
+    "ru": "Русский интерфейс",
+    "en": "Английский интерфейс",
+    "mixed": "Смена языка во время пробы",
+}
+
+
+def check_interface(result):
+    if "interfaceLanguage" in result and result["interfaceLanguage"] not in ("ru", "en", "mixed"):
+        raise ValueError("Неверная метка языка интерфейса")
+
+
 def check_result(result, trial):
+    check_interface(result)
     version, source, digest = (result[key] for key in ("version", "source", "audioSet"))
     if type(version) is not int or version not in (3, 4, 5):
         raise ValueError("неподдерживаемый формат ответов")
@@ -76,7 +129,7 @@ def check_result(result, trial):
         raise ValueError("темп можно указать только для живой записи в пробе с двумя темпами")
     if source == "synthetic" and "audioSet" not in trial:
         raise ValueError("Для этой пробы нужны ответы на живую запись")
-    if (source == "synthetic") != (digest == trial.get("audioSet")):
+    if (source == "synthetic") != (digest in demo_ids(trial, digest)):
         raise ValueError("источник не совпадает с набором текущей демонстрационной пробы")
     if version >= 4 and not re.fullmatch("[0-9a-f]{32}", result["attempt"]):
         raise ValueError("неверный идентификатор прохождения")
@@ -154,8 +207,12 @@ def collect_results(paths, trial):
                 copies += 1
                 continue
             attempts[identity] = fingerprint
-            groups[result["source"], result["audioSet"], primary_label, familiarized,
-                   result.get("pace")].append((answers, ratings))
+            key = (result["source"], result["audioSet"], primary_label, familiarized, result.get("pace"))
+            # Preserve the five-part key for older exports. An absent language
+            # never implies Russian and a filename cannot identify a session.
+            if "interfaceLanguage" in result:
+                key += (result["interfaceLanguage"],)
+            groups[key].append((answers, ratings))
         except (OSError, ValueError, TypeError, KeyError) as error:
             raise ValueError(f"{path.name}: {error}") from error
     return groups, copies
@@ -282,9 +339,12 @@ def render_report(trial, predictions, groups, voices, copies):
     if copies:
         yield f"Повторных копий экспортов пропущено — {copies}."
     sort_key = lambda item: tuple("" if value is None else value for value in item[0])
-    for index, ((source, digest, primary_label, familiarized, pace), runs) in enumerate(
-            sorted(groups.items(), key=sort_key), 1):
+    for index, (key, runs) in enumerate(sorted(groups.items(), key=sort_key), 1):
+        source, digest, primary_label, familiarized, pace = key[:5]
+        language = key[5] if len(key) == 6 else None
         label = "Демонстрация" if source == "synthetic" else "Запись голоса"
+        if source == "synthetic" and digest != trial.get("audioSet"):
+            label += " · прежний синтез"
         if study in PACED and source == "human":
             label += {
                 "natural": " · обычный темп",
@@ -292,7 +352,7 @@ def render_report(trial, predictions, groups, voices, copies):
                 None: " · темп не указан",
             }[pace]
         yield ""
-        yield f"## {label} · набор {index}"
+        yield f"## {label} · набор {index} · {INTERFACE[language]}"
         yield ""
         yield f"Идентификатор `{digest}`. Прохождений — {len(runs)}."
         if familiarized and study == "desire":
@@ -377,7 +437,7 @@ def main():
         if not options.results and not timings:
             raise ValueError("нужны ответы или набор --voice для пробы с замером длительности")
         groups, copies = collect_results(options.results, trial)
-        if groups and voices.keys() - {(digest, pace) for _, digest, _, _, pace in groups}:
+        if groups and voices.keys() - {(digest, pace) for _, digest, _, _, pace, *_ in groups}:
             raise ValueError("для одного из приложенных наборов нет ответов")
         report = ("\n".join(render_report(trial, predictions, groups, voices, copies))
                   if groups else f"# {PACED[options.study]} · замер без ответов слушателей")

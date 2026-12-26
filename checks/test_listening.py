@@ -12,7 +12,7 @@ from unittest import TestCase
 
 from check_docs import listening_fingerprint, listening_phrases, load_listening_material
 from recording_timing import measure, measure_sets
-from report_listening import check_result, check_voice, collect_results, render_report
+from report_listening import PRIOR_DEMOS, check_result, check_voice, collect_results, render_report
 
 
 class ListeningReportTests(TestCase):
@@ -43,6 +43,61 @@ class ListeningReportTests(TestCase):
         if "study" in trial:
             result["study"] = trial["study"]
         return result
+
+    def test_prior_demos_have_their_own_audio_and_unchanged_material(self):
+        self.assertEqual(len(PRIOR_DEMOS), 8)
+        for study, (digest, _) in PRIOR_DEMOS.items():
+            trial, predictions = load_listening_material(study=study)
+            self.assertNotEqual(digest, trial["audioSet"])
+            current = self.make_result(trial)
+            earlier = dict(current, attempt="2" * 32, audioSet=digest)
+            check_result(earlier, trial)
+            with self.assertRaises(ValueError):
+                check_result(dict(earlier, source="human"), trial)
+            audio = dict(trial["audio"])
+            a, b = list(audio)[:2]
+            audio[a], audio[b] = audio[b], audio[a]
+            modified = [{"pairs": trial["pairs"][::-1]}, {"source": "human"}, {"audioSet": digest},
+                        {"audio": audio}, {"audio": audio,
+                         "audioSet": listening_fingerprint(audio, listening_phrases(trial))}]
+            for change in modified:
+                with self.assertRaises(ValueError):
+                    check_result(earlier, dict(trial, **change))
+            with self.assertRaises(ValueError):
+                check_result(dict(earlier, audioSet="b" * 64), trial)
+            with TemporaryDirectory() as folder:
+                paths = [Path(folder) / name for name in ("before.json", "after.json")]
+                for path, entry in zip(paths, (earlier, current)):
+                    path.write_text(json.dumps(entry), encoding="utf-8")
+                groups, copies = collect_results(paths, trial)
+            self.assertEqual((len(groups), copies), (2, 0))
+            report = "\n".join(render_report(trial, predictions, groups, {}, 0))
+            self.assertEqual(report.count("прежний синтез"), 1)
+
+    def test_exports_separate_interface_changes_even_after_renaming(self):
+        trial = self.trial
+        with TemporaryDirectory() as folder:
+            paths = []
+            for i, lang in enumerate((None, "en", "ru", "mixed")):
+                row = dict(self.make_result(), attempt=str(i) * 32)
+                if lang:
+                    row["interfaceLanguage"] = lang
+                path = Path(folder) / f"response-{i}.json"
+                path.write_text(json.dumps(row), encoding="utf-8")
+                paths.append(path)
+            groups, copies = collect_results(paths + paths, trial)
+            self.assertEqual((len(groups), copies), (4, 4))
+            report = "\n".join(render_report(trial, self.predictions, groups, {}, copies))
+            for label in ("Язык интерфейса не указан", "Русский интерфейс",
+                          "Английский интерфейс", "Смена языка во время пробы"):
+                self.assertEqual(report.count(label), 1)
+            other = Path(folder) / "copy.json"
+            other.write_text(json.dumps(dict(row, interfaceLanguage="ru")), encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "идентификатор прохождения"):
+                collect_results(paths + [other], trial)
+            for tag in ("", "RU", None, True, [], "en-ru"):
+                with self.assertRaisesRegex(ValueError, "метка языка"):
+                    check_result(dict(row, interfaceLanguage=tag), trial)
 
     def test_short_trial_reuses_clips_and_keeps_results_separate(self):
         trial, predictions = load_listening_material(study="time")

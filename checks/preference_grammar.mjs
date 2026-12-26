@@ -14,6 +14,7 @@ function clause(row) {
   return {who:word(row.who), negative:word(row.negative), verb:word(row.verb),
     time:word(row.time), question:word(row.question), mark:word(row.mark),
     object:word(row.object), role:row.role ? [row.role.kind,word(row.role.value),word(row.role.owner)] : null,
+    ...(row.quantity ? {quantity:word(row.quantity), objectNegative:word(row.objectNegative)} : {}),
     ...Object.fromEntries(['moment','phase','continuing','result','again','property','quality',
       'pace','counted','link','owner','holder','ask','directive'].map(key => [key, word(row[key])])),
     restrictor:row.restrictor?.words.map(word) ?? null, focus:row.focus?.target ?? null,

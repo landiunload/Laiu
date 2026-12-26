@@ -10,6 +10,7 @@ window.inputSyntax = (() => {
   const voice = new Set(['пи', 'би', 'бис', 'ко', 'мил', 'та']);
   // Quantifiers.parseAfterArgument excludes мэви in the patient position.
   const objectQuantifiers = new Set(['ам', 'иам', 'нэ']);
+  const quantifiedNouns = new Set(['ир', 'ти', 'тив', 'мон', 'пиур']);
   const plural = new Set(['ии','ила','инэ','аа','уу','оо','ээ']);
   const nominalSuffixes = new Set(['-ур','-ас','-ив','-ум','-ри','-эвэ','-ал','-ам']);
   const moments = new Set(['лэлэ','лоло','лулу','нуу','аруу']);
@@ -104,17 +105,22 @@ window.inputSyntax = (() => {
           outside('После «ри» здесь проверяются признак, предмет или место, например «сим», «там» или «ин тив».', t || verb);
       } else if (!hasFrame && !withoutObject.has(v)) {
         part.mark = take('ас');
-        // A quantified object is outside this parser. Don't move its negation
-        // to the predicate. Only exempt a complete group in a free object slot.
-        if (voice.has(v) && tokens[i]?.word === 'ли') {
-          let q = i+1;
+        // Keep the two scopes separate, even when both contain «ли».
+        // Only accept a complete patient at the end of a plain main clause.
+        if (voice.has(v)) {
+          let q = i;
           while (tokens[q]?.word === 'ли') q++;
           if (objectQuantifiers.has(tokens[q]?.word)) {
             const head = tokens[q+1];
+            const complete = tokens.length === q+2;
             const spatial = tokens.length === q+4 && ['ин','эн','куа'].includes(tokens[q+2].word) &&
               places.has(tokens[q+3].word);
-            if (noun(head) && stock[head.word].op !== '-ам' && (tokens.length === q+2 || spatial))
-              outside('Здесь «ли» может относиться к квантору. Такие дополнения пока не разбираются.', tokens[i]);
+            if (noun(head) && stock[head.word].op !== '-ам' && (complete || spatial)) {
+              if (!complete || !quantifiedNouns.has(head.word) || q-i > 1 || dependent ||
+                  who.supplied || directive || phase || again || continuing || result)
+                outside('Квантор объекта здесь проверяется только в простом действии с явным участником и одним существительным из проверенного набора.', tokens[i]);
+              return {...part, objectNegative:q === i ? null : tokens[i], quantity:tokens[q], object:head};
+            }
           }
         }
         if (adjective(tokens[i]) && noun(tokens[i+1])) part.quality = tokens[i++];
@@ -327,7 +333,7 @@ window.inputSyntax = (() => {
         const tail = tokens[tokens.indexOf(focus)-1];
         const target = tail && (tail === main.who ? 'actor' : tail === (main.result || main.time || main.verb) ? 'action'
           : tail === main.object ? 'item' : tail === main.role?.value ? main.role.kind : null);
-        const simpleObject = target === 'item' && voice.has(main.verb.word) && noun(main.object) && !main.role && !relative;
+        const simpleObject = target === 'item' && voice.has(main.verb.word) && noun(main.object) && !main.role && !main.quantity && !relative;
         const transferObject = transfer.has(main.verb.word) && ['ил','вус'].includes(main.object?.word);
         if (!(simpleObject || transferObject) || main.mark ||
             main.directive || main.again || main.continuing || main.quality || main.role?.kind === 'place' ||
@@ -425,6 +431,8 @@ window.inputSyntax = (() => {
         if (shape) return {status:'outside', fragment:shape, words:list, address, preface,
           text:'Это отдельная группа. Без предыдущей реплики нельзя установить её роль в разговоре.'};
         const result = utterance(list, boundary, single === true);
+        if (result.main?.quantity && (address || preface || ending?.raw === '!'))
+          outside('Для объекта с квантором проверьте отдельное сообщение или вопрос.', address || preface || ending);
         if (answer && result.kind !== 'question') outside('Ответ «ла» или «ли» требует вопроса о целом сообщении.', answer);
         if (address) result.address = address;
         if (preface) {

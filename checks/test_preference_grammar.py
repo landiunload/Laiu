@@ -1,5 +1,7 @@
 """Independent prefix search and actual fragment counterexamples."""
+from hashlib import sha256
 from itertools import product
+import json
 import re
 import unittest
 
@@ -96,11 +98,36 @@ class PreferenceGrammar(unittest.TestCase):
     def test_listening_fixed_results(self):
         stats, _ = assess()
         self.assertEqual((stats["presentations"], stats["atlas_presentations"],
-                          stats["paths"],stats["path_ok"]), (138,126,1054,13))
+                          stats["paths"],stats["path_ok"]), (138,126,1054,16))
+        self.assertEqual((stats["path_check"], stats["path_outside"]), (8,1030))
         self.assertEqual((stats["original_ok"],stats["original_check"],stats["original_outside"]),
-                         (13,2,123))
+                         (16,0,122))
         self.assertEqual((stats["covered_alternative_paths"],stats["covered_alternative_outside"],
-                          stats["covered_alternative_check"]), (58,55,3))
+                          stats["covered_alternative_check"]), (79,74,5))
+        self.assertEqual((stats["covered_lexically_multiple"],stats["covered_only_original_accepted"]), (14,16))
+
+    def test_only_quantified_patients_extend_the_accepted_paths(self):
+        # Sorted (phrase, signature) multisets before quantified objects, 039bda3.
+        # Retain duplicate presentations. No rejected path becomes an old-style reading.
+        for rows, size, digest, added in (
+            (presentation_rows(), 13, "a70340065f4a3107cf4c0be994901652aa24c77894bfe0d2e3d810222eace788",
+             [("а пи ас иам ти эм? ли.", "иам"), ("и ли пи ас иам ти.", "иам"), ("и пи нэ ти.", "нэ")]),
+            (dialogue_rows(), 109, "7b18c2432158b11d09c9909b5882c303de8cdc0860460cd2d2caf97730fdee7a", []),
+        ):
+            _, details = assess(rows)
+            accepted = sorted(t for *_, paths in details for t in paths)
+            prior, extended = [], []
+            for text, result in zip(accepted, inspect(accepted), strict=True):
+                reading = result["signature"]
+                main = reading["main"]
+                if main and main.get("quantity"):
+                    extended.append((text, main["quantity"]))
+                    self.assertEqual(main["object"], "ти")
+                else:
+                    prior.append((text, reading))
+            self.assertEqual(extended, added)
+            self.assertEqual(len(prior), size)
+            self.assertEqual(sha256(json.dumps(prior, sort_keys=True).encode()).hexdigest(), digest)
 
     def test_dialogue_fixed_results(self):
         stats, _ = assess(dialogue_rows())

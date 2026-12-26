@@ -1,4 +1,6 @@
+from hashlib import sha256
 from itertools import combinations
+import json
 import unittest
 
 from preference_grammar_cuts import assess_cuts, minimum_cuts, positions
@@ -16,11 +18,21 @@ class GrammarCuts(unittest.TestCase):
     def test_exact_corpus(self):
         stats, rows = assess_cuts()
         self.assertEqual((stats["listening_original_ok"],stats["dialogue-release_original_ok"]),
-                         (13,106))
+                         (16,106))
         self.assertEqual((stats["listening_zero"],stats["dialogue-release_zero"],
-                          stats["dialogue-release_marked"]), (13,104,2))
+                          stats["dialogue-release_marked"]), (16,104,2))
         self.assertEqual((stats["listening_outside_or_check_alternatives"],
-                          stats["dialogue-release_outside_or_check_alternatives"]), (58,434))
+                          stats["dialogue-release_outside_or_check_alternatives"]), (79,434))
+        # Replay against 039bda3 retained every old ID, phrase, alternative and cut.
+        original = sorted(r for r in rows if r[0] != "quantifiers")
+        self.assertEqual(len(original), 119)
+        self.assertEqual(sha256(json.dumps(original).encode()).hexdigest(),
+                         "80d70ed14de45ff70b425aea19ce0601f64ef5815d35a869ed2e331e4f7fb01d")
+        self.assertCountEqual([r[1:] for r in rows if r[0] == "quantifiers"], [
+            ("negative", 1, "и ли пи ас иам ти.", (), ()),
+            ("negative", 2, "и пи нэ ти.", (), ()),
+            ("answer", 2, "а пи ас иам ти эм? ли.", (), ()),
+        ])
         found = [(phrase, alts, marks) for *_,phrase,alts,marks in rows if alts]
         self.assertEqual(found, [("ла, и бис а.", ("ла, и би са.",), (7,)),
                                  ("ли, и нэм ил.", ("ли, инэ мил.",), (4,))])

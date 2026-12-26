@@ -1,4 +1,4 @@
-"""Квантор в позиции объекта. Ограничиваем подсказку, не добавляем разбор."""
+"""Квантор в позиции объекта. Область отрицания и границы поддержки."""
 import json
 import subprocess
 import unittest
@@ -12,7 +12,7 @@ class InputQuantifier(unittest.TestCase):
             with self.subTest(phrase=phrase):
                 self.assertEqual(parsed["status"], status)
 
-    def test_reference_example_reports_scope_without_a_parse(self):
+    def test_reference_example_preserves_object_scope_and_offsets(self):
         # The shared projection omits messages and positions. Exercise the same
         # input_check → input_syntax path with the original user offsets here.
         script = """
@@ -29,23 +29,40 @@ class InputQuantifier(unittest.TestCase):
         run = subprocess.run(["node", "--input-type=module", "-e", script], cwd=ROOT,
                              encoding="utf-8", capture_output=True, check=True, timeout=30)
         result = json.loads(run.stdout)
-        self.assertEqual(result["status"], "outside")
-        self.assertIn("квантор", result["text"])
-        self.assertIn("ли", result["text"])
-        self.assertNotIn("перед глаголом", result["text"])
-        self.assertNotIn("main", result)
-        token = result["token"]
-        self.assertEqual((token["word"], token["start"], token["end"]), ("ли", 5, 7))
+        self.assertEqual(result["status"], "ok")
+        main = result["main"]
+        self.assertIsNone(main["negative"])
+        for field, expected in (("objectNegative", ("ли", 5, 7)), ("quantity", ("ам", 8, 10)),
+                                ("object", ("ир", 11, 13))):
+            token = main[field]
+            self.assertEqual((token["word"], token["start"], token["end"]), expected)
 
-    def test_free_object_slot_including_marked_and_embedded_forms(self):
+    def test_free_object_slot_including_marked_forms(self):
         phrases = [f"и {verb} {mark}{neg}{quantity} ир."
                    for verb in ("пи", "би", "бис", "мил", "та", "ко")
-                   for mark in ("", "ас ") for neg in ("ли ", "ли ли ")
+                   for mark in ("", "ас ") for neg in ("", "ли ")
                    for quantity in ("ам", "иам", "нэ")]
+        self.assert_status(phrases + ["и ли пи ли ам ир", "и ли пи иам ир"], "ok")
+
+    def test_outside_matrix_stays_outside(self):
+        phrases = [f"и {verb} {mark}ли ли {quantity} ир."
+                   for verb in ("пи", "би", "бис", "мил", "та", "ко")
+                   for mark in ("", "ас ") for quantity in ("ам", "иам", "нэ")]
         self.assert_status(phrases + [
-            "и ли пи ли ам ир", "а пи ло ка ли ам пиур эм?", "и пи ли ам ир ин тив",
-            "и ми пи ли ам ир", "и та тэ а пи ли ам ир эт.", "и ли пи иам ир",
+            "а пи ло ка ли ам пиур эм?", "и пи ли ам ир ин тив", "и ми пи ли ам ир",
+            "и та тэ а пи ли ам ир эт.", "и пи ам ир бу", "а мо пи ли ам ир",
+            "и пи ли ам ил", "мали, и пи ам ир.", "ли, и пи ам ир.", "и пи ам ир!",
         ], "outside")
+
+    def test_both_negatives_and_reply_stay_distinct(self):
+        readings = inspect(["и ли пи ас ли ам ир эм? ли.", "и пи ас ли ам ир эм? ла.",
+                            "и ли пи ас ам ир эм? ли.", "и пи ас ам ир эм? ла."])
+        for result, (verb_neg, obj_neg, answer) in zip(readings, [
+            ("ли", "ли", "ли"), (None, "ли", "ла"), ("ли", None, "ли"), (None, None, "ла")
+        ], strict=True):
+            main = result["signature"]["main"]
+            self.assertEqual((main["negative"], main["objectNegative"], result["signature"]["answer"]),
+                             (verb_neg, obj_neg, answer))
 
     def test_bad_positions_still_warn(self):
         self.assert_status([

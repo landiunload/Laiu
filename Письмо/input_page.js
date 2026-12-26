@@ -40,16 +40,28 @@
   function showSyntax(tokens, single = false) {
     const title = $('syntaxTitle');
     const box = $('syntax');
-    function part(row, label, first, last = first) {
+    function part(row, label, first, last = first, hint) {
       if (!first) return;
       const button = node('button', '');
       button.append(node('small', label), phrase.value.slice(first.start, last.end));
-      button.title = last.gloss;
+      button.title = hint || last.gloss;
       button.onclick = () => reveal(first.start, last.end);
       row.append(button);
     }
+    // Quantifiers.Clause.holds for a named subject: the predicate negation
+    // encloses the whole patient, whose quantifier may itself be negated.
+    function quantityMeaning({negative, objectNegative, quantity, object}) {
+      const denied = Boolean(negative) !== Boolean(objectNegative);
+      const people = ['ир','пиур'].includes(object.word);
+      if (quantity.word === 'ам') {
+        if (!denied) return 'все без исключения';
+        return (people ? 'не всех' : 'не все') + ' (есть хотя бы одно исключение)';
+      }
+      const some = (quantity.word === 'иам') !== denied;
+      return some ? 'хотя бы один' : people ? 'никого (ни одного из группы)' : 'ни одного';
+    }
     function describe(parent, clause, sharedNote, ask, gap) {
-      const {who, holder, negative, verb, time, mark, object, role, question, focus} = clause;
+      const {who, holder, negative, verb, time, mark, object, role, question, focus, quantity, objectNegative} = clause;
       const row = node('div', '', 'roles');
       const gaps = {
         actor:'Кто действует', subject:'Что находится', pair:'Кто действует', identity:'Кто это',
@@ -78,7 +90,11 @@
       part(row, 'Продолжение', clause.continuing);
       part(row, 'Результат', clause.result);
       part(row, 'Признак', clause.property);
-      if (object) part(row, !verb ? 'Что желают' : gap === 'pair' ? 'Кого' : verb.word === 'ри' ? 'Кто или что это' : 'Объект',
+      if (quantity) {
+        part(row, 'Знак объекта', mark);
+        part(row, 'Количество', objectNegative || quantity, quantity, 'Количество с учётом отрицаний · ' + quantityMeaning(clause));
+        part(row, 'Объект', object);
+      } else if (object) part(row, !verb ? 'Что желают' : gap === 'pair' ? 'Кого' : verb.word === 'ри' ? 'Кто или что это' : 'Объект',
         mark || clause.quality || object, object);
       part(row, 'Чей', clause.owner);
       if (clause.link)
@@ -98,7 +114,11 @@
       part(row, 'Вопрос', question);
       parent.append(row);
       const notes = [];
-      if (negative) notes.push('«Ли» отрицает «' + verb.word + '».');
+      if (quantity) {
+        if (negative) notes.push('«Ли» перед глаголом отрицает действие вместе с указанием количества.');
+        if (objectNegative) notes.push('«Ли» перед «' + quantity.word + '» отрицает сам квантор.');
+        notes.push('Охват группы — ' + quantityMeaning(clause) + '.');
+      } else if (negative) notes.push('«Ли» отрицает «' + verb.word + '».');
       if (clause.shared) {
         notes.push('Действует тот же участник.');
         if (!time) notes.push('Время берётся у модального глагола.');
@@ -209,7 +229,7 @@
           const first = main.moment || (main.who.supplied ? (main.negative || main.verb) : main.who);
           const subject = phrase.value.slice(first.start, main.question.start).trimEnd();
           explanation = (answer.word === 'ла' ? '«Ла» подтверждает' : '«Ли» отвергает') +
-            ' «' + subject + '» целиком' + (main.negative ? ', включая отрицание.' : '.');
+            ' «' + subject + '» целиком' + (main.negative || main.objectNegative ? ', включая отрицание.' : '.');
         }
         box.append(row, node('p', explanation));
       }

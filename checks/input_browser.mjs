@@ -58,6 +58,36 @@ try {
     assert.equal(await title(), 'Вопрос и ответ');
     assert.match(await syntax(), /подтверждает «а ли роки лу» целиком, включая отрицание/);
     assert.ok(await fit());
+    await input.fill('И пи ас ли  ам ир эм? ли.');
+    assert.equal(await title(), 'Вопрос и ответ');
+    assert.match(await syntax(), /не всех .*хотя бы одно исключение/);
+    assert.match(await page.textContent('#syntax'), /отвергает «И пи ас ли  ам ир» целиком, включая отрицание/);
+    for (const [label, expected] of [['Знак объекта','ас'], ['Количество','ли  ам'],
+                                     ['Объект','ир'], ['Опровержение','ли']]) {
+      await page.locator('#syntax button').filter({has:page.getByText(label, {exact:true})}).click();
+      assert.equal(await read(), expected);
+    }
+    assert.equal(await input.evaluate(el => el.selectionStart), (await input.inputValue()).lastIndexOf('ли'));
+    for (const [prefix, scope] of [['ли пи иам', 'никого'], ['пи нэ', 'никого'], ['пи ли иам','никого'],
+                                   ['ли пи нэ','хотя бы один'], ['пи ли нэ','хотя бы один'],
+                                   ['ли пи ли ам','все без исключения'], ['ли пи ам','не всех']]) {
+      await input.fill('и ' + prefix + ' ир.');
+      assert.equal(await title(), 'Сообщение');
+      assert.ok((await syntax()).includes('Охват группы — ' + scope));
+    }
+    await input.fill('и ли пи ас ли ам ир.');
+    await page.locator('#syntax button').filter({hasText:'Отрицание'}).click();
+    assert.equal(await read(), 'ли');
+    assert.equal(await input.evaluate(el => el.selectionStart), 2);
+    await page.locator('#syntax button').filter({hasText:'Количество'}).click();
+    assert.equal(await read(), 'ли ам');
+    assert.ok(await fit());
+    await input.fill('и пи ли ам ир ин тив.');
+    assert.equal(await title(), 'За границей разбора');
+    assert.doesNotMatch(await syntax(), /перед глаголом/);
+    await input.fill('пи ам ир эм?');
+    assert.equal(await title(), 'За границей разбора');
+    assert.equal(await page.getByRole('button', {name:'Обращаюсь на «ты»'}).count(), 0);
     await input.fill('ли.');
     assert.equal(await title(), 'Короткий ответ');
     assert.match(await syntax(), /Без вопроса/);

@@ -895,6 +895,7 @@ private def compareSource (data : Array Row) (conllu : String) : Except String U
 private def corpus := include_str "../../Корпус/pud-laiu.tsv"
 private def revisions := include_str "../../Корпус/pud-retest.tsv"
 private def third := include_str "../../Корпус/pud-third.tsv"
+private def contrast := include_str "../../Корпус/pud-contrast.tsv"
 
 -- The first pass missed an ordinal. Pin the historical correction by ID,
 -- verify the insertion and check the new reading against unmodified UD.
@@ -958,6 +959,11 @@ run_cmd
   | .ok count =>
     unless count == 6 do throwError "pud-third.tsv — ожидалось шесть проб"
     logInfo m!"PUD · третьи чтения — {count}"
+  match checkRevisions data contrast with
+  | .error e => throwError "pud-contrast.tsv — {e}"
+  | .ok count =>
+    unless count == 10 do throwError "pud-contrast.tsv — ожидалось десять проб"
+    logInfo m!"PUD · дополнительные чтения — {count}"
   let nonempty := data.filter (!·.readings.isEmpty)
   let root? ← IO.getEnv "LAIU_PUD_ROOT"
   if let some root := root? then

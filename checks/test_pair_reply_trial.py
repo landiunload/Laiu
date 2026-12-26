@@ -6,6 +6,7 @@ from tempfile import TemporaryDirectory
 import unittest
 
 import dialogue_release
+import selection_lesson
 from expression_persons import CLEAR, PEOPLE
 
 LEAN = Path(__file__).resolve().parents[1] / "Lean"
@@ -79,6 +80,12 @@ class PairReplyTrial(unittest.TestCase):
         self.assertEqual((pair.a, pair.b), ("эмир мил эмир?", "ила мил наа."))
         rows = dict(cases(pair.a[:-1], pair.b[:-1]))
         self.assertEqual(len(rows), 512 + 2736 + 864 + 14)
+        scenes = selection_lesson.cards()
+        for number, verdict in ((5, "?"), (10, "true"), (12, "true")):
+            question, reply = selection_lesson.utterances(scenes[number-1])
+            verb = question.split()[1]
+            probe = (question, reply, "1 5 2 7 8", "2 5 9", "5 2", f"{verb}:5:2 {verb}:2:5")
+            self.assertEqual(rows[probe], verdict)
         with TemporaryDirectory() as work:
             source = Path(work) / "Probe.lean"
             source.write_text(PROBE, encoding="utf-8")

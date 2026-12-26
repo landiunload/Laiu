@@ -1,11 +1,13 @@
 """TALK 013/038. Восстановление признака и предмета в общей сцене."""
 from itertools import permutations, product
+from hashlib import sha256
 from pathlib import Path
 import re
 from tempfile import TemporaryDirectory
 import unittest
 
 import dialogue_release
+import selection_lesson
 from test_input_relations import BUILT, ROOT, run
 from test_selection_words import QUALITIES
 
@@ -110,6 +112,27 @@ def matrix(deck):
 
 
 class SelectionTrials(unittest.TestCase):
+    def test_blind_assignment(self):
+        lesson = selection_lesson
+        plain, taught = lesson.prompt(), lesson.prompt(taught=True)
+        self.assertEqual(taught, plain.replace("\nСловарь\n", "\n" + lesson.NOTE + "\nСловарь\n"))
+        self.assertEqual((len(plain), len(lesson.NOTE), len(taught)), (1728, 264, 1993))
+        hashes = ("94449e41bb13b251d252006a7a1ae294837328d9e55a41ff9bab69b50b31e4f6",
+                  "8c2ad0d8410b31049759e755219fed177cf186d63510c0788ea6bab2a7479786",
+                  "3c89c6d6fa8c15a956b806fc8d83075e87c36de8c4998ed238cba659043e3628")
+        archive = lesson.ARCHIVE.read_text(encoding="utf-8")
+        for value, expected in zip((plain, taught, archive), hashes, strict=True):
+            self.assertEqual(sha256(value.encode()).hexdigest(), expected)
+        lines = archive.splitlines()[1:]
+        self.assertEqual(len(lines), 12)
+        for index, row in enumerate(lines, 1):
+            key, text, first, second = row.split("\t")
+            self.assertEqual(key, f"{index:02d}")
+            self.assertIn(key + " " + text, plain)
+            for answer in (first, second):
+                self.assertTrue(answer)
+                self.assertNotIn(answer, taught)
+
     def test_examples_follow_the_deck(self):
         practice = (ROOT / "Корпус/Практика разговоров.md").read_text(encoding="utf-8")
         study = practice.split("## Что именно выбирают в 013, 038 и 078\n")[1].split("### Как проверяется")[0]
@@ -132,6 +155,19 @@ class SelectionTrials(unittest.TestCase):
         with TemporaryDirectory() as work:
             source = Path(work) / "SelectionProbe.lean"
             source.write_text(PROBE, encoding="utf-8")
+            turns = [selection_lesson.utterances(card) for card in selection_lesson.cards()]
+            request, choice = turns[2]
+            cold = (ACTIVE, choice, "нар", request, "1")
+            self.assertEqual(rows["|".join(cold)], "вус нар")
+            # The probe adds a hypothetical third turn only in the two
+            # quality cases. An absent request cannot fix a referent.
+            rows["|".join((ACTIVE, *turns[6], "ул", "-", "0"))] = "?"
+            for index, stem, distance, group, targets, visible, result in (
+                    (4, "там", "far", "1 2 3", "2", "1 2", "а пи 2 true"),
+                    (8, "тив", "near", "4 5", "4 5", "4 5", "?"),
+                    (11, "тив", "far", "6 7", "-", "6", "?")):
+                row = (ACTIVE, *turns[index-1], stem, distance, group, targets, visible, "here")
+                rows["|".join(row)] = result
             results = run(["lake", "env", "lean", "--run", str(source)], rows, ROOT / "Lean")
         for (text, expected), found in zip(rows.items(), results, strict=True):
             self.assertEqual(found, expected, text)

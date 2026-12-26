@@ -489,6 +489,9 @@ private def english (ts : Array Token) : Except String (List Reading) := do
       readings := readings.push (⟨role, scale t.lemma, false⟩ : Reading)
       continue
     if t.annotation == .firstInName then
+      if ["world","opium"].contains next && word (i+2) == "war" then
+        readings := readings.push (⟨.rank,1,false⟩ : Reading)
+        continue
       throw "неподдержанное имя с First"
     if let .ordinal rank := t.annotation then
       -- "first stages" denotes a phase of a process, without an ordinal index.
@@ -582,7 +585,7 @@ private def english (ts : Array Token) : Except String (List Reading) := do
           (prev == "or" && yearNumber before)) then .year
       else if prev == "of" && ["summer","winter","spring","fall","autumn"].contains before &&
           yearNumber t.lemma then .year
-      else if prev == "in" && n >= 100 && n < 1000 && [".",","].contains next then .year
+      else if ["in","by"].contains prev && n >= 100 && n < 1000 && [".",","].contains next then .year
       else if ["in","until","by"].contains prev && n >= 1000 && n < 10000 then .year
       else .count
     let approx := ["around","about","approximately","ca."].contains prev ||
@@ -779,6 +782,11 @@ run_cmd
 #guard (english #[⟨"first",true,.ordinal 1⟩, ⟨"lady",false,.ordinary⟩]).toOption ==
   some [⟨.rank,1,false⟩]
 #guard (english #[⟨"first",true,.firstInName⟩, ⟨"lady",false,.ordinary⟩]).toOption == some []
+#guard (english #[⟨"first",true,.firstInName⟩, ⟨"world",false,.ordinary⟩,
+  ⟨"war",false,.ordinary⟩]).toOption == some [⟨.rank,1,false⟩]
+#guard (english #[⟨"first",true,.firstInName⟩, ⟨"world",false,.ordinary⟩]).toOption == none
+#guard (english #[⟨"by",false,.ordinary⟩, ⟨"352",true,.ordinary⟩, ⟨",",false,.ordinary⟩]).toOption ==
+  some [⟨.year,352,false⟩]
 #guard (english #[⟨"at",false,.ordinary⟩, ⟨"just",false,.ordinary⟩, ⟨"20",true,.ordinary⟩,
   ⟨"minute",false,.ordinary⟩]).toOption == some [⟨.minutes,20,false⟩]
 #guard (english #[⟨"between",false,.ordinary⟩, ⟨"1997",true,.ordinary⟩, ⟨"and",false,.ordinary⟩, ⟨"2001",true,.ordinary⟩]).toOption ==

@@ -14,6 +14,7 @@ inductive Role where
   | count | multiples | years | minutes | rank | grade | year | ad | bc | october | percent | usd | gbp
   | weeks | designation (name : String)
   | dollar | aboveDollar | aboveCount | minimumCount
+  | december
   | nextYears | days | months | celsius | belowCelsius | abovePercent
   | degreeFraction (denominatorMinusOne : Nat)
   deriving BEq, Repr
@@ -26,7 +27,7 @@ structure Reading where
 
 def Reading.quantity (r : Reading) : Quantity :=
   match r.role with
-  | .rank | .grade | .year | .ad | .bc | .october => .ordinal (r.value - 1)
+  | .rank | .grade | .year | .ad | .bc | .october | .december => .ordinal (r.value - 1)
   | .percent | .abovePercent => .fraction r.value 99
   | .degreeFraction d => .fraction r.value d
   | _ => .cardinal r.value
@@ -54,6 +55,7 @@ def readGroup (xs : List String) (approx : Bool) (after : List String) : Option 
     | "тумо" :: "си" :: "тису" :: _ => some ⟨.ad, i+1, approx⟩
     | "тумо" :: _ => some ⟨.year, i+1, approx⟩
     | "тум" :: "си" :: "тупа" :: _ => some ⟨.october, i+1, approx⟩
+    | "тум" :: "си" :: "тубом" :: _ => some ⟨.december, i+1, approx⟩
     | "тутон" :: _ => some ⟨.grade, i+1, approx⟩
     | _ => some ⟨.rank, i+1, approx⟩
   | .fraction n d =>
@@ -232,6 +234,9 @@ private def english (ts : Array Token) : Except String (List Reading) := do
     if t.lemma == "decade" && prev == "next" then
       readings := readings.push (⟨.nextYears, 10, false⟩ : Reading)
       continue
+    if t.lemma == "decade" && prev == "a" then
+      readings := readings.push (⟨.years, 10, false⟩ : Reading)
+      continue
     if !t.numeric then continue
     if t.lemma == "once" && next == "again" then continue  -- lexical repetition
     if t.lemma.endsWith "c" && (t.lemma.dropEnd 1).toString.isNat then
@@ -273,9 +278,12 @@ private def english (ts : Array Token) : Except String (List Reading) := do
       else if next == "%" || next == "percent" then
         if prev == "over" then .abovePercent else .percent
       else if next == "october" || (ordinal && next == "of" && word (i+2) == "october") then .october
+      else if next == "december" || (ordinal && next == "of" && word (i+2) == "december") then .december
       else if prev == "grade" then .grade
       else if prev == "no." || ordinal then .rank
       else if next == "year" || (next == "-" && word (i+2) == "year") then .years
+      else if prev == "between" && next == "and" && (englishNumber (word (i+2))).isSome &&
+          word (i+3) == "year" then .years
       else if next == "week" || (next == "-" && word (i+2) == "week") then .weeks
       else if next == "day" then .days
       else if next == "month" then .months
@@ -286,6 +294,7 @@ private def english (ts : Array Token) : Except String (List Reading) := do
         ["she","he","i"].contains (word (i+2)) && word (i+3) == "be" && n < 130 then .years
       else if yearNumber t.lemma && next == "presidential" && word (i+2) == "election" then .year
       else if inYearPair ts i then .year
+      else if yearNumber t.lemma && prev == "to" && before == "forward" then .year
       else if ["in","until","by"].contains prev && n >= 1000 && n < 10000 then .year
       else .count
     let approx := ["around","about"].contains prev ||
@@ -429,6 +438,11 @@ run_cmd
 #guard (extract "бо китим ‹Dollar›. ли ни уки ир. бо уки ир.").toOption ==
   some [⟨.aboveDollar,20,false⟩, ⟨.minimumCount,6,false⟩, ⟨.aboveCount,6,false⟩]
 #guard !agree [⟨.minimumCount,6,false⟩] [⟨.aboveCount,6,false⟩]
+#guard !agree [⟨.december,1,false⟩] [⟨.october,1,false⟩]
+#guard (extract "ит кити тум си тубом").toOption == some [⟨.december,2,false⟩]
+#guard (english #[⟨"between",false,.ordinary⟩, ⟨"one",true,.ordinary⟩, ⟨"and",false,.ordinary⟩,
+  ⟨"two",true,.ordinary⟩, ⟨"year",false,.ordinary⟩]).toOption ==
+  some [⟨.years,1,false⟩, ⟨.years,2,false⟩]
 #guard (english #[⟨"first",true,.ordinal 1⟩, ⟨"appearance",false,.ordinary⟩]).toOption ==
   some [⟨.rank,1,false⟩]
 #guard (english #[⟨"first",true,.ordinal 1⟩, ⟨"lady",false,.ordinary⟩]).toOption ==

@@ -52,6 +52,21 @@ try {
     }
     await input.fill('и сэ пи');
     assert.match(await syntax(), /Исполнитель не назван/);
+    await input.fill('Им о ки ло, эли роки лу.');
+    assert.equal(await title(), 'Сообщение');
+    assert.match(await syntax(), /тот же участник «о»/);
+    await page.locator('#syntax button').filter({hasText:'Следствие'}).click();
+    assert.equal(await read(), 'роки лу');
+    await input.fill('Ним у та ло, ли эли роки лу.');
+    await page.locator('#syntax button').filter({hasText:'Невозможность'}).click();
+    assert.equal(await read(), 'ли эли');
+    for (const tail of ['ли роки лу', 'ки лу']) {
+      await input.fill('Им о ки ло, эли ' + tail + '.');
+      assert.equal(await title(), 'За границей разбора');
+    }
+    await input.fill('Им о ки ло, эли у ки лу.');
+    assert.equal(await title(), 'Сообщение');
+    assert.doesNotMatch(await syntax(), /тот же участник/);
     for (const bad of ['па','па ти','нэ ирам','кити тивам']) {
       await input.fill(bad);
       assert.equal(await title(), 'Проверьте форму', bad);
@@ -478,6 +493,12 @@ try {
     await page.addInitScript(() => Object.defineProperty(window, 'shortSeams',
       {configurable:true, get:() => undefined, set() {}}));
     await page.reload();
+    await input.fill('Им о ки ло, эли роки лу.');
+    assert.equal(await title(), 'За границей разбора');
+    for (const tail of ['роки лу','эли о ли роки лу']) {
+      await input.fill('Им о ки ло, ' + tail + '.');
+      assert.equal(await title(), 'Сообщение');
+    }
     await input.fill('о мил мон сул.');
     assert.match(await page.textContent('#items'), /Проба · OWN/);
     await input.fill('у нонки ло.');

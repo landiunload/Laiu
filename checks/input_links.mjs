@@ -8,7 +8,33 @@ await import('../Письмо/input_check.js');
 await import('../Письмо/input_links.js');
 const stock = window.LAIU.words;
 const check = window.inputCheck.prepare(stock);
+const short = check('Им о ки ло, эли роки лу.');
+const full = check('Им о ки ло, эли о роки лу.');
+
+// A paused continuation has no new seam. Only omitting the subject
+// immediately after эли requires the optional phonology module.
+for (const dependency of [undefined, {prepare(){throw Error();}}, {prepare:()=>({})},
+  {prepare:()=>({afterEli(){throw Error();}})}]) {
+  window.shortSeams = dependency;
+  const basic = window.inputLinks.prepare(stock);
+  assert.equal(basic(short), undefined);
+  assert.equal(basic(full)?.kind, 'statement');
+  assert.equal(basic(check('Им о ки ло, роки лу.'))?.kind, 'statement');
+  assert.equal(basic(check('Им о ки ло, эли у ки лу.'))?.kind, 'statement');
+}
+await import('../Письмо/short_seams.js');
 const read = window.inputLinks.prepare(stock);
+assert.equal(read(short)?.kind, 'statement');
+const edges = window.shortSeams.prepare(stock);
+const seams = Object.fromEntries(Object.keys(stock).map(w => {
+  const value = edges.afterEli(w);
+  assert.equal(typeof value, 'boolean');
+  return [w, value];
+}));
+// The stricter phase test wrongly rejects роки, the goal test admits ли.
+assert.equal(edges.phase('эли', 'роки'), false);
+assert.equal(edges.goal('эли', 'ли'), true);
+assert.equal(window.inputLinks.prepare({...stock, 'элироки':{}})(short), undefined);
 
 function inspect(text) {
   const tokens = check(text);
@@ -43,4 +69,5 @@ assert.equal(read(test), undefined);
 test[2].source = 'Атлас';
 test[1].error = 'ошибка';
 assert.equal(read(test), undefined);
-console.log(JSON.stringify(JSON.parse(readFileSync(0,'utf8')).map(inspect)));
+const answers = JSON.parse(readFileSync(0,'utf8')).map(inspect);
+console.log(JSON.stringify({answers, seams}));

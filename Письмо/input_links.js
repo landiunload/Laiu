@@ -15,6 +15,13 @@ window.inputLinks = (() => {
       ['Местоимения','Ясные формы'].includes(stock[w].group);
     const noun = w => stock[w]?.group === 'Существительные' || otherNouns.has(w);
 
+    // Both эли and ли эли end in the same word. A missing or broken
+    // seam module disables only this contraction, never the full reading.
+    function afterEli(word) {
+      try { return window.shortSeams?.prepare(stock)?.afterEli?.(word) === true; }
+      catch { return false; }
+    }
+
     // Syntax.Phrase for the source/stance frame. Elsewhere also a small
     // subset of EmotionalContent.simple. Accept a complete, canonical tail.
     function action(ws, travelOnly = false) {
@@ -100,8 +107,9 @@ window.inputLinks = (() => {
         const tail = ws.slice(start);
         if (start > comma + 1) notes.push('Оценка возможности относится только к следствию.');
         if (!person(tail[0])) {
-          // No guessing a person from the sky or across a new эли seam.
-          if (skyTime || start > comma + 1) return;
+          // Inherit only the explicit subject of the first clause.
+          // No addressee is supplied, even for an apparent question.
+          if (skyTime || !tail.length || (start > comma + 1 && !afterEli(tail[0]))) return;
           tail.unshift(left[0]);
           notes.push('После запятой действует тот же участник «' + left[0] + '».');
         }

@@ -2,6 +2,7 @@
 // const s = window.shortSeams.prepare(window.LAIU.words) — исходный Атлас без проб.
 // s.phase(a,b), s.inside(код, ориентир), s.degree(a,b), s.goal(a,b) и s.owner(a,b)
 // получают целые слова в нижнем регистре. s.safe(слова) проверяет всю речевую группу.
+// s.afterEli(слово) проверяет стык при пропуске участника в следствии после «эли».
 // s.phases и s.groups — словари для чтения. Границу фразы и грамматику проверяет парсер.
 window.shortSeams = (() => {
   'use strict';
@@ -49,18 +50,24 @@ window.shortSeams = (() => {
     return reached.at(-1);
   }
 
-  function clear(pool, a, b, blockHard = true) {
-    const x = reduced(a), y = reduced(b);
-    if (x.at(-1) === y[0] || (blockHard && hard.has(x.at(-1)) && hard.has(y[0]))) return false;
-    // ActionPair.seam. Проверяем ещё одну границу в исходном словаре,
-    // в том числе со слиянием звука на месте исходной границы.
-    const joined = x + y;
+  // ActionPair.seam для двух записей без долготы. Ищем второе разбиение
+  // на два слова, в том числе со слиянием звука на границе.
+  function actionSeam(pool, x, y, joined = x + y) {
+    if (x.at(-1) === y[0]) return false;
     if (pool.has(joined)) return false;
     for (let i = 1; i < joined.length; i++) {
       if (!pool.has(joined.slice(0, i))) continue;
       if (i !== x.length && pool.has(joined.slice(i))) return false;
       if (i > 1 && pool.has(joined.slice(i - 1))) return false;
     }
+    return true;
+  }
+
+  function clear(pool, a, b, blockHard = true) {
+    const x = reduced(a), y = reduced(b);
+    if (blockHard && hard.has(x.at(-1)) && hard.has(y[0])) return false;
+    const joined = x + y;
+    if (!actionSeam(pool, x, y, joined)) return false;
     // Для более длинных цепочек исключаем обе проверяемые составляющие.
     return !split(pool, joined, x, y);
   }
@@ -103,6 +110,7 @@ window.shortSeams = (() => {
     const result = {
       reduced, safe, phases, groups,
       degreeEligible: absent('мав') && !split(occupied, 'мав'),
+      afterEli: w => !!w && actionSeam(occupied, 'эли', reduced(w)) && safe(['эли', w]),
       phase: (a, b) => clear(phasePool, a, b),
       owner: (a, b) => clear(ownerPool, a, b),
       degree: (a, b) => clear(degreePool, a, b),

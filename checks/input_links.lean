@@ -59,7 +59,8 @@ private def action (ws : Words) := (EmotionalContent.parse ws).bind simple
 
 private def condition (ws : Words) : Option (List String) := do
   let r ← IfClause.parse ws
-  guard (IfClause.render r false == ws || (r.stance == .plain && IfClause.render r true == ws))
+  -- The parser itself checks IfClause.clear for a new seam after эли.
+  guard (IfClause.render r false == ws || IfClause.render r true == ws)
   let a ← simple r.clauses.anchor
   let b ← simple r.clauses.main
   let label := if r.kind == .openCondition then "open" else "counterfactual"
@@ -162,5 +163,9 @@ def main : IO Unit := do
     if line.isEmpty then break
     let raw := line.trimAscii.toString
     let ws := if raw.isEmpty then [] else raw.splitOn " "
+    if let "#seams" :: words := ws then
+      IO.println (String.ofList (words.map fun w =>
+        if IfClause.clear .possible [w] then '1' else '0'))
+      continue
     let body := if ws.getLast? == some "." then ws.dropLast else ws
     IO.println (String.intercalate "|" ((reading (Pronouns.normalize body)).getD []))

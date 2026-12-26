@@ -1,5 +1,5 @@
 """Cross-check scope, reordering and restored participants in one batch per engine."""
-from itertools import product
+from itertools import permutations, product
 import json
 import re
 import subprocess
@@ -28,13 +28,14 @@ BAD = (
     "мэн о, у пи ну.", "мэн ар, у ки.", "эли а ки там", "эли а ки ин ил", "эли и ки. у ки.",
     "«эли и ки»", "эли и ки!", "эли и ки ка ка", "эли у ли ли ки", "ли ли эли а ки",
     "ним та ло, о ки", "ним у та ло у ки", "им у та, и ки, о ки", "им у та, эли ли ки",
-    "им у та, эли роки", "им у та, эли", "им у та, ли эли ки", "им у та, эли у ки эм?",
+    "им у та, эли", "им у та, ли эли ки", "им у та, эли у ки эм?",
     "луа ар ри боу, ки", "луа ну ри лу, а ки", "луа ар ри боу а ки", "луа а ки,",
     "и ки риа пи ну", "и ки риа, у пи ну", "и ки,, риа о пи ну", "и ки, ран пи ну",
     "и ки, каи пи ну", "и ки каи", "и ки каи а", "и ки каи пи ну риа о ки", "каи и пи ну",
     "и ки каи и сум", "и ки каи эли о ки", "и ки эна о ки", "и ки каи ки ну",
 )
 EXTRA = (
+    "им у та, эли роки",  # Former false rejection. IfClause.clear accepts эли роки.
     "Мэн   омэ,ли эли авэ ли нэо ру ло ка эн ти.",
     "мэн и, эли у ли ки лу.", "мэн и, ли эли у ки лу.", "эли у ли ки лу.",
     "им а ли та ло, эли о роки лу", "ним а ли та ло, ли эли о роки лу",
@@ -76,6 +77,37 @@ def trials():
     return sorted(rows)
 
 
+SHORT = "Им о ки ло, эли роки лу."
+LONG = "Им о ки ло, эли о роки лу."
+BLOCKED = (
+    "им о ки ло, эли ли роки лу", "им о ки ло, ли эли ли роки лу",
+    "им о ки ло, эли ки лу", "им о ки ло, эли ру лу", "им о ки ло, эли",
+    "им ки ло, эли роки лу", "им о ки ло, эли роки лу эм?", "им а ки ло, эли роки лу?",
+    "им а ки ло, эли роки лу лам", "эли роки лу", "луа о ки ло, эли роки лу",
+)
+
+
+def conditional_pairs():
+    # All initial words of a simple action in the fragment, both stances
+    # and both kinds of condition. Explicit subjects never need this seam.
+    for who, link, stance, action in product(
+            PERSONS, ("им", "ним"), ("эли", "ли эли"),
+            ("ки", "ру", "роки", "но", "та", "нум ил", "пи ну", "сум ил", "ву вус",
+             "тиа ки", "нэо ру", "ли роки")):
+        start = f"{link} {who} ки ло, {stance}"
+        yield f"{start} {action}", f"{start} {who} {action}", action.split()[0]
+
+
+def conditional_trials():
+    rows = {SHORT, LONG, *BLOCKED, "им о ки ло, эли о ли роки лу", "им о ки ло, эли у ки лу",
+            "ним у та ло, ли эли роки лу", "им а ки ло, эли роки лу"}
+    for short, full, _ in conditional_pairs():
+        rows.update((short, full))
+    rows.update(" ".join(ws) for ws in permutations("им о ки ло , эли роки лу".split()))
+    rows.update("им о ки ло, " + " ".join(ws) for ws in permutations("ли эли о ли роки лу".split()))
+    return rows
+
+
 def project(row):
     """Expand only a shared participant explicitly identified in the displayed notes."""
     if not row:
@@ -100,14 +132,19 @@ def project(row):
 class InputLinks(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        texts = trials()
+        cls.original = trials()
+        texts = sorted(set(cls.original) | conditional_trials())
         out = subprocess.run(["node", "checks/input_links.mjs"], cwd=ROOT, timeout=30,
                              input=json.dumps(texts), encoding="utf-8", capture_output=True)
         if out.returncode:
             raise AssertionError(out.stderr)
-        cls.rows = dict(zip(texts, json.loads(out.stdout), strict=True))
+        data = json.loads(out.stdout)
+        cls.rows = dict(zip(texts, data["answers"], strict=True))
+        cls.seams = data["seams"]
 
     def test_examples_and_scope(self):
+        self.assertEqual(len(self.original), 4889)
+        self.assertEqual(sum(self.rows[text] is not None for text in self.original), 2749)
         self.assertEqual(len(EXAMPLES), 10)
         for text in EXAMPLES | set(EXTRA) | set(generated()):
             self.assertIsNotNone(self.rows[text], text)
@@ -123,6 +160,25 @@ class InputLinks(unittest.TestCase):
                          "counterfactual:ним а ли та ло|impossible:ли эли|then:о роки лу")
         self.assertIn("не сказано", " ".join(self.rows["эли у ли ки лу"][1]))
 
+    def test_conditional_seam(self):
+        self.assertEqual(project(self.rows[SHORT]), "open:им о ки ло|possible:эли|then:о роки лу")
+        self.assertEqual(project(self.rows[SHORT]), project(self.rows[LONG]))
+        self.assertEqual(project(self.rows["ним у та ло, ли эли роки лу"]),
+                         "counterfactual:ним у та ло|impossible:ли эли|then:у роки лу")
+        self.assertEqual(project(self.rows["им а ки ло, эли роки лу"]),
+                         "open:им а ки ло|possible:эли|then:а роки лу")
+        self.assertEqual(project(self.rows["им о ки ло, эли у ки лу"]),
+                         "open:им о ки ло|possible:эли|then:у ки лу")
+        self.assertEqual(project(self.rows["им о ки ло, эли о ли роки лу"]),
+                         "open:им о ки ло|possible:эли|then:о ли роки лу")
+        for text in BLOCKED:
+            self.assertIsNone(self.rows[text], text)
+        self.assertEqual(set(self.seams), set(WORDS))
+        for short, full, first in conditional_pairs():
+            self.assertIsNotNone(self.rows[full], full)
+            self.assertEqual(project(self.rows[short]),
+                             project(self.rows[full]) if self.seams[first] else "", short)
+
     def test_relation_and_subject(self):
         self.assertEqual(project(self.rows["о ки риа у пи ну"]), "main:о ки|cause:риа у пи ну")
         self.assertEqual(project(self.rows["у пи ну риа о ки"]), "main:у пи ну|cause:риа о ки")
@@ -134,12 +190,16 @@ class InputLinks(unittest.TestCase):
     @unittest.skipUnless(all((BUILT / f"{m}.olean").is_file() for m in ("ModalChoice", "IfClause", "ClauseLink")),
                          "Build Lean first (lake build)")
     def test_independent_lean_roles(self):
-        data = "".join(" ".join(re.findall(r"\w+|\S", t.lower())) + "\n" for t in self.rows)
+        data = "#seams " + " ".join(self.seams) + "\n"
+        data += "".join(" ".join(re.findall(r"\w+|\S", t.lower())) + "\n" for t in self.rows)
         out = subprocess.run(["lake", "env", "lean", "-DwarningAsError=true", "--run",
                               "../checks/input_links.lean"], cwd=ROOT / "Lean", input=data,
                              encoding="utf-8", capture_output=True, timeout=120)
         self.assertEqual(out.returncode, 0, out.stderr + out.stdout[:1000])
-        for (text, row), lean in zip(self.rows.items(), out.stdout.splitlines(), strict=True):
+        bits, *readings = out.stdout.splitlines()
+        for (word, clear), bit in zip(self.seams.items(), bits, strict=True):
+            self.assertEqual("1" if clear else "0", bit, word)
+        for (text, row), lean in zip(self.rows.items(), readings, strict=True):
             self.assertEqual(project(row), lean, text)
 
 

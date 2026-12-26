@@ -137,6 +137,7 @@ import Laiu.RepeatQuestions
 import Laiu.Restriction
 import Laiu.RestrictionReview
 import Laiu.Script
+import Laiu.ShortReading
 import Laiu.Shortening
 import Laiu.SpatialAnswers
 import Laiu.SpokenBlock

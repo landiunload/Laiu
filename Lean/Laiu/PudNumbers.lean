@@ -13,6 +13,7 @@ open NumberWords
 inductive Role where
   | count | multiples | years | minutes | rank | grade | year | ad | bc | october | percent | usd | gbp
   | weeks | designation (name : String)
+  | dollar | aboveDollar | aboveCount | minimumCount
   | nextYears | days | months | celsius | belowCelsius | abovePercent
   | degreeFraction (denominatorMinusOne : Nat)
   deriving BEq, Repr
@@ -37,6 +38,7 @@ def readGroup (xs : List String) (approx : Bool) (after : List String) : Option 
   | .cardinal n =>
     match after with
     | "‹USD›" :: _ => some ⟨.usd, n, approx⟩
+    | "‹Dollar›" :: _ => some ⟨.dollar, n, approx⟩
     | "‹GBP›" :: _ => some ⟨.gbp, n, approx⟩
     | "тумо" :: _ => some ⟨.years, n, approx⟩
     | "тилис" :: _ => some ⟨.minutes, n, approx⟩
@@ -105,6 +107,12 @@ def extract (s : String) : Except String (List Reading) := do
         readings := readings.push {r with role := .belowCelsius}
       else if prev == "бо" && r.role == .percent then
         readings := readings.push {r with role := .abovePercent}
+      else if prev == "бо" && r.role == .dollar then
+        readings := readings.push {r with role := .aboveDollar}
+      else if prev == "бо" && r.role == .count then
+        readings := readings.push {r with role := .aboveCount}
+      else if prev == "ни" && r.role == .count && start ≥ 2 && words[start - 2]? == some "ли" then
+        readings := readings.push {r with role := .minimumCount}
       else if r.role == .count && prev.startsWith "‹" && prev.endsWith "›" then
         let label := ((prev.drop 1).dropEnd 1).toString.toLower
         readings := readings.push {r with role := .designation label}
@@ -190,6 +198,18 @@ private def scaled (s : String) (factor : Nat) : Option Nat := do
   guard (factor > 1 && factor % d == 0)
   return n * (factor / d)
 
+private def yearNumber (s : String) : Bool :=
+  s.length == 4 && s.isNat && !s.startsWith "0"
+
+-- Check both sides of the interval. A lone "for 3000" is not a date.
+private def inYearPair (ts : Array Token) (i : Nat) : Bool :=
+  let word := fun j => (ts.getD j default).lemma
+  let pair := fun j =>
+    yearNumber (word (j+1)) && yearNumber (word (j+3)) &&
+    ((word j == "for" && word (j+2) == "-") ||
+      (word j == "between" && word (j+2) == "and"))
+  (i ≥ 1 && pair (i-1)) || (i ≥ 3 && pair (i-3))
+
 private def english (ts : Array Token) : Except String (List Reading) := do
   let word := fun i => (ts.getD i default).lemma
   let mut readings := #[]
@@ -197,6 +217,7 @@ private def english (ts : Array Token) : Except String (List Reading) := do
   for t in ts, i in [0:ts.size] do
     if i < consumed then continue
     let prev := if i > 0 then word (i-1) else ""
+    let before := if i ≥ 2 then word (i-2) else ""
     let next := word (i+1)
     if t.lemma == "decade" && prev == "next" then
       readings := readings.push (⟨.nextYears, 10, false⟩ : Reading)
@@ -231,8 +252,11 @@ private def english (ts : Array Token) : Except String (List Reading) := do
       | throw s!"неподдержанное числительное en_pud {t.lemma}"
     if factor > 1 then consumed := i+2
     let role : Role :=
-      if prev == "$" then .usd
+      if prev == "$" then
+        if i ≥ 3 && before == "than" && word (i-3) == "more" then .aboveDollar else .dollar
       else if prev == "£" then .gbp
+      else if before == "more" && prev == "than" then .aboveCount
+      else if before == "at" && prev == "least" then .minimumCount
       else if next == "%" || next == "percent" then
         if prev == "over" then .abovePercent else .percent
       else if next == "october" || (ordinal && next == "of" && word (i+2) == "october") then .october
@@ -245,9 +269,12 @@ private def english (ts : Array Token) : Except String (List Reading) := do
       else if next == "minute" then .minutes
       else if next == "bc" then .bc
       else if next == "ad" then .ad
+      else if inYearPair ts i then .year
       else if ["in","until","by"].contains prev && n >= 1000 && n < 10000 then .year
       else .count
-    readings := readings.push (⟨role, n, prev == "around" || prev == "about"⟩ : Reading)
+    let approx := ["around","about"].contains prev ||
+      (prev == "$" && ["around","about","estimate"].contains before)
+    readings := readings.push (⟨role, n, approx⟩ : Reading)
   return readings.toList
 
 /-- Год может перейти в начало фразы. Внутри одной роли сохраняем порядок и
@@ -295,7 +322,23 @@ private def compareSource (data : Array Row) (conllu : String) : Except String U
 private def corpus := include_str "../../Корпус/pud-laiu.tsv"
 private def revisions := include_str "../../Корпус/pud-retest.tsv"
 
--- A revised utterance must still convey every numeric role in the first
+-- Do not infer the country behind a bare dollar symbol. For the archived
+-- readings there must be a real revision with the country qualifier removed.
+-- Check source agreement with those revised readings, never a modified source.
+private def current (data : Array Row) (tsv : String) : Except String (Array Row) := do
+  let "sent_id\toriginal\tform" :: lines := tsv.crlfToLf.trimAsciiEnd.toString.splitOn "\n"
+    | throw "неверный заголовок pud-retest.tsv"
+  data.mapM fun row => do
+    unless row.readings.any (·.role == .usd) do return row
+    let some line := lines.find? (·.startsWith (row.sentId ++ "\t"))
+      | throw s!"не уточнена валюта в {row.sentId}"
+    let [_, _, text] := line.splitOn "\t" | throw "поля повторной проверки"
+    let readings ← extract text
+    let neutral := row.readings.map fun r => if r.role == .usd then {r with role := .dollar} else r
+    unless readings == neutral do throw s!"нужна только замена USD на Dollar в {row.sentId}"
+    return {row with readings}
+
+-- A revised utterance must still convey every numeric role of the corrected
 -- rendering, including approximation, units and order within one role.
 private def checkRevisions (data : Array Row) (tsv : String) : Except String Nat := do
   let "sent_id\toriginal\tform" :: lines := tsv.crlfToLf.trimAsciiEnd.toString.splitOn "\n"
@@ -311,7 +354,7 @@ private def checkRevisions (data : Array Row) (tsv : String) : Except String Nat
 
 open Lean Elab Command in
 run_cmd
-  let data ← match rows corpus with
+  let data ← match (rows corpus).bind (current · revisions) with
     | .error e => throwError "pud-laiu.tsv — {e}"
     | .ok data => pure data
   let n := data.foldl (fun acc r => acc + r.readings.length) 0
@@ -332,7 +375,7 @@ run_cmd
       (initial.filter (!·.readings.isEmpty)).size == 11 do
     throwError "изменилось количество чисел в пилоте. Проверьте с LAIU_PUD_ROOT"
   if root?.isSome then
-    logInfo m!"PUD · Laiu и en_pud, совпало {n} чисел в {nonempty.size} из {data.size} строк"
+    logInfo m!"PUD · Laiu и en_pud, сопоставлено {n} чисел в {nonempty.size} из {data.size} строк с уточнениями валюты"
   else
     logInfo m!"PUD · Laiu, {n} чисел в {nonempty.size} из {data.size} строк. Для сверки задайте LAIU_PUD_ROOT."
 
@@ -352,7 +395,22 @@ run_cmd
 #guard (extract "кати па па нэ ‹USD›").toOption == none
 #guard (extract "кити тэл нэ").toOption == none
 #guard (english #[⟨"$", false, .ordinary⟩, ⟨"7", true, .ordinary⟩, ⟨"billion", true, .ordinary⟩]).toOption ==
-  some [⟨.usd, 7000000000, false⟩]
+  some [⟨.dollar, 7000000000, false⟩]
+#guard !agree [⟨.usd, 100, false⟩] [⟨.dollar, 100, false⟩]
+#guard (current #[⟨1, "x", [⟨.usd, 2, false⟩]⟩]
+  "sent_id\toriginal\tform\nx\tdigest\tкити ‹USD›.").toOption.isNone
+#guard (current #[⟨1, "x", [⟨.usd, 2, false⟩]⟩]
+  "sent_id\toriginal\tform\nx\tdigest\tкоти ‹Dollar›.").toOption.isNone
+#guard (current #[⟨1, "x", [⟨.usd, 2, false⟩]⟩]
+  "sent_id\toriginal\tform\nx\tdigest\tкити ‹Dollar›.").toOption.isSome
+#guard (extract "бо китим ‹Dollar›. ли ни уки ир. бо уки ир.").toOption ==
+  some [⟨.aboveDollar,20,false⟩, ⟨.minimumCount,6,false⟩, ⟨.aboveCount,6,false⟩]
+#guard !agree [⟨.minimumCount,6,false⟩] [⟨.aboveCount,6,false⟩]
+#guard (english #[⟨"between",false,.ordinary⟩, ⟨"1997",true,.ordinary⟩, ⟨"and",false,.ordinary⟩, ⟨"2001",true,.ordinary⟩]).toOption ==
+  some [⟨.year,1997,false⟩, ⟨.year,2001,false⟩]
+#guard (english #[⟨"for",false,.ordinary⟩, ⟨"3000",true,.ordinary⟩]).toOption == some [⟨.count,3000,false⟩]
+#guard (english #[⟨"estimate",false,.ordinary⟩, ⟨"$",false,.ordinary⟩, ⟨"110",true,.ordinary⟩]).toOption ==
+  some [⟨.dollar,110,true⟩]
 #guard (english #[⟨"no.", false, .ordinary⟩, ⟨"2", true, .ordinary⟩]).toOption == some [⟨.rank, 2, false⟩]
 #guard (english #[⟨"1st", true, .ordinary⟩, ⟨"of", false, .ordinary⟩, ⟨"october", false, .ordinary⟩]).toOption ==
   some [⟨.october, 1, false⟩]

@@ -78,14 +78,16 @@ class Pilot(unittest.TestCase):
                 pud.collect(cards, self.temp(bad))
 
     def test_second_round(self):
-        changed = pud.revisions(self.deck)
+        all_edits = pud.revisions(self.deck)
+        changed = dict(list(all_edits.items())[:10])
         self.assertEqual({c.position for c in changed.values()},
                          {151, 251, 301, 401, 601, 651, 751, 801, 851, 901})
         old = [self.deck[sid] for sid in changed]
         self.assertEqual(sum(c.beats for c in old), 274)
         self.assertEqual(sum(c.beats for c in changed.values()), 302)
-        self.assertFalse(any("вэну" in c.words for c in (self.deck | changed).values()))
-        rows = list(pud.reviews(changed, pud.RETEST, require_all=True))
+        self.assertFalse(any("вэну" in c.words for c in (self.deck | all_edits).values()))
+        rows = list(pud.reviews(all_edits, pud.RETEST, require_all=True))[:10]
+        self.assertEqual({c.sid for c, *_ in rows}, set(changed))
         self.assertEqual(sum(result == "ядро" for _, _, result, _ in rows), 7)
         rows.extend(r for r in pud.reviews(self.deck) if 2 <= r[0].position <= 10)
         readings = [(c.digest, text) for c, text, *_ in rows]
@@ -101,6 +103,21 @@ class Pilot(unittest.TestCase):
         self.assertEqual(hashlib.sha256(snapshot.encode()).hexdigest(),
                          "ba55bc32b2d0f319e851d7eac637012643424654dc71abd0f415135285e6a047")
 
+    def test_currency_and_bound_retest(self):
+        edited = pud.revisions(self.deck)
+        followup = list(pud.reviews(edited, pud.RETEST, require_all=True))[10:15]
+        self.assertEqual([x.position for x, *_ in followup], [7, 13, 51, 56, 76])
+        self.assertEqual([x.beats for x, *_ in followup], [17, 41, 40, 103, 26])
+        for item, *_ in followup[:3]:
+            original = self.deck[item.sid].form
+            self.assertIn("‹USD›", original)
+            self.assertEqual(item.form, original.replace("‹USD›", "‹Dollar›"))
+        self.assertFalse(any("‹USD›" in x.form for x in (self.deck | edited).values()))
+        archive = pud.RETEST.read_text(encoding="utf-8-sig").splitlines()
+        text = "\n".join(archive[11:16]) + "\n"
+        self.assertEqual(hashlib.sha256(text.encode()).hexdigest(),
+                         "663364765937533b05847b2d16d75f1400d9765fcbe9e65e815d7e9d8ba35316")
+
     def test_sequential_readbacks(self):
         # Append a block only after the independent readings are in.
         archive = pud.REVIEWS.read_text(encoding="utf-8-sig").splitlines()
@@ -113,6 +130,7 @@ class Pilot(unittest.TestCase):
             (10, 302, 14, "c1a1750ed640d41a4824f932276ffe90e3d9e8de9c6345fbfeabf34a13fe09c3"),
             (20, 855, 26, "c37dd3741ae002d3c31246d95b543f14032f807311d027ff2be7d1231c9ee91b"),
             (20, 614, 27, "74c05211719a3324f22384872ec6f375237744c2323ceb2e9f22b6abd981698d"),
+            (40, 1830, 62, "6f6510bb8391f83898e40c62b517d6ebb3585d9f22c58f088beadbb67202cb1c"),
         ]:
             end = start + size
             rows = answers[start:end]

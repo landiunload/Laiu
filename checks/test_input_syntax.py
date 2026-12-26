@@ -28,6 +28,17 @@ class InputSyntax(unittest.TestCase):
     def test_browser_grammar(self):
         self.run_matrix()
 
+    def test_optional_dialogue_grammar(self):
+        turns = [line for p in build() for line in (p.a, p.b)]
+        args = ["node", "checks/input_dialogue.mjs"]
+        if BUILT.is_file():
+            args.append("--lean")
+        run = subprocess.run(args, cwd=ROOT, timeout=150, check=True, input=json.dumps(turns),
+                             stdout=subprocess.PIPE, encoding="utf-8")
+        self.assertIn("Дополнительные входы 3656 принято 454 отказов 3202", run.stdout)
+        if BUILT.is_file():
+            self.assertIn("Роли дополнительных реплик совпали с Lean.", run.stdout)
+
     def test_degree_roles_in_python_projection(self):
         forms = [w for w, entry in inventory().items() if entry.get("op") == "долгота"]
         self.assertEqual(len(forms), 12)

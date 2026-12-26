@@ -116,6 +116,49 @@ try {
     assert.equal(await one.count(), 0);
     await page.locator('#syntax button').filter({hasText:'Место'}).click();
     assert.equal(await read(), 'ин там сулила');
+    assert.match(await syntax(), /кто там находится/);
+    assert.equal(await page.isChecked('#dialogue'), false);
+    await input.fill('И тал вэл а эм?');
+    assert.equal(await title(), 'За границей разбора');
+    await page.check('#dialogue');
+    assert.equal(await title(), 'Вопрос');
+    assert.match(await syntax(), /Эксперимент · TALK/);
+    await page.locator('#syntax .nested button').filter({hasText:'Объект'}).click();
+    assert.equal(await read(), 'а');
+    await input.fill('И мит мэра куа  а лэм ну эм?');
+    await page.locator('#syntax button').filter({hasText:'О чём'}).click();
+    assert.equal(await read(), 'лэм ну');
+    await page.locator('#syntax button').filter({hasText:'Кому'}).click();
+    assert.equal(await read(), 'куа  а');
+    await input.fill('И би а эна ли тим а.');
+    assert.equal(await title(), 'Противопоставление');
+    assert.match(await syntax(), /восстановлено подлежащее «и»/);
+    await page.locator('#syntax .nested button').filter({hasText:'Отрицание'}).click();
+    assert.equal(await read(), 'ли');
+    await input.fill('Во ри ти. Пи во эм?');
+    assert.equal(await title(), 'За границей разбора');
+    await one.click();
+    assert.equal(await title(), 'Сообщение и вопрос');
+    assert.match(await syntax(), /Подразумевается «а»/);
+    assert.ok(await fit());
+    await input.fill('Малэ, мо ролу мит то.');
+    assert.equal(await title(), 'За границей разбора');
+    await one.click();
+    assert.equal(await title(), 'Побуждение');
+    await input.fill('Арун, ал мэмиам куа а!');
+    assert.equal(await title(), 'Пожелание');
+    await page.locator('#syntax button').filter({hasText:'Что желают'}).click();
+    assert.equal(await read(), 'ал мэмиам');
+    assert.ok(await fit());
+    await input.fill('И тал вэл эм?');
+    assert.equal(await title(), 'За границей разбора');
+    assert.match(await syntax(), /рамку диалога/);
+    await input.fill('Мон сула.');
+    assert.equal(await title(), 'Группа без контекста');
+    assert.match(await syntax(), /назван владелец/);
+    await input.fill('И тал вэл а эм?');
+    await page.uncheck('#dialogue');
+    assert.equal(await title(), 'За границей разбора');
     await input.fill('эмир мил эмир?');
     assert.equal(await title(), 'Открытый вопрос');
     await page.locator('#syntax button').filter({hasText:'Кого'}).click();
@@ -198,6 +241,19 @@ try {
     assert.deepEqual(errors, []);
     // Simulate absent optional globals, then a broken parser. The dictionary
     // and original offsets must still work without changes to the stock files.
+    await page.evaluate(() => {
+      window.inputDialogue.prepare = () => () => { throw Error(); };
+      document.getElementById('detach').click();
+    });
+    await input.fill('И ри сим.');
+    assert.ok(await page.isHidden('#dialogue'));
+    assert.equal(await title(), 'Сообщение');
+    await page.addInitScript(() => Object.defineProperty(window, 'inputDialogue',
+      {configurable:true, get:() => undefined, set() {}}));
+    await page.reload();
+    assert.ok(await page.isHidden('#dialogue'));
+    await input.fill('И би а.');
+    assert.equal(await title(), 'Сообщение');
     await page.addInitScript(() => {
       for (const key of ['inputTrials', 'inputJoint', 'inputSyntax'])
         Object.defineProperty(window, key, {configurable:true, get:() => undefined, set() {}});

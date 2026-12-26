@@ -83,6 +83,7 @@ input[type=checkbox]{accent-color:var(--teal);width:18px;height:18px;vertical-al
 <script defer src="input_trials.js"></script>
 <script defer src="input_check.js"></script>
 <script defer src="input_syntax.js"></script>
+<script defer src="input_dialogue.js"></script>
 <script defer src="input_page.js"></script>
 </head>
 <body>
@@ -114,6 +115,10 @@ input[type=checkbox]{accent-color:var(--teal);width:18px;height:18px;vertical-al
 <option>эмас а пи?</option>
 <option>и му лу ил бу куа а эм?</option>
 <option>ила мо ки носу.</option>
+<option>и би а эна ли тим а.</option>
+<option>во ри ти. пи во эм?</option>
+<option>и тал вэл а эм?</option>
+<option>и мит мэра куа а лэм ну эм?</option>
 </select></div>
 <textarea id="phrase" rows="3" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" placeholder="Например, и та тэ а ки эт эм?">ии та тэ а ки эм.</textarea>
 <div role="group" id="keys" aria-label="Буквы Laiu и пробел"></div>
@@ -143,9 +148,10 @@ input[type=checkbox]{accent-color:var(--teal);width:18px;height:18px;vertical-al
 <section aria-label="Результаты проверки">
 <div id="syntaxPanel">
 <div class="row"><h2>По фразе</h2><small>Пробный разбор</small></div>
+<label id="dialogueMode" hidden><input type="checkbox" id="dialogue" autocomplete="off"> Подключить экспериментальные разборы диалогов</label>
 <p id="syntaxTitle" role="status"></p>
 <div id="syntax"></div>
-<small>Одна фраза и короткий ответ. Нажмите на роль, чтобы выделить слова. Подсказка об адресате действует до следующей правки или смены режима.</small>
+<small>Нажмите на роль, чтобы выделить слова. Подсказка об адресате действует до следующей правки или смены режима.</small>
 </div>
 <div class="row"><h2 id="resultLabel">По словам</h2><small id="count"></small></div>
 <p id="totals" role="status"></p>

@@ -5,7 +5,7 @@
   const stock = window.LAIU?.words;
   const trials = window.inputTrials;
   const phrase = $('phrase');
-  let check, syntax, backup, fileRequest = 0;
+  let check, syntax, dialogue, backup, fileRequest = 0;
   const node = (tag, text, cls = '') => {
     const n = document.createElement(tag);
     n.textContent = text;
@@ -63,8 +63,10 @@
         part(row, 'Из чего выбрать', words[0], words.at(-1));
       }
       part(row, 'Где', clause.ask);
+      part(row, 'День', clause.day);
       part(row, 'Когда', clause.moment);
-      if (!who?.supplied && !clause.shared) part(row, clause.relative ? 'Кто из названных' : 'Кто или что', who);
+      if (!who?.supplied && !clause.shared && !clause.restored)
+        part(row, clause.relative ? 'Кто из названных' : 'Кто или что', who);
       part(row, 'Чей', holder);
       part(row, 'Побуждение', clause.directive);
       part(row, 'Отрицание', negative);
@@ -76,16 +78,17 @@
       part(row, 'Продолжение', clause.continuing);
       part(row, 'Результат', clause.result);
       part(row, 'Признак', clause.property);
-      if (object) part(row, gap === 'pair' ? 'Кого' : verb.word === 'ри' ? 'Кто или что это' : 'Объект',
+      if (object) part(row, !verb ? 'Что желают' : gap === 'pair' ? 'Кого' : verb.word === 'ри' ? 'Кто или что это' : 'Объект',
         mark || clause.quality || object, object);
       part(row, 'Чей', clause.owner);
       if (clause.link)
         part(row, clause.link.word === 'сии' ? 'Себя' : 'Друг друга', mark || clause.link, clause.link);
-      if (role) {
+      for (const link of [role, clause.extra].filter(Boolean)) {
         const label = {source:'Откуда', goal:'Куда', place:'Где', location:'Где', recipient:'Кому', giver:'От кого',
-          reference:'Ориентир сравнения'};
-        part(row, label[role.kind], role.marker || role.value, role.value);
-        part(row, 'Чей ориентир', role.owner);
+          reference:'Ориентир сравнения', companion:'С кем', topic:'О чём', until:'До какого момента',
+          beside:'Рядом с чем', behind:'За чем'};
+        part(row, label[link.kind], link.marker || link.value, link.value);
+        part(row, 'Чей ориентир', link.owner);
       }
       part(row, 'Темп', clause.pace);
       if (focus) {
@@ -107,7 +110,18 @@
     if (!tokens.length) return;
     try {
       if (!syntax) throw Error();
-      const result = syntax(tokens, single);
+      function read(one) {
+        if (dialogue) {
+          try { return dialogue(tokens,one,$('dialogue').checked); }
+          catch {
+            dialogue = undefined;
+            $('dialogueMode').hidden = true;
+            $('dialogue').checked = false;
+          }
+        }
+        return syntax(tokens,one);
+      }
+      const result = read(single);
       title.dataset.state = result.status;
       function switchMode(label, enabled) {
         const button = node('button', label, 'where');
@@ -131,9 +145,12 @@
       if (result.status !== 'ok') {
         title.textContent = result.status === 'check' ? 'Проверьте форму' : 'За границей разбора';
         box.append(node('p', result.text));
-        if (result.status === 'outside' && syntax(tokens, true).status === 'ok') {
+        if (result.status === 'outside' && read(true).status === 'ok') {
           box.append(node('p', 'Если говорите одному человеку на «ты», укажите это для текущей реплики.'));
           switchMode('Обращаюсь на «ты»', true);
+        } else if (!$('dialogue').checked && !$('dialogueMode').hidden &&
+            tokens.some((t,i) => t.source === 'TALK' || t.word === 'эна' || (t.raw === '.' && i+1 < tokens.length))) {
+          box.append(node('p', 'Для проб TALK, сочетания фраз и союза «эна» можно подключить экспериментальный режим выше.'));
         } else if (result.token) {
           const {start, end} = result.token;
           const spot = node('button', 'Показать место', 'where');
@@ -144,10 +161,19 @@
       }
       const {kind, main, child, complete, answer, courtesy, preface, address} = result;
       title.textContent = {question:answer ? 'Вопрос и ответ' : 'Вопрос', statement:'Сообщение',
+        pair:'Сообщение и вопрос', contrast:'Противопоставление', wish:'Пожелание',
         directive:'Побуждение', open:'Открытый вопрос',
         answer:'Короткий ответ', courtesy:courtesy?.word === 'мали' ? 'Приветствие' : 'Благодарность'}[kind];
+      if (result.trial) {
+        box.append(node('p', 'Эксперимент · ' + result.trial, 'trial'), node('p', result.note));
+      }
+      if (result.polite) {
+        const row = node('div', '', 'roles');
+        part(row, 'Вежливость', result.polite);
+        box.append(row);
+      }
       const noTimes = child && !child.shared && !main.time && !child.time;
-      if (main?.who?.supplied) {
+      if (main?.who?.supplied || child?.who?.supplied) {
         box.append(node('p', 'Вы указали одного собеседника на «ты». Подразумевается «а». В тексте этого слова нет.'));
         switchMode('Убрать подсказку', false);
       }
@@ -164,9 +190,11 @@
       if (main) describe(box, main, noTimes, result.ask, result.gap);
       if (child) {
         const frame = node('div', '', 'nested');
-        const label = child.question || child.ask ? 'Вопрос внутри мысли' : child.relative ? 'Какой человек'
+        const label = kind === 'pair' ? 'Отдельный вопрос' : kind === 'contrast' ? 'Вторая часть'
+          : child.question || child.ask ? 'Вопрос внутри мысли' : child.relative ? 'Какой человек'
           : main.modal ? 'Зависимое действие' : 'Содержание мысли';
         frame.append(node('b', label));
+        if (result.joint) part(frame, 'Союз', result.joint);
         describe(frame, child, noTimes);
         if (complete) frame.append(node('p', 'Считаем реплику законченной. Последнее «эт» опущено.'));
         box.append(frame);
@@ -241,6 +269,10 @@
     check = api.prepare(stock, trials, pud);
     try { syntax = window.inputSyntax?.prepare(stock); }
     catch { syntax = undefined; }
+    try { dialogue = syntax && trials && window.inputDialogue?.prepare(stock,syntax); }
+    catch { dialogue = undefined; }
+    $('dialogueMode').hidden = !dialogue;
+    if (!dialogue) $('dialogue').checked = false;
     $('count').textContent = Object.keys(stock).length + ' форм Атласа';
     $('detach').hidden = !pud;
     render();
@@ -319,6 +351,7 @@
     $('loadState').textContent = 'PUD отключён.';
   };
   $('speech').onchange = render;
+  $('dialogue').onchange = render;
   $('font').onchange = () => { render(); font(); };
   phrase.oninput = () => {
     backup = undefined;

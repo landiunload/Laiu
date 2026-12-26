@@ -2,12 +2,14 @@
 from argparse import ArgumentParser
 from html import escape
 from io import BytesIO
+from math import ceil
 
 from fontTools.pens.svgPathPen import SVGPathPen
 from fontTools.ttLib import TTFont
 import uharfbuzz as hb
 
 from lettering import ROOT, content
+from make_extended_font import AFFRICATES, BASE
 
 LETTERS = "аэиоупбтквсмнрл"
 PRINT, HAND = "BloomNarrow", "FlowNarrow"
@@ -81,8 +83,32 @@ def banner():
     return p.render()
 
 
+def names():
+    sections = (
+        ("Основные звуки Laiu", tuple(BASE), 5),
+        ("Другие гласные", "ɪyɨɯeøœəæɑɔʊ", 4),
+        ("Другие согласные", "dɡzfʃʒɕʑʂʐʈɖθðxɣɸβʔhŋɲjwɹɻɾʁ", 4),
+        ("Слитные согласные", tuple("͡".join(pair) for pair in AFFRICATES), 4),
+    )
+    height = 80 + sum(62 + 150 * ceil(len(sounds) / columns) for _, sounds, columns in sections)
+    p = Plate("Произношение имён · знаки МФА в Bloom Narrow", 720, height)
+    p.label(360, 48, "Имена · МФА в Bloom Narrow", 32, "#153a34")
+    top = 60
+    for heading, sounds, columns in sections:
+        p.label(360, top + 44, heading, 28)
+        top += 62
+        step = 680 // columns
+        for i, sound in enumerate(sounds):
+            x, y = 20 + step // 2 + step * (i % columns), top + 150 * (i // columns)
+            p.items.append(f'<rect x="{x-step//2+5}" y="{y}" width="{step-10}" height="140" rx="12" fill="#ffffff"/>')
+            p.word(x, y+73, sound, 61, PRINT, "#11584b")
+            p.label(x, y+126, f"[{sound}]", 29, "#9d462d")
+        top += 150 * ceil(len(sounds) / columns)
+    return p.render()
+
+
 def output():
-    return {"Азбука.svg": chart(), "Название.svg": banner()}
+    return {"Азбука.svg": chart(), "Название.svg": banner(), "Имена.svg": names()}
 
 
 if __name__ == "__main__":

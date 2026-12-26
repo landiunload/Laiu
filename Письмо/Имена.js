@@ -63,9 +63,10 @@ const notes = {
   "͡": ["дуга аффриката", "Поставь между двумя знаками, которые произносятся одним движением."],
 };
 
+const affricates = "t͡s d͡z t͡ʃ d͡ʒ t͡ɕ d͡ʑ ʈ͡ʂ ɖ͡ʐ";
 const sections = [
   ["Часто нужны в именах", "j w d ɡ z f h x ʃ ʒ θ ð t͡ʃ d͡ʒ t͡s ŋ ɲ ɹ ɾ ʁ y ø ə æ ʔ"],
-  ["Слитные согласные", "t͡s d͡z t͡ʃ d͡ʒ t͡ɕ d͡ʑ ʈ͡ʂ ɖ͡ʐ"],
+  ["Слитные согласные", affricates],
   ["Расширенные гласные", "e æ ɑ ɔ ɪ ʊ ə ɨ y ø œ ɯ"],
   ["Согласные", "p b t d ʈ ɖ c ɟ k ɡ q ɢ ʔ m ɱ n ɳ ɲ ŋ ɴ ʙ r ʀ ⱱ ɾ ɽ ɸ β f v θ ð s z ʃ ʒ ʂ ʐ ç ʝ x ɣ χ ʁ ħ ʕ h ɦ ɬ ɮ ʋ ɹ ɻ j ɰ l ɭ ʎ ʟ w ʍ ɥ ɺ ɕ ʑ ɧ ʜ ʢ ʡ"],
   ["Гласные", "a ɑ ɐ ɒ æ ɶ e ɛ ə ɘ ɚ ɜ ɝ ɞ i ɪ ɨ y ʏ ø œ ɵ o ɔ ɤ ʌ u ʊ ʉ ɯ"],
@@ -81,17 +82,19 @@ const ipa = $("ipa");
 const result = $("result");
 const copy = $("copy");
 const status = $("status");
-const extended = window.laiuExtended;
-const extendedGlyphs = new Set([...(extended?.glyphs ?? ""), ...(extended?.joined ?? [])]);
-let extendedReady = false;
+// Общие знаки Bloom и Mono. Латинскую g и знак МФА ɡ сохраняем как ввёл читатель.
+const studioGlyphs = new Set([
+  ..."aɛioupbtkvsmnrldgɡzfʃʒŋjwɹɲɕʑyøʁɑθðʂʐʈɖɻʔhxɣɸβɾeæɔœɪʊəɨɯ",
+  ...affricates.split(" ").flatMap(pair => [pair, pair.replace("͡", "͜")]),
+]);
 
 function showExtended(phones) {
   const preview = $("extended-preview");
   const clusters = phones.match(/\P{M}\p{M}*[͜͡]\P{M}\p{M}*|\P{M}\p{M}*|\p{M}+/gu) ?? [];
-  preview.hidden = !extendedReady || !result.value || !clusters.some(cluster => extendedGlyphs.has(cluster));
+  preview.hidden = !result.value || !clusters.some(cluster => studioGlyphs.has(cluster));
   if (preview.hidden) return;
   $("extended-result").replaceChildren(...clusters.map(cluster => {
-    if (!extendedGlyphs.has(cluster)) return document.createTextNode(cluster);
+    if (!studioGlyphs.has(cluster)) return document.createTextNode(cluster);
     const letter = document.createElement("span");
     letter.className = "extended-letter";
     letter.textContent = cluster;
@@ -174,11 +177,10 @@ copy.addEventListener("click", async () => {
 });
 refreshResult();
 renderSounds();
-if (extended && "FontFace" in window) {
-  const font = new FontFace("Laiu Extended", `url(data:font/ttf;base64,${extended.font})`);
+if (window.laiuExtended?.font && "FontFace" in window) {
+  const font = new FontFace("Laiu Extended", `url(data:font/ttf;base64,${window.laiuExtended.font})`);
   font.load().then(ready => {
     document.fonts.add(ready);
-    extendedReady = true;
-    refreshResult();
+    $("ipaFace").querySelector('[value="extended"]').disabled = false;
   }).catch(() => {});
 }

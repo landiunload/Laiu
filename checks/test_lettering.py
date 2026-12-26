@@ -2,6 +2,7 @@
 import base64
 import re
 import unittest
+from xml.etree import ElementTree
 
 import uharfbuzz as hb
 
@@ -15,6 +16,17 @@ import trial_lexicon
 
 
 class Lettering(unittest.TestCase):
+    def test_ipa_chart(self):
+        svg = ElementTree.fromstring(output()["Имена.svg"])
+        ns = "{http://www.w3.org/2000/svg}"
+        expected = {*BASE, *EXTENDED, *("͡".join(pair) for pair in AFFRICATES)}
+        samples = svg.findall(ns + "g")
+        self.assertCountEqual([g.findtext(ns + "title") for g in samples], expected)
+        captions = [t.text for t in svg.findall(ns + "text") if t.text.startswith("[")]
+        self.assertEqual(captions, [f"[{g.findtext(ns + 'title')}]" for g in samples])
+        outlines = [g.find(ns + "path").get("d") for g in samples]
+        self.assertEqual(len(set(outlines)), 63)
+
     def test_examples_are_current(self):
         for name, svg in output().items():
             self.assertEqual((lettering.ROOT / "Письмо" / name).read_text(encoding="utf-8"), svg)

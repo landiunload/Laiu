@@ -187,6 +187,7 @@ try {
     };
     await page.goto(home);
     await page.evaluate(() => document.fonts.ready);
+    assert.match(await page.innerText('header'),/Studio 1\.331/);
     await checkFaces(page,'section > div:nth-child(2) span',5);
     await expression(page, open);
     await retelling(page,open);
@@ -312,11 +313,23 @@ try {
     await names.selectOption('#ipaFace', 'mono');
     await assertWriting(names, '#extended-result .extended-letter','MonoNarrow',1);
     assert.match(await names.inputValue('#result'), /t͡ʃ/);
+    await names.click('#ipaChart summary');
+    await names.locator('#ipaChart img').evaluate(img=>img.decode());
+    assert(await names.locator('#ipaChart img').evaluate(img=>
+      img.naturalWidth===720 && img.width>0 && img.getBoundingClientRect().right<=innerWidth));
+    assert.match(await names.inputValue('#result'), /t͡ʃ/);
     await names.close();
     await open('Атлас/index.html');
     await page.waitForSelector('#scale:not(:empty)');
+    await page.selectOption('#font','Compact');
+    await page.reload();
+    assert.equal(await page.inputValue('#font'),'Compact');
     await page.fill('#find','би');
     await page.press('#find','Enter');
+    assert.match(await page.textContent('#inspector .head'), /слышать|hear/i);
+    await page.click('#useBloom');
+    assert.equal(await page.inputValue('#font'),'BloomNarrow');
+    assert(await page.isHidden('#useBloom'));
     assert.match(await page.textContent('#inspector .head'), /слышать|hear/i);
     await open('Словарь.html');
     await page.fill('#query','вэну');

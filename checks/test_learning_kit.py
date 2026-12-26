@@ -33,7 +33,9 @@ class LearningKit(unittest.TestCase):
                          {"Звучание/" + name for name in kit.SOUNDS})
         self.assertEqual({name for name in self.files if name.endswith(".html")},
                          set(kit.PAGES) | {"index.html", "Письмо/Имена.html", "Звучание/Ведущему.html"})
-        self.assertEqual(len(self.files), 75)
+        self.assertEqual(len(self.files), 76)
+        self.assertIn("Письмо/Имена.svg", self.files)
+        self.assertIn("Studio 1.331", self.files["index.html"].decode())
         self.assertEqual(self.files["Пересказ.html"], kit.pud_handout.render(kit.pud_handout.current()).encode())
         for font in kit.lettering.FACES:
             path = "Письмо/" + kit.lettering.filename(font)
@@ -82,7 +84,7 @@ class LearningKit(unittest.TestCase):
     def test_local_links_and_credits(self):
         for name in ("Атлас/data.js", "Письмо/LaiuHand.ttf", kit.CREDIT, "Письмо/Имена.html", "Справочник.html",
                      "Письмо/expr-gallery.js", "Звучание/expr-length.js", "Звучание/expr-roles.js",
-                     "Звучание/Ведущему.html",
+                     "Звучание/Ведущему.html", "Письмо/Имена.svg",
                      "Письмо/Чтение.html", "Письмо/reading_trial.js",
                      "Письмо/short_seams.js", "Письмо/input_short.js", "Письмо/input_roles.js",
                      "Письмо/input_numbers.js", "Письмо/input_links.js", "Письмо/input_relations.js",

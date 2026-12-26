@@ -27,7 +27,7 @@ STATIC = {
     "Атлас": "index.html atlas.css network.css app.js data.js graph.js layout.js network.js render.js",
     "Письмо": ("Проверка.html input_trials.js short_seams.js input_check.js input_short.js input_syntax.js input_dialogue.js "
                "input_roles.js input_numbers.js input_links.js input_relations.js input_restrict.js input_feelings.js "
-               "input_page.js Имена.html Имена.js Расширение.js Laiu.ttf LaiuHand.ttf Чтение.html reading_trial.js "
+               "input_page.js Имена.html Имена.js Имена.svg Расширение.js Laiu.ttf LaiuHand.ttf Чтение.html reading_trial.js "
                "LaiuCompact.ttf LaiuExtended.ttf Мысль.html expr-gallery.js expr-reader.js expr-board.js "
                + " ".join(map(lettering.filename, lettering.FACES))),
     "Звучание": "Проба.html recording.js Выразительность.html expr-listening.js",
@@ -86,7 +86,7 @@ a:hover,a:focus-visible{{outline:3px solid #b65828;outline-offset:2px}}
 strong{{display:block;font-size:1.2rem}}
 footer{{border-top:1px solid #8da49b;margin-top:1.2rem}}
 </style></head>
-<body><header><b>Laiu</b>Учебная проба</header>
+<body><header><b>Laiu</b><span>Учебная проба · Studio 1.331</span></header>
 <main><h1>Кто идёт?</h1>
 <p>Прочти обе фразы вслух. Во второй продли первый звук на одну долю.
 Найди в письме Laiu дугу над первым знаком.</p>

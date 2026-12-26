@@ -6,6 +6,9 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' file:; font-src 'self' file:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <title>Проверка фразы · Laiu</title>
 <style>
+@font-face{font-family:BloomNarrow;src:url("LaiuBloomNarrow-Regular.ttf");unicode-range:U+0410-044F}
+@font-face{font-family:FlowNarrow;src:url("LaiuFlowNarrow-Regular.ttf");unicode-range:U+0410-044F}
+@font-face{font-family:MonoNarrow;src:url("LaiuMonoNarrow-Regular.ttf");unicode-range:U+0410-044F}
 @font-face{font-family:Hand;src:url("LaiuHand.ttf")}
 @font-face{font-family:Compact;src:url("LaiuCompact.ttf")}
 @font-face{font-family:Script;src:url("Laiu.ttf")}
@@ -35,6 +38,8 @@ button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible,su
 textarea{display:block;resize:vertical;margin:14px 0 12px;width:100%;padding:12px 14px;min-height:116px;font-size:1.22rem;line-height:1.45}
 #keys{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:5px}
 #keys button{font-size:1.04rem;padding:4px 0}
+#keys .glyph{font-size:26px;line-height:1.25}
+#keys .glyph::after{content:attr(aria-label);display:block;font:13px/1.2 system-ui,sans-serif;color:#45605d}
 #keys button:nth-child(16){grid-column:span 2;font-size:.9rem}
 #keys button:nth-child(-n+5){background:#e5f1e8}
 #keys button:hover{background:#c9e5da}
@@ -43,8 +48,9 @@ textarea{display:block;resize:vertical;margin:14px 0 12px;width:100%;padding:12p
 #copy:hover{background:#075449}
 #status,#loadState,#fontState{display:block;overflow-wrap:anywhere}
 .page{margin:14px 0;padding:14px 16px;background:#edf3eb;border-radius:12px}
-#writing{display:block;margin:10px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65;min-height:56px;color:#0b554a}
-#writing .glyph{font-family:Hand;font-size:36px;font-weight:400;font-variant-ligatures:common-ligatures}
+#writing{display:block;margin:10px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;overflow-x:auto;line-height:1.65;min-height:56px;color:#0b554a}
+.glyph{font-family:var(--writing-font,BloomNarrow),system-ui,sans-serif;font-weight:400;font-variant-ligatures:common-ligatures contextual;letter-spacing:normal}
+#writing .glyph{font-size:36px;white-space:nowrap;overflow-wrap:normal}
 details{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
 summary{cursor:pointer;color:var(--teal);font-weight:550}
 details p,details label{display:block;font-size:.9rem;margin:10px 0}
@@ -130,7 +136,14 @@ input[type=checkbox]{accent-color:var(--teal);width:18px;height:18px;vertical-al
 <small role="status" id="status"></small>
 <div class="page">
 <div class="row"><label for="font">Начертание</label>
-<select id="font"><option value="Hand">Рукописное</option><option value="Compact">Со связками</option><option value="Script">Печатное</option></select></div>
+<select id="font">
+<option value="BloomNarrow">BloomNarrow</option>
+<option value="FlowNarrow">FlowNarrow</option>
+<option value="MonoNarrow">MonoNarrow</option>
+<option value="Hand">Hand · ранее</option>
+<option value="Compact">Compact · связки</option>
+<option value="Script">Script · эскиз</option>
+</select></div>
 <output for="phrase" id="writing" aria-live="off"></output>
 <small id="fontState"></small>
 </div>

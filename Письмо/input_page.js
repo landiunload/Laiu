@@ -247,7 +247,6 @@
       else samples++;
       beats += (t.word.match(/[аиоуэ]/gu) || []).length;
       const span = node('span', t.raw, 'glyph');
-      span.style.fontFamily = $('font').value;
       preview.append(text.slice(end, t.start), span);
       end = t.end;
     }
@@ -279,6 +278,7 @@
   }
   async function font() {
     const name = $('font').value;
+    document.documentElement.style.setProperty('--writing-font', name);
     $('fontState').textContent = '';
     try {
       if (!(await document.fonts.load('36px ' + name, 'киив')).length) throw Error();
@@ -319,6 +319,10 @@
   }
   for (const key of api.alphabet + ' ‹›?') {
     const button = node('button', key === ' ' ? 'Пробел' : key);
+    if (api.alphabet.includes(key)) {
+      button.className = 'glyph';
+      button.setAttribute('aria-label', key);
+    }
     button.onclick = () => {
       phrase.setRangeText(key, phrase.selectionStart, phrase.selectionEnd, 'end');
       phrase.focus();
@@ -352,7 +356,7 @@
   };
   $('speech').onchange = render;
   $('dialogue').onchange = render;
-  $('font').onchange = () => { render(); font(); };
+  $('font').onchange = font;
   phrase.oninput = () => {
     backup = undefined;
     $('restore').hidden = true;

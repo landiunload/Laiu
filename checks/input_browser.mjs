@@ -188,18 +188,52 @@ try {
     await input.fill('а тал вэл и, малэ.');
     assert.equal(await title(), 'За границей разбора');
     assert.equal(await one.count(), 0);
-    for (const font of ['Hand', 'Compact', 'Script']) {
-      await page.selectOption('#font', font);
+    const client = await page.context().newCDPSession(page);
+    await client.send('DOM.enable');
+    await client.send('CSS.enable');
+    const {root} = await client.send('DOM.getDocument');
+    async function actualFonts(selector) {
+      const {nodeId} = await client.send('DOM.querySelector', {nodeId:root.nodeId, selector});
+      return (await client.send('CSS.getPlatformFontsForNode', {nodeId})).fonts;
+    }
+    assert.equal(await page.inputValue('#font'), 'BloomNarrow');
+    assert.deepEqual(await page.locator('#font option').allTextContents(), [
+      'BloomNarrow', 'FlowNarrow', 'MonoNarrow', 'Hand · ранее', 'Compact · связки', 'Script · эскиз',
+    ]);
+    const quote = '‹Dáňa [daːna]› «киив [θɛʃ]»';
+    for (const font of ['BloomNarrow', 'FlowNarrow', 'MonoNarrow', 'Hand', 'Compact', 'Script']) {
+      const sample = 'киив ' + quote;
+      await input.fill(sample);
+      if (font !== 'BloomNarrow') await page.selectOption('#font', font);
       assert.ok(await page.evaluate(async font => {
         await document.fonts.ready;
         return [...document.fonts].some(f => f.family === font && f.status === 'loaded');
       }, font));
+      assert.equal(await page.textContent('#fontState'), '');
+      assert.equal(await page.textContent('#writing'), sample);
+      assert.equal(await input.inputValue(), sample);
+      assert.deepEqual(await page.locator('#writing .glyph').allTextContents(), ['киив']);
+      assert.equal(await page.locator('#keys .glyph').count(), 15);
+      for (const selector of ['#writing .glyph', '#keys .glyph']) {
+        const fonts = (await actualFonts(selector)).filter(f => f.isCustomFont);
+        assert.deepEqual(fonts.map(f => f.postScriptName), ['Laiu' + font + '-Regular']);
+        assert.equal(fonts[0].glyphCount, selector.startsWith('#keys') ? 1 : 3);
+      }
+      assert.ok(await page.locator('#keys .glyph').evaluateAll(keys => keys.every(key =>
+        key.getAttribute('aria-label') === key.textContent && key.scrollWidth <= key.clientWidth)));
+      assert.equal(await page.locator('#writing .glyph').evaluate(el => getComputedStyle(el).letterSpacing), 'normal');
+      await input.fill(quote);
+      const plain = await actualFonts('#writing');
+      assert.ok(plain.length && plain.every(f => !f.isCustomFont));
+      assert.ok(await fit());
       for (let n=0; n<words.length; n+=240) {
         const batch = words.slice(n,n+240);
         const text = batch.join(' ');
         await input.fill(text);
         assert.equal(await page.textContent('#writing'), text);
         assert.equal(await page.locator('#writing .glyph').count(), batch.length);
+        assert.ok(await page.locator('#writing .glyph').evaluateAll(els =>
+          els.every(el => el.getClientRects().length === 1)));
         await page.click('#copy');
         assert.equal(await page.evaluate(() => window.copied), text);
       }
@@ -288,7 +322,7 @@ try {
     assert.deepEqual(errors, []);
     await page.close();
   }
-  console.log('Без сети, 1180 и 360 px, три шрифта, 830 форм, роли, выделение и копирование через заглушку, отказы, TSV и отсутствие модулей.');
+  console.log('Без сети, 1180 и 360 px, шесть шрифтов, клавиатура, вставки, 830 форм, роли, выделение и копирование через заглушку, отказы, TSV и отсутствие модулей.');
 } finally {
   await browser.close();
 }

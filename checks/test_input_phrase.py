@@ -22,19 +22,27 @@ class Input(unittest.TestCase):
 
     def test_recover_canonical_forms(self):
         words = inventory()
-        for font_name in ("Laiu", "LaiuHand", "LaiuCompact"):
+        for font_name in ("Laiu", "LaiuHand", "LaiuCompact", "LaiuBloomNarrow-Regular",
+                          "LaiuFlowNarrow-Regular", "LaiuMonoNarrow-Regular"):
             path = ROOT / "Письмо" / (font_name + ".ttf")
             font = hb.Font(hb.Face(path.read_bytes()))
             # Infer only letters, repeat marks and the five documented ties.
-            units = [c*n for c in ALPHABET for n in range(1, 4)]
+            units = [("", c*n, "") for c in ALPHABET for n in range(1, 4)]
+            if font_name == "LaiuFlowNarrow-Regular":
+                # Surround the unit with unlike letters to probe all four positions.
+                for _, unit, _ in units.copy():
+                    edge = "а" if unit[0] == "и" else "и"
+                    units.extend([(edge, unit, ""), ("", unit, edge), (edge, unit, edge)])
             if font_name == "LaiuCompact":
-                units.extend(JOINED_PAIRS)
+                units.extend(("", pair, "") for pair in JOINED_PAIRS)
             inverse = {}
             with TTFont(path) as tt:
                 drawings = set()
                 glyph_set = tt.getGlyphSet()
-                for unit in units:
-                    glyph, = shape(font, unit)
+                for left, unit, right in units:
+                    codes = shape(font, left + unit + right)
+                    self.assertEqual(len(codes), 1 + len(left) + len(right))
+                    glyph = codes[len(left)]
                     self.assertNotEqual(glyph, 0)
                     self.assertNotIn(glyph, inverse)
                     inverse[glyph] = unit

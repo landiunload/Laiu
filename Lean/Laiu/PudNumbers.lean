@@ -125,7 +125,7 @@ def extract (s : String) : Except String (List Reading) := do
    28th — NOUN, а в No. 1 у единицы стоит NumType=Card. -/
 
 private inductive Annotation where
-  | ordinary | ordinal (n : Nat) | multiple | named (label : String)
+  | ordinary | ordinal (n : Nat) | multiple | named (label : String) | firstInName
   deriving BEq, Inhabited
 
 private structure Token where
@@ -154,11 +154,12 @@ private def tokens (block : String) : Except String (Array Token) := do
   let mut priorName := none
   for line in block.splitOn "\n" do
     if line.startsWith "#" || line.isEmpty then continue
-    let [id, form, lemma, pos, _, feats, head, rel, _, _] := line.splitOn "\t"
+    let [id, form, lemma, pos, xpos, feats, head, rel, _, _] := line.splitOn "\t"
       | throw "повреждённая строка CoNLL-U"
     if !id.isNat then continue  -- пропускаем диапазоны слов и пустые узлы UD
     let numeric := pos == "NUM" || feats.contains "NumType=" || form.any Char.isDigit
     let mut tag ← annotated lemma.toLower feats
+    if tag == .ordinal 1 && xpos == "NNP" && form == "First" then tag := .firstInName
     if let some (position,name) := priorName then
       if head == position && rel == "flat" && form.isNat && tag == .ordinary then
         tag := .named name
@@ -201,6 +202,15 @@ private def scaled (s : String) (factor : Nat) : Option Nat := do
 private def yearNumber (s : String) : Bool :=
   s.length == 4 && s.isNat && !s.startsWith "0"
 
+-- In both expressions "First" is part of an established name or title.
+-- Validate the corresponding external label independently of the numbers.
+private def titleAt (ts : Array Token) (i : Nat) : Option String := do
+  guard (ts[i]?.map (·.annotation) == some .firstInName)
+  match (← ts[i+1]?).lemma with
+  | "nations" => some "‹First Nations›"
+  | "lady" => some "‹First Lady›"
+  | _ => none
+
 -- Check both sides of the interval. A lone "for 3000" is not a date.
 private def inYearPair (ts : Array Token) (i : Nat) : Bool :=
   let word := fun j => (ts.getD j default).lemma
@@ -236,6 +246,9 @@ private def english (ts : Array Token) : Except String (List Reading) := do
     if t.annotation == .multiple then
       readings := readings.push (⟨.multiples, scale t.lemma, false⟩ : Reading)
       continue
+    if t.annotation == .firstInName then
+      if (titleAt ts i).isSome then continue
+      throw "неподдержанное имя с First"
     if let .ordinal rank := t.annotation then
       -- "third-party" is lexical. "third" on its own still requires a rank.
       if t.lemma == "third" && next == "-" && word (i+2) == "party" then continue
@@ -269,6 +282,9 @@ private def english (ts : Array Token) : Except String (List Reading) := do
       else if next == "minute" then .minutes
       else if next == "bc" then .bc
       else if next == "ad" then .ad
+      else if before == "at" && prev == "just" && next == "," &&
+        ["she","he","i"].contains (word (i+2)) && word (i+3) == "be" && n < 130 then .years
+      else if yearNumber t.lemma && next == "presidential" && word (i+2) == "election" then .year
       else if inYearPair ts i then .year
       else if ["in","until","by"].contains prev && n >= 1000 && n < 10000 then .year
       else .count
@@ -290,6 +306,7 @@ private structure Row where
   position : Nat
   sentId : String
   readings : List Reading
+  text : String := ""
 
 private def rows (tsv : String) : Except String (Array Row) := do
   let "position\tsent_id\tform" :: lines := tsv.crlfToLf.trimAsciiEnd.toString.splitOn "\n"
@@ -304,7 +321,7 @@ private def rows (tsv : String) : Except String (Array Row) := do
       throw s!"нарушен порядок, повтор ID или пустое поле в позиции {pos}"
     seen := seen.insert id
     let readings ← (extract text).mapError fun e => s!"{pos} {id} — {e}"
-    result := result.push (⟨pos, id, readings⟩ : Row)
+    result := result.push (⟨pos, id, readings, text⟩ : Row)
   return result
 
 private def compareSource (data : Array Row) (conllu : String) : Except String Unit := do
@@ -315,7 +332,11 @@ private def compareSource (data : Array Row) (conllu : String) : Except String U
     let some block := blocks[row.position - 1]? | throw s!"нет позиции {label}"
     if !(block.splitOn "\n").contains ("# sent_id = " ++ row.sentId) then
       throw s!"позиция не совпадает с en_pud {label}"
-    let expected ← ((tokens block).bind english).mapError fun e => s!"{label} — {e}"
+    let ts ← (tokens block).mapError fun e => s!"{label} — {e}"
+    for i in [0:ts.size] do
+      if let some title := titleAt ts i then
+        unless row.text.contains title do throw s!"{label} — утрачено именование {title}"
+    let expected ← (english ts).mapError fun e => s!"{label} — {e}"
     unless agree row.readings expected do
       throw s!"{label} — Laiu {repr row.readings}, en_pud {repr expected}"
 
@@ -333,10 +354,12 @@ private def current (data : Array Row) (tsv : String) : Except String (Array Row
     let some line := lines.find? (·.startsWith (row.sentId ++ "\t"))
       | throw s!"не уточнена валюта в {row.sentId}"
     let [_, _, text] := line.splitOn "\t" | throw "поля повторной проверки"
+    unless text == row.text.replace "‹USD›" "‹Dollar›" do
+      throw s!"при замене валюты изменился текст {row.sentId}"
     let readings ← extract text
     let neutral := row.readings.map fun r => if r.role == .usd then {r with role := .dollar} else r
     unless readings == neutral do throw s!"нужна только замена USD на Dollar в {row.sentId}"
-    return {row with readings}
+    return {row with readings, text}
 
 -- A revised utterance must still convey every numeric role of the corrected
 -- rendering, including approximation, units and order within one role.
@@ -380,9 +403,9 @@ run_cmd
     logInfo m!"PUD · Laiu, {n} чисел в {nonempty.size} из {data.size} строк. Для сверки задайте LAIU_PUD_ROOT."
 
 -- Независимые примеры и контрпримеры вне переводов.
-#guard (checkRevisions #[⟨1, "x", [⟨.count, 2, false⟩]⟩]
+#guard (checkRevisions #[⟨1, "x", [⟨.count, 2, false⟩], "кити ир."⟩]
   "sent_id\toriginal\tform\nx\tdigest\tкити ир.").toOption == some 1
-#guard (checkRevisions #[⟨1, "x", [⟨.count, 2, false⟩]⟩]
+#guard (checkRevisions #[⟨1, "x", [⟨.count, 2, false⟩], "кити ир."⟩]
   "sent_id\toriginal\tform\nx\tdigest\tит кити ир.").toOption == none
 #guard (extract "лэпо ит катими кати тумо си топу.").toOption ==
   some [⟨.bc, 101, true⟩]
@@ -397,15 +420,22 @@ run_cmd
 #guard (english #[⟨"$", false, .ordinary⟩, ⟨"7", true, .ordinary⟩, ⟨"billion", true, .ordinary⟩]).toOption ==
   some [⟨.dollar, 7000000000, false⟩]
 #guard !agree [⟨.usd, 100, false⟩] [⟨.dollar, 100, false⟩]
-#guard (current #[⟨1, "x", [⟨.usd, 2, false⟩]⟩]
+#guard (current #[⟨1, "x", [⟨.usd, 2, false⟩], "кити ‹USD›."⟩]
   "sent_id\toriginal\tform\nx\tdigest\tкити ‹USD›.").toOption.isNone
-#guard (current #[⟨1, "x", [⟨.usd, 2, false⟩]⟩]
+#guard (current #[⟨1, "x", [⟨.usd, 2, false⟩], "кити ‹USD›."⟩]
   "sent_id\toriginal\tform\nx\tdigest\tкоти ‹Dollar›.").toOption.isNone
-#guard (current #[⟨1, "x", [⟨.usd, 2, false⟩]⟩]
+#guard (current #[⟨1, "x", [⟨.usd, 2, false⟩], "кити ‹USD›."⟩]
   "sent_id\toriginal\tform\nx\tdigest\tкити ‹Dollar›.").toOption.isSome
 #guard (extract "бо китим ‹Dollar›. ли ни уки ир. бо уки ир.").toOption ==
   some [⟨.aboveDollar,20,false⟩, ⟨.minimumCount,6,false⟩, ⟨.aboveCount,6,false⟩]
 #guard !agree [⟨.minimumCount,6,false⟩] [⟨.aboveCount,6,false⟩]
+#guard (english #[⟨"first",true,.ordinal 1⟩, ⟨"appearance",false,.ordinary⟩]).toOption ==
+  some [⟨.rank,1,false⟩]
+#guard (english #[⟨"first",true,.ordinal 1⟩, ⟨"lady",false,.ordinary⟩]).toOption ==
+  some [⟨.rank,1,false⟩]
+#guard (english #[⟨"first",true,.firstInName⟩, ⟨"lady",false,.ordinary⟩]).toOption == some []
+#guard (english #[⟨"at",false,.ordinary⟩, ⟨"just",false,.ordinary⟩, ⟨"20",true,.ordinary⟩,
+  ⟨"minute",false,.ordinary⟩]).toOption == some [⟨.minutes,20,false⟩]
 #guard (english #[⟨"between",false,.ordinary⟩, ⟨"1997",true,.ordinary⟩, ⟨"and",false,.ordinary⟩, ⟨"2001",true,.ordinary⟩]).toOption ==
   some [⟨.year,1997,false⟩, ⟨.year,2001,false⟩]
 #guard (english #[⟨"for",false,.ordinary⟩, ⟨"3000",true,.ordinary⟩]).toOption == some [⟨.count,3000,false⟩]

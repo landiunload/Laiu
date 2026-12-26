@@ -22,23 +22,29 @@ def glossary_text(cards):
     return "".join(f"{word}\t{gloss}\n" for word, gloss in meanings(cards).items())
 
 
-def data(cards):
+def data(cards, *, hints=None):
     items = sorted(cards, key=lambda c: c.digest)
     if not items or len(set(c.digest[:16] for c in items)) != len(items):
         raise ValueError("Нужны разные карточки")
-    return {"items": [[c.digest[:16], c.form] for c in items], "words": meanings(items)}
+    words = meanings(items) if hints is None else hints
+    if set(words) != {w for c in items for w in c.words} or not all(words.values()):
+        raise ValueError("Подсказки должны соответствовать словам в выдаче")
+    return {"items": [[c.digest[:16], c.form] for c in items], "words": words}
 
 
 def current():
     return [c for c, *_ in pud.latest_reviews(pud.build())]
 
 
-def render(cards):
+def render(cards, *, hints=None):
     template = Path(__file__).with_suffix(".html").read_text(encoding="utf-8-sig")
     slots = {
         "FONTS": lettering.css(), "FACES": lettering.selector(),
         "GUIDE": escape(GUIDE),
-        "DATA": json.dumps(data(cards), ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c"),
+        "TITLE": "Своими словами" if hints is None else "Короткие реплики",
+        "NAME": "answers" if hints is None else "usage",
+        "CREDIT": "Материал адаптирован из" if hints is None else "Часть подсказок опирается на перевод слов из",
+        "DATA": json.dumps(data(cards, hints=hints), ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c"),
     }
     if set(re.findall(r"@@([A-Z]+)@@", template)) != slots.keys():
         raise ValueError("Изменились поля выдачи")

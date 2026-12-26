@@ -62,6 +62,24 @@ async function retelling(page, open) {
   assert.equal(await page.inputValue('#answer'),'Новая трактовка.');
   await page.click('#prev');
   assert.equal(await page.inputValue('#answer'),'Первая строка и вторая.');
+  await open('Реплики.html');
+  await checkFaces(page,'#sample button');
+  assert.equal(await page.locator('#group option').count(),24);
+  await restore(buffer,'Файл не применён');
+  assert.ok(await page.isDisabled('#save'));
+  await page.selectOption('#group','23');
+  assert.equal(await page.textContent('#count'),'Готово 0 из 2');
+  await page.click('#next');
+  assert.equal(await page.textContent('#step'),'Сообщение 117');
+  assert.ok(await page.isDisabled('#next'));
+  await page.fill('#answer','Нужен контекст.');
+  const [trial] = await Promise.all([page.waitForEvent('download'),page.click('#save')]);
+  assert.equal(trial.suggestedFilename(),'Laiu-usage-1.tsv');
+  await page.reload();
+  await restore(readFileSync(await trial.path()),'Прочитано ответов из файла — 1');
+  await page.selectOption('#group','23');
+  await page.click('#next');
+  assert.equal(await page.inputValue('#answer'),'Нужен контекст.');
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
 }
 
@@ -291,6 +309,7 @@ try {
     await open('Словарь.html');
     await page.fill('#query','вэну');
     await checkFaces(page,'#detail .native',4);
+    await checkFaces(page,'#detail .sentence');
     assert.match(await page.innerText('#detail'), /PUD · снято/);
     await open('Звучание/Проба.html');
     await page.waitForSelector('#start:enabled');

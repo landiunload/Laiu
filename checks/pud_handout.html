@@ -2,7 +2,7 @@
 <html lang="ru">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Свои слова · Laiu</title>
+<title>@@TITLE@@ · Laiu</title>
 <style>
 @@FONTS@@
 :root{color:#193d36;background:#faf7ee;font:17px/1.53 system-ui,sans-serif;--line:#cbd6cb;--ink:#155747}
@@ -40,7 +40,7 @@ input[type=file]{font-size:.85rem;width:100%}
 </style>
 <header>
 <p>Laiu · Письменная проба</p>
-<h1>Своими словами</h1>
+<h1>@@TITLE@@</h1>
 <div>Прочитай сообщение и перескажи его по-русски. Если связь непонятна, отметь, какую часть пришлось бы переспросить. Начни с пяти сообщений.</div>
 </header>
 <main>
@@ -72,7 +72,7 @@ input[type=file]{font-size:.85rem;width:100%}
 <input id="file" type="file" accept=".tsv,text/tab-separated-values"></label></p>
 </details>
 <p>Вишно · Laiu. Экспериментальные переводы и значения слов могут требовать уточнения.
-Материал адаптирован из <a target="_blank" rel="noopener noreferrer" href="https://github.com/UniversalDependencies/UD_English-PUD/blob/b476442618b0bd52c973bbc0235205397f765f03/en_pud-ud-test.conllu">Google · UD English PUD r2.19</a>
+@@CREDIT@@ <a target="_blank" rel="noopener noreferrer" href="https://github.com/UniversalDependencies/UD_English-PUD/blob/b476442618b0bd52c973bbc0235205397f765f03/en_pud-ud-test.conllu">Google · UD English PUD r2.19</a>
 по <a target="_blank" rel="noopener noreferrer" href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</a>. Изменены язык, формулировки и разбиение. Открывай источник после пересказа.</p>
 </footer>
 </main>
@@ -145,7 +145,7 @@ $('save').onclick = () => {
   }
   const link = document.createElement('a');
   link.href = URL.createObjectURL(new Blob(['\ufeff',lines.join('\n'),'\n'],{type:'text/tab-separated-values;charset=utf-8'}));
-  link.download = 'Laiu-answers-'+live.size+'.tsv';
+  link.download = 'Laiu-@@NAME@@-'+live.size+'.tsv';
   link.click();
   setTimeout(()=>URL.revokeObjectURL(link.href),30000);
   $('notice').textContent = 'Проверь загрузку перед закрытием. В файле ответы записаны по одной строке.';

@@ -33,7 +33,7 @@ class LearningKit(unittest.TestCase):
                          {"Звучание/" + name for name in kit.SOUNDS})
         self.assertEqual({name for name in self.files if name.endswith(".html")},
                          set(kit.PAGES) | {"index.html", "Письмо/Имена.html", "Звучание/Ведущему.html"})
-        self.assertEqual(len(self.files), 73)
+        self.assertEqual(len(self.files), 74)
         self.assertEqual(self.files["Пересказ.html"], kit.pud_handout.render(kit.pud_handout.current()).encode())
         for font in kit.lettering.FACES:
             path = "Письмо/" + kit.lettering.filename(font)
@@ -43,6 +43,22 @@ class LearningKit(unittest.TestCase):
         self.assertEqual(self.files["Справочник.html"], kit.grammar_reference.render(kit=True).encode())
         for marker in (kit.LICENSE, kit.ORIGINAL, "Google", "CC BY-SA 3.0", "Вишно", "eSpeak NG"):
             self.assertIn(marker, self.files[kit.CREDIT].decode())
+
+    def test_short_trial_keeps_only_the_prompt(self):
+        page = self.files["Реплики.html"].decode()
+        data = json.loads(page.split('<script id="data" type="application/json">', 1)[1].split('</script>', 1)[0])
+        self.assertEqual(set(data), {"words", "items"})
+        use = kit.trial_usage
+        entries = kit.trial_lexicon.build()["entries"]
+        stock = use.pud.inventory()
+        cards = [c for _, _, c, *_ in use.read_usage(entries, stock) if c]
+        self.assertEqual(data["items"], [[c.digest[:16], c.form] for c in sorted(cards, key=lambda c: c.digest)])
+        self.assertEqual(data["words"], use.hints(cards, entries, stock))
+        self.assertIn("устало", data["words"]["вэну"])
+        self.assertNotIn("возраст", data["words"]["вэну"])
+        for _, _, _, reading, _, _ in use.pud.read(use.BACK, use.pud.BACK_HEADER):
+            self.assertNotIn(reading, page)
+        self.assertNotIn("Потеря смысла", page)
 
     def test_every_example_has_its_own_offline_address(self):
         page = kit.References()
@@ -75,6 +91,8 @@ class LearningKit(unittest.TestCase):
         for name, old, new in (("Словарь.html", kit.LICENSE, ""),
                                ("Пересказ.html", kit.LICENSE, ""),
                                ("Пересказ.html", kit.ORIGINAL, ""),
+                               ("Реплики.html", kit.LICENSE, ""),
+                               ("Реплики.html", kit.ORIGINAL, ""),
                                ("index.html", "Тетрадь.html", "Словарь.html"),
                                ("Атлас/index.html", "app.js", "https://example.org/app.js")):
             with self.subTest(name=name), self.assertRaises(ValueError):
@@ -118,6 +136,10 @@ class LearningKit(unittest.TestCase):
                                       "back": "Корпус/pud-back-focus.tsv:7"}]},
                            {"rows": [{"result": "риск", "ref": "Корпус/pud-other.tsv:2",
                                       "back": "Корпус/pud-back.tsv:2"}]},
+                           {"entries": {"и": {"usage": {"source": "PUD", "ref": "Корпус/trial-usage.tsv:7",
+                                                        "note": "Сверить", "reading": "x"}}}},
+                           {"entries": {"и": {"usage": {"source": "PUD", "ref": "Корпус/trial-usage.tsv:7",
+                                                        "note": "Сверить", "result": "ядро"}}}},
                            {"entries": {"и": {"talk": [{"listener": "x"}]}}}):
             with patch.object(kit.trial_lexicon, "build", return_value=clean | patch_data):
                 with self.assertRaises(ValueError):

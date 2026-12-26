@@ -20,6 +20,7 @@ import pud_handout
 import repetition_lesson
 import study
 import trial_lexicon
+import trial_usage
 
 # Расширение каталога или новый набор для записи не расширяют состав архива.
 STATIC = {
@@ -37,7 +38,7 @@ PROMPTS = "quantifiers comfort echo warm locations desire water affection".split
 SOUNDS = {s + ".js" for s in SYNTHETIC + PROMPTS}
 PAGES = ("Тетрадь.html", "Письмо/Проверка.html", "Атлас/index.html", "Звучание/Проба.html",
          "Словарь.html", "Справочник.html", "Письмо/Мысль.html", "Звучание/Выразительность.html",
-         "Письмо/Чтение.html", "Пересказ.html")
+         "Письмо/Чтение.html", "Пересказ.html", "Реплики.html")
 MANIFEST = "manifest.json"
 CREDIT = "Корпус/Источник.txt"
 LICENSE = "https://creativecommons.org/licenses/by-sa/3.0/"
@@ -51,6 +52,7 @@ SOURCE = f"""Laiu · автор Вишно · проект https://github.com/la
 Исходник {ORIGINAL}
 Перевод и адаптация для Laiu · CC BY-SA 3.0 · {LICENSE}
 Страница «Пересказ» содержит экспериментальные переводы 1 000 сообщений.
+В «Репликах» собраны 117 новых фраз. Часть подсказок взята из словаря проб PUD.
 Английские предложения и тексты прежних пересказов в комплект не входят.
 Синтетические записи Laiu созданы с помощью eSpeak NG.
 """
@@ -109,6 +111,8 @@ footer{{border-top:1px solid #8da49b;margin-top:1.2rem}}
 <a href="Звучание/Проба.html"><strong>Сравнить на слух</strong>
 Нажми «Начать пробу». В восьми пробах звучит синтезатор. Всего записей — {recordings}.
 Ещё восемь требуют своего голоса или локального файла.</a>
+<a href="Реплики.html"><strong>Понять короткую реплику</strong>
+Начни с пяти фраз. Нажми на незнакомое слово. Отметь, что захочется переспросить.</a>
 <a href="Словарь.html"><strong>Заглянуть в словарь проб</strong>
 Найди «вэну» и посмотри, какое значение снято. Предложения для обсуждения
 отделены от правил языка.</a>
@@ -230,8 +234,9 @@ def expression(files):
     files["Звучание/Ведущему.html"] = expr_guide()
 
 
-def dictionary():
-    data = trial_lexicon.build()
+def dictionary(data=None):
+    if data is None:
+        data = trial_lexicon.build()
     if data.keys() != {"entries", "labels", "rows", "grammar", "flags", "sources"}:
         raise ValueError("Изменился формат словаря проб")
     # Метки и координаты публичного разбора допустимы, самих ответов нет.
@@ -248,6 +253,16 @@ def dictionary():
                 row.get("back") is not None and (not answer or answer[1] != sources[origin[1]])):
             raise ValueError("Лишние данные в указателе PUD")
     for entry in data["entries"].values():
+        if "usage" in entry:
+            trial = entry["usage"]
+            fields = {"source", "ref", "note"}
+            if "text" in trial:
+                fields.update(("text", "meaning", "result"))
+                if trial.get("result") not in {"ядро", "риск", "потеря"}:
+                    raise ValueError("Нет оценки новой реплики")
+            if (trial.keys() != fields or trial["source"] not in {"PUD", "Стол", "TALK", "Врач"}
+                    or not re.fullmatch(r"Корпус/trial-usage\.tsv:[1-9][0-9]*", trial["ref"])):
+                raise ValueError("Лишние данные в новой пробе")
         if any(t.keys() - {"code", "ref", "back", "gloss"} or
                not re.fullmatch(r"Корпус/dialogue-practice-back\.tsv:\d+", t.get("back", ""))
                for t in entry.get("talk", [])):
@@ -278,6 +293,7 @@ def verify_links(files):
             page.feed(text)
             page.close()
         web = {"Словарь.html": {ORIGINAL, LICENSE}, "Пересказ.html": {ORIGINAL, LICENSE},
+               "Реплики.html": {ORIGINAL, LICENSE},
                "Письмо/Имена.html": {IPA}}.get(name, set())
         if not web <= {link for tag, link in page.links if tag == "a"}:
             raise ValueError(f"{name} — утрачена ссылка на источник или лицензию")
@@ -309,7 +325,12 @@ def build():
     files["Тетрадь.html"] = study.render(content, data).encode()
     files["Справочник.html"] = grammar_reference.render(kit=True).encode()
     files["Пересказ.html"] = pud_handout.render(pud_handout.current()).encode()
-    files["Словарь.html"] = dictionary().encode()
+    trial = trial_lexicon.build()
+    files["Словарь.html"] = dictionary(trial).encode()
+    entries, stock = trial["entries"], trial_usage.pud.inventory()
+    cards = [c for _, _, c, *_ in trial_usage.read_usage(entries, stock) if c]
+    hints = trial_usage.hints(cards, entries, stock)
+    files["Реплики.html"] = pud_handout.render(cards, hints=hints).encode()
     files["index.html"] = home(content.count("<article "), len(data["keys"]),
                                len(data["scenes"]), count).encode()
     files[CREDIT] = SOURCE.encode("utf-8-sig")

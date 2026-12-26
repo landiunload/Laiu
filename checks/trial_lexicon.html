@@ -7,6 +7,7 @@
 <style>
 __FONTS__
 .native{font:2.35rem/1.95 var(--writing),serif;overflow-wrap:anywhere;margin:0;color:#155444}
+.native.sentence{font-size:1.55rem;margin-top:.5rem}
 #scriptFace{max-width:100%;margin-bottom:.75rem}
 *{box-sizing:border-box}
 :root{font:16px/1.5 system-ui,sans-serif;color:#193b3c;background:#f4f3ed;--line:#ccd8d4;--ink:#0c615b}
@@ -95,7 +96,7 @@ for (const w of words) {
   const e = entries[w], base = e.root || w;
   if (!family.has(base)) family.set(base, []);
   family.get(base).push(w);
-  index.set(w, [w, e.root, ...e.senses.map(s => s.gloss),
+  index.set(w, [w, e.root, ...e.senses.map(s => s.gloss), e.usage?.meaning, e.usage?.text,
       ...(e.talk || []).flatMap(t => [t.code, t.gloss]),
       ...e.refs.flatMap(i => [rows[i].sid, rows[i].position])].join(" ").toLowerCase());
 }
@@ -139,6 +140,10 @@ function linked(parent, title, forms) {
     jump(p,w);
     p.append(summary(w));
   }
+}
+function phrase(card, form) {
+  put(card,"p",form,"native sentence").setAttribute("aria-hidden","true");
+  put(card,"blockquote",form);
 }
 function show(w) {
   const card = get("detail");
@@ -190,10 +195,26 @@ function show(w) {
     ref(p,path);
   }
   if (e.example) {
-    put(card,"blockquote",e.example[0]);
+    phrase(card,e.example[0]);
     ref(card,e.example[1]);
   }
-  if (e.flags.includes("missing")) put(card,"p","В выбранных материалах нет прямого действующего примера.");
+  if (e.usage) {
+    const u = e.usage;
+    if (u.text) {
+      const label = {ядро:"Модель восстановила основную мысль.",риск:"В пересказе есть сомнения.",потеря:"Контрпример. В пересказе потеряна часть мысли."};
+      put(card,"h3","Эксперимент · "+u.source);
+      put(card,"p",label[u.result],u.result === "ядро" ? "accent" : "notice");
+      phrase(card,u.text);
+      put(card,"p","Замысел · "+u.meaning);
+      put(card,"p","Проба с подсказками. Оценку слушателей ещё предстоит получить.");
+    } else {
+      put(card,"h3","Пример отложен · "+u.source);
+    }
+    put(card,"p",u.note);
+    ref(card,u.ref);
+  } else if (e.flags.includes("missing")) {
+    put(card,"p","В выбранных материалах нет прямого действующего примера.");
+  }
   if (e.talk) {
     if (e.talk[0].gloss) put(card,"p","Подсказка при выдаче · "+e.talk[0].gloss);
     for (const t of e.talk) {

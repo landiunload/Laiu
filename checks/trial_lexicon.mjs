@@ -33,6 +33,18 @@ try {
     assert.match(await card(),/Заменённые строки PUD/);
     assert.match(await card(),/В новой редакции формы нет/);
     assert.equal(await page.locator('#detail details[open]').count(),0);
+    assert.equal(await page.textContent('#detail .sentence'),'о мит ло вэну.');
+    await query.fill('делать инъекцию?');
+    assert.equal(await title(),'сивэ');
+    assert.equal(await page.textContent('#detail .sentence'),'эмир сивэ лу?');
+    await query.fill('сивэив');
+    assert.match(await card(),/Пример отложен/);
+    assert.equal(await page.locator('#detail .sentence').count(),0);
+    await page.click('#reset');
+    await page.selectOption('#check','counter');
+    assert.equal(await title(),'пумэвэ');
+    assert.match(await card(),/Контрпример/);
+    await page.click('#reset');
     assert.ok(await fit());
     await query.fill('рамис');
     assert.equal(await title(),'рамис');
@@ -82,11 +94,17 @@ try {
         if (document.querySelector('#detail h2').textContent !== w) throw Error(w);
         if (Array.from(document.querySelectorAll('#detail a')).some(a => !a.href.startsWith('https://github.com/landiunload/Laiu/blob/main/'))) throw Error(w);
         if (document.getElementById('detail').textContent.includes('undefined')) throw Error(w);
+        const e = data.entries[w];
+        const expected = [e.example?.[0], e.usage?.text].filter(Boolean);
+        for (const selector of ['.sentence','blockquote']) {
+          const texts = Array.from(document.querySelectorAll('#detail '+selector), n=>n.textContent);
+          if (JSON.stringify(texts)!==JSON.stringify(expected)) throw Error(selector+' '+w);
+        }
         count++;
       }
       return count;
     });
-    assert.ok(rendered > 0);
+    assert.equal(rendered,1679);
     assert.deepEqual(errors,[]);
     console.log(width,rendered,'карточек · без сети');
     await page.close();

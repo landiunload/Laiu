@@ -8,6 +8,8 @@ window.inputSyntax = (() => {
   const phases = new Set(['тиа', 'нэо']);
   const modals = new Set(['ми', 'лип', 'тал', 'тил', 'мэру']);
   const voice = new Set(['пи', 'би', 'бис', 'ко', 'мил', 'та']);
+  // Quantifiers.parseAfterArgument excludes мэви in the patient position.
+  const objectQuantifiers = new Set(['ам', 'иам', 'нэ']);
   const plural = new Set(['ии','ила','инэ','аа','уу','оо','ээ']);
   const nominalSuffixes = new Set(['-ур','-ас','-ив','-ум','-ри','-эвэ','-ал','-ам']);
   const moments = new Set(['лэлэ','лоло','лулу','нуу','аруу']);
@@ -102,6 +104,19 @@ window.inputSyntax = (() => {
           outside('После «ри» здесь проверяются признак, предмет или место, например «сим», «там» или «ин тив».', t || verb);
       } else if (!hasFrame && !withoutObject.has(v)) {
         part.mark = take('ас');
+        // A quantified object is outside this parser. Don't move its negation
+        // to the predicate. Only exempt a complete group in a free object slot.
+        if (voice.has(v) && tokens[i]?.word === 'ли') {
+          let q = i+1;
+          while (tokens[q]?.word === 'ли') q++;
+          if (objectQuantifiers.has(tokens[q]?.word)) {
+            const head = tokens[q+1];
+            const spatial = tokens.length === q+4 && ['ин','эн','куа'].includes(tokens[q+2].word) &&
+              places.has(tokens[q+3].word);
+            if (noun(head) && stock[head.word].op !== '-ам' && (tokens.length === q+2 || spatial))
+              outside('Здесь «ли» может относиться к квантору. Такие дополнения пока не разбираются.', tokens[i]);
+          }
+        }
         if (adjective(tokens[i]) && noun(tokens[i+1])) part.quality = tokens[i++];
         const obj = tokens[i];
         if (person(obj) || noun(obj)) {

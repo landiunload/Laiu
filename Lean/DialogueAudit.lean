@@ -34,6 +34,16 @@ private def wordsOf (id cell : String) (trial : Bool) : IO (List String) := do
   requireCheck (!words.isEmpty) s!"{id}: empty utterance"
   return words
 
+/-- wordsOf is a lexical screen. A single question or response must also
+    occupy one whole turn, with the expected final boundary. -/
+private def oneTurn (cell : String) (ws : List String) (mark : String) : Bool :=
+  cell == "`" ++ String.intercalate " " ws ++ mark ++ "`"
+
+#guard !oneTurn "`эмас эн ариам. а пи?`" ["эмас","эн","ариам","а","пи"] "?"
+#guard !oneTurn "`во?`" ["во"] "."
+#guard !oneTurn "`эмир мил эмир.`" ["эмир","мил","эмир"] "?"
+#guard !oneTurn "`мо му ил куа и?`" ["мо","му","ил","куа","и"] "."
+
 /-- Full replies selected independently from the intended dialogue.
     For a negative question, a denial restores a positive statement. -/
 private def targets : List (Nat × String) :=
@@ -92,7 +102,8 @@ private def checkScene (i : Nat) (q r : List String) : IO Unit := do
       (i == 59 || ((parseAsk (some .polite) q).isNone && (parseAsk (some .group) q).isNone)))
     if i == 59 then guardScene (r == ["ла", "малэ"])
     if i == 89 then guardScene (r == ["ла","эмас","и","тил","ко"])
-  | 13 => guardScene (choices r == some ("пар","нар"))
+  | 13 => guardScene (choices r == some ("пар","нар") &&
+      SelectionTrial.offer q r == some ⟨.water,"пар","нар"⟩)
   | 18 =>
     guardScene (q == ["а","ри",trialAdjective,"эм"] && r.take 3 == ["ла","и","ми"] &&
       Syntax.parse (["и"] ++ (r.drop 3).dropLast) ==
@@ -101,7 +112,12 @@ private def checkScene (i : Nat) (q r : List String) : IO Unit := do
   | 28 => guardScene (readRoles r == some [(.behind,"тив")])
   | 29 => guardScene (q.take 3 == ["и","тал","ки"] && q.getLast? == some "эм" &&
       readRoles (q.drop 3).dropLast == some [(.companion,"а")])
-  | 38 => guardScene (selectFrom q == some ("ари",.listener,.see))
+  | 38 =>
+    let s : QuestionContextReview.Scene := ⟨⟨1,2,0⟩,0⟩
+    let field : SelectionTrial.Indication := ⟨s.reverse,"ари",[7,8],.far,[8]⟩
+    guardScene (selectFrom q == some ("ари",.listener,.see) &&
+      SelectionTrial.resolve (.one s q) s.reverse field r == some ⟨s,.listener,.see,8⟩ &&
+      (SelectionTrial.resolve (.one s q) s.reverse {field with targets := [7,8]} r).isNone)
   | 47 => guardScene (repeatRequest q == some .near)
   | 68 =>
     guardScene (q.head?.bind readDay == some .tomorrow &&
@@ -564,10 +580,13 @@ private def checkDialogues (report : String) : IO Unit := do
     if rows == 54 then requireCheck (r == ["ли","и","нэм","ил"]) "054: protect water boundary"
     if rows == 96 then requireCheck (r == ["ла","вимун","и","мил","а"]) "096: keep the reassurance"
     let restored := Conversation.restore trialA (some .one) q
-    if restored.isSome || openTurns.contains rows then
-      requireCheck (u == "`" ++ String.intercalate " " q ++ "?`") s!"{id}: bad question boundary"
-    if openTurns.contains rows then
-      requireCheck (v == "`" ++ String.intercalate " " r ++ ".`") s!"{id}: bad answer boundary"
+    let direct := openTurns.contains rows || rows == 38 || rows == 78
+    if restored.isSome || direct then
+      requireCheck (oneTurn u q "?") s!"{id}: bad question boundary"
+    if direct then
+      requireCheck (oneTurn v r ".") s!"{id}: bad answer boundary"
+    if rows == 13 then
+      requireCheck (oneTurn u q "." && oneTurn v r "?") s!"{id}: bad request or choice boundary"
     let (longQ, longR) ← if openTurns.contains rows then checkOpenTurn rows q r
       else if let some reading := restored then do
         checkOmission trialA q reading

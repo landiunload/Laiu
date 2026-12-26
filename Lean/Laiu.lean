@@ -145,6 +145,7 @@ import Laiu.RepeatScopeTrial
 import Laiu.Restriction
 import Laiu.RestrictionReview
 import Laiu.Script
+import Laiu.SelectionTrial
 import Laiu.ShortReading
 import Laiu.Shortening
 import Laiu.SpatialAnswers

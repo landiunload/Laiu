@@ -120,6 +120,7 @@ import Laiu.OriginQuantifierBridge
 import Laiu.OriginSemantics
 import Laiu.OriginSpeech
 import Laiu.PairReplyTrial
+import Laiu.PastAbilityTrial
 import Laiu.PlainState
 import Laiu.Particles
 import Laiu.Phonology
@@ -132,6 +133,7 @@ import Laiu.Pronunciation
 import Laiu.Pronouns
 import Laiu.NominalDegreeTrial
 import Laiu.PurposeScopeTrial
+import Laiu.PudAbilityTrial
 import Laiu.PudNumbers
 import Laiu.PercentReadback
 import Laiu.Quantifiers

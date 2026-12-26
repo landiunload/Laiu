@@ -16,11 +16,15 @@ edges = read_trial_script(ROOT / "Звучание" / "expr-edges.js", "laiuExpr
 cuts = read_trial_script(ROOT / "Звучание" / "expr-cuts.js", "laiuExpressionCuts")
 length = read_trial_script(ROOT / "Звучание" / "expr-length.js", "laiuExpressionLength")
 speech = read_trial_script(ROOT / "Звучание" / "expr-speech.js", "laiuExpressionSpeech")
-extra = {"edges":edges, "cuts":cuts, "length":length, "speech":speech}
-def fixture(group, draft=False, duplicate=False, pace=None):
+roles = read_trial_script(ROOT / "Звучание" / "expr-roles.js", "laiuExpressionRoles")
+extra = {"edges":edges, "cuts":cuts, "length":length, "speech":speech, "roles":roles}
+def fixture(group, draft=False, duplicate=False, pace=None, mixed=False):
     phrases = [v["text"] for item in extra.get(group, cards)
                if group == "all" or group in extra or (item["id"] in (1, 9, 11)) == (group == "core")
                for v in item["variants"]]
+    if mixed:
+        # Same size and pace, valid fingerprint, one phrase from a different block.
+        phrases[0] = next(v["text"] for c in speech for v in c["variants"] if v["text"] not in phrases)
     clips = phrases[:1] if draft else phrases
     audio = {s: pcm_fixture([0, i+400, 0], 48000) for i,s in enumerate(clips)}
     if duplicate:
@@ -32,7 +36,8 @@ def fixture(group, draft=False, duplicate=False, pace=None):
 sets = {name:fixture(name) for name in ("core", "frames", "all")}
 sets.update(bad=fixture("core",duplicate=True), draft=fixture("core",draft=True))
 sets.update({f"{name}-{pace}":fixture(name,pace=pace) for name in extra for pace in ("natural", "fast")})
-print(json.dumps(dict(cards=cards+edges+cuts+length+speech, sets=sets), ensure_ascii=False))
+sets.update({f"mixed-{pace}":fixture("roles",pace=pace,mixed=True) for pace in ("natural", "fast")})
+print(json.dumps(dict(cards=cards+edges+cuts+length+speech+roles, sets=sets), ensure_ascii=False))
 `], {cwd:resolve('checks'), encoding:'utf8', maxBuffer:4 * 1024 * 1024}));
 
 const browser = await chromium.launch({
@@ -43,7 +48,8 @@ try {
   for (const [block, width, series, count, pace] of [['core',360,3,3], ['frames',1200,2,8],
     ['all',390,1,11], ['edges',360,2,9,'natural'], ['edges',750,3,9,'fast'],
     ['cuts',360,30,2,'natural'], ['cuts',750,12,2,'fast'], ['length',360,1,5,'natural'], ['length',750,2,5,'fast'],
-    ['speech',360,6,8,'natural'], ['speech',1180,15,8,'fast']]) {
+    ['speech',360,6,8,'natural'], ['speech',1180,15,8,'fast'],
+    ['roles',360,5,5,'natural'], ['roles',1180,1,5,'fast']]) {
     const page = await browser.newPage({viewport:{width,height:800}});
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
@@ -107,10 +113,22 @@ try {
       assert.ok(await page.isDisabled('#start'));
     }
     const currentVoice = sets[pace ? block + '-' + pace : block];
-    if (block === 'cuts' || block === 'length' || block === 'speech') {
+    if (block === 'cuts' || block === 'length' || block === 'speech' || block === 'roles') {
       await upload(sets.all);
       await page.waitForSelector('#openBundle:enabled');
       assert.ok(await page.isDisabled('#start'));
+    }
+    if (block === 'roles') {
+      await upload(sets['mixed-' + pace]);
+      await page.waitForSelector('#openBundle:enabled');
+      assert.match(await page.innerText('#message'), /этой пробы/);
+      assert.ok(await page.isDisabled('#start'));
+      await page.evaluate(() => {
+        window.played = [];
+        document.getElementById('audio').addEventListener('play', event => {
+          window.played.push(event.target.src);
+        });
+      });
     }
     if (pace) {
       await upload(sets[block + '-' + (pace === 'fast' ? 'natural' : 'fast')]);
@@ -139,6 +157,11 @@ try {
       await layout();
       await page.check('#pleasant input[value="7"]');
       await page.click('#rateForm button');
+      if (block === 'roles') {
+        assert.ok(await page.isHidden('#choice'));
+        assert.ok(await page.isHidden('#options'));
+        assert.ok(await page.isHidden('#recordPhrase'));
+      }
       if (i === 0) {
         await page.click('#recallForm .primary');
         assert.ok(await page.isVisible('#message'));
@@ -188,6 +211,20 @@ try {
     assert.equal(result.answers[0].replays.length, 1);
     assert.equal(result.answers[0].retelling,null);
     assert.equal(result.answers[0].revision,'Уточнение');
+    if (block === 'roles') {
+      assert.deepEqual([...seen].sort((a,b) => a-b),[36,37,38,39,40]);
+      assert.deepEqual(result.answers.map(r => r.card),[...seen]);
+      // Check the actual first round and the one replay, not just the saved key.
+      const clips = result.answers.map(row => {
+        const card = cards.find(c => c.id === row.card);
+        const variant = card.variants[(series + row.card - 2) % card.variants.length];
+        assert.equal(row.form,variant.form);
+        assert.equal(row.choice,String(variant.key));
+        return currentVoice.audio[variant.text];
+      });
+      assert.deepEqual(await page.evaluate(() => window.played),[...clips,clips[0]]);
+      if (series === 5) assert.equal(result.answers.find(r => r.card === 36).choice,'unsaid');
+    }
     if (block === 'core') assert.ok(result.trainingMs > 0);
     for (const row of result.answers) {
       assert.equal(row.pleasantness,7);

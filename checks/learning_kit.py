@@ -203,6 +203,12 @@ li,dd{margin-bottom:1rem}dd{margin-left:0}dt{font-weight:bold}a{color:inherit}
                "прочитайте только текст ниже и учтите время урока. Через день проверьте без "
                "подсказки с другой серией и тем же темпом. Сравнивайте пересказы до показа ответов.</p>"
                f"<blockquote>{study.rich(repetition_lesson.lesson())}</blockquote>")
+    out.append("<h2>Детали разговора · для ведущего</h2>"
+               "<p>Запишите все 25 фраз точно как на экране. Среди них есть намеренно оборванная. "
+               "Не договаривайте её. Слушатель услышит пять фраз в случайном порядке. "
+               "Не подсказывайте ему заранее, какие детали предстоит различить. Сначала соберите "
+               "свободные пересказы. Отметьте отдельно, когда слушатель заметил отсутствие сведений "
+               "и когда просто пропустил деталь в своём ответе.</p>")
     out.append(f"<h2>Поля протокола</h2><p>{study.rich(intro)}</p><dl>")
     for row in codes:
         _, field, meaning, _ = row.split("|")
@@ -215,7 +221,7 @@ def expression(files):
     if files["Письмо/expr-gallery.js"] != expr_graph.render().encode():
         raise ValueError("Обновите галерею графов EXPR")
     for group, suffix in (("cards", ""), ("edges", "Edges"), ("cuts", "Cuts"), ("length", "Length"),
-                          ("speech", "Speech")):
+                          ("speech", "Speech"), ("roles", "Roles")):
         name = f"Звучание/expr-{group}.js"
         target = "laiuExpression" + suffix
         cards = check_docs.read_trial_script(ROOT / name, target)

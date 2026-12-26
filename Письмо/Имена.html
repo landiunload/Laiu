@@ -37,8 +37,13 @@
     #ipa, #result { font: 1.3rem/1.45 var(--ipa); }
     #result { background: #f8eff5; }
     #extended-preview { margin-top: .9rem; }
-    #extended-result { font: 2.2rem/1.5 var(--ipa); overflow-wrap: anywhere; }
-    .extended-letter { font-family: "Laiu Extended", var(--ipa); white-space: nowrap; }
+    @font-face { font-family: BloomNarrow; src: url("LaiuBloomNarrow-Regular.ttf") }
+    @font-face { font-family: MonoNarrow; src: url("LaiuMonoNarrow-Regular.ttf") }
+    #extended-result { font: 2.2rem/2.06 var(--ipa); overflow-wrap: anywhere; }
+    #ipaFace { font: inherit; max-width: 100%; color: inherit; background: transparent; padding: .45rem; }
+    .extended-letter { font-family: BloomNarrow, "Laiu Extended", var(--ipa); white-space: nowrap; }
+    #extended-preview:has(option[value="mono"]:checked) .extended-letter { font-family: MonoNarrow, "Laiu Extended", var(--ipa); }
+    #extended-preview:has(option[value="extended"]:checked) .extended-letter { font-family: "Laiu Extended", var(--ipa); }
     .hint, #status, #noSounds { font-size: .9rem; color: var(--quiet); }
     #status { min-height: 1.4em; }
     button {
@@ -87,6 +92,12 @@
         <p id="status" role="status"></p>
         <div id="extended-preview" hidden>
           <strong>Расширенные знаки Laiu</strong>
+          <label for="ipaFace">Начертание произношения</label>
+          <select id="ipaFace">
+            <option value="bloom">Печатное · Bloom</option>
+            <option value="mono">Равный шаг · Mono</option>
+            <option value="extended">Прежнее · Extended</option>
+          </select>
           <p id="extended-result"></p>
         </div>
       </section>

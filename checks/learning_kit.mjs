@@ -4,6 +4,7 @@ import {createRequire} from 'node:module';
 import {readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
+import {assertWriting, checkFaces} from './lettering.mjs';
 
 const {chromium} = createRequire(import.meta.url)(process.env.PLAYWRIGHT_CORE || 'playwright-core');
 if (!process.argv[2]) throw Error('Укажите распакованную папку');
@@ -31,7 +32,7 @@ async function expression(page, open) {
   assert.match(await page.textContent('#phrase'), /а ли роки лу/);
   await page.check('#script');
   await page.evaluate(() => document.fonts.ready);
-  assert.ok(await page.evaluate(() => document.fonts.check('16px Laiu')));
+  await assertWriting(page,'#phrase');
   await fits(page);
 
   await open('Звучание/Выразительность.html');
@@ -117,8 +118,7 @@ try {
     };
     await page.goto(home);
     await page.evaluate(() => document.fonts.ready);
-    assert.ok(await page.evaluate(() => document.fonts.check('44px Hand') &&
-      document.documentElement.scrollWidth <= innerWidth));
+    await checkFaces(page,'section > div:nth-child(2) span',5);
     await expression(page, open);
     await open('Тетрадь.html');
     assert.equal(await page.locator('#lesson option').count(), 9);
@@ -126,11 +126,13 @@ try {
     assert.equal(await page.locator('#data').evaluate(n => JSON.parse(n.textContent).scenes.length), 100);
     await page.check('#script');
     await page.evaluate(() => document.fonts.ready);
-    assert.ok(await page.evaluate(() => document.fonts.check('16px Laiu')));
+    await checkFaces(page,'h1 span',4);
+    await assertWriting(page,'.talk code');
     await open('Справочник.html');
     assert.equal(await page.locator('article').count(), 40);
     await page.fill('#query','и ли лип ки');
     await page.waitForSelector('article#ability:visible');
+    await checkFaces(page,'#ability .form');
     assert.equal(await page.locator('article:visible').count(), 1);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await open('Письмо/Проверка.html');
@@ -145,6 +147,11 @@ try {
     ]);
     await names.fill('#ipa', 'maja', {timeout:5000});
     assert.match(await names.inputValue('#result'), /maja/);
+    await assertWriting(names, '#extended-result .extended-letter');
+    await names.fill('#ipa', 't͡ʃ');
+    await names.selectOption('#ipaFace', 'mono');
+    await assertWriting(names, '#extended-result .extended-letter','MonoNarrow',1);
+    assert.match(await names.inputValue('#result'), /t͡ʃ/);
     await names.close();
     await open('Атлас/index.html');
     await page.waitForSelector('#scale:not(:empty)');
@@ -153,6 +160,7 @@ try {
     assert.match(await page.textContent('#inspector .head'), /слышать|hear/i);
     await open('Словарь.html');
     await page.fill('#query','вэну');
+    await checkFaces(page,'#detail .native',4);
     assert.match(await page.innerText('#detail'), /PUD · снято/);
     await open('Звучание/Проба.html');
     await page.waitForSelector('#start:enabled');

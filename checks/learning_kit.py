@@ -14,6 +14,7 @@ from zipfile import BadZipFile, ZipFile, ZipInfo, ZIP_DEFLATED
 import check_docs
 import expr_graph
 import grammar_reference
+import lettering
 from offline import ROOT
 import repetition_lesson
 import study
@@ -24,7 +25,8 @@ STATIC = {
     "Атлас": "index.html atlas.css network.css app.js data.js graph.js layout.js network.js render.js",
     "Письмо": ("Проверка.html input_trials.js input_check.js input_syntax.js input_dialogue.js "
                "input_page.js Имена.html Имена.js Расширение.js Laiu.ttf LaiuHand.ttf "
-               "LaiuCompact.ttf LaiuExtended.ttf Мысль.html expr-gallery.js expr-reader.js expr-board.js"),
+               "LaiuCompact.ttf LaiuExtended.ttf Мысль.html expr-gallery.js expr-reader.js expr-board.js "
+               + " ".join(map(lettering.filename, lettering.FACES))),
     "Звучание": "Проба.html recording.js Выразительность.html expr-listening.js",
     "Корпус": "pud-terms.tsv",
 }
@@ -40,6 +42,7 @@ ORIGINAL = ("https://github.com/UniversalDependencies/UD_English-PUD/blob/"
             "b476442618b0bd52c973bbc0235205397f765f03/en_pud-ud-test.conllu")
 IPA = "https://www.internationalphoneticassociation.org/IPAcharts/IPA_charts_TI/IPA_charts_TI.html"
 SOURCE = f"""Laiu · автор Вишно · проект https://github.com/landiunload/Laiu
+Шрифты Вишно · Studio 1.331 · Bloom Narrow, Flow Narrow, Mono Narrow
 Опыты с переводом, глоссы pud-terms.tsv и указатель PUD в «Словаре проб»
 используют материалы UD English PUD r2.19 (Google, Universal Dependencies).
 Исходник {ORIGINAL}
@@ -56,7 +59,7 @@ def home(lessons, tasks, dialogues, recordings):
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Laiu · Первое занятие</title>
 <style>
-@font-face{{font-family:Hand;src:url("Письмо/LaiuHand.ttf")}}
+{lettering.css(folder="Письмо/")}
 *{{box-sizing:border-box}}
 body{{margin:0 auto;padding:1.6rem 5% 3rem;max-width:62rem;background:#fffaf0;color:#163f3a;
 font:1.05rem/1.53 system-ui,sans-serif}}
@@ -66,7 +69,9 @@ header b{{font:bold 2rem Georgia,serif}}
 h1{{font:normal clamp(2rem,6vw,3.8rem)/1.07 Georgia,serif;margin:1.4rem 0 1rem}}
 section,nav{{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(18rem,100%),1fr));gap:1rem}}
 section{{margin:1rem 0;padding:1.2rem;background:#dcece3;border-radius:1rem}}
-section span{{display:block;font:3.5rem/1.35 Hand;color:#184d43}}
+section span{{display:block;font:3.65rem/1.84 var(--writing),serif;color:#184d43}}
+select{{font:inherit;max-width:100%;padding:.46rem .65rem;background:white;color:inherit;
+border:1px solid #799d8f;border-radius:.5rem;min-height:44px}}
 a{{color:#125548;text-underline-offset:.2em}}
 nav a,.start{{display:block;border-radius:.9rem;padding:1rem;text-decoration:none}}
 .start{{background:#155444;color:white}}
@@ -75,17 +80,18 @@ a:hover,a:focus-visible{{outline:3px solid #b65828;outline-offset:2px}}
 strong{{display:block;font-size:1.2rem}}
 footer{{border-top:1px solid #8da49b;margin-top:1.2rem}}
 </style></head>
-<body><header><b>Laiu</b>Пробное издание</header>
+<body><header><b>Laiu</b>Учебная проба</header>
 <main><h1>Кто идёт?</h1>
 <p>Прочти обе фразы вслух. Во второй продли первый звук на одну долю.
 Найди в письме Laiu дугу над первым знаком.</p>
+{lettering.selector()}
 <section aria-label="Две фразы">
 <div><span aria-hidden="true">и ки.</span><b>и ки.</b> &nbsp; Я иду.</div>
 <div><span aria-hidden="true">ии ки.</span><b>ии ки.</b> &nbsp; Мы идём.</div>
 </section>
 <a class="start" href="Тетрадь.html"><strong>Открыть первый урок →</strong>
 В тетради {lessons} уроков, {tasks} заданий с ключами и {dialogues} разговоров.
-Начни с первого урока и включи «Письмо Laiu».</a>
+Начни с первого урока и сравни печать с рукописью.</a>
 <p>Чтобы вернуться сюда, нажми «Назад» в браузере или открой <b>index.html</b> в корне комплекта.</p>
 <nav aria-label="Самостоятельная практика">
 <a href="Справочник.html"><strong>Свериться с правилом</strong>

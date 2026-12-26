@@ -31,7 +31,12 @@ class LearningKit(unittest.TestCase):
                          {"Звучание/" + name for name in kit.SOUNDS})
         self.assertEqual({name for name in self.files if name.endswith(".html")},
                          set(kit.PAGES) | {"index.html", "Письмо/Имена.html", "Звучание/Ведущему.html"})
-        self.assertEqual(len(self.files), 59)
+        self.assertEqual(len(self.files), 62)
+        for font in kit.lettering.FACES:
+            path = "Письмо/" + kit.lettering.filename(font)
+            self.assertEqual(self.files[path], kit.lettering.content(font))
+            with self.assertRaises(ValueError):
+                kit.verify_links({k: v for k, v in self.files.items() if k != path})
         self.assertEqual(self.files["Справочник.html"], kit.grammar_reference.render().encode())
         for marker in (kit.LICENSE, kit.ORIGINAL, "Google", "CC BY-SA 3.0", "Вишно", "eSpeak NG"):
             self.assertIn(marker, self.files[kit.CREDIT].decode())

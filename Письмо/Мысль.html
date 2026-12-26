@@ -9,7 +9,9 @@
   <script defer src="expr-reader.js"></script>
   <script defer src="expr-board.js"></script>
   <style>
-    @font-face { font-family: Laiu; src: url("Laiu.ttf") format("truetype") }
+    @font-face { font-family: BloomNarrow; src: url("LaiuBloomNarrow-Regular.ttf") format("truetype") }
+    @font-face { font-family: FlowNarrow; src: url("LaiuFlowNarrow-Regular.ttf") format("truetype") }
+    @font-face { font-family: MonoNarrow; src: url("LaiuMonoNarrow-Regular.ttf") format("truetype") }
     :root {
       color-scheme: light;
       font: 16px/1.5 system-ui, sans-serif;
@@ -61,7 +63,11 @@
     .node[aria-current] { outline: 2px solid var(--accent); outline-offset: 1px }
     .node:focus-visible { outline: 3px solid var(--green); outline-offset: 3px }
     .speech { font: 400 1.125rem/1.48 system-ui, sans-serif; color: #39203a; overflow-wrap: anywhere }
-    .script .speech { font-family: Laiu, system-ui, sans-serif }
+    .script .speech {
+      font: 400 1.625rem/2.06 var(--script-font), system-ui, sans-serif;
+      letter-spacing: normal; font-kerning: normal; overflow-wrap: normal;
+    }
+    .script .node .speech { font-size: 1.5rem }
     #reading { background: #f5ede6; padding: .8rem; margin: .8rem 0; border-radius: .7rem }
     #cost, #area, #step { font-variant-numeric: tabular-nums }
     #area { color: var(--green); font-weight: 600 }
@@ -97,8 +103,16 @@
           <button id="b" aria-pressed="false">Б</button>
         </div>
       </div>
-      <label><input id="script" type="checkbox"> Письмо Laiu</label>
+      <div class="actions">
+        <label><input id="script" type="checkbox"> Письмо Laiu</label>
+        <select id="scriptFace" aria-label="Начертание Laiu" disabled>
+          <option value="BloomNarrow">Печать · Bloom Narrow</option>
+          <option value="FlowNarrow">Пропись · Flow Narrow</option>
+          <option value="MonoNarrow">Таблица · Mono Narrow</option>
+        </select>
+      </div>
     </div>
+    <p id="fontStatus" class="muted" role="status" hidden></p>
     <article>
       <section class="panel" aria-labelledby="graphTitle">
         <div class="line">

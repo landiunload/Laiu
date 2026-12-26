@@ -17,9 +17,21 @@ print(json.dumps(dict(pairs=[[trial(x) for x in pair] for pair in CARDS],
                       extra=trial('о лэ нэм на мэу тэ и ли ру лу эт'))))
 `], {cwd:resolve('checks'), encoding:'utf8'}));
 
+function report(width, face, areas) {
+  const ratios = areas.map(area => {
+    const [x,y,a,b] = [...area.matchAll(/(\d+) × (\d+)/g)].flatMap(m => [Number(m[1]), Number(m[2])]);
+    assert.ok([x,y,a,b].every(n => n > 0), area);
+    return x*y/(a*b);
+  }).sort((a,b) => a-b);
+  const mid = ratios.length / 2;
+  console.log(width, face, areas.length, 'graphs, first', areas[0]);
+  console.log('Graph/text rectangle ratio, min / median / max',
+    [ratios[0], (ratios[mid-1]+ratios[mid])/2, ratios.at(-1)].map(n => n.toFixed(2)).join(' / '));
+}
+
 const browser = await chromium.launch({channel:'chrome', headless:true});
 try {
-  for (const width of [1250, 360]) {
+  for (const width of [360, 1180, 1250]) {
     const page = await browser.newPage({viewport:{width,height:820}});
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
@@ -41,9 +53,11 @@ try {
           }
           return false;
         });
-        return {overflow:document.documentElement.scrollWidth > innerWidth, overlap, obscured};
+        const clipped = [...document.querySelectorAll('.node, #reading, #fragment')].some(el =>
+          el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1);
+        return {overflow:document.documentElement.scrollWidth > innerWidth, overlap, obscured, clipped};
       });
-      assert.deepEqual(result, {overflow:false, overlap:false, obscured:false});
+      assert.deepEqual(result, {overflow:false, overlap:false, obscured:false, clipped:false});
     };
     const areas = [];
     for (const [i, pair] of pairs.entries()) {
@@ -104,11 +118,56 @@ try {
     await page.fill('#json', JSON.stringify(extra.rows));
     await page.click('#load');
     assert.equal(await text(), extra.compact);
+    const faces = ['BloomNarrow', 'FlowNarrow', 'MonoNarrow'];
+    const checkFace = async face => {
+      await page.evaluate(() => document.fonts.ready);
+      const ready = await page.evaluate(name => {
+        const labels = [...document.querySelectorAll('.speech')];
+        return [...document.fonts].some(f => f.family === name && f.status === 'loaded')
+          && labels.length > 2 && labels.every(el => {
+            const style = getComputedStyle(el);
+            return style.fontFamily.split(',')[0] === name && parseFloat(style.fontSize) >= 24
+              && style.letterSpacing === 'normal' && el.childElementCount === 0
+              && style.overflowWrap === 'normal' && style.wordBreak === 'normal';
+          });
+      }, face);
+      assert.ok(ready, face + ' must be loaded and active on all labels');
+      await layout();
+    };
+    assert.ok(await page.isDisabled('#scriptFace'));
     await page.check('#script');
-    await page.evaluate(() => document.fonts.ready);
-    assert.ok(await page.evaluate(() => document.fonts.check('18px Laiu')));
-    await layout();
+    assert.equal(await page.inputValue('#scriptFace'), faces[0]);
+    for (const face of faces) {
+      if (face !== faces[0]) await page.selectOption('#scriptFace', face);
+      await checkFace(face);
+      assert.equal(await text(), extra.compact);
+      assert.deepEqual(await json(), extra.rows);
+      await page.click('#full');
+      assert.equal(await text(), extra.full);
+      await page.click('#short');
+    }
+    await page.uncheck('#script');
+    assert.equal(await page.locator('#phrase').evaluate(e => getComputedStyle(e).fontSize), '18px');
     assert.equal(await text(), extra.compact);
+    assert.deepEqual(await json(), extra.rows);
+    await layout();
+    // The full gallery can have wider labels than the imported sample.
+    await page.check('#script');
+    for (const face of faces) {
+      await page.selectOption('#scriptFace', face);
+      const samples = [];
+      for (const [i, pair] of pairs.entries()) {
+        await page.selectOption('#card', String(i));
+        for (const [side, data] of pair.entries()) {
+          await page.click(side ? '#b' : '#a');
+          await checkFace(face);
+          assert.equal(await text(), data.compact);
+          assert.deepEqual(await json(), data.rows);
+          samples.push(await page.textContent('#area'));
+        }
+      }
+      report(width, face, samples);
+    }
     await page.goto(url + '?card=9&quiz=1&full=1');
     assert.ok(await page.isHidden('#reading'));
     assert.ok(await page.isHidden('#fragment'));
@@ -116,15 +175,23 @@ try {
     await page.fill('#attempt', pairs[8][0].full);
     await page.click('#quiz button.primary');
     assert.match(await page.textContent('#feedback'), /совпала/);
+    // Model a missing optional file in memory. The other faces still work.
+    await page.evaluate(() => {
+      const flow = [...document.styleSheets[0].cssRules].find(r => r.style?.fontFamily === 'FlowNarrow');
+      flow.style.setProperty('src', 'url("MissingTypeface.ttf") format("truetype")');
+    });
+    await page.check('#script');
+    await checkFace('BloomNarrow');
+    await page.selectOption('#scriptFace', 'FlowNarrow');
+    await page.waitForSelector('#fontStatus:visible');
+    assert.equal(await page.locator('#phrase').evaluate(e => getComputedStyle(e).fontSize), '18px');
+    assert.equal(await text(), pairs[8][0].full);
+    await page.selectOption('#scriptFace', 'MonoNarrow');
+    await checkFace('MonoNarrow');
+    assert.ok(await page.isHidden('#fontStatus'));
     assert.deepEqual(errors, []);
     console.log(width, pairs.length * 2, 'graphs, both readings, keyboard, mouse, import');
-    console.log('Card 1A', areas[0]);
-    const ratios = areas.map(area => {
-      const [x,y,a,b] = [...area.matchAll(/(\d+) × (\d+)/g)].flatMap(m => [Number(m[1]), Number(m[2])]);
-      return x*y/(a*b);
-    }).sort((a,b) => a-b);
-    console.log('Graph/text rectangle ratio, min / median / max',
-      [ratios[0], (ratios[9]+ratios[10])/2, ratios.at(-1)].map(n => n.toFixed(2)).join(' / '));
+    report(width, 'Кириллица', areas);
     await page.close();
   }
 } finally {

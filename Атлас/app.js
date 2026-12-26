@@ -4,12 +4,13 @@ const read=k=>{try{return localStorage.getItem('laiu.'+k)}catch{}};
 const save=(k,v)=>{try{localStorage.setItem('laiu.'+k,v)}catch{}};
 let english=read('language')==='en', tab='net', start='',path=[],alternative=[],filter='',cursor=0,net;
 const t=(ru,en)=>english?en:ru;
+const typefaces=Array.from(document.querySelectorAll('#font option'),option=>[option,option.textContent]);
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const labels={
  repeat:'Повтор|Repeated sign',
  net:'Граф|Graph', map:'Карточка|Card', signs:'Буквы|Letters', dictionary:'Слова|Words', senses:'Смыслы|Meanings', names:'Имена|Names',
  change:'Одна замена|One substitution',length:'Долгота|Vowel length',
- word:'Слово|Word',letter:'Буква|Letter',image:'Образ|Image',ipa:'Звук МФА|IPA sound',tie:'Связка|Ligature',
+ word:'Слово|Word',letter:'Буква|Letter',image:'Образ|Image',ipa:'Звук МФА|IPA sound',tie:'Compact · историческая связка|Compact · historical ligature',
  theme:'Раздел|Category',field:'Тема|Topic',motif:'Сочетание|Motif',affix:'Формант|Word building',
  symbol:'Знак|Sign',shape:'Основа знака|Sign based on',extension:'Расширение|Extended sign',
  part:'Звук|Sound',joined:'Соединение|Joined sounds',member:'В группе|In this group',contains:'Входит в|Found in',
@@ -43,6 +44,10 @@ function render(source){
   const n=current();
   $('results').hidden=true;$('find').value='';
   document.documentElement.lang=english?'en':'ru';
+  for(const [option,ru] of typefaces){
+    const text=t(ru,option.dataset.en);
+    if(option.textContent!==text)option.textContent=text;
+  }
   $('lang').textContent=t('EN','RU');
   $('find').placeholder=start?t('С чем связать?','Connect to…'):t('Слово, образ, звук…','Word, image, sound…');
   $('find').setAttribute('aria-label',$('find').placeholder);
@@ -96,7 +101,7 @@ function map(n){
   if(r?.detailEn)notes.unshift(t(r.detail,r.detailEn));
   if(r?.derived)notes.unshift(t('Значение выведено по составу.','This reading is inferred from the parts.'));
   if(n.kind==='letter'||n.kind==='image')notes.push(t('Образ помогает запомнить слово. Сам по себе он не задаёт перевод.','Sound imagery is a memory aid. It does not determine the translation.'));
-  if(n.kind==='tie')notes.push(t('В шрифте Compact два знака пишутся слитно. Звучание сохраняется.','Compact joins two signs without changing the pronunciation.'));
+  if(n.kind==='tie')notes.push(t('Исторический пример из Compact. Два знака пишутся слитно, звучание сохраняется.','Historical Compact example. Two signs are joined without changing the pronunciation.'));
   const parts=r?.question?['эм-',...r.question]:r?.parts;
   if(parts)html+='<div class="path"><b>'+t('Состав','Built from')+'</b>'+parts.map(chip).join('<span>+</span>')+'</div>';
   if(notes.length)html+='<div class="details">'+notes.map(x=>'<p>'+esc(x)+'</p>').join('')+'</div>';
@@ -195,6 +200,7 @@ document.addEventListener('click',e=>{
 });
 function typeface(){document.documentElement.style.setProperty('--font',$('font').value);draw();net?.redraw()}
 $('font').onchange=()=>{save('font',$('font').value);typeface()};
-if(['Hand','Laiu','Compact'].includes(read('font')))$('font').value=read('font');
+const savedFont=read('font');
+if(typefaces.some(([option])=>option.value===savedFont))$('font').value=savedFont;
 typeface();render();
 })();

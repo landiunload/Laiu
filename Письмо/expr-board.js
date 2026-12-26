@@ -59,10 +59,33 @@
   $('card').onchange = () => gallery(variant);
   $('a').onclick = () => gallery(0);
   $('b').onclick = () => gallery(1);
-  $('script').onchange = () => {
-    document.body.classList.toggle('script', $('script').checked);
+  async function changeScript() {
+    const active = $('script').checked;
+    const select = $('scriptFace');
+    select.disabled = !active;
+    const face = select.value;
+    const status = $('fontStatus');
+    status.hidden = true;
+    let loaded = false;
+    if (active) {
+      // Measure vertices only with the requested face. A late load may belong
+      // to an earlier selection or a script the reader has since turned off.
+      try {
+        loaded = (await document.fonts.load('24px ' + face, 'а')).length > 0;
+      } catch {
+        loaded = false;
+      }
+      if (!$('script').checked || select.value !== face) return;
+      if (!loaded) {
+        status.textContent = 'Шрифт не загрузился. Карта показана кириллицей. Выберите другое начертание.';
+        status.hidden = false;
+      }
+    }
+    document.body.style.setProperty('--script-font', face);
+    document.body.classList.toggle('script', loaded);
     arrange();
-  };
+  }
+  $('script').onchange = $('scriptFace').onchange = changeScript;
   $('current').onclick = () => {
     $('json').value = JSON.stringify(rows);
     $('json').select();
@@ -293,5 +316,5 @@
     $('graphTitle').scrollIntoView({block:'start'});
   }
   window.addEventListener('resize', arrange);
-  document.fonts.addEventListener('loadingdone', arrange);
+  if ($('script').checked) changeScript();
 })();

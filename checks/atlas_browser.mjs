@@ -8,7 +8,80 @@ const {chromium}=createRequire(import.meta.url)(process.env.PLAYWRIGHT_CORE||'pl
 const url=pathToFileURL(resolve('Атлас/index.html')).href;
 const browser=await chromium.launch({channel:'chrome',headless:true});
 const errors=[];
+const faces={
+  BloomNarrow:'LaiuBloomNarrow-Regular',
+  FlowNarrow:'LaiuFlowNarrow-Regular',
+  MonoNarrow:'LaiuMonoNarrow-Regular',
+  Hand:'LaiuHand',
+  Laiu:'Laiu',
+  Compact:'LaiuCompact'
+};
+async function checkTypefaces(width){
+  const page=await browser.newPage({viewport:{width,height:815},offline:true});
+  page.setDefaultTimeout(4500);
+  page.on('pageerror',e=>errors.push(String(e)));
+  page.on('requestfailed',r=>errors.push(r.url()));
+  const files=new Set();
+  page.on('response',r=>{if(r.request().resourceType()==='font')files.add(decodeURI(r.url()).split('/').pop())});
+  // The graph uses canvas rather than the DOM. Keep instrumentation on this
+  // page only, away from the separate animation timing measurements.
+  await page.addInitScript(()=>{
+    const fill=CanvasRenderingContext2D.prototype.fillText;
+    window.drawnFaces=new Set();
+    CanvasRenderingContext2D.prototype.fillText=function(text,...args){
+      if(this.canvas.id==='sky'&&text==='мэли')window.drawnFaces.add(this.font);
+      return fill.call(this,text,...args);
+    };
+  });
+  const client=await page.context().newCDPSession(page);
+  await client.send('DOM.enable');
+  await client.send('CSS.enable');
+  async function rendered(selector,face){
+    await page.waitForSelector(selector);
+    await page.evaluate(()=>document.fonts.ready);
+    assert.equal(await page.locator(selector).first().evaluate(el=>getComputedStyle(el).fontFamily),face);
+    assert(await page.evaluate(name=>[...document.fonts].some(f=>f.family===name&&f.status==='loaded'),face));
+    const file=face==='Extended'?'LaiuExtended':faces[face];
+    assert(files.has(file+'.ttf'),file);
+    const {root}=await client.send('DOM.getDocument');
+    const {nodeId}=await client.send('DOM.querySelector',{nodeId:root.nodeId,selector});
+    const {fonts}=await client.send('CSS.getPlatformFontsForNode',{nodeId});
+    assert(fonts.length===1 && fonts[0].isCustomFont && fonts[0].glyphCount>0,JSON.stringify(fonts));
+    const postscript=face==='Laiu'?'LaiuScript-Regular':face.endsWith('Narrow')?file:file+'-Regular';
+    assert.equal(fonts[0].postScriptName,postscript);
+  }
+  await page.goto(url);
+  assert.equal(await page.inputValue('#font'),'BloomNarrow');
+  assert.equal(await page.evaluate(()=>localStorage.getItem('laiu.font')),null);
+  for(const name of Object.keys(faces)){
+    await page.selectOption('#font',name);
+    await rendered('#inspector .head .glyph',name);
+    await page.waitForFunction(name=>window.drawnFaces.has('19px '+name),name);
+    await page.click('[data-tab=map]');
+    await rendered('.core .glyph',name);
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await page.reload();
+    assert.equal(await page.inputValue('#font'),name);
+    await rendered('#inspector .head .glyph',name);
+  }
+  await page.selectOption('#font','BloomNarrow');
+  await page.click('[data-tab=signs]');
+  assert.deepEqual(await page.locator('#view .glyph.tie').allTextContents(),['ки','ли','эм','вэ','лу']);
+  assert.match(await page.innerText('#view'),/Compact.*историч/i);
+  await rendered('#view .glyph.tie','Compact');
+  await rendered('#view .glyph.letter','BloomNarrow');
+  await page.click('[data-tab=names]');
+  await rendered('#view .glyph.ipa','Extended');
+  await page.click('#lang');
+  assert.match(await page.locator('#font option[value="FlowNarrow"]').innerText(),/handwrit/i);
+  await page.evaluate(()=>localStorage.setItem('laiu.font','obsolete'));
+  await page.reload();
+  assert.equal(await page.inputValue('#font'),'BloomNarrow');
+  await page.close();
+  console.log(width,'px · 6 typefaces, graph, cards, historical ligatures and IPA');
+}
 try{
+  for(const width of [1180,360])await checkTypefaces(width);
   const p=await browser.newPage({viewport:{width:1380,height:820}});
   p.on('pageerror',e=>errors.push(String(e)));
   const click=selector=>p.locator(selector).first().click({timeout:4000});

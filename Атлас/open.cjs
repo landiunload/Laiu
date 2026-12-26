@@ -4,7 +4,8 @@ const {join,extname}=require('node:path');
 const types={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.ttf':'font/ttf'};
 const allowed=new Map([['/',join(__dirname,'index.html')]]);
 for(const name of ['app.js','graph.js','data.js','atlas.css','network.css','network.js','layout.js','render.js'])allowed.set('/'+name,join(__dirname,name));
-for(const name of ['Laiu','LaiuHand','LaiuCompact','LaiuExtended']){
+for(const name of ['Laiu','LaiuHand','LaiuCompact','LaiuExtended',
+  'LaiuBloomNarrow-Regular','LaiuFlowNarrow-Regular','LaiuMonoNarrow-Regular']){
   const file='Письмо/'+name+'.ttf';
   allowed.set('/'+file,join(__dirname,'..',file));
 }

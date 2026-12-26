@@ -53,6 +53,13 @@
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   }
 
+  const waiting = $('ready').textContent;
+  function resetListeningAudio() {
+    voice = undefined;
+    $('ready').textContent = waiting;
+    return false;
+  }
+
   function setListeningAudio(data) {
     voice = data;
     $('ready').textContent = 'Набор загружен · ' + data.audioSet.slice(0, 8) + ' · ' + paceName(data.pace);
@@ -93,7 +100,7 @@
   show('intro');
   if (window.enableLaiuRecording && window.crypto?.subtle) {
     window.enableLaiuRecording(phrases, {
-      show, showMessage, downloadJson, setListeningAudio,
+      show, showMessage, downloadJson, setListeningAudio, resetListeningAudio,
       bundleName:'laiu-voice-expr-' + block + (pace ? '-' + pace : ''), pace, distinctClips:true,
       maxTakeSeconds:25,
     });

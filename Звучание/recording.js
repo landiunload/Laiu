@@ -66,7 +66,7 @@
   }
 
   window.enableLaiuRecording = (phrases, { show, showMessage, downloadJson, setListeningAudio,
-    bundleName, pace, distinctClips = false, maxTakeSeconds }) => {
+    resetListeningAudio, bundleName, pace, distinctClips = false, maxTakeSeconds }) => {
     // The EXPR study has long, multi-clause sentences and several voice files.
     // Leave the size contract unchanged for existing listening studies.
     const maxClip = maxTakeSeconds
@@ -83,6 +83,7 @@
     const open = element('openBundle');
     const file = element('bundleFile');
     const status = element('recordStatus');
+    const duplicateMessage = 'В наборе повторяется одна запись для разных фраз. Проверьте примеры и задания.';
     const canRecord = Boolean(navigator.mediaDevices?.getUserMedia && window.MediaRecorder && window.OfflineAudioContext);
     let audio = {};
     let bundlePace = pace;
@@ -176,6 +177,7 @@
         if (!blob.size) throw new Error('Запись пустая. Попробуйте ещё раз.');
         const url = await encodeTake(blob);
         if (url.length > maxClip) throw new Error('Запись слишком длинная.');
+        if (distinctClips && Object.values(audio).includes(url)) throw new Error(duplicateMessage);
         preview.src = url;
         preview.hidden = false;
         accept.hidden = false;
@@ -281,7 +283,7 @@
         if (!keys.length || !keys.every(phrase => phrases.includes(phrase) && bundle.audio[phrase].length <= maxClip) ||
             bundle.audioSet !== await fingerprint(phrases, bundle.audio, bundle.pace)) throw new Error('Invalid voice bundle.');
         if (distinctClips && new Set(Object.values(bundle.audio)).size !== keys.length) {
-          showMessage('В наборе повторяется одна запись для разных фраз. Проверьте примеры и задания.');
+          showMessage(duplicateMessage);
           return;
         }
         audio = bundle.audio;
@@ -289,7 +291,11 @@
         if (keys.length === phrases.length) {
           useRecordings(bundle.audioSet, bundle.pace);
           ready = true;
-        } else showRecorder();
+        } else {
+          // A valid draft replaces the old voice. Only built-in audio can still be played.
+          ready = Boolean(resetListeningAudio?.());
+          showRecorder();
+        }
       } catch {
         showMessage('Не удалось открыть файл с записями. Выберите сохранённый набор или черновик.');
       } finally {

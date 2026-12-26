@@ -584,7 +584,14 @@
           ...(data.training ?? []).map(item => item.phrase),
           ...[...data.pairs, ...data.preference].flatMap(pair => pair.phrases),
         ])];
-        window.enableLaiuRecording(phrases, { show, showMessage, downloadJson, setListeningAudio,
+        const initialData = data;
+        const initialAbout = $('about').textContent;
+        function resetListeningAudio() {
+          data = initialData;
+          $('about').textContent = initialAbout;
+          return Boolean(data.audio);
+        }
+        window.enableLaiuRecording(phrases, { show, showMessage, downloadJson, setListeningAudio, resetListeningAudio,
           bundleName, pace, distinctClips: separateTraining });
       }
     });

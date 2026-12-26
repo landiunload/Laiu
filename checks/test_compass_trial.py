@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 from expression_persons import CLEAR, PEOPLE, _profile
-from pud_laiu import ROOT, build, glossary, reviews
+from pud_laiu import ROOT, build, glossary, latest_reviews, reviews
 from sense_frequency import VOWELS, inventory
 
 BUILT = ROOT / "Lean/.lake/build/lib/lean/Laiu/CompassTrial.olean"
@@ -127,6 +127,25 @@ class CompassTrial(unittest.TestCase):
     @unittest.skipUnless(BUILT.is_file(), "Сначала lake build Laiu.CompassTrial")
     def test_lean(self):
         cases = list(rows())
+        # These are frames embedded in longer sentences. Check the actual
+        # unshortened spans and leave the surrounding clauses to the readers.
+        found = []
+        for card, *_ in latest_reviews(build()):
+            if card.position not in (378, 400):
+                continue
+            words = card.form.split()
+            for i, word in enumerate(words):
+                if word != "ларос":
+                    continue
+                span = words[i - 1:words.index("эт", i) + 1]
+                found.append((card.position, span[5], span[9], span[7]))
+                full = " ".join(span)
+                short = " ".join(span[:6] + span[8:10] + ["эт", "си", span[7]])
+                cases.append((full, f"explicit|shared|{full}|{short}"))
+                cases.append((short, f"conditional|shared|{full}|-"))
+        self.assertEqual(found, [(378, "буман", "болум", "‹Siberia›"),
+                                 (400, "нимэк", "пивут", "‹Moravia›"),
+                                 (400, "нимэк", "болум", "‹Slovakia›")])
         with tempfile.TemporaryDirectory() as folder:
             source = Path(folder) / "Probe.lean"
             source.write_text(DRIVER, encoding="utf-8")

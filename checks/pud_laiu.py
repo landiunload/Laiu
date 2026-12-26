@@ -26,6 +26,8 @@ FOLLOW_UP = CORPUS / "pud-back-contrast.tsv"
 STANCE = CORPUS / "pud-stance.tsv"
 SCOPE = CORPUS / "pud-scope.tsv"
 PERSPECTIVE_BACK = CORPUS / "pud-back-perspective.tsv"
+REPAIR = CORPUS / "pud-repair.tsv"
+REPAIR_BACK = CORPUS / "pud-back-repair.tsv"
 BACK_HEADER = "sent_id code digest reading result note"
 ORDER = (*PILOT_POSITIONS, *(p for p in range(1, 1001) if p not in PILOT_POSITIONS))
 WORD = r"[аэиоупбтквсмнрл]+"
@@ -160,7 +162,7 @@ def reviews(deck, path=REVIEWS, *, require_all=False):
         raise ValueError("Отсутствует обратная проверка")
 
 
-def latest_reviews(deck, *, perspective=True):
+def latest_reviews(deck, *, perspective=True, repair=True):
     """Keep the original order and use every revision, including regressions."""
     second = revisions(deck)
     third = revisions(second, THIRD)
@@ -176,6 +178,11 @@ def latest_reviews(deck, *, perspective=True):
     latest = {}
     for cards, answers in trials:
         latest.update((r[0].sid, r) for r in reviews(cards, answers, require_all=True))
+    if perspective and repair:
+        # Some texts have already been revised. Check the digest against the
+        # exact version seen by the previous reader, even if it scored worse.
+        changed = revisions({sid: r[0] for sid, r in latest.items()}, REPAIR)
+        latest.update((r[0].sid, r) for r in reviews(changed, REPAIR_BACK, require_all=True))
     return [latest[sid] for sid in deck]
 
 

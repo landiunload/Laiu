@@ -57,6 +57,45 @@ class BlindText(unittest.TestCase):
             self.assertEqual(sha256(sheet.encode()).hexdigest(), digest)
         self.assertCountEqual(used, [c.sid for c in trial])
 
+    def test_season_control_is_not_a_second_vote(self):
+        mixed = pud.CORPUS / "pud-focus-mixed.tsv"
+        for source, digest in [
+                (pud.FOCUS, "ddc4fc48a3397922b94b746865d9c326b84e7b58faeb85dab2a25a5ea334255d"),
+                (pud.FOCUS_BACK, "565fb149df5db669a49eb1a8ccf7c50528785670aae9ed2fa4a70ecc0c2778de"),
+                (mixed, "a03f4bf61851997b3f9c7ab93ebcf440fd0beff9631cc47d685dadc5d88d543d")]:
+            self.assertEqual(sha256(source.read_text(encoding="utf-8").encode()).hexdigest(), digest)
+        self.check_controls(mixed, pud.REPAIR, pud.FOCUS, [
+            (93, 2307, "bf3780c979fad0794b302d8b060ce8cc5f7201ec8bca951e18323f51567a3193"),
+            (98, 2419, "f062aadaaba977553a8f0798ce521a0122f2eade9f609f2dae6797cfd8be2ccf")])
+
+    def test_purpose_and_quality(self):
+        mixed = pud.CORPUS / "pud-binding-mixed.tsv"
+        for source, digest in [
+                (pud.BINDING, "7b413b2508fdbabc04871a8c8727a3c34929fc4b5ab9de404465edee7e74f870"),
+                (pud.BINDING_BACK, "2e7d349ae107880eb498976b635135e82191736778f2fd119c564be379883380"),
+                (mixed, "740a116c43513130807315e6c9076022aa9360cfb44d4db5407be003c0c1be7b")]:
+            self.assertEqual(sha256(source.read_text(encoding="utf-8").encode()).hexdigest(), digest)
+        self.check_controls(mixed, pud.FOCUS, pud.BINDING, [
+            (44, 1127, "4a351ddb33ff8a030d88df1a441640aa492b76019c014be22c28f8d467887c34"),
+            (53, 1250, "7bbee9ed7d8f3e6b11bb9cf270e374b9d276dd4e6bb208cb11cc641c4d41c4de")])
+
+    def check_controls(self, mixed, through, forms, sheets):
+        previous = {c.sid: c for c, *_ in pud.latest_reviews(pud.build(), through=through)}
+        focus = pud.revisions(previous, forms)
+        full = []
+        terms, stock = pud.glossary(), pud.inventory()
+        for sid, pos, code, form, _ in pud.read(mixed, "item position code form reading"):
+            card = pud.card(int(pos), sid, form, terms, stock)
+            self.assertEqual(card.digest[:16], code)
+            full.append(card)
+        primary = full[:len(focus)]
+        self.assertEqual(primary, list(focus.values()))
+        self.assertEqual([c.position for c in full[len(focus):]], list(range(1001, 1007)))
+        for trial, (count, size, digest) in zip((primary, full), sheets, strict=True):
+            sheet = handout.glossary_text(trial)
+            self.assertEqual((len(handout.meanings(trial)), len(sheet)), (count, size))
+            self.assertEqual(sha256(sheet.encode()).hexdigest(), digest)
+
     def test_partial_does_not_replace_complete_check(self):
         with TemporaryDirectory() as folder:
             answers = Path(folder) / "responses.tsv"

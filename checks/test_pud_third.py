@@ -138,7 +138,7 @@ class ThirdTrial(unittest.TestCase):
             pud.revisions(self.first, pud.REPAIR)
         for sid, c in updated.items():
             self.assertEqual(set(pud.tokenize(c.form)[1]), set(pud.tokenize(self.first[sid].form)[1]))
-        revised = pud.latest_reviews(self.first)
+        revised = pud.latest_reviews(self.first, through=pud.REPAIR)
         expected = {c.sid:c for c in cards} | updated
         cards = [c for c, *_ in revised]
         self.assertEqual(cards, list(expected.values()))
@@ -154,6 +154,28 @@ class ThirdTrial(unittest.TestCase):
                          "3708caa8dc145245a77bd25669b8c9f4362689032b6da2cb3c9e3e7133359625")
         for sid, code, digest, *_ in pud.read(pud.REPAIR_BACK, pud.BACK_HEADER):
             self.assertEqual((code, digest), (updated[sid].digest[:16], updated[sid].digest))
+
+        with self.assertRaises(ValueError):
+            pud.latest_reviews(self.first, through=pud.THIRD)
+        with self.assertRaises(ValueError):
+            pud.latest_reviews(self.first, repair=False, through=pud.FOCUS)
+        before = {c.sid: c for c in cards}
+        focus = pud.revisions(before, pud.FOCUS)
+        self.assertEqual(list(focus), [c.sid for c, _, code, _ in revised if code == "потеря"])
+        focused = pud.latest_reviews(self.first, through=pud.FOCUS)
+        self.assertEqual([c for c, *_ in focused], list((before | focus).values()))
+        self.assertEqual(Counter(r[2] for r in focused), {"ядро": 586, "риск": 412, "потеря": 2})
+        self.assertEqual([c.position for c, _, code, _ in focused if code == "потеря"], [715, 738])
+        final = pud.latest_reviews(self.first)
+        binding = pud.revisions(before | focus, pud.BINDING)
+        self.assertEqual(list(binding), [c.sid for c, _, code, _ in focused if code == "потеря"])
+        self.assertEqual(Counter(r[2] for r in final), {"ядро": 587, "риск": 413})
+        cards = [c for c, *_ in final]
+        self.assertEqual(cards, list((before | focus | binding).values()))
+        self.assertEqual((sum(c.beats for c in cards), sum(c.labels for c in cards),
+                          sum(len(c.words) for c in cards)), (36377, 1562, 22564))
+        self.assertEqual(len(cards), 1000)
+        self.assertEqual(sum(c.digest != self.first[c.sid].digest for c in cards), 116)
 
         def run(*flags):
             return subprocess.run([sys.executable, "-X", "utf8", str(Path(pud.__file__)), *flags],
@@ -174,13 +196,20 @@ class ThirdTrial(unittest.TestCase):
 
     def test_apply_every_edit_without_picking_winners(self):
         latest = {}
+        earlier = self.first | self.second | self.third | self.contrast | self.perspective
+        repair = pud.revisions(earlier, pud.REPAIR)
+        focus = pud.revisions(earlier | repair, pud.FOCUS)
+        binding = pud.revisions(earlier | repair | focus, pud.BINDING)
         for deck, answers, counts in [(self.first, pud.REVIEWS, (530, 374, 96)),
                                        (self.second, pud.RETEST, (550, 377, 73)),
                                        (self.third, BACK, (552, 377, 71)),
                                        (self.contrast, FOLLOW_UP, (556, 382, 62)),
                                        (self.perspective, pud.PERSPECTIVE_BACK, (564, 387, 49)),
-                                       (pud.revisions(self.first | self.second | self.third | self.contrast |
-                                                      self.perspective, pud.REPAIR), pud.REPAIR_BACK, (585, 409, 6))]:
+                                       (repair, pud.REPAIR_BACK, (585, 409, 6)),
+                                       (focus, pud.FOCUS_BACK, (586, 412, 2)),
+                                       (binding, pud.BINDING_BACK, (587, 413, 0))]:
             latest.update({c.sid: status for c, _, status, _ in pud.reviews(deck, answers, require_all=True)})
             self.assertEqual(len(latest), 1000)
-            self.assertEqual(Counter(latest.values()), dict(zip(("ядро", "риск", "потеря"), counts)))
+            observed = Counter(latest.values())
+            self.assertEqual(tuple(observed[k] for k in ("ядро", "риск", "потеря")), counts)
+            self.assertEqual(sum(observed.values()), sum(counts))

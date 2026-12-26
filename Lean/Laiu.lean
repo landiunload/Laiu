@@ -128,6 +128,7 @@ import Laiu.Preference
 import Laiu.Pronunciation
 import Laiu.Pronouns
 import Laiu.NominalDegreeTrial
+import Laiu.PurposeScopeTrial
 import Laiu.PudNumbers
 import Laiu.PercentReadback
 import Laiu.Quantifiers

@@ -28,6 +28,11 @@ SCOPE = CORPUS / "pud-scope.tsv"
 PERSPECTIVE_BACK = CORPUS / "pud-back-perspective.tsv"
 REPAIR = CORPUS / "pud-repair.tsv"
 REPAIR_BACK = CORPUS / "pud-back-repair.tsv"
+FOCUS = CORPUS / "pud-focus.tsv"
+FOCUS_BACK = CORPUS / "pud-back-focus.tsv"
+BINDING = CORPUS / "pud-binding.tsv"
+BINDING_BACK = CORPUS / "pud-back-binding.tsv"
+CHAIN = ((REPAIR, REPAIR_BACK), (FOCUS, FOCUS_BACK), (BINDING, BINDING_BACK))
 BACK_HEADER = "sent_id code digest reading result note"
 ORDER = (*PILOT_POSITIONS, *(p for p in range(1, 1001) if p not in PILOT_POSITIONS))
 WORD = r"[аэиоупбтквсмнрл]+"
@@ -162,8 +167,10 @@ def reviews(deck, path=REVIEWS, *, require_all=False):
         raise ValueError("Отсутствует обратная проверка")
 
 
-def latest_reviews(deck, *, perspective=True, repair=True):
+def latest_reviews(deck, *, perspective=True, repair=True, through=None):
     """Keep the original order and use every revision, including regressions."""
+    if through is not None and (not perspective or not repair or through not in dict(CHAIN)):
+        raise ValueError("Нет такого среза последующих редакций")
     second = revisions(deck)
     third = revisions(second, THIRD)
     contrast = revisions(deck, CONTRAST)
@@ -181,8 +188,11 @@ def latest_reviews(deck, *, perspective=True, repair=True):
     if perspective and repair:
         # Some texts have already been revised. Check the digest against the
         # exact version seen by the previous reader, even if it scored worse.
-        changed = revisions({sid: r[0] for sid, r in latest.items()}, REPAIR)
-        latest.update((r[0].sid, r) for r in reviews(changed, REPAIR_BACK, require_all=True))
+        for forms, answers in CHAIN:
+            changed = revisions({sid: r[0] for sid, r in latest.items()}, forms)
+            latest.update((r[0].sid, r) for r in reviews(changed, answers, require_all=True))
+            if through == forms:
+                break
     return [latest[sid] for sid in deck]
 
 

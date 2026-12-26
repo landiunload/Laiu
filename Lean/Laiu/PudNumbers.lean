@@ -174,11 +174,19 @@ private def tokenize (s : String) : List String := Id.run do
       text := text.push c
   return (text.splitToList Char.isWhitespace).filter (!·.isEmpty)
 
+/-- Одно и то же число при серии можно назвать, поставить после имени
+    или дать как явный порядковый номер. Только последний гарантирует ранг. -/
+inductive SeriesUse where
+  | title | postposed | index
+  deriving BEq, Repr
+
 /-- Берём всю непрерывную последовательность числовых слов. Если она некорректна,
-    нельзя принять её начало, а хвост отбросить или прочитать отдельно. -/
-def extract (s : String) : Except String (List Reading) := do
+    нельзя принять её начало, а хвост отбросить или прочитать отдельно.
+    Отдельный след сохраняет способ указания номера для аудита старых записей. -/
+def inspectNumbers (s : String) : Except String (List Reading × List (Nat × SeriesUse)) := do
   let words := (tokenize s).toArray
   let mut readings := #[]
+  let mut series := #[]
   let mut start := 0
   for i in [0:words.size + 1] do
     if i < start then continue
@@ -255,10 +263,16 @@ def extract (s : String) : Except String (List Reading) := do
       else if r.role == .count && prev == "куа" && token == "бэпор" &&
           readings.back?.any (·.role == .doctors) then
         readings := readings.push {r with role := .perInhabitants}
-      else if r.role == .count && start ≥ 4 &&
-          (words.extract (start-4) start).toList == ["тосик","лан","лукун","«"] && token == "»" then
+      else if r.role == .count && start ≥ 4 && ["тосик","тувома","борэ"].contains (words.getD (start-4) "") &&
+          (words.extract (start-3) start).toList == ["лан","лукун","«"] && token == "»" then
+        series := series.push (r.value, SeriesUse.title)
+        readings := readings.push {r with role := .seriesNumber}
+      else if r.role == .rank && token == "тувома" && words[i+1]? == some "си" &&
+          words[i+2]? == some "бинэкам" then
+        series := series.push (r.value, SeriesUse.index)
         readings := readings.push {r with role := .seriesNumber}
       else if prev == "борэ" && r.role == .count then
+        series := series.push (r.value, SeriesUse.postposed)
         readings := readings.push {r with role := .seriesNumber}
       else if start ≥ 4 && words[start - 4]? == some "лэлэ" &&
         words[start - 2]? == some "вэри" && prev == "ло" && r.role == .years then
@@ -335,7 +349,18 @@ def extract (s : String) : Except String (List Reading) := do
         let some (a,b) := morningRange body | throw "ожидался утренний интервал"
         readings := readings.push ⟨.opensAt,a,false⟩ |>.push ⟨.closesAt,b,false⟩
         start := start + body.length + 1
-  return readings.toList
+  return (readings.toList, series.toList)
+
+def extract (s : String) : Except String (List Reading) :=
+  (inspectNumbers s).map Prod.fst
+
+/-- Помимо числовой сверки требуем однозначный порядковый номер.
+    Название и постпозиция сами по себе не подтверждают эту интерпретацию. -/
+def explicitSeriesIndex (s : String) (n : Nat) : Bool :=
+  match inspectNumbers s with
+  | .ok (rs, tags) => tags == [(n,.index)] &&
+      rs.filter (·.role == .seriesNumber) == [⟨.seriesNumber,n,false⟩]
+  | .error _ => false
 
 /- Английская сторона использует только CoNLL-U. Разметка NUM недостаточна:
    28th — NOUN, а в No. 1 у единицы стоит NumType=Card. -/
@@ -899,6 +924,8 @@ private def contrast := include_str "../../Корпус/pud-contrast.tsv"
 private def stance := include_str "../../Корпус/pud-stance.tsv"
 private def scope := include_str "../../Корпус/pud-scope.tsv"
 private def repair := include_str "../../Корпус/pud-repair.tsv"
+private def focus := include_str "../../Корпус/pud-focus.tsv"
+private def bindingTrial := include_str "../../Корпус/pud-binding.tsv"
 
 -- The first pass missed an ordinal. Pin the historical correction by ID,
 -- verify the insertion and check the new reading against unmodified UD.
@@ -936,16 +963,23 @@ private def current (data : Array Row) (tsv : String) : Except String (Array Row
 
 -- A revised utterance must still convey every numeric role of the corrected
 -- rendering, including approximation, units and order within one role.
-private def checkRevisions (data : Array Row) (tsv : String) : Except String Nat := do
+private def checkRevisions (data : Array Row) (tsv : String)
+    (expectedSeries : List (String × Nat × SeriesUse) := []) : Except String Nat := do
   let "sent_id\toriginal\tform" :: lines := tsv.crlfToLf.trimAsciiEnd.toString.splitOn "\n"
     | throw "неверный заголовок pud-retest.tsv"
   let mut seen : Std.HashSet String := {}
+  let mut series := #[]
   for line in lines do
     let [id, _, text] := line.splitOn "\t" | throw "поля повторной проверки"
     let some row := data.find? (·.sentId == id) | throw s!"неизвестный ID {id}"
     if seen.contains id || text.trimAscii.isEmpty then throw s!"повтор или пустой текст {id}"
     seen := seen.insert id
-    unless agree row.readings (← extract text) do throw s!"числа изменились в {id}"
+    let (rs,tags) ← inspectNumbers text
+    unless agree row.readings rs do throw s!"числа изменились в {id}"
+    for (n,mode) in tags do
+      series := series.push (id,n,mode)
+      if mode == .index && !explicitSeriesIndex text n then throw s!"неоднозначный номер в {id}"
+  unless series.toList == expectedSeries do throw s!"изменилось прочтение серии {repr series}"
   return seen.size
 
 open Lean Elab Command in
@@ -962,13 +996,16 @@ run_cmd
   | .ok count =>
     unless count == 6 do throwError "pud-third.tsv — ожидалось шесть проб"
     logInfo m!"PUD · третьи чтения — {count}"
-  match checkRevisions data contrast with
+  -- Зафиксированы также две исторические формы. Их не принимаем за явный номер.
+  match checkRevisions data contrast [("n02016006",1,.postposed)] with
   | .error e => throwError "pud-contrast.tsv — {e}"
   | .ok count =>
     unless count == 10 do throwError "pud-contrast.tsv — ожидалось десять проб"
     logInfo m!"PUD · дополнительные чтения — {count}"
-  for (name, forms, expected) in [("stance", stance, 6), ("scope", scope, 8), ("repair", repair, 51)] do
-    match checkRevisions data forms with
+  for (name, forms, expected, modes) in [("stance", stance, 6, []), ("scope", scope, 8, []),
+      ("repair", repair, 51, [("n01121051",2,SeriesUse.title)]),
+      ("focus", focus, 6, [("n01121051",2,SeriesUse.index)]), ("binding", bindingTrial, 2, [])] do
+    match checkRevisions data forms modes with
     | .error e => throwError "pud-{name}.tsv — {e}"
     | .ok count =>
       unless count == expected do throwError "pud-{name}.tsv — ожидалось {expected} проб"
@@ -1156,6 +1193,15 @@ run_cmd
 #guard (extract "морэ катими па нэ").toOption == some [⟨.multiples,1000000000,false⟩]
 #guard (extract "ит котим тум си турибэ").toOption == some [⟨.may,30,false⟩]
 #guard (extract "тосик лан лукун «кати»").toOption == some [⟨.seriesNumber,1,false⟩]
+#guard (extract "ит кити тувома си бинэкам").toOption == some [⟨.seriesNumber,2,false⟩]
+#guard explicitSeriesIndex "ит кити тувома си бинэкам" 2
+#guard !(explicitSeriesIndex "ит кити тувома си бинэкам" 3)
+#guard !(explicitSeriesIndex "борэ кити" 2)
+#guard !(explicitSeriesIndex "тувома лан лукун «кити»" 2)
+#guard !(explicitSeriesIndex "тосик лан лукун «кити»" 2)
+#guard !(explicitSeriesIndex "кити тувома си бинэкам" 2)
+#guard !(explicitSeriesIndex "ит кити тувома си бинэкам на борэ коти" 2)
+#guard (extract "кити тувома").toOption == some [⟨.count,2,false⟩]
 #guard (extract "току кити тумо").toOption == some [⟨.lastYears,2,false⟩]
 #guard !agree [⟨.lastYears,2,false⟩] [⟨.lastDecades,2,false⟩]
 #guard (english #[⟨"runner",false,.ordinary⟩, ⟨"-",false,.ordinary⟩,

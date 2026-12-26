@@ -12,6 +12,7 @@ import lettering
 from offline import ROOT, save_html
 
 TEMPLATE = Path(__file__).with_suffix(".html")
+REVIEW = ROOT / "Корпус" / "dialogue-lesson.tsv"
 SPAN = re.compile(r"`([^`]+)`|\*\*([^*]+)\*\*|\[([^\]]+)\]\((?:<[^>]+>|[^() ]+)\)")
 
 
@@ -99,6 +100,23 @@ def lessons(text, exercises):
     return "\n".join(result)
 
 
+def review(pairs, path=REVIEW):
+    """Keep the original Russian prompts in the corpus. Bind teaching cues to both current turns."""
+    header = "scene\tcode\ta\tb\tquestion\tcorrect\tfoil\twhy"
+    checked = []
+    with path.open(encoding="utf-8-sig") as src:
+        for pair, fields in zip(pairs, practice.rows(src, header), strict=True):
+            number, code, a, b, q, correct, other, why = fields
+            if number != f"{pair.number:03d}" or code != pair.code:
+                raise ValueError(f"{number} — проверьте обе реплики и вопрос после изменения текста")
+            if (not q.endswith("?") or correct.casefold() == other.casefold()
+                    or max(map(len, (q, correct, other))) > 110 or len(why) > 205
+                    or "-" in (a, b, correct, other, why)):
+                raise ValueError(f"Проверьте переводы и варианты ответа в сцене {number}")
+            checked.append((a, b, [q, correct, other, why]))
+    return checked
+
+
 def build(lean=False):
     source = course.BOOK.read_text(encoding="utf-8-sig")
     book = course.read_course(source)
@@ -121,10 +139,10 @@ def build(lean=False):
         words[w] = [meaning, "Проба", "", ""]
     table = practice.edits()
     pairs = practice.build(practice.base.build(), table)
-    scenes = []
-    for p in pairs:
+    scenes, questions = [], []
+    for p, (a, b, lesson) in zip(pairs, review(pairs), strict=True):
         turns = []
-        for side, text, ru, flag in zip("АБ", [p.a, p.b], [p.ru_a, p.ru_b], p.permits, strict=True):
+        for side, text, ru, flag in zip("АБ", [p.a, p.b], [a, b], p.permits, strict=True):
             unknown = practice.base._outside(text, words)
             if unknown:
                 raise ValueError(f"Нет толкований {unknown}")
@@ -133,7 +151,8 @@ def build(lean=False):
             note = update.note if update and update.condition not in ("вода", "звёзды") else ""
             turns.append([text, ru, flag != "—", note])
         scenes.append(turns)
-    return lessons(source, book.exercises), dict(keys=keys, scenes=scenes, words=words)
+        questions.append(lesson)
+    return lessons(source, book.exercises), dict(keys=keys, scenes=scenes, words=words, questions=questions)
 
 
 def render(content, data):

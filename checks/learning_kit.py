@@ -100,6 +100,8 @@ footer{{border-top:1px solid #8da49b;margin-top:1.2rem}}
 Начни с первого урока и сравни печать с рукописью.</a>
 <p>Чтобы вернуться сюда, нажми «Назад» в браузере или открой <b>index.html</b> в корне комплекта.</p>
 <nav aria-label="Самостоятельная практика">
+<a href="Тетрадь.html#dialogues"><strong>Проверить понимание</strong>
+Прочти обе реплики и ответь на вопрос. В ста разговорах можно поменяться ролями и увидеть перевод.</a>
 <a href="Справочник.html"><strong>Свериться с правилом</strong>
 Введи «и ли лип ки» и сравни два способа отрицания. Проверь себя, затем открой ответ.</a>
 <a href="Письмо/Проверка.html"><strong>Набрать фразу</strong>
@@ -326,7 +328,7 @@ def build():
     count = listening(files)
     expression(files)
     content, data = study.build()
-    if data.keys() != {"keys", "scenes", "words"}:
+    if data.keys() != {"keys", "scenes", "words", "questions"}:
         raise ValueError("Изменился формат тетради")
     files["Тетрадь.html"] = study.render(content, data).encode()
     files["Справочник.html"] = grammar_reference.render(kit=True).encode()

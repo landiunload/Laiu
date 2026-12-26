@@ -230,6 +230,18 @@ try {
     await page.evaluate(() => document.fonts.ready);
     await checkFaces(page,'h1 span',4);
     await assertWriting(page,'.talk code');
+    await page.goto(home);
+    await page.click('a[href="Тетрадь.html#dialogues"]');
+    await page.waitForSelector('#quiz:visible');
+    assert.equal(await page.inputValue('#role'),'3');
+    await page.fill('#scene','60');
+    await assertWriting(page,'#turns code');
+    assert.equal(await page.textContent('#debrief'),'');
+    await page.getByRole('button',{name:'Не знаю',exact:true}).click();
+    assert.match(await page.innerText('#debrief'),/было страшно/i);
+    await page.click('#unanswered');
+    assert.equal(await page.inputValue('#scene'),'61');
+    assert.equal(await page.textContent('#debrief'),'');
     await open('Справочник.html');
     assert.equal(await page.locator('article').count(), 45);
     const quotes = await page.locator('article .form').evaluateAll(nodes =>

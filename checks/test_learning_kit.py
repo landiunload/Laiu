@@ -95,6 +95,7 @@ class LearningKit(unittest.TestCase):
                                ("Реплики.html", kit.LICENSE, ""),
                                ("Реплики.html", kit.ORIGINAL, ""),
                                ("index.html", "Тетрадь.html", "Словарь.html"),
+                               ("index.html", "Тетрадь.html#dialogues", "неизвестный.html"),
                                ("Атлас/index.html", "app.js", "https://example.org/app.js")):
             with self.subTest(name=name), self.assertRaises(ValueError):
                 kit.verify_links({**self.files, name: self.files[name].replace(old.encode(), new.encode())})

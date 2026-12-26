@@ -71,6 +71,58 @@ try {
     await page.click('#before');
     await page.selectOption('#role',{index:2});
     assert.equal(await page.locator('.turn code:visible').count(),2);
+    await page.selectOption('#role','3');
+    await page.check('#script');
+    await checkFaces(page,'#turns .turn code');
+    assert.equal(await page.textContent('#task'),data.questions[59][0]);
+    assert.equal(await page.locator('#turns details').count(),0);
+    await page.click('#trialScene');
+    assert.equal(await page.inputValue('#scene'),'68');
+    await page.fill('#scene','100');
+    await page.click('#trialScene');
+    assert.equal(await page.inputValue('#scene'),'2');
+    await page.fill('#scene','0');
+    assert.ok(await page.isHidden('#quiz'));
+    assert.equal(await page.textContent('#debrief'),'');
+    await page.fill('#scene','1');
+    await page.getByRole('button',{name:'Не знаю',exact:true}).click();
+    assert.ok((await page.textContent('#debrief')).includes(data.questions[0][3]));
+    await page.click('#unanswered');
+    assert.equal(await page.inputValue('#scene'),'2');
+    const coverage = await page.evaluate(() => {
+      const {questions,scenes} = JSON.parse(document.getElementById('data').textContent);
+      const field = document.getElementById('scene');
+      const quiz = document.getElementById('quiz');
+      const feedback = document.getElementById('debrief');
+      let n = 0;
+      for (let i=1;i<scenes.length;i++) {
+        field.value=String(i+1);
+        field.dispatchEvent(new Event('input'));
+        const [q,right,wrong,why] = questions[i];
+        const buttons = Array.from(quiz.querySelectorAll('#options button'));
+        if (document.getElementById('task').textContent !== q || buttons.length !== 3 ||
+            buttons.some(b=>b.disabled || b.className) || feedback.textContent ||
+            document.querySelectorAll('#turns code').length!==2 || document.querySelector('#turns details'))
+          throw Error('Перед выбором '+i);
+        const chosen = i%2 ? wrong : right;
+        buttons.find(b=>b.textContent===chosen).click();
+        if (!feedback.textContent.includes(why) || !scenes[i].every(row=>feedback.textContent.includes(row[1])) ||
+            quiz.querySelector('.right').textContent !== right || quiz.querySelector('.selected').textContent !== chosen ||
+            quiz.querySelector('#options button:enabled') || document.documentElement.scrollWidth>innerWidth)
+          throw Error('После выбора '+i);
+        n++;
+      }
+      return n;
+    });
+    assert.equal(coverage,99);
+    assert.match(await page.textContent('#progress'), /100 из 100 · Верно 49 · Не знаю 1/);
+    assert.ok(await page.isDisabled('#unanswered'));
+    await page.selectOption('#role','0');
+    assert.ok(await page.isHidden('#quiz'));
+    assert.equal(await page.textContent('#debrief'),'');
+    await page.selectOption('#role','3');
+    assert.equal(await page.locator('#options button:enabled').count(),0);
+    await page.uncheck('#script');
     await tab('dict');
     assert.match(await page.innerText('#found'), /24 из 830/);
     await page.click('#more');
@@ -92,6 +144,9 @@ try {
     assert.equal(await page.inputValue('#a9в'),'и');
     await page.reload();
     assert.match(await page.innerText('#score'), /0 из 32/);
+    await tab('play');
+    await page.selectOption('#role','3');
+    assert.match(await page.innerText('#progress'), /0 из 100/);
     assert.deepEqual(errors,[]);
     console.log(width,'offline, lessons, exercises, roles, trial labels, dictionary');
     await page.close();

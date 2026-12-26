@@ -78,6 +78,44 @@ class Workbook(unittest.TestCase):
         for w in study.practice.TRIALS:
             self.assertEqual(self.data["words"][w][1], "Проба")
 
+    def test_comprehension_matches_the_actual_edition(self):
+        scenes = self.data["scenes"]
+        self.assertIn("выше", scenes[32][1][1].lower())
+        self.assertIn("выше", scenes[33][0][1].lower())
+        self.assertIn("было", scenes[59][1][1].lower())
+        self.assertIn("сказк", scenes[93][1][1].lower())
+        self.assertIn("снов", scenes[99][1][1].lower())
+        checks = self.data["questions"]
+        self.assertEqual(len(checks), len(scenes))
+        for q, correct, other, why in checks:
+            self.assertTrue(q.endswith("?"))
+            self.assertNotEqual(correct.casefold(), other.casefold())
+            self.assertTrue(why)
+
+    def test_reject_stale_dialogue_questions(self):
+        pairs = study.practice.build(study.practice.base.build(), study.practice.edits())
+        old = study.REVIEW.read_text(encoding="utf-8")
+        lines = old.splitlines()
+        with tempfile.TemporaryDirectory() as work:
+            path = Path(work) / "check.tsv"
+            for bad in (lines[:-1], lines + lines[-1:], [lines[0], lines[2], *lines[1:2], *lines[3:]]):
+                path.write_text("\n".join(bad), encoding="utf-8")
+                with self.assertRaises(ValueError):
+                    study.review(pairs, path)
+            path.write_text(old.replace(pairs[0].code, pairs[1].code), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                study.review(pairs, path)
+            path.write_text(old, encoding="utf-8")
+            with self.assertRaises(ValueError):
+                study.review(study.practice.build(study.practice.base.build(),
+                             study.practice.edits(), one_visible=True), path)
+
+    def test_relative_height_in_learning_material(self):
+        for name in ("Грамматика.md", "Лексика.md"):
+            note = (study.ROOT / name).read_text(encoding="utf-8")
+            for word in ("бо", "ни"):
+                self.assertIn(f"| `{word}` | {self.data['words'][word][0]} |", note.splitlines())
+
     def test_escaped_source_and_rebuild(self):
         odd = "</script><img>"
         self.assertNotIn(odd, study.rich(odd))

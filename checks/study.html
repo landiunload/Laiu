@@ -42,6 +42,16 @@ output.ok{color:#00634c}summary{font-weight:600}
 aside{font-size:.92rem;line-height:1.5;margin:1rem 0}
 #scene{width:5.2rem;flex:none}.turn code{display:block;font-size:1.37rem}
 .tag{color:#8f451e;border-bottom:1px dotted currentColor;font-size:.88rem}
+#quiz{border-top:1px solid var(--line);margin-top:1rem}
+#quiz h3{margin:.8rem 0;font-size:1.35rem}
+#options{display:grid;gap:.45rem}
+#options button{text-align:left}
+#options button:disabled{opacity:1;color:#48635e;background:#f8f6ef}
+#options button.selected{border:2px solid #914628;color:#874120}
+#options button.right{border:2px solid var(--sea);color:#155848;background:#e3f2e9}
+#debrief{margin-top:.7rem;line-height:1.5}
+#debrief p{margin:.45rem 0}
+#quiz .actions{margin-top:1rem}
 footer{padding-top:.8rem;margin-top:1.6rem;border-top:1px solid var(--line);font-size:.85rem;color:#48635e}
 [hidden]{display:none!important}
 @media(max-width:540px){h2{font-size:1.75rem}button,select{padding:.36rem .56rem}
@@ -80,16 +90,28 @@ __LESSONS__
 </section>
 <section id="play" hidden>
 <h2>Сыграем вдвоём</h2>
-<p>Два близких человека, один адресат. Каждая пара начинает новую сцену. Закрой свою реплику и скажи её по замыслу. Потом сравни с вариантом для практики и поменяйся ролями.</p>
+<p>Два близких человека, один адресат. Каждая пара начинает новую сцену. Скажи свою реплику по смыслу, сравни с образцом и поменяйся ролями. Для самостоятельного занятия выбери «Проверяю понимание».</p>
 <div class="actions">
 <label for="scene">Сцена</label><input id="scene" type="number" min="1" max="100" step="1" value="1">
 <button type="button" id="before" aria-label="Предыдущая сцена">←</button>
 <button type="button" id="after" aria-label="Следующая сцена">→</button>
 <select id="role" aria-label="Моя роль">
 <option value="0">Я говорю за А</option><option value="1">Я говорю за Б</option><option value="2">Читаю обе роли</option>
+<option value="3">Проверяю понимание</option>
 </select>
 </div>
 <p class="hint" id="state" role="status"></p><div id="turns"></div>
+<section id="quiz" hidden aria-labelledby="task">
+<h3 id="task"></h3>
+<div id="options"></div>
+<div id="debrief" role="status" tabindex="-1"></div>
+<div class="actions">
+<button id="unanswered" type="button">Следующая без ответа</button>
+<button id="trialScene" type="button">К следующей пробе</button>
+</div>
+<p id="progress" class="hint"></p>
+<small>Считается первый выбор в каждой сцене. После перезагрузки результаты исчезнут.</small>
+</section>
 </section>
 <section id="dict" hidden>
 <h2>Слово и смысл</h2>
@@ -100,12 +122,12 @@ __LESSONS__
 <button type="button" id="more">Ещё слова</button>
 </section>
 </main>
-<footer>Пробная тетрадь · Учебник Laiu, Атлас и «Практика ста разговоров». Русский замысел может быть шире реплики. Открытые решения отмечены отдельно. Работает без сети.</footer>
+<footer>Пробная тетрадь · Учебник Laiu, Атлас и «Практика ста разговоров». Переводы учитывают обе реплики. Открытые решения отмечены отдельно. Работает без сети.</footer>
 <script type="application/json" id="data">__DATA__</script>
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
-const {keys,scenes,words} = JSON.parse($('data').textContent);
+const {keys,scenes,words,questions} = JSON.parse($('data').textContent);
 const node = (kind, text, cls = '') => {
   const item = document.createElement(kind);
   item.textContent = text; item.className = cls;
@@ -174,8 +196,60 @@ for (const [label,[wanted,meaning]] of Object.entries(keys)) {
   };
   f.querySelector('.key').onclick = () => message(wanted + ' — ' + meaning);
 }
+const responses = new Map();
+const order = questions.map(() => Math.random() < .5 ? [1,2,0] : [2,1,0]);
+function comprehension(i) {
+  const [q,correct,other,why] = questions[i];
+  const choice = responses.get(i), done = responses.has(i);
+  $('task').textContent = q;
+  for (const k of order[i]) {
+    const b = node('button',['Не знаю',correct,other][k]);
+    b.type = 'button';
+    b.disabled = done;
+    if (done) {
+      if (k === 1) b.classList.add('right');
+      if (k === choice) b.classList.add('selected');
+    }
+    b.onclick = () => {
+      if (responses.has(i)) return;
+      responses.set(i,k);
+      scene();
+      $('debrief').focus();
+    };
+    $('options').append(b);
+  }
+  if (done) {
+    const lead = ['Разберём вместе.','Верно.','Сверь роли и смысл.'][choice];
+    $('debrief').append(node('strong',lead+' '+correct),node('p',why));
+    scenes[i].forEach(([,translation],side) => {
+      $('debrief').append(node('p',(side ? 'Б. ' : 'А. ')+translation));
+    });
+  }
+  const counts = [...responses.values()];
+  $('progress').textContent = 'Пройдено '+responses.size+' из '+scenes.length+
+    ' · Верно '+counts.filter(n=>n===1).length+' · Не знаю '+counts.filter(n=>n===0).length;
+  $('unanswered').disabled = responses.size === scenes.length;
+}
+function goToNext(test) {
+  const field = $('scene'), current = field.valueAsNumber;
+  for (let step=0; step<scenes.length; step++) {
+    const i = (current+step)%scenes.length;
+    if (test(i)) {
+      field.value = i+1;
+      scene();
+      $('task').focus();
+      return;
+    }
+  }
+}
+$('task').tabIndex = -1;
+$('unanswered').onclick = () => goToNext(i=>!responses.has(i));
+$('trialScene').onclick = () => goToNext(i=>scenes[i].some(turn=>turn[2]));
 function scene() {
   const field = $('scene'), current = field.valueAsNumber, valid = field.validity.valid && Number.isInteger(current);
+  const test = $('role').value === '3';
+  $('quiz').hidden = !valid || !test;
+  for (const id of ['task','options','debrief','progress']) $(id).replaceChildren();
   $('turns').replaceChildren();
   $('before').disabled = !valid || current === 1;
   $('after').disabled = !valid || current === scenes.length;
@@ -185,13 +259,19 @@ function scene() {
     const turn = node('div','','turn'), own = $('role').selectedIndex === i;
     turn.append(node('b', i ? 'Б' : 'А','role'));
     if (pending) turn.append(node('span','Проба · требуется решение','tag'));
-    const intent = node('p','Замысел · ' + ru), utterance = node('code',text);
+    if (test) {
+      turn.append(node('code',text));
+      $('turns').append(turn);
+      return;
+    }
+    const intent = node('p','Смысл · ' + ru), utterance = node('code',text);
     const fold = node('details','');
-    fold.append(node('summary',own ? 'Показать реплику' : 'Открыть замысел'),own ? utterance : intent);
+    fold.append(node('summary',own ? 'Показать реплику' : 'Открыть перевод'),own ? utterance : intent);
     if (note) fold.append(node('aside',note));
     turn.append(own ? intent : utterance, fold);
     $('turns').append(turn);
   });
+  if (test) comprehension(current-1);
 }
 $('scene').oninput = $('role').onchange = scene;
 $('before').onclick = () => { $('scene').stepDown(); scene(); };
@@ -219,7 +299,14 @@ function lookup() {
 }
 $('scope').onchange = $('meaning').oninput = lookup;
 $('more').onclick = more;
-tab('book'); show(0); count(); scene(); lookup();
+function start() {
+  const practice = location.hash === '#dialogues';
+  tab(practice ? 'play' : 'book');
+  if (practice) $('role').value = '3';
+  scene();
+}
+window.addEventListener('hashchange',start);
+show(0); count(); lookup(); start();
 </script>
 </body>
 </html>

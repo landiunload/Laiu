@@ -62,6 +62,13 @@ window.inputDialogue = (() => {
           '». Время и отрицание каждой части самостоятельны.' : 'У каждой части собственное подлежащее.'};
     }
 
+    function story(words) {
+      const [verb,object,to,recipient,marker,topic] = words;
+      if (verb?.word !== 'мит' || object?.word !== 'мэра' || to?.word !== 'куа' || !person(recipient) ||
+          !(words.length === 4 || (words.length === 6 && marker.word === 'лэм' && noun(topic)))) return;
+      return {verb,object,role:role('recipient',to,recipient),extra:marker ? role('topic',marker,topic) : null};
+    }
+
     function talk(list, single) {
       const items = [...list];
       let preface, address, polite;
@@ -116,6 +123,19 @@ window.inputDialogue = (() => {
           marker.word === 'лав' ? 'Рядом с ориентиром, снаружи.' : 'Сторону обзора собеседники согласуют отдельно.');
       }
       if (!person(a)) return;
+      if (question && !preface && b?.word === 'ми' && c?.word === 'тэ' && person(d) && items.at(-1).word === 'эт') {
+        const inner = story(items.slice(4,-1));
+        if (inner) return result({who:a,verb:b,modal:true},
+          'Вопрос о желании. Рассказчик и получатель названы отдельно. Рассказ мог ещё не начаться.',
+          {who:d,...inner});
+        return;
+      }
+      if (question && !preface && b?.word === 'мит' && c?.word === 'лу') {
+        const future = story([b,...items.slice(3)]);
+        if (future) return result({who:a,time:c,...future},
+          'Вопрос о будущем рассказе. Предложение рассказать зависит от ситуации.');
+        return;
+      }
       const directive = b?.word === 'мо' ? b : null;
       if (directive && (a.word !== 'а' || question)) return;
       const modal = b?.word === 'тал';
@@ -133,10 +153,10 @@ window.inputDialogue = (() => {
       if (directive && verb?.word === 'ри' && tail.length === 5 && x.word === 'лан' && person(y) &&
           z.word === 'рэв' && t.word === 'пур')
         return action({verb,role:role('companion',x,y),extra:role('until',z,t)}, 'Конечная граница — начало утра.');
-      if (!modal && verb?.word === 'мит' && x?.word === 'мэра' && y?.word === 'куа' && person(z) &&
-          (tail.length === 4 || (tail.length === 6 && t.word === 'лэм' && noun(tail[5]))))
-        return action({verb,object:x,role:role('recipient',y,z),extra:t ? role('topic',t,tail[5]) : null},
-          t ? 'Порядок темы после получателя экспериментальный.' : 'Получатель сказки назван явно.');
+      const telling = !modal && story(tail);
+      if (telling) return action(telling,question
+        ? 'Вопрос о самом рассказе. Чтобы спросить о желании, используйте «а ми тэ … эт эм?».'
+        : t ? 'Порядок темы после получателя экспериментальный.' : 'Получатель сказки назван явно.');
     }
 
     return (tokens, single = false, enabled = false) => {

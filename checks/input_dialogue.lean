@@ -1,4 +1,5 @@
 import Laiu.Conversation
+import Laiu.StoryQuestion
 
 /-! Independent, test-only projection of the additional dialogue frames.
 No loading of the dialogue deck, stock changes or context from earlier turns. -/
@@ -101,9 +102,22 @@ private def trial (single question : Bool) (body : Words) : Option Words := do
     return make "мит" (["object:мэра"] ++ (← roles (words.drop 2)))
   | _ => none
 
+private def storyFields (q : StoryQuestion.Query) : Words :=
+  let t := q.story
+  let holder := match q.scope with
+    | .wants p => head p.word "ми" ++ ["/"]
+    | _ => []
+  let time := if q.scope == .future then ["time:лу"] else []
+  let topic := match t.topic with
+    | some n => [field "topic" n]
+    | none => []
+  ["question"] ++ holder ++ head t.teller.word "мит" ++ time ++
+    ["object:мэра",field "recipient" t.recipient.word] ++ topic ++ ["question:эм"]
+
 def parse (single : Bool) (xs : Words) : Option Words := do
   let ending := xs.getLast?
   let raw := if ending.any ([".","!","?"].contains ·) then xs.dropLast else xs
+  if let some q := StoryQuestion.parse raw then return storyFields q
   let ws := Pronouns.normalize raw
   if let some answer := pair single ws then return answer
   if let some result := contrast ws then

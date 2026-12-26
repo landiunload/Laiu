@@ -36,6 +36,8 @@ class InputSyntax(unittest.TestCase):
         run = subprocess.run(args, cwd=ROOT, timeout=150, check=True, input=json.dumps(turns),
                              stdout=subprocess.PIPE, encoding="utf-8")
         self.assertIn("Дополнительные входы 3656 принято 454 отказов 3202", run.stdout)
+        self.assertIn("Вопросы о рассказе 8889 принято 4485 отказов 4404", run.stdout)
+        self.assertIn("Профили рассказа 343 2197 новых написаний 1854", run.stdout)
         if BUILT.is_file():
             self.assertIn("Роли дополнительных реплик совпали с Lean.", run.stdout)
 

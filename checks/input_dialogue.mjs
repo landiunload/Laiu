@@ -145,10 +145,55 @@ assert.equal(read(check('во ри ти. пи во эм?'),'yes',true).status,'o
 console.log('Группы', Object.fromEntries(fragments), 'Источники', Object.fromEntries(sources));
 const rejected = [...forms.values()].filter(x => x === 'reject').length;
 console.log('Дополнительные входы',forms.size,'принято',forms.size-rejected,'отказов',rejected);
+// Keep the previous matrix intact. The storyteller, the person who wants
+// the story and its recipient may all be different.
+const previous = forms.size;
+const persons = Object.keys(words).filter(w => words[w].group === 'Местоимения');
+assert.equal(persons.length,13);
+for (const h of persons) for (const p of persons) for (const r of persons) {
+  const q = h+' ми тэ '+p+' мит мэра куа '+r;
+  const frame = probe(q+' лэм ну эт эм?',true);
+  assert.deepEqual([frame.main.who.word,frame.child.who.word,frame.child.role.value.word,
+    frame.child.extra.value.word,frame.main.question.word],[h,p,r,'ну','эм']);
+  assert.equal(frame.child.question,undefined);
+  probe(q+' эт эм?',true);
+  probe(q+' лэм ну эм эт?',false);
+  probe(q+' лэм ну эм?',false);
+}
+for (const n of Object.keys(words).filter(w => words[w].group === 'Существительные')) {
+  probe('а ми тэ и мит мэра куа а лэм '+n+' эт эм?',true);
+  probe('и мит лу мэра куа а лэм '+n+' эм?',true);
+  probe('и мит мэра куа а лэм '+n+' эм?',true);
+}
+for (const q of ['имэ ми тэ умэ мит мэра куа омэ эт эм?', 'и мит лу мэра куа авэ эм?',
+  'авэ ми тэ эмэ мит мэра куа амэ лэм там эт эм?']) probe(q,true);
+for (const q of ['и ми тэ мит мэра куа а эт эм?', 'а ми тэ и мит мэра куа а эм эт эм?',
+  'а ми тэ и мит мэра куа а эт?', 'а ми тэ и мит мэра лэм ну куа а эт эм?',
+  'и мит лу мэра куа а лэм ки эм?', 'и мит лу мэра куа а лэм ну лэм там эм?',
+  'а ми тэ и мит мэра куа а лэм ну эт эм эт?', 'а мо мит лу мэра куа о эм?',
+  'а ми тэ и мит мэра куа а куа о эт эм?', 'а ми тэ и мит мэра куа а лэм эт эм?']) probe(q,false);
+const storyRejects = [...forms.values()].slice(previous).filter(x => x === 'reject').length;
+console.log('Вопросы о рассказе',forms.size-previous,'принято',forms.size-previous-storyRejects,'отказов',storyRejects);
+const clear = new Map(Object.entries(words).filter(([,v]) => v.group === 'Ясные формы')
+  .map(([word,v]) => [v.alias,word]));
+const marked = p => clear.get(p) || p;
+const spoken = text => text.replaceAll(' ','').replace(/(.)\1+/gu,'$1');
+const normalKeys = new Set(), clearKeys = new Set();
+const storySize = forms.size;
+for (const h of persons) for (const p of persons) for (const r of persons) {
+  const form = (x,y,z) => x+' ми тэ '+y+' мит мэра куа '+z+' лэм ну эт эм';
+  const raw = form(h,p,r);
+  const precise = form(marked(h),marked(p),marked(r));
+  assert.equal(signature(probe(precise+'?',true)),signature(read(check(raw+'?'),false,true)),precise);
+  normalKeys.add(spoken(raw));
+  clearKeys.add(spoken(precise));
+}
+assert.deepEqual([normalKeys.size,clearKeys.size],[343,2197]);
+console.log('Профили рассказа',normalKeys.size,clearKeys.size,'новых написаний',forms.size-storySize);
 if (process.argv.includes('--lean')) {
   const run = spawnSync('lake',['env','lean','-DwarningAsError=true','--run','../checks/input_dialogue.lean'], {
     cwd:fileURLToPath(new URL('../Lean/',import.meta.url)),input:[...forms.keys()].join('\n')+'\n',
-    encoding:'utf8', windowsHide:true,timeout:120000,
+    encoding:'utf8', windowsHide:true,timeout:120000,maxBuffer:8*1024*1024,
   });
   if (run.error) throw run.error;
   assert.equal(run.status,0,run.stderr+run.stdout.slice(0,400));

@@ -9,7 +9,7 @@ from pathlib import Path
 from sense_frequency import inventory
 
 ROOT = Path(__file__).resolve().parents[1]
-BOOK = ROOT / "Учебник LaiU.md"
+BOOK = ROOT / "Учебник Laiu.md"
 FORM = re.compile(r"[аэиоупбтквсмнрл]+(?: [аэиоупбтквсмнрл]+)*[.?]?")
 LABEL = re.compile(r"\*\*([1-9][0-9]*[а-я])\.\*\* (.+)")
 VALUE = r"(?:`([^`]+)`|([0-9]{1,7}))"
@@ -31,7 +31,7 @@ class Course:
 
 
 def read_course(text):
-    """All LaiU is in code spans. A numbered item has exactly one input or key."""
+    """All Laiu is in code spans. A numbered item has exactly one input or key."""
     stock = inventory()
     forms, words = set(), set()
     prompts, keys = {}, {}

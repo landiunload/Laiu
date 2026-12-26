@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; form-action 'none'; base-uri 'none'">
-<title>Тетрадь LaiU</title>
+<title>Тетрадь Laiu</title>
 <style>
 @font-face{font-family:Laiu;src:url(data:font/ttf;base64,__FONT__)}
 :root{color:#183733;background:#f8f6ef;font:17px/1.53 system-ui,sans-serif;--sea:#126455;--line:#c6d4cc}
@@ -47,16 +47,16 @@ form input{flex-basis:100%}#lesson{flex-basis:100%}.bar{justify-content:flex-sta
 </style>
 <body>
 <header>
-<h1><span aria-hidden="true">лаиу</span> Тетрадь LaiU</h1>
+<h1><span aria-hidden="true">лаиу</span> Тетрадь Laiu</h1>
 <nav aria-label="Занятия">
 <button type="button" aria-controls="book">Уроки</button>
 <button type="button" aria-controls="play">Диалоги</button>
 <button type="button" aria-controls="dict">Словарь</button>
 </nav>
 </header>
-<noscript>Для проверки заданий включите JavaScript. Можно также читать «Учебник LaiU.md» в проекте.</noscript>
+<noscript>Для проверки заданий включите JavaScript. Можно также читать «Учебник Laiu.md» в проекте.</noscript>
 <div class="bar">
-<label><input id="script" type="checkbox" style="min-height:auto;min-width:auto"> Письмо LaiU</label>
+<label><input id="script" type="checkbox" style="min-height:auto;min-width:auto"> Письмо Laiu</label>
 <small id="score" aria-live="polite"></small>
 </div>
 <main>
@@ -89,14 +89,14 @@ __LESSONS__
 </section>
 <section id="dict" hidden>
 <h2>Слово и смысл</h2>
-<label for="meaning">Введи слово на LaiU или часть русского значения</label>
+<label for="meaning">Введи слово на Laiu или часть русского значения</label>
 <div class="actions"><input id="meaning" type="search" maxlength="70" spellcheck="false" placeholder="Например, слышать">
 <select id="scope" aria-label="Набор слов"><option>Атлас</option><option>Пробы диалогов</option><option>Оба набора</option></select></div>
 <p class="hint" id="found" role="status"></p><div id="results"></div>
 <button type="button" id="more">Ещё слова</button>
 </section>
 </main>
-<footer>Пробная тетрадь · Учебник LaiU, Атлас и «Практика ста разговоров». Русский замысел может быть шире реплики. Открытые решения отмечены отдельно. Работает без сети.</footer>
+<footer>Пробная тетрадь · Учебник Laiu, Атлас и «Практика ста разговоров». Русский замысел может быть шире реплики. Открытые решения отмечены отдельно. Работает без сети.</footer>
 <script type="application/json" id="data">__DATA__</script>
 <script>
 'use strict';

@@ -190,7 +190,7 @@ def compare(deck, stream, *, archive=False):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Кандидаты LaiU 1.0 · независимый пересказ")
+    parser = argparse.ArgumentParser(description="Кандидаты Laiu 1.0 · независимый пересказ")
     modes = parser.add_mutually_exclusive_group(required=True)
     modes.add_argument("--all", action="store_true", help="все пары с ключом")
     modes.add_argument("--cost", action="store_true", help="сравнить длину полных пар")

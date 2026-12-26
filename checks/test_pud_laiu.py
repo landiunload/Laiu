@@ -132,6 +132,18 @@ class Pilot(unittest.TestCase):
         self.assertEqual(hashlib.sha256(text.encode()).hexdigest(),
                          "663364765937533b05847b2d16d75f1400d9765fcbe9e65e815d7e9d8ba35316")
 
+    def test_complete_first_pass(self):
+        from collections import Counter
+
+        answers = list(pud.reviews(self.deck, require_all=True))
+        self.assertEqual(len(answers), 1000)
+        self.assertEqual({card.position for card, *_ in answers}, set(range(1, 1001)))
+        self.assertEqual(Counter(row[2] for row in answers),
+                         {"ядро": 530, "риск": 374, "потеря": 96})
+        self.assertEqual(sum(len(c.words) for c in self.deck.values()), 22153)
+        self.assertEqual(sum(c.beats for c in self.deck.values()), 35761)
+        self.assertEqual(sum(c.labels for c in self.deck.values()), 1550)
+
     def test_sequential_readbacks(self):
         # Append a block only after the independent readings are in.
         archive = pud.REVIEWS.read_text(encoding="utf-8-sig").splitlines()
@@ -164,6 +176,7 @@ class Pilot(unittest.TestCase):
             (45, 1448, 41, "b4b14f75c2c38779298ca7aeb57313811dbe3359640a71bf74d75412f6d9d736"),
             (45, 1496, 69, "b2e2e1753c2d0cba34169b06b080101308c53632bba1281cb0fed383abd6b6dc"),
             (45, 1834, 82, "a5fcb04ca09fc75d5db6dd22c2f5b8624ca438aeee90d299d2d16eee5804d8f6"),
+            (11, 535, 29, "20d4069d216bb43be96770884bd864682aea4a1a5f2ad939b1b1342c0a378dd2"),
         ]:
             end = start + size
             rows = answers[start:end]

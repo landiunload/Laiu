@@ -720,6 +720,7 @@ private def english (ts : Array Token) : Except String (List Reading) := do
       else if next == "may" && yearNumber (word (i+2)) then .may
       else if ordinal && next == "of" && word (i+2) == "november" then .november
       else if ordinal && next == "of" && word (i+2) == "january" then .january
+      else if ordinal && next == "january" then .january
       else if ordinal && next == "of" && word (i+2) == "march" then .march
       else if next == "october" || (ordinal && next == "of" && word (i+2) == "october") then .october
       else if next == "december" || (ordinal && next == "of" && word (i+2) == "december") then .december
@@ -886,6 +887,8 @@ run_cmd
   | .error e => throwError "pud-retest.tsv — {e}"
   | .ok count => logInfo m!"PUD · проверено редакций — {count}"
   let nonempty := data.filter (!·.readings.isEmpty)
+  unless data.size == 1000 && n == 550 && nonempty.size == 370 do
+    throwError "изменился состав первой тысячи PUD. Сверьте полный набор с LAIU_PUD_ROOT"
   let root? ← IO.getEnv "LAIU_PUD_ROOT"
   if let some root := root? then
     if root.trimAscii.isEmpty then throwError "пустой путь LAIU_PUD_ROOT"
@@ -967,6 +970,11 @@ run_cmd
 #guard !agree [⟨.aboveKm,4,false⟩] [⟨.kilometer,4,false⟩]
 #guard (extract "атим ‹Hectare›").toOption == some [⟨.hectare,90,false⟩]
 #guard !agree [⟨.hectare,90,false⟩] [⟨.meter,90,false⟩]
+#guard (english #[⟨"1st",true,.ordinary⟩, ⟨"january",false,.ordinary⟩,
+  ⟨"49",true,.ordinary⟩, ⟨"bc",false,.ordinary⟩]).toOption ==
+  some [⟨.january,1,false⟩, ⟨.bc,49,false⟩]
+#guard (extract "ит кати тум си тарэк си ит отим ати тумо си топу").toOption ==
+  some [⟨.january,1,false⟩, ⟨.bc,49,false⟩]
 #guard (english #[⟨"that",false,.ordinary⟩, ⟨"last",false,.ordinary⟩, ⟨"ten",true,.ordinary⟩,
   ⟨"year",false,.ordinary⟩]).toOption == some [⟨.years,10,false⟩]
 #guard (english #[⟨"the",false,.ordinary⟩, ⟨"last",false,.ordinary⟩, ⟨"ten",true,.ordinary⟩,

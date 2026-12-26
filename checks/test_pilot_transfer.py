@@ -4,9 +4,39 @@ from hashlib import sha256
 import unittest
 
 import pilot_transfer as trial
+import quantity_lesson as quantity
 
 
 class PilotTransfer(unittest.TestCase):
+    def test_quantity_alternatives(self):
+        packets = quantity.packets()
+        self.assertEqual(list(packets), list("ABC"))
+        raw = "\n".join(packets.values())
+        self.assertEqual(sha256(raw.encode()).hexdigest(),
+                         "11aeb72536e5add830f3761d9695396486329b8f49b34b2cdc8527b2f92bb640")
+        for row in zip(*(p.splitlines() for p in packets.values()), strict=True):
+            self.assertEqual(len(set(row)), 3 if row[0].startswith("1 ") else 1)
+        forms = [p.splitlines()[-6][2:] for p in packets.values()]
+        self.assertEqual(forms[0], trial.items()[279].form)
+        terms, stock = trial.pud.glossary(), trial.pud.inventory()
+        cases = [trial.pud.card(279, "n01113021", w, terms, stock)
+                 for w in forms + list(quantity.CONTROLS)]
+        self.assertEqual([(c.beats, len(c.words), len(c.form)) for c in cases],
+                         [(39, 28, 106), (37, 26, 99), (42, 30, 114),
+                          (19, 14, 55), (8, 6, 23), (18, 14, 52), (19, 14, 55), (18, 14, 52)])
+        for c in cases[1:3]:
+            self.assertIn("кирэс сэ киту ло ка", c.form)
+            self.assertNotIn("ко ло киту", c.form)
+
+    def test_quantity_replies(self):
+        raw = (trial.pud.CORPUS / "quantity-back.tsv").read_text(encoding="utf-8")
+        self.assertEqual(sha256(raw.encode()).hexdigest(),
+                         "da50317c5d128e28da8110e938875f7d24c97b2d557551cd032b4fbcfe652ce0")
+        rows = list(csv.DictReader(raw.splitlines(), delimiter="\t"))
+        self.assertEqual([(r["Вариант"], r["Код"]) for r in rows],
+                         [(arm, str(i)) for arm in "ABC" for i in range(1, 7)])
+        self.assertTrue(all(r["Пересказ"] and r["Оговорка"] for r in rows))
+
     def test_assignment(self):
         packets = {arm: trial.prompt(arm) for arm in "ABCDEF"}
         digest = sha256("\n".join(packets.values()).encode()).hexdigest()

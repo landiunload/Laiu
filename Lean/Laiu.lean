@@ -67,6 +67,7 @@ import Laiu.ModalReplies
 import Laiu.ModalChoice
 import Laiu.DecisionTrial
 import Laiu.DurationGap
+import Laiu.AgeAtTrial
 import Laiu.ClockDayTrial
 import Laiu.CompassTrial
 import Laiu.DesireContrast

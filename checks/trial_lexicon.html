@@ -2,9 +2,12 @@
 <html lang="ru">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src data:; base-uri 'none'; form-action 'none'">
 <title>Laiu · Словарь проб</title>
 <style>
+__FONTS__
+.native{font:2.35rem/1.95 var(--writing),serif;overflow-wrap:anywhere;margin:0;color:#155444}
+#scriptFace{max-width:100%;margin-bottom:.75rem}
 *{box-sizing:border-box}
 :root{font:16px/1.5 system-ui,sans-serif;color:#193b3c;background:#f4f3ed;--line:#ccd8d4;--ink:#0c615b}
 body{max-width:1180px;margin:auto;padding:1.6rem;overflow-wrap:anywhere}
@@ -58,6 +61,7 @@ summary{cursor:pointer;color:var(--ink);font-weight:600}
 <header><h1>Словарь проб</h1><span class="accent">Laiu · для ревью Лайи</span></header>
 <p id="info">Это шаблон. Выполните <code>python checks/trial_lexicon.py --html</code> и откройте полученный файл.</p>
 <aside>Эксперименты сохраняют свой статус. Фильтры выбирают карточки целиком. Внутри видны все источники и снятые значения.</aside>
+__FACES__
 <div class="controls">
 <label>Поиск<input id="query" type="search" placeholder="Слово, значение или ID" maxlength="160" autocomplete="off"></label>
 <label>Источник<select id="source"><option value="">Все наборы</option></select></label>
@@ -146,6 +150,7 @@ function show(w) {
   }
   const e = entries[w];
   put(card,"h2",w);
+  put(card,"p",w,"native").setAttribute("aria-hidden","true");
   put(card,"p",e.sound+" · долей "+e.beats+" · букв "+w.length+
       (e.short ? " · без долготы "+e.short : ""),"accent");
   put(card,"small","Звуки записаны по буквам. Долгота показана повтором. Ударения нет.");

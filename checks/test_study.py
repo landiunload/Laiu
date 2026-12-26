@@ -53,7 +53,12 @@ class Workbook(unittest.TestCase):
             key, comment = self.data["keys"][q.label]
             self.assertEqual(key, q.answer)
             self.assertTrue(comment)
-        self.assertIn("Пятнадцать рукописных букв", self.page)
+        self.assertIn("Пятнадцать букв Laiu в печати и рукописи", self.page)
+        self.assertIn(study.resource("Азбука.svg"), self.page)
+        for family in study.lettering.FACES:
+            self.assertIn(study.resource(study.lettering.filename(family)), self.page)
+        for name in ("Laiu.ttf", "LaiuHand.ttf", "Рукописный.svg"):
+            self.assertNotIn(study.resource(name), self.page)
         self.assertNotIn("__FONT__", self.page)
         self.assertNotIn("**", self.content)
 

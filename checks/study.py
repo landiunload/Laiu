@@ -8,6 +8,7 @@ import re
 
 import course
 import dialogue_practice as practice
+import lettering
 from offline import ROOT, save_html
 
 TEMPLATE = Path(__file__).with_suffix(".html")
@@ -81,10 +82,10 @@ def lessons(text, exercises):
                 else:
                     chunks.append(f"<h3>{title}</h3>")
             elif line.startswith("!["):
-                if not line.endswith("](Письмо/Рукописный.svg)"):
+                if not line.endswith("](Письмо/Азбука.svg)"):
                     raise ValueError("Незнакомая иллюстрация")
                 alt = escape(line[2:line.index("]")])
-                chunks.append(f'<img alt="{alt}" src="data:image/svg+xml;base64,{resource("Рукописный.svg")}">')
+                chunks.append(f'<img alt="{alt}" src="data:image/svg+xml;base64,{resource("Азбука.svg")}">')
             elif line.startswith("> "):
                 chunks.append('<p class="talk">' + rich(line[2:]) + "</p>")
             else:
@@ -134,11 +135,12 @@ def build(lean=False):
 def render(content, data):
     raw = json.dumps(data, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     template = TEMPLATE.read_text(encoding="utf-8-sig")
-    parts = {"LESSONS": content, "DATA": raw.replace("<", r"\u003c"), "FONT": resource("Laiu.ttf")}
+    parts = {"LESSONS": content, "DATA": raw.replace("<", r"\u003c"),
+             "FONT": lettering.css(), "FACES": lettering.selector()}
     for label in parts:
         if template.count(f"__{label}__") != 1:
             raise ValueError("Изменился шаблон тетради")
-    return re.sub(r"__(LESSONS|DATA|FONT)__", lambda m: parts[m[1]], template)
+    return re.sub(r"__(LESSONS|DATA|FONT|FACES)__", lambda m: parts[m[1]], template)
 
 
 def main():

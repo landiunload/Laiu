@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Справочник Laiu</title>
 <style>
+@@FONTS@@
 :root{--ink:#163f3a;--muted:#49605b;--green:#155444;--rust:#8a3715;--line:#cbd6cc;--mint:#e7f2eb;
   --paper:#fffaf0;--cream:#fffefa;--bar:5.1rem;scroll-padding-top:var(--bar)}
 *{box-sizing:border-box}
@@ -66,6 +67,12 @@ article p{max-width:70ch}
 .example{border-top:1px solid var(--line);padding:.98rem 0}
 .reading{display:grid;grid-template-columns:1fr 1fr;gap:1.25rem;align-items:baseline}
 .form{font:normal 1.65rem/1.21 Georgia,serif;letter-spacing:.012em}
+.writing{display:flex;align-items:center;flex-wrap:wrap;gap:.7rem;padding-bottom:1rem}
+.writing select{background:white;border:1px solid #779588;min-height:44px;border-radius:.55rem;
+  padding:.42rem .6rem;max-width:100%;color:inherit}
+body:has(#script:checked) .form{font:1.75rem/1.92 var(--writing),serif;letter-spacing:normal}
+body:has(#script:checked) .form mark{font-weight:400}
+body:has(#script:not(:checked)) #scriptFace{display:none}
 mark{font-weight:bold;background:none;color:var(--rust)}
 .translation{color:#2e4943}
 .words{display:none;flex-wrap:wrap;gap:.55rem .95rem;margin:.75rem 0 .15rem}
@@ -137,6 +144,7 @@ article footer a{color:var(--muted)}
   <div><h1>Грамматический справочник</h1><p>После девяти уроков · @@TOTAL@@ тем · @@EXAMPLES@@ примеров</p></div>
   <a href="#sources">Источники</a>
 </header>
+<div class="writing"><label><input id="script" type="checkbox" checked> Письмо Laiu</label>@@FACES@@</div>
 <div id="tools" role="search" hidden>
   <div class="search">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">

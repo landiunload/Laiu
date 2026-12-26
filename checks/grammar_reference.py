@@ -5,6 +5,7 @@ from html import escape
 from pathlib import Path
 import re
 
+import lettering
 from offline import ROOT, save_html
 from sense_frequency import inventory
 
@@ -521,6 +522,7 @@ def render():
         navigation.append("</section>")
     template = TEMPLATE.read_text(encoding="utf-8-sig")
     slots = {
+        "FONTS": lettering.css(), "FACES": lettering.selector(),
         "CONTENTS": "".join(navigation), "ARTICLES": "".join(articles), "QUOTES": "".join(sources),
         "TOTAL": str(len(data)), "EXAMPLES": str(sum(map(len, data.values()))),
     }

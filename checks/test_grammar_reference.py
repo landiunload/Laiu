@@ -1,5 +1,6 @@
 """Cross-check the static grammar reference, including its offline fragment links."""
 from collections import Counter
+import base64
 from dataclasses import replace
 from html.parser import HTMLParser
 import re
@@ -84,7 +85,12 @@ class GrammarReferenceTest(unittest.TestCase):
     def test_static_page_and_no_external_assets(self):
         self.assertEqual(guide.render(), self.page)
         self.assertNotIn("@@", self.page)
-        self.assertNotRegex(self.page, r"(?i)https?:|@import|\burl\s*\(|\bfetch\s*\(")
+        # Only the three pinned data URIs may occur in CSS.
+        embedded = re.findall(r'url\("data:font/ttf;base64,([A-Za-z0-9+/=]+)"\)', self.page)
+        self.assertEqual([base64.b64decode(blob, validate=True) for blob in embedded],
+                         [guide.lettering.content(f) for f in guide.lettering.FACES])
+        static = re.sub(r'url\("data:font/ttf;base64,[A-Za-z0-9+/=]+"\)', "", self.page)
+        self.assertNotRegex(static, r"(?i)https?:|@import|\burl\s*\(|\bfetch\s*\(")
         self.assertEqual(self.audit.other, [])
         self.assertEqual(self.audit.statuses, {"trial": 2, "rule": 38})
         self.assertEqual(self.audit.tags["q"], 120)

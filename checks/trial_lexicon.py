@@ -9,6 +9,7 @@ import subprocess
 import dialogue_practice as practice
 import dialogue_release
 import input_trials
+import lettering
 from offline import save_html
 from one_vowel_duration import one_step
 import pud_laiu as pud
@@ -405,7 +406,8 @@ def render(data):
     template = TEMPLATE.read_text(encoding="utf-8-sig")
     if template.count("__TRIAL_DATA__") != 1:
         raise ValueError("Проверьте шаблон указателя")
-    return template.replace("__TRIAL_DATA__", raw.replace("<", r"\u003c"))
+    return (template.replace("__FONTS__", lettering.css()).replace("__FACES__", lettering.selector())
+            .replace("__TRIAL_DATA__", raw.replace("<", r"\u003c")))
 
 
 def publish_local(data, target=None):

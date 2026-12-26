@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {pathToFileURL} from 'node:url';
 import {resolve} from 'node:path';
+import {checkFaces} from './lettering.mjs';
 
 const {chromium} = createRequire(import.meta.url)(process.env.PLAYWRIGHT_CORE || 'playwright-core');
 if (!process.argv[2]) throw Error('Укажите путь к тетради');
@@ -22,7 +23,7 @@ try {
     assert.ok(await page.locator('img').evaluate(n => n.complete && n.naturalWidth>0));
     await page.check('#script');
     await page.evaluate(() => document.fonts.ready);
-    assert.ok(await page.evaluate(() => document.fonts.check('16px Laiu')));
+    await checkFaces(page,'h1 span',4);
     for (let i=0;i<9;i++) {
       await page.selectOption('#lesson',{index:i});
       assert.ok(await check());

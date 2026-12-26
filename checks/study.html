@@ -5,14 +5,14 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; form-action 'none'; base-uri 'none'">
 <title>Тетрадь Laiu</title>
 <style>
-@font-face{font-family:Laiu;src:url(data:font/ttf;base64,__FONT__)}
+__FONT__
 :root{color:#183733;background:#f8f6ef;font:17px/1.53 system-ui,sans-serif;--sea:#126455;--line:#c6d4cc}
 *{box-sizing:border-box}
 body{max-width:60rem;margin:auto;padding:clamp(.8rem,3vw,2.1rem)}
 header,.actions,nav,.bar{display:flex;align-items:center;gap:.55rem;flex-wrap:wrap}
 header{justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:1rem}
 h1,h2,h3{font:normal 2.15rem/1.15 Georgia,serif;margin:1.2rem 0 1rem}
-h1{margin:0;font-size:1.85rem}h1 span{font:1.5rem Laiu}
+h1{margin:0;font-size:1.85rem}h1 span{font:2rem/1.85 var(--writing),serif}
 h3{font-size:1.55rem}
 small,em,.hint{color:#48635e;font-size:.92rem}
 button,input,select{font:inherit;background:white;color:inherit;min-height:44px;border:1px solid #8da49e;border-radius:.5rem;padding:.38rem .72rem;max-width:100%}
@@ -24,7 +24,10 @@ button[aria-pressed=true],button:not([type]),button[aria-pressed=true]:hover,but
 article,#play,#dict{max-width:47rem;margin:auto;overflow-wrap:anywhere}
 code{font:600 1.12em/1.55 Georgia,serif;color:#155848}
 #lesson{min-width:0;flex:1}
-.script code{font:1.5rem/1.7 Laiu,serif}
+.script code{font:1.55rem/2 var(--writing),serif;letter-spacing:normal;font-kerning:normal}
+.script .talk code{font-size:1.85rem}
+.script .talk code::after{content:attr(data-keyboard);font:1.1rem/1.5 Georgia,serif;color:#42675e;margin-left:.85rem}
+.script #turns code{font-size:1.7rem}
 .talk{border-left:3px solid #70aa92;margin:.4rem 0;padding:.28rem .8rem;background:#edf3ed}
 .scroll{overflow:auto}table{width:100%;border-collapse:collapse;font-size:.96rem}
 td,th{padding:.52rem .45rem;border-bottom:1px solid var(--line);text-align:left;overflow-wrap:normal}
@@ -56,7 +59,8 @@ form input{flex-basis:100%}#lesson{flex-basis:100%}.bar{justify-content:flex-sta
 </header>
 <noscript>Для проверки заданий включите JavaScript. Можно также читать «Учебник Laiu.md» в проекте.</noscript>
 <div class="bar">
-<label><input id="script" type="checkbox" style="min-height:auto;min-width:auto"> Письмо Laiu</label>
+<label><input id="script" type="checkbox" checked style="min-height:auto;min-width:auto"> Письмо Laiu</label>
+__FACES__
 <small id="score" aria-live="polite"></small>
 </div>
 <main>
@@ -117,7 +121,13 @@ function tab(id) {
   window.scrollTo(0,0);
 }
 tabs.forEach(b => b.onclick = () => tab(b.getAttribute('aria-controls')));
-$('script').onchange = e => document.body.classList.toggle('script', e.target.checked);
+for(const sample of document.querySelectorAll('.talk code')) sample.dataset.keyboard=sample.textContent;
+function lettering(){
+  document.body.classList.toggle('script', $('script').checked);
+  $('scriptFace').disabled = !$('script').checked;
+}
+$('script').onchange = lettering;
+lettering();
 const pages = [...document.querySelectorAll('article')];
 const select = $('lesson');
 pages.forEach(a => select.add(new Option(a.querySelector('h2').textContent)));

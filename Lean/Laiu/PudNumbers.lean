@@ -31,6 +31,7 @@ inductive Role where
   | november | hourIndex | milliEuroPerLitre
   | belowPercent | kilometer | aboveKm | roughTens
   | earlyDecade | doctors | perInhabitants
+  | hectare
   | nextYears | days | months | celsius | belowCelsius | abovePercent
   | degreeFraction (denominatorMinusOne : Nat)
   deriving BEq, Repr
@@ -68,6 +69,7 @@ def readGroup (xs : List String) (approx : Bool) (after : List String) : Option 
     | "‹Euro›" :: _ => some ⟨.euro, n, approx⟩
     | "‹Meter›" :: _ => some ⟨.meter, n, approx⟩
     | "‹Kilometer›" :: _ => some ⟨.kilometer, n, approx⟩
+    | "‹Hectare›" :: _ => some ⟨.hectare, n, approx⟩
     | "‹Foot›" :: _ => some ⟨.foot, n, approx⟩
     | "‹Ton›" :: _ => some ⟨.ton, n, approx⟩
     | "‹Kilowatt›" :: _ => some ⟨.kiloWatt, n, approx⟩
@@ -238,6 +240,13 @@ def extract (s : String) : Except String (List Reading) := do
       else if start ≥ 4 && words[start - 4]? == some "лэлэ" &&
         words[start - 2]? == some "вэри" && prev == "ло" && r.role == .years then
         readings := readings.push {r with role := .ageNow}
+      else if r.role == .years && ((start ≥ 5 &&
+          (words.extract (start-5) start).toList == ["вэну","си","тэр","ри","ло"]) ||
+          (start ≥ 4 && (words.extract (start-4) start).toList == ["тэ","тэр","вэри","ло"] &&
+            words[i+1]? == some "эт") ||
+          (start == 3 && ["у","о","и","а"].contains (words.getD 0 "") &&
+            (words.extract 1 3).toList == ["вэри","ло"])) then
+        readings := readings.push {r with role := .ageAt}
       else if r.role == .years && start ≥ 8 &&
           (words.extract (start-8) (start-3)).toList == ["мэту","си","тумоам","си","вэрири"] &&
           (words.getD (start-3) "").startsWith "сул" && words[start-2]? == some "ри" && prev == "ло" then
@@ -356,6 +365,7 @@ private def tokens (block : String) : Except String (Array Token) := do
     if tag == .ordinal 1 && xpos == "NNP" && form == "First" then tag := .firstInName
     if form == "Nine" && rel == "compound" then tag := .titleNumber
     if form == "Five" && rel == "nummod" then tag := .titleNumber
+    if lemma.toLower == "one" && result.size ≥ 2 && result[result.size-2]?.any (·.lemma == "metti") then tag := .titleNumber
     if pos == "PROPN" && form.length ≥ 2 then
       let first := (form.take 1).toString
       if first.toList.all Char.isUpper then
@@ -411,6 +421,9 @@ private def titleAt (ts : Array Token) (i : Nat) : Option String := do
   | .firstInName, "nations" => some "‹First Nations›"
   | .firstInName, "lady" => some "‹First Lady›"
   | .titleNumber, "news" => some "‹Nine News›"
+  | .titleNumber, "night" => do
+    guard ((← ts[i]?).lemma == "one" && (← ts[i+2]?).lemma == "at" && (← ts[i+3]?).lemma == "dinner")
+    return "‹Metti One Night at Dinner›"
   | .titleNumber, "-" => do
     guard (i ≥ 1 && (← ts[i-1]?).lemma == "the" && (← ts[i+2]?).lemma == "year" &&
         (← ts[i+3]?).lemma == "engagement")
@@ -488,7 +501,7 @@ private def english (ts : Array Token) : Except String (List Reading) := do
       continue
     if t.lemma == "both" && (prev == "to" || (next == "of" && word (i+3) == "monarchy") ||
         ["he","she","they","we","you"].contains prev ||
-        word (i+2) == "would") then
+        word (i+2) == "would" || next == "artist") then
       readings := readings.push (⟨.count,2,false⟩ : Reading)
       continue
     if t.lemma == "top" && next == "seed" then
@@ -514,7 +527,12 @@ private def english (ts : Array Token) : Except String (List Reading) := do
       -- Only the broad order of magnitude of a plural "dozens".
       readings := readings.push (⟨.roughTens,10,false⟩ : Reading)
       continue
+    if t.lemma == "thirteenth" && next == "century" then
+      readings := readings.push (⟨.century,13,false⟩ : Reading)
+      continue
     if !t.numeric then continue
+    if t.lemma == "one" && prev == "between" && next == "area" && word (i+2) == "to" &&
+        word (i+3) == "the" && word (i+4) == "next" then continue
     if let .code name n := t.annotation then
       readings := readings.push (⟨.designation name,n,false⟩ : Reading)
       continue
@@ -611,7 +629,7 @@ private def english (ts : Array Token) : Except String (List Reading) := do
       readings := readings.push (⟨role, scale t.lemma, false⟩ : Reading)
       continue
     if t.annotation == .firstInName then
-      if ["world","opium"].contains next && word (i+2) == "war" then
+      if (["world","opium"].contains next && word (i+2) == "war") || next == "coalition" then
         readings := readings.push (⟨.rank,1,false⟩ : Reading)
         continue
       throw "неподдержанное имя с First"
@@ -708,6 +726,7 @@ private def english (ts : Array Token) : Except String (List Reading) := do
       else if next == "june" || (ordinal && next == "of" && word (i+2) == "june") then .june
       else if prev == "grade" then .grade
       else if next == "meter" then .meter
+      else if next == "hectare" || (next == "-" && word (i+2) == "hectare") then .hectare
       else if word (if factor > 1 then i+2 else i+1) == "ton" then .ton
       else if next == "foot" then .foot
       else if ordinal && next == "century" then centuryRole (if word (i+2) == "bce" then "bc" else word (i+2))
@@ -717,11 +736,12 @@ private def english (ts : Array Token) : Except String (List Reading) := do
       else if next == "time" && !["more","less","as"].contains (word (i+2)) then .occurrences
       else if next == "occasion" then .occurrences
       else if prev == "last" && next == "decade" then .lastDecades
-      else if ["last","final","past"].contains prev && next == "year" then .lastYears
+      else if ["last","final","past"].contains prev && before == "the" && next == "year" then .lastYears
       else if next == "session" && word (i+2) == "per" && word (i+3) == "week" then .perWeek
-      else if prev == "no." || ordinal then .rank
+      else if prev == "no." || (prev == "number" && t.lemma == "one") || ordinal then .rank
       else if next == "year" && prev == "almost" then .almostYears
-      else if next == "year" && word (i+2) == "-" && word (i+3) == "old" then .ageAt
+      else if next == "-" && word (i+2) == "year" && word (i+3) == "-" && word (i+4) == "old" then .ageAt
+      else if next == "year" && (word (i+2) == "old" || (word (i+2) == "-" && word (i+3) == "old")) then .ageAt
       else if next == "year" || (next == "-" && word (i+2) == "year") then .years
       else if prev == "between" && next == "and" && (englishNumber (word (i+2))).isSome &&
           word (i+3) == "year" then .years
@@ -754,6 +774,7 @@ private def english (ts : Array Token) : Except String (List Reading) := do
       else if yearNumber t.lemma && next == "be" && word (i+2) == "proclaim" then .year
       else if yearNumber t.lemma && before == "date" && prev == "(" && next == ")" then .year
       else if yearNumber t.lemma && monthNames.contains prev then .year
+      else if yearNumber t.lemma && ["spring","summer","winter","autumn","fall"].contains prev then .year
       else if yearNumber t.lemma && ["winter","summer"].contains next &&
           ["universiade","olympic"].contains (word (i+2)) then .year
       else if yearNumber t.lemma && prev == "," && i ≥ 3 && monthNames.contains (word (i-3)) &&
@@ -944,6 +965,15 @@ run_cmd
 #guard !agree [⟨.belowPercent,20,false⟩] [⟨.almostPercent,20,false⟩]
 #guard (extract "бо оти ‹Kilometer›").toOption == some [⟨.aboveKm,4,false⟩]
 #guard !agree [⟨.aboveKm,4,false⟩] [⟨.kilometer,4,false⟩]
+#guard (extract "атим ‹Hectare›").toOption == some [⟨.hectare,90,false⟩]
+#guard !agree [⟨.hectare,90,false⟩] [⟨.meter,90,false⟩]
+#guard (english #[⟨"that",false,.ordinary⟩, ⟨"last",false,.ordinary⟩, ⟨"ten",true,.ordinary⟩,
+  ⟨"year",false,.ordinary⟩]).toOption == some [⟨.years,10,false⟩]
+#guard (english #[⟨"the",false,.ordinary⟩, ⟨"last",false,.ordinary⟩, ⟨"ten",true,.ordinary⟩,
+  ⟨"year",false,.ordinary⟩]).toOption == some [⟨.lastYears,10,false⟩]
+#guard (extract "у вэри ло оким оти тумо").toOption == some [⟨.ageAt,84,false⟩]
+#guard (english #[⟨"thirteenth",false,.ordinary⟩, ⟨"century",false,.ordinary⟩]).toOption ==
+  some [⟨.century,13,false⟩]
 #guard !agree [⟨.roughTens,10,false⟩] [⟨.count,10,false⟩]
 #guard (extract "ото вэмаур куа катил бэпор").toOption ==
   some [⟨.doctors,5,false⟩, ⟨.perInhabitants,100000,false⟩]

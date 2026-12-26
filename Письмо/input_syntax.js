@@ -45,11 +45,49 @@ window.inputSyntax = (() => {
     return (main.quantity.word === 'иам') !== denied ? 'some' : 'none';
   }
 
-  function prepare(stock) {
-    const person = t => t && stock[t.word]?.theme === 'Местоимения' &&
+  function isPerson(stock, t) {
+    return t && stock[t.word]?.theme === 'Местоимения' &&
       ['Местоимения', 'Ясные формы'].includes(stock[t.word].group);
-    const noun = t => t && (stock[t.word]?.group === 'Существительные' ||
+  }
+  function isNoun(stock, t) {
+    return t && (stock[t.word]?.group === 'Существительные' ||
       nominalSuffixes.has(stock[t.word]?.op));
+  }
+
+  // Read only a final, already written сул. Never infer identity from суло.
+  // The compact rendering has no ас, no repeated negation and no noun subject.
+  function readBoundOwner(stock, tokens) {
+    const end = tokens.length - Number(tokens.at(-1)?.raw === '.');
+    const owner = tokens[end-1];
+    if (owner?.word !== 'сул' || end < 4 || end > 8) return;
+    if (tokens.slice(0,end-1).some(t => t.error || t.source !== 'Атлас')) return;
+    let i = 0;
+    const take = word => tokens[i]?.word === word ? tokens[i++] : null;
+    const who = tokens[i++];
+    if (!isPerson(stock, who)) return;
+    const negative = take('ли');
+    const phase = phases.has(tokens[i]?.word) ? tokens[i++] : null;
+    const verb = tokens[i++];
+    if (!voice.has(verb?.word)) return;
+    const time = times.has(tokens[i]?.word) ? tokens[i++] : null;
+    const result = take('ка');
+    if (i !== end-2) return;
+    const object = tokens[i];
+    if (!isNoun(stock, object) && !registerNouns.has(object.word)) return;
+    // Both seams are required by BoundOwner.read. Without the optional sound
+    // checker the lexical trial remains visible, never promoted by shape alone.
+    try {
+      const sound = window.shortSeams?.prepare(stock);
+      if (!sound || sound.reduced(object.word) !== object.word ||
+          !sound.owner(tokens[i-1].word, object.word) || !sound.owner(object.word, owner.word) ||
+          !sound.safe(tokens.slice(0,end).map(t => t.word))) return;
+    } catch { return; }
+    return {who, negative, phase, verb, time, result, object, owner, localOwner:true};
+  }
+
+  function prepare(stock) {
+    const person = t => isPerson(stock, t);
+    const noun = t => isNoun(stock, t);
     const simpleAdjective = t => t && stock[t.word]?.group === 'Прилагательные';
     const superlative = t => t && stock[t.word]?.op === 'долгота' &&
       stock[stock[t.word].base]?.group === 'Прилагательные';
@@ -149,7 +187,8 @@ window.inputSyntax = (() => {
           check('Для «' + v + '» сначала назовите объект, например «ил».', verb);
       }
       if (!dependent && !hasFrame && !directive && !again && !continuing &&
-          ['ро','мэло'].includes(v) && !negative && !phase && !time && !result && !part.mark &&
+          (['ро','мэло'].includes(v) || (voice.has(v) && !who.supplied)) &&
+          !negative && !phase && !time && !result && !part.mark &&
           !part.quality && noun(part.object) && owner(tokens[i])) part.owner = tokens[i++];
       const marker = tokens[i];
       if (!hasFrame && !part.owner && !part.role && ['куа','эн','ин'].includes(marker?.word)) {
@@ -427,7 +466,12 @@ window.inputSyntax = (() => {
         const issue = tokens.find(t => t.error);
         if (issue) outside('Сначала проверьте выделенное место. ' + issue.error, issue);
         const unknown = tokens.find(t => t.word && t.source !== 'Атлас');
-        if (unknown) outside('Слово из пробы. Его значение доступно ниже, в разборе участвуют только слова Атласа.', unknown);
+        if (unknown?.word === 'сул') {
+          const main = readBoundOwner(stock, tokens);
+          if (main) return {status:'ok', kind:'statement', main};
+          outside('Для «сул» нужна отдельная фраза с личным местоимением и ясными границами дополнения. При сомнении назовите владельца явно.', unknown);
+        }
+        if (unknown) outside('Слово из пробы. Его значение доступно ниже. Эта конструкция не входит в основной разбор.', unknown);
         const list = tokens.slice();
         const ending = ['.', '!', '?'].includes(list.at(-1).raw) ? list.pop() : null;
         // A separated leading answer has no visible antecedent here.
@@ -474,5 +518,5 @@ window.inputSyntax = (() => {
       }
     };
   }
-  return {prepare};
+  return {prepare, readBoundOwner};
 })();

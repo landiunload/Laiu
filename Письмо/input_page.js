@@ -5,7 +5,7 @@
   const stock = window.LAIU?.words;
   const trials = window.inputTrials;
   const phrase = $('phrase');
-  let check, syntax, dialogue, backup, fileRequest = 0;
+  let check, syntax, dialogue, compact, backup, fileRequest = 0;
   const node = (tag, text, cls = '') => {
     const n = document.createElement(tag);
     n.textContent = text;
@@ -29,7 +29,8 @@
       link.rel = 'noopener';
       link.setAttribute('aria-label', 'Атлас · ' + t.word);
       head.append(link);
-    } else if (t.source) head.append(node('span', 'Проба · ' + t.source, 'trial'));
+    } else if (t.source === 'Грамматика') head.append(node('span', t.source));
+    else if (t.source) head.append(node('span', 'Проба · ' + t.source, 'trial'));
     li.append(head);
     if (t.gloss) li.append(node('p', t.gloss));
     if (t.parts) li.append(node('small', t.parts.join(' + ')));
@@ -37,7 +38,7 @@
     for (const note of t.notes) li.append(node('p', note, 'note'));
     return li;
   }
-  function showSyntax(tokens, single = false) {
+  function showSyntax(tokens, single = false, expanded) {
     const title = $('syntaxTitle');
     const box = $('syntax');
     function part(row, label, first, last = first, hint) {
@@ -47,6 +48,25 @@
       button.title = hint || last.gloss;
       button.onclick = () => reveal(first.start, last.end);
       row.append(button);
+    }
+    if (expanded) {
+      const {kind,family,index,full} = expanded;
+      const labels = {statement:'Сообщение',question:'Вопрос',request:'Побуждение',group:'Именная группа'};
+      title.textContent = labels[kind] + ' · краткая запись';
+      title.dataset.state = 'ok';
+      const row = node('div', '', 'roles');
+      part(row, {inside:'Кто внутри', degree:'Степень', phase:'Действие', goal:'Цель'}[family], tokens[index]);
+      const ending = ['.','?'].includes(tokens.at(-1).raw) ? tokens.at(-1).raw : '';
+      box.append(row, node('p', 'Полная запись — ' + full.join(' ') + ending));
+      const explanation = {
+        inside:'В одном окончании выражены множественное число и положение внутри.',
+        degree:'Слово «мав» идёт за признаком. В полной записи «ааму» стоит перед ним.',
+        phase:full.includes('ролу') ? '«Рун-» указывает на новый случай действия.' : '«Нон-» указывает на прекращение действия.',
+        goal:'Последнее место обозначает цель движения. Перед ним можно вернуть «куа».'
+      };
+      box.append(node('p', explanation[family]));
+      if (kind === 'group') box.append(node('p', 'Это группа слов. Для её роли в разговоре нужен контекст.'));
+      return;
     }
     function quantityMeaning({object, coverage}, scope = coverage) {
       const people = ['ир', 'ор', 'ур', 'иру'].includes(object.word) || stock[object.word].op === '-ур';
@@ -116,6 +136,9 @@
         if (objectNegative) notes.push('«Ли» перед «' + quantity.word + '» отрицает сам квантор.');
         notes.push((question ? 'Охват в вопросе — ' : 'Охват группы — ') + quantityMeaning(clause) + '.');
       } else if (negative) notes.push('«Ли» отрицает «' + verb.word + '».');
+      if (clause.localOwner) notes.push('«Сул» значит «свой». Владелец — «' + who.word + '».');
+      else if (clause.owner && ['о','у','э'].includes(who?.word) && stock[clause.owner.word]?.base === who.word)
+        notes.push('По форме местоимения нельзя узнать, совпадает ли владелец с подлежащим.');
       if (verb?.word === 'ми' && clause.continuing)
         notes.push('Желание продолжается. Участник всё ещё хочет. Предмет желания не назван.');
       if (clause.shared) {
@@ -262,14 +285,26 @@
       $('fatal').textContent = e.message;
       return;
     }
+    let expanded;
+    try { expanded = compact?.(tokens); }
+    catch { compact = undefined; }
+    if (expanded && expanded.family !== 'goal') {
+      const t = tokens[expanded.index];
+      if (t.source && t.source !== 'Грамматика')
+        t.notes.push('В подключённом наборе есть и другое чтение. Сверьте значение «' + t.gloss + '».');
+      t.source = 'Грамматика';
+      t.gloss = {inside:'Множественное число и «внутри»',degree:'Очень',phase:'Показатель и глагол'}[expanded.family];
+      delete t.error;
+    }
     const preview = document.createDocumentFragment();
     const rows = document.createDocumentFragment();
-    let end = 0, beats = 0, known = 0, samples = 0, errors = 0;
+    let end = 0, beats = 0, known = 0, grammar = 0, samples = 0, errors = 0;
     for (const t of tokens) {
       if (t.source || t.error || t.notes.length) rows.append(item(t));
       if (t.error) errors++;
       if (!t.source) continue;
       if (t.source === 'Атлас') known++;
+      else if (t.source === 'Грамматика') grammar++;
       else samples++;
       beats += (t.word.match(/[аиоуэ]/gu) || []).length;
       const span = node('span', t.raw, 'glyph');
@@ -280,8 +315,30 @@
     $('writing').append(preview);
     $('items').append(rows);
     $('totals').textContent = !text.trim() ? 'Начните писать или выберите пример.'
-      : 'Слов из Атласа ' + known + ' · Проб ' + samples + ' · Отказов ' + errors + ' · Долей ' + beats;
-    showSyntax(tokens);
+      : 'Слов из Атласа ' + known + (grammar ? ' · По правилу ' + grammar : '') +
+        ' · Проб ' + samples + ' · Отказов ' + errors + ' · Долей ' + beats;
+    showSyntax(tokens, false, expanded);
+    if (!expanded && compact) {
+      let options;
+      try { options = compact.suggestions(tokens); }
+      catch { return; }
+      if (!options.length) return;
+      const title = $('syntaxTitle'), box = $('syntax');
+      if (title.dataset.state !== 'ok') {
+        box.replaceChildren();
+        title.textContent = options[0].kind === 'group' ? 'Именная группа' : 'Полная запись';
+        title.dataset.state = 'ok';
+      }
+      const last = tokens.at(-1).raw;
+      const ending = ['.', '?'].includes(last) ? last : '';
+      box.append(node('p', options.length === 1 ? 'Можно короче' : 'Выберите одно сокращение'));
+      for (const {short,saved} of options) {
+        const note = node('p', '');
+        note.append(node('b', short.join(' ') + ending),
+          ' · на ' + saved + (saved === 1 ? ' долю' : ' доли') + ' короче');
+        box.append(note);
+      }
+    }
   }
   function replace(value) {
     if (phrase.value && backup === undefined) backup = phrase.value;
@@ -292,6 +349,8 @@
   }
   function configure(pud) {
     check = api.prepare(stock, trials, pud);
+    try { compact = window.inputShort?.prepare(stock); }
+    catch { compact = undefined; }
     try { syntax = window.inputSyntax?.prepare(stock); }
     catch { syntax = undefined; }
     try { dialogue = syntax && trials && window.inputDialogue?.prepare(stock,syntax); }

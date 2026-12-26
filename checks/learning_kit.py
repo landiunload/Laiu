@@ -23,7 +23,7 @@ import trial_lexicon
 # Расширение каталога или новый набор для записи не расширяют состав архива.
 STATIC = {
     "Атлас": "index.html atlas.css network.css app.js data.js graph.js layout.js network.js render.js",
-    "Письмо": ("Проверка.html input_trials.js input_check.js input_syntax.js input_dialogue.js "
+    "Письмо": ("Проверка.html input_trials.js short_seams.js input_check.js input_short.js input_syntax.js input_dialogue.js "
                "input_page.js Имена.html Имена.js Расширение.js Laiu.ttf LaiuHand.ttf Чтение.html reading_trial.js "
                "LaiuCompact.ttf LaiuExtended.ttf Мысль.html expr-gallery.js expr-reader.js expr-board.js "
                + " ".join(map(lettering.filename, lettering.FACES))),

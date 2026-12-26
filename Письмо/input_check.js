@@ -159,6 +159,15 @@ window.inputCheck = (() => {
       }
       finish();
       for (const t of quotes) t.error = 'Не хватает закрывающей кавычки «' + t.close + '».';
+      // Only a complete reading can disambiguate this token from the OWN trial.
+      // Leave both the dictionary and the original spelling untouched.
+      const last = tokens.at(tokens.at(-1)?.raw === '.' ? -2 : -1);
+      if (last?.word === 'сул' && window.inputSyntax?.readBoundOwner?.(stock, tokens)) {
+        if (last.source === 'PUD') last.notes.push('В PUD та же запись. Сверьте смысл «' + last.gloss + '».');
+        delete last.error;
+        last.source = 'Грамматика';
+        last.gloss = 'свой · владелец совпадает с подлежащим';
+      }
       return tokens;
     }
     return check;

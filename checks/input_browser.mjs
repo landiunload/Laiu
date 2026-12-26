@@ -90,6 +90,59 @@ try {
     await input.fill('о пи ас иам там эм? ли.');
     assert.match(await syntax(), /Охват в вопросе — хотя бы один/);
     assert.match(await syntax(), /Охват в ответе — ни одного/);
+    for (const [phrase, label, part, full] of [
+      ['У нонки ло.', 'Действие', 'нонки', 'у нэо ки ло.'],
+      ['и ли рунки лу эм?', 'Действие', 'рунки', 'и ли ролу ки лу эм?'],
+      ['ирман там', 'Кто внутри', 'ирман', 'ирам ин там'],
+      ['и ал мав.', 'Степень', 'мав', 'и ри ааму ал.'],
+      ['ва мав ну', 'Степень', 'мав', 'ааму ва ну'],
+      ['и ки тив.', 'Цель', 'тив', 'и ки куа тив.'],
+      ['а ки ло ка тив эм?', 'Цель', 'тив', 'а ки ло ка куа тив эм?'],
+      ['ила мо ки сок.', 'Цель', 'сок', 'ила мо ки куа сок.'],
+    ]) {
+      await input.fill(phrase);
+      assert.match(await title(), /краткая запись/, phrase);
+      assert.ok((await syntax()).includes('Полная запись — ' + full), phrase);
+      assert.equal(await page.locator('#items .error').count(), 0);
+      await page.locator('#syntax button').filter({hasText:label}).click();
+      assert.equal(await read(), part);
+      assert.equal(await input.inputValue(), phrase);
+      assert.ok(await fit());
+    }
+    for (const phrase of ['и рунки', 'ирман ну', 'и ал мав?', 'и ки ти.', 'у нонки тив.', 'а мо ки или.']) {
+      await input.fill(phrase);
+      assert.doesNotMatch(await title(), /краткая запись/, phrase);
+    }
+    await input.fill('О мил мон сул.');
+    assert.equal(await title(), 'Сообщение');
+    assert.match(await syntax(), /Владелец — «о»/);
+    assert.match(await page.textContent('#items'), /Грамматика/);
+    assert.match(await page.textContent('#totals'), /По правилу 1 · Проб 0 · Отказов 0 · Долей 4/);
+    await page.locator('#syntax button').filter({hasText:'Чей'}).click();
+    assert.equal(await read(),'сул');
+    await input.fill('о мил мон суло.');
+    assert.equal(await title(), 'Сообщение');
+    assert.match(await syntax(), /нельзя узнать, совпадает ли владелец/);
+    assert.doesNotMatch(await syntax(), /Можно короче|«Сул» значит/);
+    for (const [full, short] of [['и ри ааму ал.', 'и ал мав.'], ['ирам ин там','ирман там'],
+                                 ['а ки тив эм?', null], ['и ролу ки.', null], ['а ки куа ти.',null],
+                                 ['и ли ролу ки лу эм?', 'и ли рунки лу эм?']]) {
+      await input.fill(full);
+      if (short) assert.ok((await syntax()).includes(short), full);
+      else assert.doesNotMatch(await syntax(), /Можно короче/);
+      assert.equal(await input.inputValue(), full);
+    }
+    await input.fill('У нэо ки куа тив.');
+    assert.match(await syntax(), /Выберите одно сокращение/);
+    assert.match(await syntax(), /у нонки куа тив\./);
+    assert.match(await syntax(), /у нэо ки тив\./);
+    assert.doesNotMatch(await syntax(), /у нонки тив\./);
+    assert.ok(await fit());
+    for (const phrase of ['мон сул','о мил мон сул эм?','ирам мил са сул.', 'о мил мон сулсии.']) {
+      await input.fill(phrase);
+      assert.match(await page.textContent('#items'), /Проба · OWN/, phrase);
+      assert.doesNotMatch(await syntax(), /Владелец —/);
+    }
     await input.fill('И ми ми.');
     assert.match(await syntax(), /Желание продолжается/);
     await page.locator('#syntax button').filter({hasText:'Продолжение'}).click();
@@ -351,6 +404,15 @@ try {
     await page.reload();
     assert.ok(await page.isHidden('#dialogue'));
     await input.fill('И би а.');
+    assert.equal(await title(), 'Сообщение');
+    await page.addInitScript(() => Object.defineProperty(window, 'shortSeams',
+      {configurable:true, get:() => undefined, set() {}}));
+    await page.reload();
+    await input.fill('о мил мон сул.');
+    assert.match(await page.textContent('#items'), /Проба · OWN/);
+    await input.fill('у нонки ло.');
+    assert.doesNotMatch(await title(), /краткая запись/);
+    await input.fill('и ми ми.');
     assert.equal(await title(), 'Сообщение');
     await page.addInitScript(() => {
       for (const key of ['inputTrials', 'inputJoint', 'inputSyntax'])

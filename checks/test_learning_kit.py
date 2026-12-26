@@ -32,7 +32,7 @@ class LearningKit(unittest.TestCase):
                          {"Звучание/" + name for name in kit.SOUNDS})
         self.assertEqual({name for name in self.files if name.endswith(".html")},
                          set(kit.PAGES) | {"index.html", "Письмо/Имена.html", "Звучание/Ведущему.html"})
-        self.assertEqual(len(self.files), 64)
+        self.assertEqual(len(self.files), 66)
         for font in kit.lettering.FACES:
             path = "Письмо/" + kit.lettering.filename(font)
             self.assertEqual(self.files[path], kit.lettering.content(font))
@@ -51,7 +51,8 @@ class LearningKit(unittest.TestCase):
     def test_local_links_and_credits(self):
         for name in ("Атлас/data.js", "Письмо/LaiuHand.ttf", kit.CREDIT, "Письмо/Имена.html", "Справочник.html",
                      "Письмо/expr-gallery.js", "Звучание/expr-length.js", "Звучание/Ведущему.html",
-                     "Письмо/Чтение.html", "Письмо/reading_trial.js"):
+                     "Письмо/Чтение.html", "Письмо/reading_trial.js",
+                     "Письмо/short_seams.js", "Письмо/input_short.js"):
             with self.subTest(name=name), self.assertRaises(ValueError):
                 kit.verify_links({k: v for k, v in self.files.items() if k != name})
         for name, old, new in (("Словарь.html", kit.LICENSE, ""),

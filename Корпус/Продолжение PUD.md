@@ -299,7 +299,7 @@
 
 Исторический срез после этих десяти редакций воспроизводит `latest_reviews(deck, perspective=False)` в `checks/pud_laiu.py`. Итого 22 337 слов без 1 558 вставок имён, 36 041 гласная доля без них. С именами, без пробелов получено 93 632 знака, у английских оригиналов 92 706. Медиана отношений по строкам 97,8 %. Она отличается от отношения сумм, потому что у каждой строки одинаковый вес. Стоимость обучения и переспросов сюда не входит.
 
-Для новой независимой проверки всех 1 000 текущих текстов есть `python checks/pud_laiu.py --latest --blind all`, для сбора заполненной выдачи `python checks/pud_laiu.py --latest --collect answers.tsv`. Оценки оставлены пустыми до сверки с источником. Без `--latest` прежняя выдача и её коды не меняются.
+Для новой независимой проверки всех 1 000 текущих текстов есть `python checks/pud_laiu.py --latest --blind all`, для сбора заполненной выдачи `python checks/pud_laiu.py --latest --collect answers.tsv`. Оценки оставлены пустыми до сверки с источником. Без `--latest` прежняя выдача и её коды не меняются. В [[Комплект#Своими словами|автономной странице]] есть выдача по пять сообщений и возобновление из TSV.
 
 ### Когда теряется «ли»
 
@@ -368,4 +368,4 @@
 
 ## Происхождение
 
-Материалы PUD здесь и дополнения к `pud-laiu.tsv`, `pud-terms.tsv`, `pud-back.tsv`, `pud-retest.tsv`, `pud-back-retest.tsv`, `pud-third.tsv`, `pud-back-third.tsv`, `pud-contrast.tsv`, `pud-back-contrast.tsv`, `pud-polarity.tsv` адаптированы из [Google, UD English PUD r2.19](https://github.com/UniversalDependencies/UD_English-PUD/blob/b476442618b0bd52c973bbc0235205397f765f03/en_pud-ud-test.conllu) по указанным ID. Изменены язык, формулировки и разбиение, добавлены пометки. Распространяются по [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/). [[Корпус/Бенчмарк PUD#Источник и условия перевода|Оговорки источника]].
+Материалы PUD здесь и дополнения к `pud-laiu.tsv`, `pud-terms.tsv`, `pud-back.tsv`, `pud-retest.tsv`, `pud-back-retest.tsv`, `pud-third.tsv`, `pud-back-third.tsv`, `pud-contrast.tsv`, `pud-back-contrast.tsv`, `pud-polarity.tsv`, `pud-stance.tsv`, `pud-scope.tsv`, `pud-back-perspective.tsv` адаптированы из [Google, UD English PUD r2.19](https://github.com/UniversalDependencies/UD_English-PUD/blob/b476442618b0bd52c973bbc0235205397f765f03/en_pud-ud-test.conllu) по указанным ID. Изменены язык, формулировки и разбиение, добавлены пометки. Распространяются по [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/). [[Корпус/Бенчмарк PUD#Источник и условия перевода|Оговорки источника]].

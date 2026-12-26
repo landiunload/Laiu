@@ -14,6 +14,49 @@ const files = new Set(Object.keys(manifest.sha256).map(name => resolve(root, nam
 const local = name => pathToFileURL(resolve(root, name)).href;
 const home = local('index.html');
 
+async function retelling(page, open) {
+  await open('Пересказ.html');
+  await checkFaces(page,'#sample button');
+  assert.equal(await page.locator('#group option').count(),200);
+  assert.equal(await page.locator('#save').isDisabled(),true);
+  await page.locator('#sample button').first().click();
+  assert.match(await page.textContent('#gloss'),/ — /);
+  const first = await page.textContent('#sample');
+  await page.uncheck('#native');
+  assert.equal(await page.textContent('#sample'),first);
+  await page.fill('#answer', 'Первая строка\nи вторая.');
+  await page.click('#next');
+  await page.fill('#answer','Второй ответ.');
+  await page.selectOption('#group','199');
+  assert.equal(await page.textContent('#step'),'Сообщение 996');
+  for (let i=0;i<4;i++) await page.click('#next');
+  assert.ok(await page.isDisabled('#next'));
+  await page.fill('#answer','Ещё нужна подсказка.');
+  const [file] = await Promise.all([page.waitForEvent('download'),page.click('#save')]);
+  const buffer = readFileSync(await file.path());
+  const [header,a,b,c] = buffer.toString('utf8').trim().split(/\r?\n/);
+  assert.equal(header,'code\tform\treading');
+  assert.equal(a.split('\t')[1],first);
+  assert.equal(a.split('\t')[2],'Первая строка и вторая.');
+  assert.match(c,/Ещё нужна подсказка\.$/);
+  const restore = async (data,expected) => {
+    await page.setInputFiles('#file',{name:'ответы.tsv',mimeType:'text/tab-separated-values',buffer:data});
+    await page.waitForFunction(value=>document.getElementById('notice').textContent.includes(value),expected);
+  };
+  await page.reload();
+  await restore(Buffer.from([header,a,b,b].join('\n')),'Файл не применён');
+  assert.ok(await page.isDisabled('#save'));
+  await restore(buffer,'Прочитано ответов из файла — 3');
+  assert.equal(await page.textContent('#step'),'Сообщение 3');
+  await page.click('#prev');
+  await page.fill('#answer','Новая трактовка.');
+  await restore(buffer,'отличается');
+  assert.equal(await page.inputValue('#answer'),'Новая трактовка.');
+  await page.click('#prev');
+  assert.equal(await page.inputValue('#answer'),'Первая строка и вторая.');
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth));
+}
+
 async function expression(page, open) {
   const fits = async p => assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   await open('Письмо/Мысль.html');
@@ -120,6 +163,7 @@ try {
     await page.evaluate(() => document.fonts.ready);
     await checkFaces(page,'section > div:nth-child(2) span',5);
     await expression(page, open);
+    await retelling(page,open);
     await open('Письмо/Чтение.html');
     await page.selectOption('#plan', '1');
     await page.click('#start');

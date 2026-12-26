@@ -186,7 +186,7 @@ def blind(cards, out):
         writer.writerow((item.digest[:16], item.form, ""))
 
 
-def collect(cards, path):
+def collect(cards, path, *, partial=False):
     remaining = {c.digest[:16]: c for c in cards}
     if len(remaining) != len(cards):
         raise ValueError("Повтор кода")
@@ -196,7 +196,7 @@ def collect(cards, path):
         if not item or item.form != form:
             raise ValueError(f"Изменённый или повторный стимул {code}")
         results.append((item, reading))
-    if remaining:
+    if remaining and not (partial and results):
         raise ValueError("Неполная выдача")
     return sorted(results, key=lambda row: row[0].position)
 
@@ -226,7 +226,10 @@ def main():
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--blind", choices=("all", "pending", "pilot"))
     modes.add_argument("--collect", type=Path, help="сверить пересказы новых строк до ручной оценки")
+    modes.add_argument("--partial", type=Path, help="сверить непустую часть выдачи --latest без изменения оценок")
     args = parser.parse_args()
+    if args.partial and not args.latest:
+        parser.error("--partial требует --latest")
     aligned = load_rows(args.source, json.loads(LOCK.read_text(encoding="utf-8"))) if args.source else None
     deck = build(aligned=aligned)
     if args.latest:
@@ -238,7 +241,7 @@ def main():
         rows = list(reviews(deck))
         changed = revisions(deck)
         repeat = list(reviews(changed, RETEST, require_all=True))
-    if args.blind or args.collect:
+    if args.blind or args.collect or args.partial:
         if args.latest:
             batch = list(deck.values())
         elif args.blind in ("all", "pilot"):
@@ -247,9 +250,9 @@ def main():
         else:
             done = {c.sid for c, *_ in rows}
             batch = [c for c in deck.values() if c.sid not in done]
-        if args.collect:
+        if args.collect or args.partial:
             print(*BACK_HEADER.split(), sep="\t")
-            for c, reading in collect(batch, args.collect):
+            for c, reading in collect(batch, args.collect or args.partial, partial=args.partial is not None):
                 print(c.sid, c.digest[:16], c.digest, reading, "", "", sep="\t")
         else:
             blind(batch, sys.stdout)

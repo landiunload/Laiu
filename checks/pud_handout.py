@@ -1,0 +1,52 @@
+"""Blind text material, without original sentences, prior readings or grades."""
+import argparse
+from html import escape
+import json
+from pathlib import Path
+import re
+
+import lettering
+from offline import save_html
+import pud_laiu as pud
+
+GUIDE = "Порядок в обычном сообщении — участник, действие, время, дополнения. Определение перед именем. Участник может быть общим. «Тэ … эт» ограничивает вложенную часть, «тэр» отсылает к определяемому имени. «Си» ставит владельца или связанную группу справа. «Ли» отрицает то, что за ним. «Ло» после действия — прошлое, «лу» — будущее, «лэ» — настоящее. «Ка» указывает на результат, «сэ» — на пассивный залог. «Им» оставляет условие открытым, «ним» ставит его как противоречащее факту. «Мут» — побуждение другого к действию. «Ит» перед числом указывает на порядок. Имена в ‹…› сохраняют исходное написание."
+
+
+def meanings(cards):
+    stock, terms = pud.inventory(), pud.glossary()
+    words = sorted({w for c in cards for w in c.words})
+    return {w: " / ".join(t for t in (stock.get(w, {}).get("d"), terms.get(w)) if t) for w in words}
+
+
+def glossary_text(cards):
+    return "".join(f"{word}\t{gloss}\n" for word, gloss in meanings(cards).items())
+
+
+def data(cards):
+    items = sorted(cards, key=lambda c: c.digest)
+    if not items or len(set(c.digest[:16] for c in items)) != len(items):
+        raise ValueError("Нужны разные карточки")
+    return {"items": [[c.digest[:16], c.form] for c in items], "words": meanings(items)}
+
+
+def current():
+    return [c for c, *_ in pud.latest_reviews(pud.build())]
+
+
+def render(cards):
+    template = Path(__file__).with_suffix(".html").read_text(encoding="utf-8-sig")
+    slots = {
+        "FONTS": lettering.css(), "FACES": lettering.selector(),
+        "GUIDE": escape(GUIDE),
+        "DATA": json.dumps(data(cards), ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c"),
+    }
+    if set(re.findall(r"@@([A-Z]+)@@", template)) != slots.keys():
+        raise ValueError("Изменились поля выдачи")
+    return re.sub(r"@@([A-Z]+)@@", lambda m: slots[m[1]], template)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--html", help="путь новой автономной страницы вне проекта")
+    args = parser.parse_args()
+    print(save_html(render(current()), args.html))

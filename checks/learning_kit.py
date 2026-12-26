@@ -16,6 +16,7 @@ import expr_graph
 import grammar_reference
 import lettering
 from offline import ROOT
+import pud_handout
 import repetition_lesson
 import study
 import trial_lexicon
@@ -36,7 +37,7 @@ PROMPTS = "quantifiers comfort echo warm locations desire water affection".split
 SOUNDS = {s + ".js" for s in SYNTHETIC + PROMPTS}
 PAGES = ("Тетрадь.html", "Письмо/Проверка.html", "Атлас/index.html", "Звучание/Проба.html",
          "Словарь.html", "Справочник.html", "Письмо/Мысль.html", "Звучание/Выразительность.html",
-         "Письмо/Чтение.html")
+         "Письмо/Чтение.html", "Пересказ.html")
 MANIFEST = "manifest.json"
 CREDIT = "Корпус/Источник.txt"
 LICENSE = "https://creativecommons.org/licenses/by-sa/3.0/"
@@ -49,7 +50,8 @@ SOURCE = f"""Laiu · автор Вишно · проект https://github.com/la
 используют материалы UD English PUD r2.19 (Google, Universal Dependencies).
 Исходник {ORIGINAL}
 Перевод и адаптация для Laiu · CC BY-SA 3.0 · {LICENSE}
-Английские предложения и тексты пересказов в комплект не входят.
+Страница «Пересказ» содержит экспериментальные переводы 1 000 сообщений.
+Английские предложения и тексты прежних пересказов в комплект не входят.
 Синтетические записи Laiu созданы с помощью eSpeak NG.
 """
 
@@ -110,6 +112,8 @@ footer{{border-top:1px solid #8da49b;margin-top:1.2rem}}
 <a href="Словарь.html"><strong>Заглянуть в словарь проб</strong>
 Найди «вэну» и посмотри, какое значение снято. Предложения для обсуждения
 отделены от правил языка.</a>
+<a href="Пересказ.html"><strong>Пересказать своими словами</strong>
+Прочти пять сообщений. Сверь значения слов и запиши, что понял. Скачай ответы, чтобы продолжить позже.</a>
 </nav>
 <h2>Опыты с выражением мысли</h2>
 <nav aria-label="Эксперименты EXPR">
@@ -267,7 +271,8 @@ def verify_links(files):
         if name.endswith(".html"):
             page.feed(text)
             page.close()
-        web = {"Словарь.html": {ORIGINAL, LICENSE}, "Письмо/Имена.html": {IPA}}.get(name, set())
+        web = {"Словарь.html": {ORIGINAL, LICENSE}, "Пересказ.html": {ORIGINAL, LICENSE},
+               "Письмо/Имена.html": {IPA}}.get(name, set())
         if not web <= {link for tag, link in page.links if tag == "a"}:
             raise ValueError(f"{name} — утрачена ссылка на источник или лицензию")
         if name == "index.html" and not set(PAGES + (CREDIT,)) <= {v for k, v in page.links if k == "a"}:
@@ -297,6 +302,7 @@ def build():
         raise ValueError("Изменился формат тетради")
     files["Тетрадь.html"] = study.render(content, data).encode()
     files["Справочник.html"] = grammar_reference.render(kit=True).encode()
+    files["Пересказ.html"] = pud_handout.render(pud_handout.current()).encode()
     files["Словарь.html"] = dictionary().encode()
     files["index.html"] = home(content.count("<article "), len(data["keys"]),
                                len(data["scenes"]), count).encode()

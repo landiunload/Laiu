@@ -36,7 +36,17 @@ async function checkLanguages(browser) {
       .filter(line=>!line.includes('- /url: '));
     assert.deepEqual(speech.filter(line=>/[а-яё]/i.test(line)),[],file);
     assert.equal(await page.evaluate(()=>getComputedStyle(document.body).backgroundColor),'rgb(250, 248, 242)');
-    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),file);
+    for (const wide of [false,true]) {
+      // Exercise a wider system font and larger default text, even on Windows.
+      const style = wide && await page.addStyleTag({content:
+        'html{font-size:18px!important;--sans:Verdana,system-ui!important;--display:Georgia,serif!important}'});
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth<=innerWidth ? [] :
+        Array.from(document.querySelectorAll('body *')).filter(el=>el.getBoundingClientRect().right>innerWidth)
+          .slice(0,5).map(el=>el.tagName+'#'+el.id+'.'+el.className));
+      assert.deepEqual(overflow,[],file+' · wide='+wide);
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),file);
+      if (style) await style.evaluate(el=>el.remove());
+    }
     if (local(file)!==home) {
       const link = page.locator('.laiu-bar a,#kitHome');
       assert.equal(await link.innerText(),'All sections',file);

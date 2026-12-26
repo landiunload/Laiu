@@ -38,7 +38,8 @@
     .line, .actions, .tabs { display: flex; align-items: center; flex-wrap: wrap; gap: .55rem }
     .line { justify-content: space-between }
     .tabs { gap: .25rem }
-    .actions { margin-block: .7rem }
+    .actions { margin-block: .7rem; min-width: 0; max-width: 100% }
+    .actions select { min-width: 0; max-width: 100% }
     .muted, aside, details { color: var(--quiet); font-size: .9rem }
     .panel { padding: clamp(.85rem, 2vw, 1.35rem); background: var(--card); border: 1px solid var(--line); border-radius: 1.15rem; min-width: 0 }
     article { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 1rem; margin: 1rem 0; align-items: start }

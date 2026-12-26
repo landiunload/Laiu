@@ -59,15 +59,25 @@ class OneVowelDuration(unittest.TestCase):
         _,a=trial_cases(presentation_rows(),lexicon)
         _,b=trial_cases(dialogue_rows(),lexicon)
         stats,fields,pairs=grammar_cases(a+b)
-        self.assertEqual(dict(stats),dict(status_outside_outside=245,status_ok_ok=100,
-          different_structure=100,different_longer=100,status_check_check=2,status_ok_outside=20,
+        self.assertEqual(dict(stats),dict(status_outside_outside=244,status_ok_ok=103,
+          different_structure=103,different_longer=103,status_ok_outside=20,
           unique_texts=547))
-        self.assertEqual(fields,Counter({".main.who":66,".main.object":14,".child.who":12,
+        self.assertEqual(fields,Counter({".main.who":69,".main.object":14,".child.who":12,
             ".main.property":7,".main.quality":2,
             ".main.role":2,".main.holder":3,".main.owner":1,".child.role":1}))
-        self.assertEqual(pairs,Counter({("и","ии"):48,("а","аа"):29,("о","оо"):6,("у","уу"):3,
+        self.assertEqual(pairs,Counter({("и","ии"):50,("а","аа"):30,("о","оо"):6,("у","уу"):3,
             ("нар","наар"):1,("пар","паар"):1,("ва","ваа"):1,("сим","сиим"):4,("ви","вии"):2,
             ("сули","сулии"):2,("сула","сулаа"):3}))
+
+        # Only the three previously unsupported quantified objects add pairs.
+        quantified = {"и ли пи ас иам ти.", "и пи нэ ти.", "а пи ас иам ти эм? ли."}
+        extra = [case for case in a+b if case[3] in quantified]
+        self.assertEqual({case[3] for case in extra}, quantified)
+        counts, changes, pronouns = grammar_cases(extra)
+        self.assertEqual(dict(counts), dict(status_ok_ok=3, different_structure=3,
+                                          different_longer=3, unique_texts=6))
+        self.assertEqual(changes, Counter({".main.who":3}))
+        self.assertEqual(pronouns, Counter({("и","ии"):2,("а","аа"):1}))
 
     def test_owner_is_distinct_from_subject_and_shared_actor_is_projected_twice(self):
         from preference_grammar import inspect

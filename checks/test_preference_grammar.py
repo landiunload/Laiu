@@ -80,22 +80,33 @@ class PreferenceGrammar(unittest.TestCase):
     def test_outside_not_invalid_or_repaired(self):
         self.assertEqual([x["status"] for x in inspect(
             ["а ки лэлэ эм?", "а ки лэ лэ эм?", "лэлэ а ки эм?",
-             "иру.", "и ру."])], ["outside","check","outside","outside","ok"])
+             "иру.", "и ру."])], ["ok","check","ok","outside","ok"])
+
+    def test_expanded_roles_and_timing(self):
+        for actor, moment in [("а", "лэлэ"), ("у", "лулу"), ("о", "лоло")]:
+            a, b, bare = inspect([f"{actor} ки {moment} эм?", f"{moment} {actor} ки эм?",
+                                  f"{actor} ки эм?"])
+            self.assertEqual(a["signature"]["main"]["moment"], moment)
+            self.assertEqual(a, b)
+            self.assertNotEqual(a, bare)
+        item, recipient = inspect(["и му ил бу куа у", "и му ил куа у бу"])
+        self.assertEqual(item["signature"]["main"]["focus"], "item")
+        self.assertEqual(recipient["signature"]["main"]["focus"], "recipient")
 
     def test_listening_fixed_results(self):
         stats, _ = assess()
         self.assertEqual((stats["presentations"], stats["atlas_presentations"],
-                          stats["paths"],stats["path_ok"]), (138,126,1054,5))
+                          stats["paths"],stats["path_ok"]), (138,126,1054,13))
         self.assertEqual((stats["original_ok"],stats["original_check"],stats["original_outside"]),
-                         (5,2,131))
-        self.assertEqual((stats["covered_alternative_paths"],stats["covered_alternative_outside"]),
-                         (14,14))
+                         (13,2,123))
+        self.assertEqual((stats["covered_alternative_paths"],stats["covered_alternative_outside"],
+                          stats["covered_alternative_check"]), (58,55,3))
 
     def test_dialogue_fixed_results(self):
         stats, _ = assess(dialogue_rows())
         self.assertEqual((stats["presentations"], stats["atlas_presentations"],
-                          stats["paths"],stats["path_ok"]), (200,182,694,39))
+                          stats["paths"],stats["path_ok"]), (200,182,694,109))
         self.assertEqual((stats["covered"],stats["covered_multiple_accepted"],
-                          stats["covered_different_signature_alts"]), (36,2,2))
+                          stats["covered_different_signature_alts"]), (106,2,2))
         self.assertEqual((stats["covered_alternative_paths"],stats["covered_alternative_outside"],
-                          stats["covered_alternative_check"]), (98,95,1))
+                          stats["covered_alternative_check"]), (436,433,1))

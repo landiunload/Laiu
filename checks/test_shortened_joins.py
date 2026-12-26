@@ -39,11 +39,12 @@ class ShortenedJoins(unittest.TestCase):
         stats,witnesses=grammar_cases(list(presentation_rows())+list(dialogue_rows()),set(inventory()))
         self.assertEqual(stats["cases"],25)
         self.assertEqual(stats["paths"],128)
-        self.assertEqual(stats["path_ok"],1)
-        self.assertEqual(stats["path_outside"],127)
-        self.assertEqual(stats["original_ok"],2)
-        self.assertEqual(stats["original_outside"],23)
-        self.assertEqual(len(witnesses),1)
+        self.assertEqual(stats["path_ok"],2)
+        self.assertEqual(stats["path_outside"],125)
+        self.assertEqual(stats["path_check"],1)
+        self.assertEqual(stats["original_ok"],6)
+        self.assertEqual(stats["original_outside"],19)
+        self.assertEqual(len(witnesses),2)
         study,key,n,phrase,a,b,other,original,changed=witnesses[0]
         self.assertEqual((study,key,n,phrase,a,b,other),
                          ("love","past",1,"и мил ло о","мил","ло","и мил оо"))
@@ -51,6 +52,11 @@ class ShortenedJoins(unittest.TestCase):
                           original["signature"]["main"]["object"]),("ло","о"))
         self.assertEqual((changed["signature"]["main"]["time"],
                           changed["signature"]["main"]["object"]),(None,"оо"))
+        study,key,n,phrase,a,b,other,original,changed=witnesses[1]
+        self.assertEqual((study,str(key),n,phrase,a,b,other),
+                         ("dialogue-release","40",1,"эмбо ар ри?","ар","ри","эмбо а ри?"))
+        self.assertEqual([x["signature"]["gap"] for x in (original,changed)], ["place"]*2)
+        self.assertEqual([x["signature"]["main"]["who"] for x in (original,changed)], ["ар","а"])
 
 if __name__=="__main__":
     unittest.main()

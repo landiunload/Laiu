@@ -59,11 +59,24 @@ class OneVowelDuration(unittest.TestCase):
         _,a=trial_cases(presentation_rows(),lexicon)
         _,b=trial_cases(dialogue_rows(),lexicon)
         stats,fields,pairs=grammar_cases(a+b)
-        self.assertEqual(dict(stats),dict(status_outside_outside=321,status_ok_ok=42,
-          different_structure=42,different_longer=42,status_check_check=2,status_ok_outside=2,
+        self.assertEqual(dict(stats),dict(status_outside_outside=245,status_ok_ok=91,
+          different_structure=91,different_longer=91,status_check_check=2,status_ok_outside=29,
           unique_texts=547))
-        self.assertEqual(fields,Counter({".main.who":27,".main.object":11,".child.who":3,".main.role":1}))
-        self.assertEqual(pairs,Counter({("и","ии"):25,("а","аа"):12,("о","оо"):4,("у","уу"):1}))
+        self.assertEqual(fields,Counter({".main.who":66,".main.object":14,".child.who":12,
+            ".main.role":2,".main.holder":3,".main.owner":1,".child.role":1}))
+        self.assertEqual(pairs,Counter({("и","ии"):48,("а","аа"):29,("о","оо"):6,("у","уу"):3,
+            ("сули","сулии"):2,("сула","сулаа"):3}))
+
+    def test_owner_is_distinct_from_subject_and_shared_actor_is_projected_twice(self):
+        from preference_grammar import inspect
+        from one_vowel_duration import changed_fields
+        for source,target,changed in [
+                ("ла. и ми ру куа там сули.", "ла. и ми ру куа там сулии.", [".child.role"]),
+                ("то ри там сула эм?", "то ри там сулаа эм?", [".main.owner"]),
+                ("эмбо там сула ри?", "эмбо там сулаа ри?", [".main.holder"]),
+                ("и ми но.", "ии ми но.", [".child.who", ".main.who"])]:
+            a,b = inspect([source,target])
+            self.assertEqual(list(changed_fields(a["signature"], b["signature"])), changed)
 
 
 if __name__=="__main__":

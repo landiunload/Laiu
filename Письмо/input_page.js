@@ -37,7 +37,7 @@
     for (const note of t.notes) li.append(node('p', note, 'note'));
     return li;
   }
-  function showSyntax(tokens) {
+  function showSyntax(tokens, single = false) {
     const title = $('syntaxTitle');
     const box = $('syntax');
     function part(row, label, first, last = first) {
@@ -48,23 +48,57 @@
       button.onclick = () => reveal(first.start, last.end);
       row.append(button);
     }
-    function describe(parent, clause, sharedNote) {
-      const {who, negative, verb, time, mark, object, role, question} = clause;
+    function describe(parent, clause, sharedNote, ask, gap) {
+      const {who, holder, negative, verb, time, mark, object, role, question, focus} = clause;
       const row = node('div', '', 'roles');
-      part(row, 'Кто', who);
+      const gaps = {
+        actor:'Кто действует', subject:'Что находится', pair:'Кто действует', identity:'Кто это',
+        object:'Что', choice:'Что выбрать', selection:'Что из группы', owner:'Чей предмет',
+        countSubject:'Сколько участников', countObject:'Сколько объектов', when:'Когда',
+        place:'Где', goal:'Куда', source:'Откуда',
+      };
+      part(row, gaps[gap], ask, clause.counted || ask);
+      if (clause.restrictor) {
+        const {words} = clause.restrictor;
+        part(row, 'Из чего выбрать', words[0], words.at(-1));
+      }
+      part(row, 'Где', clause.ask);
+      part(row, 'Когда', clause.moment);
+      if (!who?.supplied && !clause.shared) part(row, clause.relative ? 'Кто из названных' : 'Кто или что', who);
+      part(row, 'Чей', holder);
+      part(row, 'Побуждение', clause.directive);
       part(row, 'Отрицание', negative);
-      part(row, 'Глагол', verb);
+      part(row, 'Повтор', clause.again);
+      part(row, clause.phase?.word === 'тиа' ? 'Начало' : 'Прекращение', clause.phase);
+      const modalLabel = {ми:'Желание', лип:'Способность', тал:'Разрешение', тил:'Обязанность', мэру:'Попытка'};
+      part(row, clause.modal ? modalLabel[verb.word] : 'Глагол', verb);
       if (time) part(row, time.gloss[0].toUpperCase()+time.gloss.slice(1), time);
-      if (object) part(row, 'Объект', mark || object, object);
+      part(row, 'Продолжение', clause.continuing);
+      part(row, 'Результат', clause.result);
+      part(row, 'Признак', clause.property);
+      if (object) part(row, gap === 'pair' ? 'Кого' : verb.word === 'ри' ? 'Кто или что это' : 'Объект',
+        mark || clause.quality || object, object);
+      part(row, 'Чей', clause.owner);
+      if (clause.link)
+        part(row, clause.link.word === 'сии' ? 'Себя' : 'Друг друга', mark || clause.link, clause.link);
       if (role) {
         const label = {source:'Откуда', goal:'Куда', place:'Где', location:'Где', recipient:'Кому', giver:'От кого'};
         part(row, label[role.kind], role.marker || role.value, role.value);
+        part(row, 'Чей ориентир', role.owner);
+      }
+      part(row, 'Темп', clause.pace);
+      if (focus) {
+        const targets = {actor:'участник', action:'действие', item:'предмет', giver:'источник', recipient:'получатель'};
+        part(row, 'Только · ' + targets[focus.target], focus.token);
       }
       part(row, 'Вопрос', question);
       parent.append(row);
       const notes = [];
       if (negative) notes.push('«Ли» отрицает «' + verb.word + '».');
-      if (!time && !sharedNote) notes.push('Время без частицы.');
+      if (clause.shared) {
+        notes.push('Действует тот же участник.');
+        if (!time) notes.push('Время берётся у модального глагола.');
+      } else if (verb && !time && !sharedNote && !clause.moment) notes.push('Время без частицы.');
       if (question && question.word !== 'эм')
         notes.push('Ожидается «' + (question.word === 'лам' ? 'ла' : 'ли') + '».');
       if (notes.length) parent.append(node('p', notes.join(' ')));
@@ -72,12 +106,34 @@
     if (!tokens.length) return;
     try {
       if (!syntax) throw Error();
-      const result = syntax(tokens);
+      const result = syntax(tokens, single);
       title.dataset.state = result.status;
+      function switchMode(label, enabled) {
+        const button = node('button', label, 'where');
+        button.onclick = () => {
+          box.replaceChildren();
+          showSyntax(tokens, enabled);
+        };
+        box.append(button);
+      }
+      if (result.fragment) {
+        title.textContent = 'Группа без контекста';
+        const row = node('div', '', 'roles');
+        const label = {person:'Местоимение', location:'Наречие места', moment:'Наречие времени',
+          count:'Количество', place:'Место', noun:'Именная группа', pointing:'Указание'};
+        if (result.preface) part(row, 'Ответ', result.preface);
+        if (result.address) part(row, 'Обращение или этикет', result.address);
+        part(row, label[result.fragment], result.words[0], result.words.at(-1));
+        box.append(row, node('p', result.text));
+        return;
+      }
       if (result.status !== 'ok') {
         title.textContent = result.status === 'check' ? 'Проверьте форму' : 'За границей разбора';
         box.append(node('p', result.text));
-        if (result.token) {
+        if (result.status === 'outside' && syntax(tokens, true).status === 'ok') {
+          box.append(node('p', 'Если говорите одному человеку на «ты», укажите это для текущей реплики.'));
+          switchMode('Обращаюсь на «ты»', true);
+        } else if (result.token) {
           const {start, end} = result.token;
           const spot = node('button', 'Показать место', 'where');
           spot.onclick = () => reveal(start, end);
@@ -85,19 +141,31 @@
         }
         return;
       }
-      const {kind, main, child, complete, answer, courtesy, preface} = result;
+      const {kind, main, child, complete, answer, courtesy, preface, address} = result;
       title.textContent = {question:answer ? 'Вопрос и ответ' : 'Вопрос', statement:'Сообщение',
+        directive:'Побуждение', open:'Открытый вопрос',
         answer:'Короткий ответ', courtesy:courtesy?.word === 'мали' ? 'Приветствие' : 'Благодарность'}[kind];
-      const noTimes = child && !main.time && !child.time;
+      const noTimes = child && !child.shared && !main.time && !child.time;
+      if (main?.who?.supplied) {
+        box.append(node('p', 'Вы указали одного собеседника на «ты». Подразумевается «а». В тексте этого слова нет.'));
+        switchMode('Убрать подсказку', false);
+      }
       if (preface) {
         const row = node('div', '', 'roles');
         part(row, preface.word === 'ла' ? 'Подтверждение' : 'Опровержение', preface);
         box.append(row, node('p', 'Это отдельный ответ. Предыдущий вопрос неизвестен.'));
       }
-      if (main) describe(box, main, noTimes);
+      if (address) {
+        const row = node('div', '', 'roles');
+        part(row, address.word === 'мали' ? 'Приветствие' : address.word === 'малу' ? 'Благодарность' : 'Обращение', address);
+        box.append(row);
+      }
+      if (main) describe(box, main, noTimes, result.ask, result.gap);
       if (child) {
         const frame = node('div', '', 'nested');
-        frame.append(node('b', child.question ? 'Вопрос внутри мысли' : 'Содержание мысли'));
+        const label = child.question || child.ask ? 'Вопрос внутри мысли' : child.relative ? 'Какой человек'
+          : main.modal ? 'Зависимое действие' : 'Содержание мысли';
+        frame.append(node('b', label));
         describe(frame, child, noTimes);
         if (complete) frame.append(node('p', 'Считаем реплику законченной. Последнее «эт» опущено.'));
         box.append(frame);
@@ -109,7 +177,8 @@
         part(row, label, answer);
         let explanation = 'Без вопроса нельзя восстановить, к чему относится ответ.';
         if (main) {
-          const subject = phrase.value.slice(main.who.start, main.question.start).trimEnd();
+          const first = main.moment || (main.who.supplied ? (main.negative || main.verb) : main.who);
+          const subject = phrase.value.slice(first.start, main.question.start).trimEnd();
           explanation = (answer.word === 'ла' ? '«Ла» подтверждает' : '«Ли» отвергает') +
             ' «' + subject + '» целиком' + (main.negative ? ', включая отрицание.' : '.');
         }

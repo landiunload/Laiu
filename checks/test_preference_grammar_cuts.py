@@ -16,11 +16,11 @@ class GrammarCuts(unittest.TestCase):
     def test_exact_corpus(self):
         stats, rows = assess_cuts()
         self.assertEqual((stats["listening_original_ok"],stats["dialogue-release_original_ok"]),
-                         (5,36))
+                         (13,106))
         self.assertEqual((stats["listening_zero"],stats["dialogue-release_zero"],
-                          stats["dialogue-release_marked"]), (5,34,2))
+                          stats["dialogue-release_marked"]), (13,104,2))
         self.assertEqual((stats["listening_outside_or_check_alternatives"],
-                          stats["dialogue-release_outside_or_check_alternatives"]), (14,96))
+                          stats["dialogue-release_outside_or_check_alternatives"]), (58,434))
         found = [(phrase, alts, marks) for *_,phrase,alts,marks in rows if alts]
         self.assertEqual(found, [("ла, и бис а.", ("ла, и би са.",), (7,)),
                                  ("ли, и нэм ил.", ("ли, инэ мил.",), (4,))])

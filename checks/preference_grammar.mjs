@@ -13,7 +13,11 @@ function clause(row) {
   if (!row) return null;
   return {who:word(row.who), negative:word(row.negative), verb:word(row.verb),
     time:word(row.time), question:word(row.question), mark:word(row.mark),
-    object:word(row.object), role:row.role ? [row.role.kind,word(row.role.value)] : null};
+    object:word(row.object), role:row.role ? [row.role.kind,word(row.role.value),word(row.role.owner)] : null,
+    ...Object.fromEntries(['moment','phase','continuing','result','again','property','quality',
+      'pace','counted','link','owner','holder','ask','directive'].map(key => [key, word(row[key])])),
+    restrictor:row.restrictor?.words.map(word) ?? null, focus:row.focus?.target ?? null,
+    relative:!!row.relative, shared:!!row.shared};
 }
 const phrases = JSON.parse(readFileSync(0,'utf8'));
 console.log(JSON.stringify(phrases.map(text => {
@@ -21,6 +25,7 @@ console.log(JSON.stringify(phrases.map(text => {
   return result.status === 'ok'
     ? {status:'ok', signature:{kind:result.kind, main:clause(result.main), child:clause(result.child),
          complete:result.complete ?? null, preface:word(result.preface), answer:word(result.answer),
-         courtesy:word(result.courtesy)}}
+         courtesy:word(result.courtesy), address:word(result.address),
+         gap:result.gap ?? null, ask:word(result.ask)}}
     : {status:result.status};
 })));

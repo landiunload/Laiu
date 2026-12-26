@@ -12,21 +12,37 @@ await import('../Письмо/input_syntax.js');
 const {words} = window.LAIU;
 const check = window.inputCheck.prepare(words, window.inputTrials);
 const inspect = window.inputSyntax.prepare(words);
-const read = text => inspect(check(text));
+const read = (text, single = false) => inspect(check(text), single);
 const word = t => t ? words[t.word].alias ?? t.word : '';
-const participant = t => (words[t.word].group === 'Существительные' ? 'noun:' : 'person:') + word(t);
+const owner = t => word({word:words[t.word].base});
+const participant = (t, adj) => (['Местоимения','Ясные формы'].includes(words[t.word].group)
+  ? 'person:' : 'noun:') + (adj ? word(adj) + ' ' : '') + word(t);
 
 function fields(row) {
   const values = [row.who, row.negative, row.verb, row.time, row.question].map(word);
-  if (row.object) values.push((row.mark ? 'ас:' : 'object:') + participant(row.object));
+  if (row.holder) values.push('holder:' + owner(row.holder));
+  for (const tag of ['moment','again','phase','continuing','result','property','pace','counted','ask'])
+    if (row[tag]) values.push(tag + ':' + word(row[tag]));
+  if (row.restrictor) {
+    values.push('restrictor:' + row.restrictor.words.map(word).join(' '));
+  }
+  if (row.link) values.push((row.mark ? 'ас:' : 'object:') + 'link:' + word(row.link));
+  if (row.object) values.push((row.mark ? 'ас:' : 'object:') +
+    (row.object.word === 'эмир' ? 'gap:эмир' : participant(row.object, row.quality)));
+  if (row.owner) values.push('owner:' + owner(row.owner));
   if (row.role) values.push(row.role.kind + ':' + (row.role.kind === 'location'
     ? word(row.role.value) : participant(row.role.value)));
+  if (row.role?.owner) values.push('landmark:' + owner(row.role.owner));
+  if (row.focus) values.push('focus:' + row.focus.target);
   return values.join('|');
 }
 function signature(result) {
   if (result.status !== 'ok') return 'reject';
   if (!result.main) return result.kind + ':' + word(result.answer || result.courtesy);
-  return result.kind + ':' + fields(result.main) + (result.child ? '/' + fields(result.child) : '');
+  const {kind, main, child, gap, ask} = result;
+  const start = kind === 'open' ? kind + ':' + gap + ':' + word(ask) : kind;
+  const join = child?.relative ? '/#' : child?.shared ? (main.action ? '=' : '/=') : '/';
+  return start + ':' + fields(main) + (child ? join + fields(child) : '');
 }
 
 const people = Object.keys(words).filter(s =>
@@ -92,11 +108,12 @@ for (const obj of nouns) {
 // Separate browser policy from the Lean corpus: register, punctuation and support limits.
 assert.equal(read('').status, 'empty');
 for (const text of ['и мэу ки', 'и та тэ у ра тэ а ки эт эт', 'о ки ло куа тив ин там',
-  'а тал пи ну', 'а ли ки эм? и ки.', '«а ки эм»', 'мали, ‹Ирина›.', 'и мэло тэ а ки эт',
+  'а тал пи ну ну', 'а ли ки эм? и ки.', '«а ки эм»', 'мали, ‹Ирина›.', 'и мэло тэ а ки эт',
   'а би вэну', 'и мэло Дана', 'а ки?','а ли ки эм? ла?','ла? ли.', 'и та тэ а ки эм?']) {
   assert.notEqual(read(text).status, 'ok', text);
 }
 assert.equal(read('и ки ил').status, 'check');
+assert.equal(read('а тал пи ну').child.object.word, 'ну');
 assert.equal(read('и сум').status, 'check');
 assert.equal(read('а ли ки эм? ла.').answer.word, 'ла');
 assert.equal(read('а ли ки лим? ли').answer.word, 'ли');
@@ -134,23 +151,155 @@ assert.equal(inspect(pud('и пи ил')).main.object.gloss, words.ил.d);
 
 const rejected = [...cases.values()].filter(s => s === 'reject').length;
 assert.deepEqual([cases.size, rejected], [7834, 346]);
-console.log('Уникальных строк', cases.size, 'принято', cases.size-rejected, 'отказов', rejected);
+// Additional rows use a separate mode so the original matrix remains intact.
+function withListener(text, accepts = true) {
+  const result = read(text, true);
+  assert.equal(result.status === 'ok', accepts, text + ' · ' + (result.text || result.status));
+  cases.set('@ ' + text, signature(result));
+}
+for (const p of people) {
+  for (const op of ['ми','лип','тал','тил','мэру']) {
+    for (const outer of ['', 'ли']) for (const inner of ['', 'ли']) {
+      add([p, outer, op, 'ло', inner, 'нум ил эм']);
+      add([p, outer, op, 'тэ а', inner, 'роки лу эт']);
+    }
+    add([p, op, 'ви там'], op === 'ми');
+    add([p, op, 'тэ пи ас ур эт']);
+    add([p, op, 'тэ и ри тоу']);
+    add([p, op, 'ки ил'], false);
+  }
+  for (const modifier of ['ролу', 'тиа', 'нэо']) add([p, modifier, 'ки лу ка куа тив']);
+  add([p, 'ки ки']);
+  add([p, 'ли би ло би мон']);
+  add([p, 'мил сии']);
+  add([p, 'мил наа'], ['ии','ила','инэ','аа','уу','оо','ээ'].includes(words[p].alias || p));
+  add([p, 'ри сим']);
+  add([p, 'ри ви там']);
+  add([p, 'ро мон суламэ']);
+  add([p, 'мэло там сулила']);
+  add([p, 'ки носу']);
+  add([p, 'мит сиу']);
+  add([p, 'ми ру куа там сула']);
+  add([p, 'ри ин тив сулила']);
+  add([p, 'пи ну бу']);
+  add([p, 'пи бу ну бу'], false);
+  add(['лулу', p, 'ки лу']);
+  add(['лулу', p, 'ки ло'], false);
+  for (const tail of ['бу му ил', 'му бу ил', 'му ил бу', 'му ил куа а бу','му ил эн о бу'])
+    add([p, tail, 'эм']);
+  for (const tail of ['му бу ил бу','му ил бу бу','му бу куа и','му ил куа бу и']) add([p,tail],false);
+  for (const wh of ['эмлу','эмбо','эмэн','эмкуа']) add([wh, p, 'роки лу']);
+  add(['эмир', p, 'ри']);
+  add(['эмас', p, 'би ло']);
+  add(['эмас', p, 'тил ко']);
+  add(['эмки ир', p, 'пи']);
+  add([p, 'та тэ эмбо о ри эт эм']);
+  add([p, 'пи ир тэ тэр ко там эт эм']);
+}
+for (const a of Object.keys(words).filter(s => words[s].group === 'Прилагательные')) {
+  add(['ил ри', a]);
+  add(['то ри', a, 'сок сула эм']);
+  add(['а ми', a, 'тамам']);
+}
+for (const text of ['пи ас и эм','ми тэ и ри тоу эт эм','ли лип ки эм','лип ли ки эм',
+  'би мон эм','мо ли ки','эмбо ри','эмэн ки','эмкуа ру лу']) {
+  assert.notEqual(read(text).status, 'ok', text);
+  withListener(text);
+}
+for (const text of ['ми ил','нэм','пи и','эмлу ки','эмас пи','и та тэ ки эт','та тэ ки эт эм',
+  'ми тэ ки ил эт эм','мо ки ло','мо ми ки','нэм тэ у ки эт эм','ли ролу ки эм',
+  'ли ролу пи ил эм','ри ло ин тив эм','ли ри сим эм','сум ас ил эм','сум ил ин тив эм',
+  'сум сум ил эм','кэ ил ин тив эм','му му ил куа а эм']) withListener(text, false);
+// The same listener may be left out of a question but never a statement.
+for (const op of ['ми','лип','тал','тил','мэру']) {
+  for (const neg of ['', 'ли']) for (const action of ['ки', 'ли ки', 'пи ас и', 'но', 'нум ил']) {
+    const body = [neg, op, action].filter(Boolean).join(' ');
+    withListener(body, false);
+    for (const q of questions.slice(1)) withListener(body + ' ' + q);
+  }
+}
+for (const verb of ['пи','би','бис','мил','та','тим','ро','мэло','рэл','нэм']) {
+  for (const target of people) for (const mark of ['','ас'])
+    withListener([verb, mark, target, 'эм'].filter(Boolean).join(' '), target !== 'а');
+}
+for (const word of Object.keys(words).filter(s => words[s].group === 'Существительные' ||
+    ['-ур','-ас','-ум','-ив','-эвэ','-ри','-ал','-ам'].includes(words[s].op))) {
+  add(['эмбо', word, 'ри']);
+  add(['и ми', word]);
+}
+for (const text of ['эмир а ки','эмас а пи ну','эмки ти а ки','эмки ти ри ин',
+  'эмас эн сим эла сим','эмбо и ри тоу','эмбо и ки куа тив','эмир и ри лу ло'])
+  add([text], false);
+for (const text of ['а ки эм?','и ми но','и ри сим','ила мо ки носу','о ми тэ у пи ну эт'])
+  assert.deepEqual(read(text, true), read(text));
+assert.equal(read('а пи и эм', true).main.who.supplied, undefined);
+assert.equal(read('пи и эм', true).main.who.supplied, true);
+assert.equal(read('пи и эм', 'group').status, 'outside');
+assert.equal(read('и лип ло ли ки').child.negative.word, 'ли');
+assert.equal(read('и лип ло ли ки').main.negative, null);
+assert.equal(read('и ми тэ а ри тоу').child.shared, undefined);
+assert.equal(read('и ми тэ ри тоу').child.shared, true);
+assert.equal(read('эмир пи ну?').gap, 'actor');
+assert.equal(read('эмас и пи?').gap, 'object');
+assert.equal(read('эмир пи ну? ла.').status, 'outside');
+assert.equal(read('ил.').fragment, 'noun');
+assert.equal(read('ил.').status, 'outside');
+assert.equal(read('ил?').fragment, undefined);
+assert.equal(read('а пи и эм? ла.').answer.word, 'ла');
+assert.equal(read('и ми пиур').child, undefined);
+assert.equal(read('и ми пи ур').child.object.word, 'ур');
+assert.equal(read('и ми пиур').main.object.word, 'пиур');
+assert.equal(read('а ли лип ки эм? ли.').answer.word, 'ли');
+assert.equal(read('и му ил бу куа у').main.focus.target, 'item');
+assert.equal(read('и му ил куа у бу').main.focus.target, 'recipient');
+for (const [person, adverb] of [['а','лэлэ'], ['у','лулу'], ['о','лоло']]) {
+  const first = [adverb,person,'ки','эм'], last = [person,'ки',adverb,'эм'];
+  add(first);
+  add(last);
+  assert.equal(signature(read(first.join(' '))), signature(read(last.join(' '))));
+  const half = adverb.slice(0,2);
+  add([person,'ки',half,half,'эм'], false);
+  add([half,half,person,'ки','эм'], false);
+  add([adverb,person,'ки',adverb,'эм'], false);
+}
+const failures = [...cases.values()].filter(s => s === 'reject').length;
+console.log('Уникальных входов', cases.size, 'принято', cases.size-failures, 'отказов', failures);
 if (process.argv.includes('--dialogues')) {
   const turns = JSON.parse(readFileSync(0,'utf8'));
-  let admitted = 0;
+  let admitted = 0, restored = 0, groups = 0;
   for (const text of turns) {
-    const result = read(text);
+    const plain = read(text);
+    const result = read(text, true);
     // A turn needing context must not be presented as a grammar mistake.
-    assert.ok(['ok','outside'].includes(result.status), text + ' · ' + result.text);
+    for (const r of [plain,result]) assert.ok(['ok','outside'].includes(r.status), text + ' · ' + r.text);
+    if (plain.status === 'ok') assert.deepEqual(result, plain);
+    if (plain.fragment) {
+      assert.equal(plain.status, 'outside');
+      assert.deepEqual(result, plain);
+      if (plain.address) cases.set('! '+word(plain.address), 'address:' + word(plain.address));
+      cases.set('~ ' + plain.words.map(t => t.word).join(' '), 'fragment:' + plain.fragment);
+      groups++;
+    }
     if (result.status !== 'ok') continue;
-    admitted++;
+    const supplied = plain.status !== 'ok';
+    if (supplied) {
+      assert.equal(result.main.who.supplied, true);
+      restored++;
+    } else admitted++;
     const core = check(text).filter(t => t.word).map(t => t.word);
     if (result.preface) add([core.shift()]);
+    if (result.address) {
+      const address = core.shift();
+      cases.set('! '+address, 'address:' + address);
+    }
     if (result.kind === 'question' && result.answer) add([core.pop()]);
-    add(core);
-    assert.equal(signature(result), cases.get(core.join(' ')), text);
+    if (supplied) withListener(core.join(' '));
+    else add(core);
+    assert.equal(signature(result), cases.get((supplied ? '@ ' : '') + core.join(' ')), text);
   }
   console.log('Целых реплик', admitted, 'из', turns.length);
+  console.log('Дополнительно с явным адресатом', restored);
+  console.log('Групп без контекста', groups);
 }
 if (process.argv.includes('--lean')) {
   const oracle = spawnSync('lake', ['env', 'lean', '-DwarningAsError=true', '--run', '../checks/input_syntax.lean'], {

@@ -17,7 +17,10 @@ class InputSyntax(unittest.TestCase):
         run = subprocess.run(["node", "checks/input_syntax.mjs", "--dialogues", *args],
                              cwd=ROOT, timeout=150, check=True, input=json.dumps(turns),
                              stdout=subprocess.PIPE, encoding="utf-8")
-        self.assertIn("Целых реплик 36 из 200", run.stdout)
+        self.assertIn("Целых реплик 106 из 200", run.stdout)
+        self.assertIn("Дополнительно с явным адресатом 50", run.stdout)
+        self.assertIn("Групп без контекста 24", run.stdout)
+        self.assertIn("Уникальных входов 11291 принято 10546 отказов 745", run.stdout)
         return run.stdout
 
     def test_browser_grammar(self):

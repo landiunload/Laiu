@@ -14,9 +14,11 @@ from test_listening import pcm_fixture
 cards = read_trial_script(ROOT / "Звучание" / "expr-cards.js", "laiuExpression")
 edges = read_trial_script(ROOT / "Звучание" / "expr-edges.js", "laiuExpressionEdges")
 cuts = read_trial_script(ROOT / "Звучание" / "expr-cuts.js", "laiuExpressionCuts")
+length = read_trial_script(ROOT / "Звучание" / "expr-length.js", "laiuExpressionLength")
+extra = {"edges":edges, "cuts":cuts, "length":length}
 def fixture(group, draft=False, duplicate=False, pace=None):
-    phrases = [v["text"] for item in (cuts if group == "cuts" else edges if group == "edges" else cards)
-               if group in ("all", "edges", "cuts") or (item["id"] in (1, 9, 11)) == (group == "core")
+    phrases = [v["text"] for item in extra.get(group, cards)
+               if group == "all" or group in extra or (item["id"] in (1, 9, 11)) == (group == "core")
                for v in item["variants"]]
     clips = phrases[:1] if draft else phrases
     audio = {s: pcm_fixture([0, i+400, 0], 48000) for i,s in enumerate(clips)}
@@ -28,9 +30,8 @@ def fixture(group, draft=False, duplicate=False, pace=None):
     return data
 sets = {name:fixture(name) for name in ("core", "frames", "all")}
 sets.update(bad=fixture("core",duplicate=True), draft=fixture("core",draft=True))
-sets.update(natural=fixture("edges",pace="natural"), fast=fixture("edges",pace="fast"))
-sets.update(cutsNatural=fixture("cuts",pace="natural"), cutsFast=fixture("cuts",pace="fast"))
-print(json.dumps(dict(cards=cards+edges+cuts, sets=sets)))
+sets.update({f"{name}-{pace}":fixture(name,pace=pace) for name in extra for pace in ("natural", "fast")})
+print(json.dumps(dict(cards=cards+edges+cuts+length, sets=sets)))
 `], {cwd:resolve('checks'), encoding:'utf8'}));
 
 const browser = await chromium.launch({
@@ -39,7 +40,8 @@ const browser = await chromium.launch({
 });
 try {
   for (const [block, width, series, count, pace] of [['core',360,3,3], ['frames',1200,2,8],
-    ['all',390,1,11], ['edges',360,2,9,'natural'], ['edges',750,3,9,'fast'], ['cuts',360,30,2,'natural'], ['cuts',750,12,2,'fast']]) {
+    ['all',390,1,11], ['edges',360,2,9,'natural'], ['edges',750,3,9,'fast'],
+    ['cuts',360,30,2,'natural'], ['cuts',750,12,2,'fast'], ['length',360,1,5,'natural'], ['length',750,2,5,'fast']]) {
     const page = await browser.newPage({viewport:{width,height:800}});
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
@@ -102,15 +104,14 @@ try {
       await page.click('#backToIntro');
       assert.ok(await page.isDisabled('#start'));
     }
-    const currentVoice = block === 'cuts' ? sets[pace === 'fast' ? 'cutsFast' : 'cutsNatural'] : sets[pace || block];
-    if (block === 'cuts') {
+    const currentVoice = sets[pace ? block + '-' + pace : block];
+    if (block === 'cuts' || block === 'length') {
       await upload(sets.all);
       await page.waitForSelector('#openBundle:enabled');
       assert.ok(await page.isDisabled('#start'));
     }
     if (pace) {
-      await upload(block === 'cuts' ? sets[pace === 'fast' ? 'cutsNatural' : 'cutsFast']
-        : sets[pace === 'fast' ? 'natural' : 'fast']);
+      await upload(sets[block + '-' + (pace === 'fast' ? 'natural' : 'fast')]);
       await page.waitForSelector('#openBundle:enabled');
       assert.match(await page.innerText('#message'), /темп/);
       assert.ok(await page.isDisabled('#start'));
@@ -175,6 +176,7 @@ try {
     }
     const result = await downloadResult();
     assert.equal(result.study, 'expr');
+    assert.equal(result.block, block);
     assert.equal(result.audioSet, currentVoice.audioSet);
     assert.equal(result.pace, pace);
     assert.ok(!JSON.stringify(result).includes('data:audio'));
@@ -201,6 +203,9 @@ try {
     assert.notEqual(result.attempt,partial.attempt);
     assert.equal(partial.completed,false);
     assert.deepEqual(partial.answers,[]);
+    execFileSync(process.env.PYTHON || 'python', ['-X','utf8','-c',
+      'import json, sys; from expr_report import validate; assert all(validate(r) == 0 for r in json.load(sys.stdin))'],
+      {cwd:resolve('checks'), input:JSON.stringify([result, partial])});
     assert.deepEqual(errors,[]);
     console.log(block, count, 'blind retellings and separate repairs, no participant files');
     await page.close();

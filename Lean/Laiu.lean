@@ -155,6 +155,7 @@ import Laiu.TimeAnswers
 import Laiu.TransferAnswers
 import Laiu.TransferWords
 import Laiu.TurnReplies
+import Laiu.ValueRolesTrial
 import Laiu.Voice
 import Laiu.WarmTurns
 import Laiu.WitnessComposition

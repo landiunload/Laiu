@@ -422,10 +422,12 @@
     $('dialogueMode').hidden = !dialogue;
     if (!dialogue) $('dialogue').checked = false;
     readers = [];
-    for (const name of ['Numbers','Relations','Roles','Links','Restrict','Feelings']) {
+    for (const [name,trial,method = 'prepare'] of [
+      ['Numbers'],['Relations'],['Roles'],['Links'],['Restrict',true],['Feelings',true],['Links',true,'prepareMay']
+    ]) {
       try {
-        const read = window['input' + name]?.prepare(stock);
-        if (read) readers.push({read, trial:name === 'Restrict' || name === 'Feelings'});
+        const read = window['input' + name]?.[method]?.(stock);
+        if (read) readers.push({read,trial});
       } catch { /* Other independent constructions are still available. */ }
     }
     $('experimentMode').hidden = !readers.some(r => r.trial);

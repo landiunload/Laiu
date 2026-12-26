@@ -10,7 +10,7 @@ window.inputLinks = (() => {
   const directions = new Set(['куа','ин','эн']);
   const otherNouns = new Set(['савак','тусар','пэкат']); // Morphology.nouns, grouped by register
 
-  function prepare(stock) {
+  function prepare(stock, pairOnly = false) {
     const person = w => stock[w]?.theme === 'Местоимения' &&
       ['Местоимения','Ясные формы'].includes(stock[w].group);
     const noun = w => stock[w]?.group === 'Существительные' || otherNouns.has(w);
@@ -39,6 +39,33 @@ window.inputLinks = (() => {
       return objects.has(v) && (i === ws.length && v !== 'сум' ||
         i + 1 === ws.length && noun(ws[i]));
     }
+
+    // MAY. The explicit frame quantifies over a single possible course
+    // of events. Repeating эли gives the two events separate scopes.
+    if (pairOnly) return tokens => {
+      if (!tokens?.length || tokens.length > 21) return;
+      const end = tokens.length - Number(tokens.at(-1).raw === '.');
+      const body = tokens.slice(0,end);
+      if (body.some(t => t.error || t.source !== 'Атлас' || !t.word)) return;
+      const ws = body.map(t => t.word);
+      if (ws[0] !== 'эли') return;
+      const joint = ws[1] === 'тэ';
+      const join = ws.indexOf('на');
+      if (join < 0 || (joint ? ws.at(-1) !== 'эт' : ws[join+1] !== 'эли')) return;
+      const first = joint ? 2 : 1, second = join + (joint ? 1 : 2);
+      const stop = end - Number(joint);
+      if (!action(ws.slice(first, join), true) || !action(ws.slice(second, stop), true)) return;
+      const parts = [[joint ? 'Общая возможность' : 'Возможность',0,first-1],
+        ['Первое событие',first,join-1],['Связь',join,join]];
+      if (!joint) parts.push(['Возможность',join+1,join+1]);
+      parts.push(['Второе событие',second,stop-1]);
+      if (joint) parts.push(['Конец рамки',stop,stop]);
+      const notes = joint
+        ? ['Есть хотя бы один вариант, в котором верны обе части, включая все отрицания.',
+          'Одна рамка не означает, что события одновременны.']
+        : ['Обе части возможны по отдельности. Могут ли они оказаться верны вместе, не сказано.'];
+      return {kind:'statement',parts,notes};
+    };
 
     function sky(ws) {
       const i = times.has(ws[2]) ? 3 : 2;
@@ -136,5 +163,5 @@ window.inputLinks = (() => {
       return result;
     };
   }
-  return {prepare};
+  return {prepare, prepareMay:stock => prepare(stock,true)};
 })();

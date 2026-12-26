@@ -103,6 +103,15 @@ try {
     await input.fill(full.replace('ооу тэ а роки', 'ооу тэ а ли роки'));
     assert.match(await syntax(), /Содержание различается/);
     assert.doesNotMatch(await syntax(), /Краткая запись/);
+    await input.fill('эли тэ а ки лу на о ли роки ло эт');
+    assert.match(await title(), /Эксперимент/);
+    assert.match(await syntax(), /один вариант/);
+    await page.locator('#syntax button').filter({hasText:'Второе событие'}).click();
+    assert.equal(await read(), 'о ли роки ло');
+    await input.fill('эли а ки лу на эли о ки лу');
+    assert.match(await syntax(), /по отдельности/);
+    await input.fill('эли а ки лу на о ки лу');
+    assert.doesNotMatch(await title(), /Эксперимент/);
     for (const [tail,label] of [['бу эт','Только получатель'],['эт бу','Только сообщение']]) {
       await input.fill('о мит тэ а му лу ил куа и ' + tail);
       assert.equal(await page.getAttribute('#syntaxTitle','data-state'),'trial');

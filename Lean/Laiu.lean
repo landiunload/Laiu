@@ -60,6 +60,7 @@ import Laiu.HighDegree
 import Laiu.Lexicon
 import Laiu.GroupRestriction
 import Laiu.Logic
+import Laiu.MayFrame
 import Laiu.Modality
 import Laiu.ModalSpeech
 import Laiu.ModalReplies

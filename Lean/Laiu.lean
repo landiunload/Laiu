@@ -155,6 +155,7 @@ import Laiu.SpatialAnswers
 import Laiu.SpokenBlock
 import Laiu.StoryBoundary
 import Laiu.StoryQuestion
+import Laiu.StoryOfferTrial
 import Laiu.Syntax
 import Laiu.TailRelative
 import Laiu.TemporalAdverbs

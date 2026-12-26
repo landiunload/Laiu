@@ -367,8 +367,33 @@ try {
     assert.equal(await title(), 'За границей разбора');
     await input.fill('эмир мил эмир?');
     assert.equal(await title(), 'Открытый вопрос');
+    assert.match(await syntax(), /Эксперимент · TALK/);
+    assert.match(await syntax(), /взаимност/);
     await page.locator('#syntax button').filter({hasText:'Кого'}).click();
     assert.equal(await input.evaluate(el => el.selectionStart), 'эмир мил '.length);
+    for (const [question, words, hint] of [
+      ['эмас эн пар эла нар?', 'эн пар эла нар', /один из двух признаков/],
+      ['эмас эн ал эла эл?', 'эн ал эла эл', /предмет/],
+      ['эмас эн ариам а пи?', 'эн ариам', /«во»/],
+      ['эмас эн тамам и пи?', 'эн тамам', /из названной группы/],
+    ]) {
+      await input.fill(question);
+      for (const enabled of [false,true]) {
+        await page.setChecked('#dialogue', enabled);
+        assert.equal(await page.getAttribute('#syntaxTitle','data-state'), 'trial', question);
+        assert.match(await syntax(), /Эксперимент · TALK/);
+        assert.match(await syntax(), hint);
+        await page.locator('#syntax button').filter({hasText:'Из чего выбрать'}).click();
+        assert.equal(await read(), words);
+        assert.ok(await fit());
+      }
+    }
+    await page.uncheck('#dialogue');
+    for (const ordinary of ['эмки ари а пи?', 'эмас а пи?', 'эмир пи ну?', 'ила мил наа.']) {
+      await input.fill(ordinary);
+      assert.equal(await page.getAttribute('#syntaxTitle','data-state'), 'ok', ordinary);
+      assert.doesNotMatch(await syntax(), /Эксперимент/);
+    }
     await input.fill('ла. и ми ру куа там сули.');
     await page.locator('#syntax .nested button').filter({hasText:'Чей ориентир'}).click();
     assert.equal(await read(), 'сули');
@@ -497,6 +522,8 @@ try {
       {configurable:true, get:() => undefined, set() {}}));
     await page.reload();
     assert.ok(await page.isHidden('#dialogue'));
+    await input.fill('эмас эн ариам а пи?');
+    assert.match(await syntax(), /Эксперимент · TALK/);
     await input.fill('И би а.');
     assert.equal(await title(), 'Сообщение');
     await page.addInitScript(() => Object.defineProperty(window, 'shortSeams',

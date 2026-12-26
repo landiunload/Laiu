@@ -209,8 +209,17 @@
         pair:'Сообщение и вопрос', contrast:'Противопоставление', wish:'Пожелание',
         directive:'Побуждение', open:'Открытый вопрос',
         answer:'Короткий ответ', courtesy:courtesy?.word === 'мали' ? 'Приветствие' : 'Благодарность'}[kind];
-      if (result.trial) {
-        box.append(node('p', 'Эксперимент · ' + result.trial, 'trial'), node('p', result.note));
+      // These constructions use only Atlas words. Their status belongs to
+      // the parsed question, independently of the optional dialogue module.
+      const questionTrial = kind === 'open' && {
+        choice:'Выберите один из двух признаков. Какой предмет имеется в виду, должно быть ясно из разговора.',
+        selection:'Назовите один предмет из названной группы. Для ответа «во» собеседники должны понимать, на что указывают.',
+        pair:'Открыты две роли. Сначала назовите того, кто действует, затем того, на кого направлено действие. Вопрос не предполагает взаимности.',
+      }[result.gap];
+      if (result.trial || questionTrial) {
+        title.dataset.state = 'trial';
+        box.append(node('p', 'Эксперимент · ' + (result.trial || 'TALK'), 'trial'),
+          node('p', result.note || questionTrial));
       }
       if (result.polite) {
         const row = node('div', '', 'roles');

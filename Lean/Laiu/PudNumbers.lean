@@ -19,6 +19,7 @@ inductive Role where
   | proportion (denominatorMinusOne : Nat)
   | decade | decadeOfCentury | midDecadeOfCentury | dayIndex | occurrences | opensAt | closesAt
   | seriesNumber | ageNow
+  | meter | foot | century | centuryBC | centuryAD
   | nextYears | days | months | celsius | belowCelsius | abovePercent
   | degreeFraction (denominatorMinusOne : Nat)
   deriving BEq, Repr
@@ -33,7 +34,8 @@ def Reading.quantity (r : Reading) : Quantity :=
   match r.role with
   | .rank | .grade | .year | .ad | .bc | .october | .december | .june | .dayIndex | .decade =>
     .ordinal (r.value - 1)
-  | .decadeOfCentury | .midDecadeOfCentury => .ordinal (r.value - 1)
+  | .decadeOfCentury | .midDecadeOfCentury | .century | .centuryAD | .centuryBC =>
+    .ordinal (r.value - 1)
   | .percent | .abovePercent => .fraction r.value 99
   | .degreeFraction d | .proportion d => .fraction r.value d
   | _ => .cardinal r.value
@@ -48,6 +50,8 @@ def readGroup (xs : List String) (approx : Bool) (after : List String) : Option 
     | "‹Dollar›" :: _ => some ⟨.dollar, n, approx⟩
     | "‹GBP›" :: _ => some ⟨.gbp, n, approx⟩
     | "‹EUR›" :: _ => some ⟨.euro, n, approx⟩
+    | "‹Meter›" :: _ => some ⟨.meter, n, approx⟩
+    | "‹Foot›" :: _ => some ⟨.foot, n, approx⟩
     | "тумо" :: _ => some ⟨.years, n, approx⟩
     | "тилис" :: _ => some ⟨.minutes, n, approx⟩
     | "тумэр" :: _ => some ⟨.weeks, n, approx⟩
@@ -61,6 +65,9 @@ def readGroup (xs : List String) (approx : Bool) (after : List String) : Option 
     | "тумо" :: "си" :: "топу" :: _ => some ⟨.bc, i+1, approx⟩
     | "тумо" :: "си" :: "тису" :: _ => some ⟨.ad, i+1, approx⟩
     | "тумо" :: _ => some ⟨.year, i+1, approx⟩
+    | "томак" :: "си" :: "топу" :: _ => some ⟨.centuryBC, i+1, approx⟩
+    | "томак" :: "си" :: "тису" :: _ => some ⟨.centuryAD, i+1, approx⟩
+    | "томак" :: _ => some ⟨.century, i+1, approx⟩
     | "тум" :: "си" :: "тупа" :: _ => some ⟨.october, i+1, approx⟩
     | "тум" :: "си" :: "тубом" :: _ => some ⟨.december, i+1, approx⟩
     | "тум" :: "си" :: "тибон" :: _ => some ⟨.june, i+1, approx⟩
@@ -194,7 +201,7 @@ def extract (s : String) : Except String (List Reading) := do
 
 private inductive Annotation where
   | ordinary | ordinal (n : Nat) | multiple | named (label : String) | firstInName
-  | decadeName | idiom
+  | decadeName | idiom | titleNumber | code (label : String) (index : Nat)
   deriving BEq, Inhabited
 
 private structure Token where
@@ -233,6 +240,11 @@ private def tokens (block : String) : Except String (Array Token) := do
       tag := .decadeName
     if lemma == "zero" && rel == "compound" then tag := .idiom
     if tag == .ordinal 1 && xpos == "NNP" && form == "First" then tag := .firstInName
+    if form == "Nine" && rel == "compound" then tag := .titleNumber
+    if pos == "PROPN" && form.length ≥ 2 then
+      let first := (form.take 1).toString
+      if first.toList.all Char.isUpper then
+        if let some n := (form.drop 1).toString.toNat? then tag := .code first.toLower n
     if let some (position,name) := priorName then
       if head == position && rel == "flat" && form.isNat && tag == .ordinary then
         tag := .named name
@@ -275,14 +287,22 @@ private def scaled (s : String) (factor : Nat) : Option Nat := do
 private def yearNumber (s : String) : Bool :=
   s.length == 4 && s.isNat && !s.startsWith "0"
 
--- In both expressions "First" is part of an established name or title.
+-- A capitalized numeral may be part of an established name or title.
 -- Validate the corresponding external label independently of the numbers.
 private def titleAt (ts : Array Token) (i : Nat) : Option String := do
-  guard (ts[i]?.map (·.annotation) == some .firstInName)
-  match (← ts[i+1]?).lemma with
-  | "nations" => some "‹First Nations›"
-  | "lady" => some "‹First Lady›"
-  | _ => none
+  match (← ts[i]?).annotation, (← ts[i+1]?).lemma with
+  | .firstInName, "nations" => some "‹First Nations›"
+  | .firstInName, "lady" => some "‹First Lady›"
+  | .titleNumber, "news" => some "‹Nine News›"
+  | _, _ => none
+
+private def monthNames := ["january","february","march","april","may","june",
+  "july","august","september","october","november","december"]
+
+private def centuryRole : String → Role
+  | "bc" => .centuryBC
+  | "ad" => .centuryAD
+  | _ => .century
 
 -- Check both sides of the interval. A lone "for 3000" is not a date.
 private def inYearPair (ts : Array Token) (i : Nat) : Bool :=
@@ -326,7 +346,24 @@ private def english (ts : Array Token) : Except String (List Reading) := do
       readings := readings.push (⟨.decadeOfCentury,n,false⟩ : Reading)
       continue
     if prev == "ground" && t.lemma == "zero" && t.annotation == .idiom then continue
+    -- In a hyphenated compound, UD may mark a number as a plain adjective.
+    if next == "-" && word (i+2) == "member" then
+      if let some n := englishNumber t.lemma then
+        readings := readings.push (⟨.count,n,false⟩ : Reading)
+        continue
     if !t.numeric then continue
+    if let .code name n := t.annotation then
+      readings := readings.push (⟨.designation name,n,false⟩ : Reading)
+      continue
+    if (titleAt ts i).isSome then continue
+    if next == "-" && word (i+3) == "bc" then
+      let some a := t.lemma.toNat? | throw "начало интервала до нашей эры"
+      let some b := (word (i+2)).toNat? | throw "конец интервала до нашей эры"
+      unless b > 0 && b < a do throw "порядок годов до нашей эры"
+      let about := ["around","about"].contains prev
+      readings := readings.push (⟨.bc,a,about⟩ : Reading) |>.push ⟨.bc,b,about⟩
+      consumed := i+4
+      continue
     if t.annotation == .multiple && next == "of" then
       let tens := t.lemma == "ten" && word (i+2) == "billion" &&
         (ts[i+2]?.map (·.annotation)) == some .multiple && word (i+3) == "of"
@@ -372,12 +409,12 @@ private def english (ts : Array Token) : Except String (List Reading) := do
       readings := readings.push (⟨.multiples, scale t.lemma, false⟩ : Reading)
       continue
     if t.annotation == .firstInName then
-      if (titleAt ts i).isSome then continue
       throw "неподдержанное имя с First"
     if let .ordinal rank := t.annotation then
       -- "third-party" is lexical. "third" on its own still requires a rank.
       if t.lemma == "third" && next == "-" && word (i+2) == "party" then continue
-      readings := readings.push (⟨.rank, rank, false⟩ : Reading)
+      let role := if next == "century" then centuryRole (word (i+2)) else .rank
+      readings := readings.push (⟨role, rank, false⟩ : Reading)
       continue
     if let .named label := t.annotation then
       let some n := t.lemma.toNat? | throw "номер в составе названия"
@@ -406,6 +443,9 @@ private def english (ts : Array Token) : Except String (List Reading) := do
       else if next == "december" || (ordinal && next == "of" && word (i+2) == "december") then .december
       else if next == "june" || (ordinal && next == "of" && word (i+2) == "june") then .june
       else if prev == "grade" then .grade
+      else if next == "meter" then .meter
+      else if next == "foot" then .foot
+      else if ordinal && next == "century" then centuryRole (word (i+2))
       else if prev == "day" then .dayIndex
       -- "three times more" is a ratio, not a count of events.
       else if next == "time" && !["more","less","as"].contains (word (i+2)) then .occurrences
@@ -425,7 +465,9 @@ private def english (ts : Array Token) : Except String (List Reading) := do
       else if inYearPair ts i then .year
       else if yearNumber t.lemma && prev == "to" && before == "forward" then .year
       else if yearNumber t.lemma && next == "handover" && before == "since" then .year
-      else if yearNumber t.lemma && ["october","june","december"].contains prev then .year
+      else if yearNumber t.lemma && monthNames.contains prev then .year
+      else if yearNumber t.lemma && ["winter","summer"].contains next &&
+          ["universiade","olympic"].contains (word (i+2)) then .year
       else if yearNumber t.lemma && prev == "," && i ≥ 3 && word (i-3) == "october" &&
           (word (i-2)).isNat then .year
       else if yearNumber t.lemma && ((next == "or" && yearNumber (word (i+2))) ||
@@ -677,5 +719,20 @@ run_cmd
 #guard (english #[⟨"ground",false,.ordinary⟩, ⟨"zero",true,.idiom⟩]).toOption == some []
 #guard !agree [⟨.seriesNumber,2,false⟩] [⟨.count,2,false⟩]
 #guard !agree [⟨.ageNow,31,false⟩] [⟨.years,31,false⟩]
+#guard (extract "катими ‹Meter› (котими китим оки ‹Foot›)").toOption ==
+  some [⟨.meter,100,false⟩, ⟨.foot,328,false⟩]
+#guard !agree [⟨.foot,100,false⟩] [⟨.meter,100,false⟩]
+#guard (extract "ит ото томак си топу").toOption == some [⟨.centuryBC,5,false⟩]
+#guard !agree [⟨.centuryBC,5,false⟩] [⟨.bc,5,false⟩]
+#guard !agree [⟨.centuryAD,5,false⟩] [⟨.century,5,false⟩]
+#guard (english #[⟨"about",false,.ordinary⟩, ⟨"35",true,.ordinary⟩, ⟨"-",false,.ordinary⟩,
+  ⟨"20",true,.ordinary⟩, ⟨"bc",false,.ordinary⟩]).toOption ==
+  some [⟨.bc,35,true⟩, ⟨.bc,20,true⟩]
+#guard (english #[⟨"20",true,.ordinary⟩, ⟨"-",false,.ordinary⟩, ⟨"35",true,.ordinary⟩,
+  ⟨"bc",false,.ordinary⟩]).toOption == none
+#guard (english #[⟨"nine",true,.titleNumber⟩, ⟨"news",false,.ordinary⟩]).toOption == some []
+#guard (english #[⟨"nine",true,.ordinary⟩, ⟨"news",false,.ordinary⟩]).toOption == some [⟨.count,9,false⟩]
+#guard (english #[⟨"six",false,.ordinary⟩, ⟨"-",false,.ordinary⟩, ⟨"member",false,.ordinary⟩]).toOption ==
+  some [⟨.count,6,false⟩]
 
 end Laiu.PudNumbers

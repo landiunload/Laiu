@@ -318,7 +318,8 @@
       else box.prepend(row);
     }
     title.dataset.state = trial ? 'trial' : group ? 'group' : 'ok';
-    title.textContent = trial ? 'Эксперимент · сообщение' : group ? 'Группа без контекста' : 'Сообщение';
+      title.textContent = trial ? (kind === 'question' ? 'Эксперимент · вопрос' : 'Эксперимент · сообщение')
+        : group ? 'Группа без контекста' : 'Сообщение';
     for (const note of notes) box.append(node('p',note));
     if (group && !existing) box.append(node('p','Чтобы понять роль этой группы в разговоре, нужен контекст.'));
   }
@@ -423,7 +424,8 @@
     if (!dialogue) $('dialogue').checked = false;
     readers = [];
     for (const [name,trial,method = 'prepare'] of [
-      ['Numbers'],['Relations'],['Roles'],['Links'],['Restrict',true],['Feelings',true],['Links',true,'prepareMay']
+        ['Numbers'],['Relations'],['Roles'],['Links'],['Restrict',true],['Feelings',true],['Links',true,'prepareMay'],
+        ['Syntax',true,'prepareNominalDegree']
     ]) {
       try {
         const read = window['input' + name]?.[method]?.(stock);

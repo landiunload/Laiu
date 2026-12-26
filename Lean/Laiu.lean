@@ -67,6 +67,7 @@ import Laiu.ModalReplies
 import Laiu.ModalChoice
 import Laiu.DecisionTrial
 import Laiu.DurationGap
+import Laiu.ClockDayTrial
 import Laiu.CompassTrial
 import Laiu.DesireContrast
 import Laiu.DesireSpeech
@@ -126,6 +127,7 @@ import Laiu.PolarityAnswers
 import Laiu.Preference
 import Laiu.Pronunciation
 import Laiu.Pronouns
+import Laiu.NominalDegreeTrial
 import Laiu.PudNumbers
 import Laiu.PercentReadback
 import Laiu.Quantifiers

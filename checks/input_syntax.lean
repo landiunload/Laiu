@@ -1,5 +1,6 @@
 import Laiu.Conversation
 import Laiu.ObjectLocations
+import Laiu.NominalDegreeTrial
 
 /-! Test-only adapter. Compare actual typed roles, including the two scopes of
     negation, omission of the outer addressee and the modal controller. The
@@ -287,6 +288,19 @@ private def fragment (words : Words) : Option String := do
   return "place"
 
 private def inspect : Words → Option String
+  | "%" :: xs => do
+    let r ← NominalDegreeTrial.parse xs
+    let (degree, target) := match r.scope with
+      | .place p => ("place", p.word)
+      | .comparison d x =>
+        let label := match d with
+          | .more => "ув"
+          | .less => "ов"
+          | .equative => "нал"
+          | .superlative => "max"
+        (label, String.join x.words)
+    return String.intercalate "|" [r.subject.word, degree, r.adjective, target,
+      (r.question.map Particles.Question.word).getD ""]
   | "~" :: xs => (fragment xs).map ("fragment:" ++ ·)
   | ["!",w] => do
     guard ((Morphology.readAffectionateAddress [w]).isSome || (Particles.readCourtesy w).isSome)

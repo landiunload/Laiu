@@ -522,5 +522,52 @@ window.inputSyntax = (() => {
       }
     };
   }
-  return {prepare, readBoundOwner};
+  // Optional nominal subject trial. Restrict both noun slots to the same 33
+  // roots and their plurals as Morphology.nounForms, retaining the written
+  // pronoun for highlighting and the canonical person for comparison.
+  function prepareNominalDegree(stock) {
+    function nominal(w) {
+      const base = stock[w]?.op === '-ам' ? stock[w].base : w;
+      return stock[base]?.group === 'Существительные' || registerNouns.has(base);
+    }
+    return tokens => {
+      if (!tokens || tokens.length < 5 || tokens.length > 8 || tokens.at(-1).end > 4096) return;
+      const end = tokens.at(-1).raw;
+      const body = ['.', '?'].includes(end) ? tokens.slice(0,-1) : tokens.slice();
+      if (body.some(t => !t.word || t.error || t.source !== 'Атлас')) return;
+      const q = questions.has(body.at(-1).word) ? body.pop().word : '';
+      if ((q && end === '.') || (!q && end === '?')) return;
+      const ws = body.map(t => t.word);
+      const [who,verb,marker,adj] = ws;
+      if (!nominal(who) || verb !== 'ри') return;
+      const value = body.at(-1);
+      if (!nominal(value.word) && !isPerson(stock, value)) return;
+      const parts = [['Что описываем',0,0],['Связка',1,1]];
+      let degree, root, note;
+      if (['ув','ов','нал'].includes(marker)) {
+        if (stock[adj]?.group !== 'Прилагательные') return;
+        if (marker === 'нал' ? ws.length !== 5 : ws.length !== 6 || ws[4] !== 'эн') return;
+        degree = marker;
+        root = adj;
+        parts.push(['Степень',2,2],['Признак',3,3],['Ориентир сравнения',4,ws.length-1]);
+        note = {ув:'Признак выражен сильнее, чем у ориентира.',
+          ов:'Признак выражен слабее, чем у ориентира.',
+          нал:'Равная степень признака. Ориентир следует сразу за признаком.'}[marker];
+      } else {
+        if (ws.length !== 5 || ws[3] !== 'ин') return;
+        const high = stock[marker]?.op === 'долгота';
+        root = high ? stock[marker].base : marker;
+        if (stock[root]?.group !== 'Прилагательные' || (!high && !places.has(value.word))) return;
+        degree = high ? 'max' : 'place';
+        parts.push([high ? 'Превосходная степень' : 'Признак',2,2],
+          [high ? 'Группа сравнения' : 'Где',3,4]);
+        note = high ? 'После превосходной степени «ин» задаёт группу сравнения. Уточните, кто в неё входит.'
+          : 'Здесь «ин» указывает место. Удлинение первой гласной признака изменит смысл.';
+      }
+      if (q) parts.push(['Вопрос',ws.length,ws.length]);
+      return {kind:q ? 'question' : 'statement', parts, notes:[note],
+        reading:[who,degree,root,stock[value.word].alias ?? value.word,q]};
+    };
+  }
+  return {prepare, readBoundOwner, prepareNominalDegree};
 })();

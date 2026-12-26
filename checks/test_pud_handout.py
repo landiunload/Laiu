@@ -17,6 +17,8 @@ class BlindText(unittest.TestCase):
 
     def test_only_inputs_and_glosses(self):
         page = handout.render(self.cards)
+        self.assertIn("В ‹…› стоит имя или обозначение", page)
+        self.assertNotIn("Имена в ‹…› сохраняют исходное написание", page)
         raw = page.split('<script id="data" type="application/json">', 1)[1].split('</script>', 1)[0]
         data = json.loads(raw)
         self.assertEqual(set(data), {"items", "words"})
@@ -37,6 +39,16 @@ class BlindText(unittest.TestCase):
                          "7a916e102f27653cdd793d23b125a2a8c77a85105a898473164b9cdb0198aaaa")
         self.assertEqual(sha256(handout.glossary_text(cards).encode()).hexdigest(),
                          "aa484168a6a271a0b8e58cf1eef45fd8cb299ee92b7e6de0054bd9b1731a2fc0")
+
+    def test_older_answers_are_bound_to_previous_text(self):
+        source = pud.build()
+        previous = {c.position: c for c, *_ in pud.latest_reviews(source, through=pud.BINDING)}
+        active = {c.position: c for c in self.cards}
+        self.assertEqual(handout.earlier(self.cards), [
+            [previous[n].digest[:16], previous[n].form, active[n].digest[:16]]
+            for n in (84, 260)])
+        self.assertFalse(handout.earlier(list(previous.values())))
+        self.assertFalse(handout.earlier([previous[84]]))
 
     def test_repair_handouts(self):
         previous = {c.sid: c for c, *_ in pud.latest_reviews(pud.build(), repair=False)}

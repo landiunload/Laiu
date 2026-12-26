@@ -68,6 +68,8 @@ input[type=file]{font-size:.85rem;width:100%}
 <p id="notice" role="status"></p>
 <p>Скачай ответы до перезагрузки, перехода на другую страницу или закрытия вкладки. Не указывай личные данные. Файл остаётся на устройстве.</p>
 <details><summary>Продолжить по файлу ответов</summary>
+<label id="resumeOld" hidden><input type="checkbox" id="allowOld"> Перенести ответы из предыдущей редакции.
+Изменённые задания нужно пройти заново. Прежние ответы останутся в исходном файле.</label>
 <p><label>Открой TSV от той же версии. Противоречащие друг другу ответы не перезаписываются.
 <input id="file" type="file" accept=".tsv,text/tab-separated-values"></label></p>
 </details>
@@ -81,6 +83,8 @@ input[type=file]{font-size:.85rem;width:100%}
 'use strict';
 const $ = id => document.getElementById(id);
 const {items,words} = JSON.parse($('data').textContent);
+const earlier = new Map(@@OLDER@@.map(([code,form,current]) => [code,{form,current}]));
+$('resumeOld').hidden = !earlier.size;
 const live = new Map(), index = new Map(items.map(([code],i)=>[code,i]));
 const head = 'code\tform\treading';
 let at = 0, request = 0;
@@ -152,6 +156,7 @@ $('save').onclick = () => {
 };
 $('file').onchange = async () => {
   const id = ++request, file = $('file').files[0];
+  const transfer = $('allowOld').checked;
   $('file').value = '';
   if (!file) return;
   const fail = msg => {throw Error(msg);};
@@ -161,20 +166,26 @@ $('file').onchange = async () => {
     if (request !== id) return;
     const lines = content.replace(/\r?\n$/,'').split(/\r?\n/);
     if (lines.shift()!==head || !lines.length || lines.length>items.length) fail('Ожидается TSV с ответами.');
-    const proposed = new Map();
+    const proposed = new Map(), seen = new Set(), changed = [];
     for (const line of lines) {
       const row = line.split('\t');
-      const [code,form,value] = row, i = index.get(code);
-      if (row.length!==3 || i===undefined || items[i][1]!==form || proposed.has(i) ||
+      const [code,form,value] = row;
+      const previous = transfer ? earlier.get(code) : undefined;
+      const i = index.get(previous?.current ?? code);
+      if (row.length!==3 || i===undefined || (previous?.form ?? items[i][1])!==form || seen.has(i) ||
           !value || value.length>4096 || clean(value)!==value) fail('Проверь состав ответов и версию задания.');
       if (badStart(value)) fail('Начни ответ на сообщение '+(i+1)+' со слова. Этот знак могут принять за формулу.');
+      seen.add(i);
+      if (previous) { changed.push(i); continue; }
       if (live.has(i) && clean(text(i))!==value) fail('Ответ на сообщение '+(i+1)+' отличается.');
       proposed.set(i,value);
     }
     for (const [i,value] of proposed) if (!live.has(i)) live.set(i,value);
-    const next = items.findIndex((_,i)=>!live.has(i));
+    const next = changed.find(i=>!live.has(i)) ?? items.findIndex((_,i)=>!live.has(i));
     display(next===-1 ? at : next);
-    $('notice').textContent = 'Прочитано ответов из файла — '+proposed.size+'.';
+    $('notice').textContent = 'Прочитано ответов из файла — '+proposed.size+'.' +
+      (changed.length ? ' Прежние ответы оставлены в файле. Изменились задания '+
+        changed.map(i=>i+1).join(', ')+'.' : '');
   } catch(e) {
     if (request === id) $('notice').textContent = 'Файл не применён. '+e.message;
   }

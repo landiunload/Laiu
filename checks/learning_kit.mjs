@@ -62,7 +62,36 @@ async function retelling(page, open) {
   assert.equal(await page.inputValue('#answer'),'Новая трактовка.');
   await page.click('#prev');
   assert.equal(await page.inputValue('#answer'),'Первая строка и вторая.');
+  await page.reload();
+  await page.click('footer details summary');
+  const old = await page.evaluate(()=>[...earlier].map(([code,{form,current}])=>({
+    legacy: [code, form, 'Старый ответ.'].join('\t'),
+    fresh: [...items[index.get(current)], 'Новый ответ.'].join('\t'),
+    number: index.get(current)+1
+  })));
+  assert.equal(old.length,2);
+  const packet = (...rows)=>Buffer.from([header,a,...rows].join('\n'));
+  await restore(packet(old[0].legacy),'Файл не применён');
+  assert.ok(await page.isDisabled('#save'));
+  await page.check('#allowOld');
+  for (const bad of [[old[0].legacy,old[0].fresh], [old[0].legacy,old[0].legacy],
+      [old[0].legacy.replace('тил тил лу','тил лу тил')], [old[1].legacy.replace('Старый','=')]]) {
+    await page.evaluate(()=>document.getElementById('notice').textContent='');
+    await restore(packet(...bad),'Файл не применён');
+    assert.ok(await page.isDisabled('#save'));
+  }
+  await restore(packet(...old.map(x=>x.legacy)),'Изменились задания');
+  assert.equal(await page.textContent('#step'),'Сообщение '+old[0].number);
+  assert.equal(await page.inputValue('#answer'),'');
+  assert.match(await page.textContent('#saved'),/1 из 1000/);
+  const [clean] = await Promise.all([page.waitForEvent('download'),page.click('#save')]);
+  assert.equal(readFileSync(await clean.path()).toString('utf8').trim(),[header,a].join('\n'));
+  await page.fill('#answer','Действующий ответ.');
+  await restore(packet(...old.map(x=>x.legacy)),'Изменились задания');
+  assert.equal(await page.textContent('#step'),'Сообщение '+old[1].number);
+  assert.match(await page.textContent('#saved'),/2 из 1000/);
   await open('Реплики.html');
+  assert.ok(await page.isHidden('#resumeOld'));
   await checkFaces(page,'#sample button');
   assert.equal(await page.locator('#group option').count(),24);
   await restore(buffer,'Файл не применён');
@@ -172,7 +201,7 @@ try {
     const context = await browser.newContext({offline:true, viewport:{width, height:820}});
     const errors = [];
     context.on('page', p => p.on('pageerror', err => errors.push(err.message)));
-    context.on('requestfailed', req => errors.push(req.url().slice(0, 120)));
+    context.on('requestfailed', req => errors.push([req.failure()?.errorText, decodeURI(req.url()).slice(-180)]));
     context.on('request', req => {
       const url = req.url();
       if (url.startsWith('data:')) return;
@@ -181,7 +210,9 @@ try {
     const page = await context.newPage();
     page.setDefaultTimeout(5000);
     const open = async name => {
+      await page.evaluate(() => document.fonts.ready);
       await page.goto(home);
+      await page.evaluate(() => document.fonts.ready);
       await page.click('a[href="' + name + '"]');
       await page.waitForURL(local(name));
     };
@@ -322,6 +353,7 @@ try {
     await open('Атлас/index.html');
     await page.waitForSelector('#scale:not(:empty)');
     await page.selectOption('#font','Compact');
+    await assertWriting(page,'#inspector .head .glyph','Compact');
     await page.reload();
     assert.equal(await page.inputValue('#font'),'Compact');
     await page.fill('#find','би');
@@ -330,6 +362,7 @@ try {
     await page.click('#useBloom');
     assert.equal(await page.inputValue('#font'),'BloomNarrow');
     assert(await page.isHidden('#useBloom'));
+    await assertWriting(page,'#inspector .head .glyph','BloomNarrow');
     assert.match(await page.textContent('#inspector .head'), /слышать|hear/i);
     await open('Словарь.html');
     await page.fill('#query','вэну');

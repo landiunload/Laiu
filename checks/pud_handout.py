@@ -9,7 +9,10 @@ import lettering
 from offline import save_html
 import pud_laiu as pud
 
-GUIDE = "Порядок в обычном сообщении — участник, действие, время, дополнения. Определение перед именем. Участник может быть общим. «Тэ … эт» ограничивает вложенную часть, «тэр» отсылает к определяемому имени. «Си» ставит владельца или связанную группу справа. «Ли» отрицает то, что за ним. «Ло» после действия — прошлое, «лу» — будущее, «лэ» — настоящее. «Ка» указывает на результат, «сэ» — на пассивный залог. «Им» оставляет условие открытым, «ним» ставит его как противоречащее факту. «Мут» — побуждение другого к действию. «Ит» перед числом указывает на порядок. Имена в ‹…› сохраняют исходное написание."
+# Не менять выданные листы при уточнении памятки для нового читателя.
+_RULES = "Порядок в обычном сообщении — участник, действие, время, дополнения. Определение перед именем. Участник может быть общим. «Тэ … эт» ограничивает вложенную часть, «тэр» отсылает к определяемому имени. «Си» ставит владельца или связанную группу справа. «Ли» отрицает то, что за ним. «Ло» после действия — прошлое, «лу» — будущее, «лэ» — настоящее. «Ка» указывает на результат, «сэ» — на пассивный залог. «Им» оставляет условие открытым, «ним» ставит его как противоречащее факту. «Мут» — побуждение другого к действию. «Ит» перед числом указывает на порядок."
+GUIDE = _RULES + " Имена в ‹…› сохраняют исходное написание."
+PAGE_GUIDE = _RULES + " В ‹…› стоит имя или обозначение. Его написание может отличаться от источника."
 
 
 def meanings(cards):
@@ -36,11 +39,26 @@ def current():
     return [c for c, *_ in pud.latest_reviews(pud.build())]
 
 
+def earlier(cards):
+    """Carry over only unchanged answers from the immediately preceding full release."""
+    if len(cards) != len(pud.ORDER):
+        return []
+    before = {c.sid: c for c, *_ in pud.latest_reviews(pud.build(), through=pud.BINDING)}
+    by_id = {c.sid: c for c in cards}
+    if by_id.keys() != before.keys():
+        return []
+    return [[c.digest[:16], c.form, by_id[sid].digest[:16]]
+            for sid, c in before.items() if c != by_id[sid]]
+
+
 def render(cards, *, hints=None):
+    cards = list(cards)
+    old = [] if hints is not None else earlier(cards)
     template = Path(__file__).with_suffix(".html").read_text(encoding="utf-8-sig")
     slots = {
         "FONTS": lettering.css(), "FACES": lettering.selector(),
-        "GUIDE": escape(GUIDE),
+        "GUIDE": escape(PAGE_GUIDE),
+        "OLDER": json.dumps(old, ensure_ascii=False).replace("<", "\\u003c"),
         "TITLE": "Своими словами" if hints is None else "Короткие реплики",
         "NAME": "answers" if hints is None else "usage",
         "CREDIT": "Материал адаптирован из" if hints is None else "Часть подсказок опирается на перевод слов из",

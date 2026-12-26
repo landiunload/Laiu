@@ -64,6 +64,7 @@ import Laiu.Modality
 import Laiu.ModalSpeech
 import Laiu.ModalReplies
 import Laiu.ModalChoice
+import Laiu.DecisionTrial
 import Laiu.DesireSpeech
 import Laiu.Morphology
 import Laiu.MorphemeSemantics

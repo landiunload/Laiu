@@ -17,6 +17,49 @@ const faces={
   Compact:'LaiuCompact'
 };
 const ipaFiles={BloomIPA:faces.BloomNarrow,MonoIPA:faces.MonoNarrow,Extended:'LaiuExtended'};
+async function checkFragments(){
+  const page=await browser.newPage({offline:true});
+  page.setDefaultTimeout(4500);
+  page.on('pageerror',e=>errors.push(String(e)));
+  await page.addInitScript(()=>{
+    window.changes=0;
+    addEventListener('hashchange',()=>window.changes++);
+  });
+  const link=hash=>page.goto(url+'#'+hash);
+  const title='#inspector .head .glyph';
+  async function check(id){
+    assert.equal(await page.textContent(title),id);
+    assert.equal(decodeURIComponent(new URL(page.url()).hash),'#'+id);
+    assert.equal(await page.inputValue('#font'),'FlowNarrow');
+    assert.equal(await page.getAttribute('html','lang'),'en');
+  }
+  async function navigate(action,id){
+    const before=await page.evaluate(()=>window.changes);
+    await action();
+    await page.waitForFunction(n=>window.changes>n,before);
+    await check(id);
+  }
+  await page.goto(url);
+  await page.selectOption('#font','FlowNarrow');
+  await page.click('#lang');
+  await check('мэли');
+  await page.click('[data-act=connect]');
+  await navigate(()=>link('бис'),'бис');
+  assert.equal(await page.innerText('[data-act=connect]'),'Find path');
+  assert.equal(await page.locator('#inspector .trace').count(),0);
+  await navigate(()=>page.goBack(),'мэли');
+  assert.equal(await page.locator('[data-act=prev]').count(),0);
+  await navigate(()=>page.goForward(),'бис');
+  await page.click('[data-act=prev]');
+  await check('мэли');
+  await page.click('[data-act=next]');
+  await check('бис');
+  await navigate(()=>link('unknown'),'бис');
+  await navigate(()=>link('%ZZ'),'бис');
+  await navigate(()=>link(''),'мэли');
+  await page.close();
+  console.log('Atlas · fragment links, browser and graph history');
+}
 async function checkTypefaces(width){
   const page=await browser.newPage({viewport:{width,height:815},offline:true});
   page.setDefaultTimeout(4500);
@@ -154,6 +197,7 @@ async function checkTypefaces(width){
   console.log(width,'px · 6 typefaces, graph, cards, historical ligatures and IPA');
 }
 try{
+  await checkFragments();
   for(const width of [1180,360])await checkTypefaces(width);
   const p=await browser.newPage({viewport:{width:1380,height:820}});
   p.on('pageerror',e=>errors.push(String(e)));

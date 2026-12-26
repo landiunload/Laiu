@@ -27,9 +27,25 @@ const row=(n,rel)=>'<button class="row" data-id="'+esc(n.id)+'" style="--accent:
 const chip=id=>{const n=nodes.get(id);return '<button data-id="'+esc(id)+'" title="'+esc(gloss(n))+'">'+glyph(n)+esc(n.label||gloss(n))+'</button>'};
 const grid=items=>'<div class="grid">'+items.join('')+'</div>';
 const all=[...nodes.values()];
-let initial;try{initial=decodeURIComponent(location.hash.slice(1))}catch{}
-const trail=[nodes.has(initial)?initial:'мэли'];
+function linkedNode(fallback='мэли'){
+  try{
+    const id=decodeURIComponent(location.hash.slice(1));
+    if(!id)return 'мэли';
+    if(nodes.has(id))return id;
+  }catch{}
+  return fallback;
+}
+const trail=[linkedNode()];
 const current=()=>nodes.get(trail[cursor]);
+window.onhashchange=()=>{
+  const id=linkedNode(current().id);
+  // Back and Forward restore a position. A pasted link starts a new visit
+  // even when a search for the second end of a path is pending.
+  const position=history.state?.laiuCursor;
+  if(Number.isInteger(position)&&trail[position]===id)cursor=position;
+  start='';alternative=[];
+  choose(id);
+};
 function choose(id,source='search'){
   if(start){
     path=route(start,id,false,tab==='net'?net?.allows:undefined);
@@ -65,7 +81,7 @@ function render(source){
       move(step){cursor+=step;path=[];start='';render('search')}});
     net.show(n,{start,path,alternative,cursor,total:trail.length,source});
   }
-  try{history.replaceState(null,'','#'+encodeURIComponent(n.id))}catch{}
+  try{history.replaceState({laiuCursor:cursor},'','#'+encodeURIComponent(n.id))}catch{}
   window.scrollTo(0,0);
   observer.disconnect();
   const g=document.querySelector('.graph');

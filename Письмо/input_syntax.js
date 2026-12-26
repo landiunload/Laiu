@@ -295,6 +295,18 @@ window.inputSyntax = (() => {
         !main.quality && !main.mark && role?.kind !== 'place';
     }
 
+    // The operator is also the dependent verb. Dropping the frame changes
+    // the meaning, so never supply an omitted close here.
+    function desireContrast(tokens) {
+      const [who, verb, next, inner, close] = tokens;
+      if (!person(who) || verb?.word !== 'ми') return;
+      if (tokens.length === 3 && next.word === verb.word)
+        return {kind:'statement', main:{who, verb, continuing:next}};
+      if (tokens.length === 5 && next.word === 'тэ' && inner.word === verb.word && close.word === 'эт')
+        return {kind:'statement', main:{who, verb, modal:true},
+          child:{who, verb:inner, shared:true}, frame:{open:next, close}, complete:false};
+    }
+
     function utterance(tokens, ending, single) {
       const first = tokens[0];
       if (tokens.length === 1 && (answers.has(first.word) || ['мали','малу'].includes(first.word))) {
@@ -439,7 +451,9 @@ window.inputSyntax = (() => {
         const shape = !answer && ending?.raw !== '?' && fragment(list);
         if (shape) return {status:'outside', fragment:shape, words:list, address, preface,
           text:'Это отдельная группа. Без предыдущей реплики нельзя установить её роль в разговоре.'};
-        const result = utterance(list, boundary, single === true);
+        const desire = !preface && !address && !answer && (!ending || ending.raw === '.')
+          ? desireContrast(list) : null;
+        const result = desire || utterance(list, boundary, single === true);
         if (result.main?.quantity && (address || preface || ending?.raw === '!'))
           outside('Для объекта с квантором проверьте отдельное сообщение или вопрос.', address || preface || ending);
         if (answer && result.kind !== 'question') outside('Ответ «ла» или «ли» требует вопроса о целом сообщении.', answer);

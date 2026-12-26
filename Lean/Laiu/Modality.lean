@@ -187,6 +187,11 @@ mutual
 
   def Complement.words {operator : Operator} : Complement operator → List String
     | .noun phrase => phrase.words
+    -- Identical verbs in a row mark continuation. A separate dependent
+    -- action with the same verb must keep its frame even without a subject.
+    | .action (.simple action) =>
+        if action.verb.word == operator.word then ["тэ"] ++ action.render ++ ["эт"]
+        else action.render
     | .action reading => reading.render
 
   def Clause.render : Clause → List String

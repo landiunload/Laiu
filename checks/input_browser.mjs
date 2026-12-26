@@ -90,6 +90,21 @@ try {
     await input.fill('о пи ас иам там эм? ли.');
     assert.match(await syntax(), /Охват в вопросе — хотя бы один/);
     assert.match(await syntax(), /Охват в ответе — ни одного/);
+    await input.fill('И ми ми.');
+    assert.match(await syntax(), /Желание продолжается/);
+    await page.locator('#syntax button').filter({hasText:'Продолжение'}).click();
+    assert.equal(await input.evaluate(el => el.selectionStart), 5);
+    assert.equal(await read(), 'ми');
+    await input.fill('И ми тэ ми эт.');
+    assert.match(await syntax(), /Участник хочет хотеть/);
+    assert.doesNotMatch(await syntax(), /Желание продолжается/);
+    for (const [label, expected] of [['Начало рамки','тэ'], ['Конец рамки','эт']]) {
+      await page.locator('#syntax button').filter({hasText:label}).click();
+      assert.equal(await read(), expected);
+    }
+    assert.ok(await fit());
+    await input.fill('и ми тэ ми эт эм?');
+    assert.equal(await title(), 'За границей разбора');
     await input.fill('пи ам ир эм?');
     assert.equal(await title(), 'За границей разбора');
     assert.equal(await page.getByRole('button', {name:'Обращаюсь на «ты»'}).count(), 0);

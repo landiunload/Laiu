@@ -96,8 +96,8 @@ class RepetitionLesson(unittest.TestCase):
         examples = lesson.examples()
         texts = examples + [c.phrase for c in self.cards]
         results = dict(zip(texts, grammar.inspect(texts), strict=True))
-        self.assertEqual(results["и ми ми."]["status"], "outside")
-        for text in targets.keys() - {"и ми ми."}:
+        for text in targets:
+            self.assertEqual(results[text]["status"], "ok", text)
             main = results[text]["signature"]["main"]
             self.assertEqual(main["continuing"], targets[text])
             self.assertIsNone(main["again"])

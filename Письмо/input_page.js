@@ -116,6 +116,8 @@
         if (objectNegative) notes.push('«Ли» перед «' + quantity.word + '» отрицает сам квантор.');
         notes.push((question ? 'Охват в вопросе — ' : 'Охват группы — ') + quantityMeaning(clause) + '.');
       } else if (negative) notes.push('«Ли» отрицает «' + verb.word + '».');
+      if (verb?.word === 'ми' && clause.continuing)
+        notes.push('Желание продолжается. Участник всё ещё хочет. Предмет желания не назван.');
       if (clause.shared) {
         notes.push('Действует тот же участник.');
         if (!time) notes.push('Время берётся у модального глагола.');
@@ -211,8 +213,13 @@
           : child.question || child.ask ? 'Вопрос внутри мысли' : child.relative ? 'Какой человек'
           : main.modal ? 'Зависимое действие' : 'Содержание мысли';
         frame.append(node('b', label));
+        if (result.frame) {
+          part(frame, 'Начало рамки', result.frame.open);
+          frame.append(node('p', 'Участник хочет хотеть. Второе «ми» называет то, чего он хочет.'));
+        }
         if (result.joint) part(frame, 'Союз', result.joint);
         describe(frame, child, noTimes);
+        if (result.frame) part(frame, 'Конец рамки', result.frame.close);
         if (complete) frame.append(node('p', 'Считаем реплику законченной. Последнее «эт» опущено.'));
         box.append(frame);
         if (noTimes) box.append(node('p', 'В обеих частях время без частицы.'));

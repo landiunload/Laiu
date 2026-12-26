@@ -5,6 +5,8 @@ import subprocess
 import unittest
 
 from dialogue_release import build
+from preference_grammar import inspect
+from sense_frequency import inventory
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -20,11 +22,32 @@ class InputSyntax(unittest.TestCase):
         self.assertIn("Целых реплик 106 из 200", run.stdout)
         self.assertIn("Дополнительно с явным адресатом 50", run.stdout)
         self.assertIn("Групп без контекста 24", run.stdout)
-        self.assertIn("Уникальных входов 11291 принято 10546 отказов 745", run.stdout)
+        self.assertIn("Уникальных входов 14456 принято 13503 отказов 953", run.stdout)
         return run.stdout
 
     def test_browser_grammar(self):
         self.run_matrix()
+
+    def test_degree_roles_in_python_projection(self):
+        forms = [w for w, entry in inventory().items() if entry.get("op") == "долгота"]
+        self.assertEqual(len(forms), 12)
+        phrases = [f"{who} ри {form}" for who in ("и", "там") for form in forms]
+        for phrase, parsed in zip(phrases, inspect(phrases), strict=True):
+            self.assertEqual(parsed["status"], "ok", phrase)
+            main = parsed["signature"]["main"]
+            self.assertEqual([main["who"], main["verb"], main["property"]], phrase.split())
+        garden, place, degree, object_ = [r["signature"]["main"] for r in inspect([
+            "тив ри ваа", "и ри сим ин тив", "и ри сиим ин тив", "и ми сиим ари"])]
+        self.assertEqual(garden["property"], "ваа")
+        self.assertEqual(place["role"], ["place", "тив", None])
+        self.assertEqual(degree["role"], ["reference", "тив", None])
+        self.assertEqual((object_["property"], object_["quality"], object_["object"]), (None, "сиим", "ари"))
+        for row in inspect(["и ри сим ари ин тив", "и ри сиим ари ин тив"]):
+            main = row["signature"]["main"]
+            self.assertEqual((main["property"], main["object"], main["role"]),
+                             (None, "ари", ["place", "тив", None]))
+        for row in inspect(["и ри сииим", "там ри ув сиим", "и ри сиим ин", "там ри симу"]):
+            self.assertNotEqual(row["status"], "ok")
 
     @unittest.skipUnless(BUILT.is_file(), "Build Lean first (lake build)")
     def test_lean_roles(self):

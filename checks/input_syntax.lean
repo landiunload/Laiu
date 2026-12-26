@@ -17,7 +17,11 @@ private def participant (p : Modality.Participant) :=
 private def role : Modality.Argument → String
   | .object p marked => (if marked then "ас:" else "object:") ++ participant p
   | .bound link marked => (if marked then "ас:" else "object:") ++ "link:" ++ link.word
-  | .property p => "property:" ++ String.intercalate " " p.words
+  | .property p =>
+    match p.degree, p.reference with
+    | some .superlative, some r =>
+      "property:" ++ Morphology.superlative p.adjective ++ "|reference:" ++ participant r
+    | _, _ => "property:" ++ String.intercalate " " p.words
   | .location w => "location:" ++ w
   | .spatial rel p =>
     (match rel with

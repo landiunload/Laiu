@@ -82,7 +82,8 @@
       if (clause.link)
         part(row, clause.link.word === 'сии' ? 'Себя' : 'Друг друга', mark || clause.link, clause.link);
       if (role) {
-        const label = {source:'Откуда', goal:'Куда', place:'Где', location:'Где', recipient:'Кому', giver:'От кого'};
+        const label = {source:'Откуда', goal:'Куда', place:'Где', location:'Где', recipient:'Кому', giver:'От кого',
+          reference:'Ориентир сравнения'};
         part(row, label[role.kind], role.marker || role.value, role.value);
         part(row, 'Чей ориентир', role.owner);
       }

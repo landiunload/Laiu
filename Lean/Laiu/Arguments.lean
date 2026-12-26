@@ -125,6 +125,26 @@ def emotionalVerbs : List String := ["тим", "ро", "мэло", "рэл", "н
 
 def locationAdverbs : List String := ["боу", "ниу", "ину", "эну", "тоу", "воу"]
 
+private def beginsRole (word : String) : Bool :=
+  [Relation.source.word, Relation.direction.word, Relation.location.word].contains word
+
+/-- In ри сим ари the adjective modifies the noun. Only try this reading
+    when the property has left a nonempty tail that cannot start a role.
+    A degree reference has already been consumed by takePropertyPhrase. -/
+private def copularHead (p : PropertyPhrase) (rest : List String) : Argument × List String :=
+  if rest.isEmpty || rest.head?.any beginsRole then (.property p, rest)
+  else match p.words, rest with
+    | [a], n :: tail =>
+      match Morphology.readNounPhrase [a,n] with
+      | some group => (.object (.nominal group) false, tail)
+      | none => (.property p, rest)
+    | _, _ => (.property p, rest)
+
+private theorem copular_property_preserved (p : PropertyPhrase) (rest : List String)
+    (h : rest.isEmpty || rest.head?.any beginsRole) :
+    copularHead p rest = (.property p, rest) := by
+  simp [copularHead, h]
+
 /-- Parse the complete tail. Missing markers, duplicate objects and extra tokens
     cannot be carried forward as uninterpreted lexical arguments. -/
 def readArguments (subject : Person) (verb : String) (time : Time) (words : List String) :
@@ -139,8 +159,9 @@ def readArguments (subject : Person) (verb : String) (time : Time) (words : List
   let motion := [Travel.go, .move, .returnTo].any (·.word == verb)
   let property := if verb == "ри" then takePropertyPhrase core else none
   let (obj, rest) ← if let some (phrase, rest) := property then
-      some ([Argument.property phrase], rest)
-    else if core.isEmpty || core.head?.any (["куа", "эн", "ин"].contains ·) then
+      let (arg, remaining) := copularHead phrase rest
+      some ([arg], remaining)
+    else if core.isEmpty || core.head?.any beginsRole then
       some ([], core)
     else if verb == "ри" && core.length == 1 && core.head?.any locationAdverbs.contains then
       some ([Argument.location (core.headD "")], [])
@@ -173,6 +194,15 @@ def readArguments (subject : Person) (verb : String) (time : Time) (words : List
       source.toList.map (Argument.transfer .source) ++ goal.toList.map (Argument.transfer .recipient)
     else source.toList.map (Argument.spatial .source) ++ goal.toList.map (Argument.spatial .direction)
   return obj ++ roles ++ place.toList.map (Argument.spatial .location) ++ extra
+
+example : (readArguments .speaker "ри" .implicit ["сим","ари","ин","тив"]).map
+    (fun args => args.map Argument.words) = some [["сим","ари"],["ин","тив"]] := by decide
+example : (readArguments .speaker "ри" .past ["сиим","ари"]).map
+    (fun args => args.map Argument.words) = some [["сиим","ари"]] := by decide
+example : (readArguments .speaker "ри" .implicit ["сиим","ин","тив"]).map
+    (fun args => args.map Argument.words) = some [["сиим","ин","тив"]] := by decide
+example : (readArguments .speaker "ри" .implicit ["сим","ин","тив"]).map
+    (fun args => args.map Argument.words) = some [["сим"],["ин","тив"]] := by decide
 
 example : readArguments .speaker "мит" .implicit ["бэ","куа","а"] =
     some [.object (.nominal ⟨[],⟨"бэ",.singular⟩⟩) false,

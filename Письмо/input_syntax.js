@@ -38,7 +38,10 @@ window.inputSyntax = (() => {
       ['Местоимения', 'Ясные формы'].includes(stock[t.word].group);
     const noun = t => t && (stock[t.word]?.group === 'Существительные' ||
       nominalSuffixes.has(stock[t.word]?.op));
-    const adjective = t => t && stock[t.word]?.group === 'Прилагательные';
+    const simpleAdjective = t => t && stock[t.word]?.group === 'Прилагательные';
+    const superlative = t => t && stock[t.word]?.op === 'долгота' &&
+      stock[stock[t.word].base]?.group === 'Прилагательные';
+    const adjective = t => simpleAdjective(t) || superlative(t);
     const owner = t => t && stock[t.word]?.op === 'сул-';
     const canonical = t => stock[t.word]?.alias ?? t.word;
     const listener = {word:'а', supplied:true};
@@ -122,7 +125,13 @@ window.inputSyntax = (() => {
       if (!hasFrame && !part.owner && !part.role && ['куа','эн','ин'].includes(marker?.word)) {
         const value = tokens[i+1];
         if (!value) check('После «' + marker.word + '» ожидается участник или место.', marker);
-        if (marker.word === 'ин' && places.has(value.word)) {
+        // As in Modality.readArguments, the first ин after a superlative
+        // belongs to the property. It cannot also denote a place.
+        if (marker.word === 'ин' && superlative(part.property)) {
+          if (!noun(value) && !person(value))
+            outside('Для сравнения здесь нужен один ориентир после «ин».', value);
+          part.role = {kind:'reference', marker, value};
+        } else if (marker.word === 'ин' && places.has(value.word)) {
           part.role = {kind:'place', marker, value};
         } else if (motion.has(v) && (noun(value) || person(value))) {
           part.role = {kind: {куа:'goal', эн:'source', ин:'place'}[marker.word], marker, value};
@@ -132,7 +141,7 @@ window.inputSyntax = (() => {
           part.role = {kind:'recipient', marker, value};
         } else outside('После движения нужен ориентир. При передаче нужны предмет и явное местоимение.', marker);
         i += 2;
-        if (noun(value) && owner(tokens[i])) part.role.owner = tokens[i++];
+        if (part.role.kind !== 'reference' && noun(value) && owner(tokens[i])) part.role.owner = tokens[i++];
       }
       if (!dependent && !hasFrame && !again && !continuing &&
           (motion.has(v) || (v === 'мит' && !part.object && !part.role)) &&
@@ -222,7 +231,7 @@ window.inputSyntax = (() => {
           return role('object', {who:a, verb:b, modal:true, action:{who:a, shared:true, verb:c}});
         if (a?.word === 'эн' && stock[b?.word]?.op === '-ам' && person(c) && voice.has(d?.word) && size === 5)
           return role('selection', {who:c, verb:d, restrictor:{words:[a,b]}});
-        if (a?.word === 'эн' && adjective(b) && c?.word === 'эла' && adjective(d) && b.word !== d.word && size === 5)
+        if (a?.word === 'эн' && simpleAdjective(b) && c?.word === 'эла' && simpleAdjective(d) && b.word !== d.word && size === 5)
           return role('choice', {restrictor:{words:[a,b,c,d]}});
         if (a?.word === 'ри' && ['ин','ба','ни','бо'].includes(b?.word) && noun(c) && size === 4)
           return role('subject', {verb:a, role:{kind:'place', marker:b, value:c}});

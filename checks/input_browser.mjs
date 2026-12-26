@@ -42,6 +42,18 @@ try {
     await input.fill('о му ло ил куа  а.');
     await page.locator('#syntax button').filter({hasText:'Кому'}).click();
     assert.equal(await read(), 'куа  а');
+    await input.fill('Тив ри ваа.');
+    assert.equal(await title(), 'Сообщение');
+    await page.locator('#syntax button').filter({hasText:'Признак'}).click();
+    assert.equal(await read(), 'ваа');
+    await input.fill('И ри сим ин тив.');
+    await page.locator('#syntax button').filter({hasText:'Где'}).click();
+    assert.equal(await read(), 'ин тив');
+    await input.fill('И ри сиим ин тив.');
+    await page.locator('#syntax button').filter({hasText:'Ориентир сравнения'}).click();
+    assert.equal(await read(), 'ин тив');
+    assert.doesNotMatch(await syntax(), /Где/);
+    assert.ok(await fit());
     await input.fill('а ли роки лу эм? ла.');
     assert.equal(await title(), 'Вопрос и ответ');
     assert.match(await syntax(), /подтверждает «а ли роки лу» целиком, включая отрицание/);

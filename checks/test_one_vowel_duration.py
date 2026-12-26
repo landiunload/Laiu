@@ -59,12 +59,14 @@ class OneVowelDuration(unittest.TestCase):
         _,a=trial_cases(presentation_rows(),lexicon)
         _,b=trial_cases(dialogue_rows(),lexicon)
         stats,fields,pairs=grammar_cases(a+b)
-        self.assertEqual(dict(stats),dict(status_outside_outside=245,status_ok_ok=91,
-          different_structure=91,different_longer=91,status_check_check=2,status_ok_outside=29,
+        self.assertEqual(dict(stats),dict(status_outside_outside=245,status_ok_ok=100,
+          different_structure=100,different_longer=100,status_check_check=2,status_ok_outside=20,
           unique_texts=547))
         self.assertEqual(fields,Counter({".main.who":66,".main.object":14,".child.who":12,
+            ".main.property":7,".main.quality":2,
             ".main.role":2,".main.holder":3,".main.owner":1,".child.role":1}))
         self.assertEqual(pairs,Counter({("и","ии"):48,("а","аа"):29,("о","оо"):6,("у","уу"):3,
+            ("нар","наар"):1,("пар","паар"):1,("ва","ваа"):1,("сим","сиим"):4,("ви","вии"):2,
             ("сули","сулии"):2,("сула","сулаа"):3}))
 
     def test_owner_is_distinct_from_subject_and_shared_actor_is_projected_twice(self):

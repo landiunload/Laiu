@@ -263,7 +263,70 @@ for (const [person, adverb] of [['а','лэлэ'], ['у','лулу'], ['о','л�
   add([adverb,person,'ки',adverb,'эм'], false);
 }
 const failures = [...cases.values()].filter(s => s === 'reject').length;
-console.log('Уникальных входов', cases.size, 'принято', cases.size-failures, 'отказов', failures);
+assert.deepEqual([cases.size, failures], [11291, 745]);
+const bases = Object.keys(words).filter(s => words[s].group === 'Прилагательные');
+const degrees = Object.keys(words).filter(s => words[s].op === 'долгота');
+assert.equal(bases.length, 12);
+assert.deepEqual([...degrees].sort(), bases.map(s => s.replace(/[аэиоу]/, '$&$&')).sort());
+for (const form of degrees) {
+  const base = words[form].base;
+  assert.equal(base.replace(/[аэиоу]/, '$&$&'), form);
+  for (const actor of [...people, ...nouns, 'то', 'во', 'том', 'вом']) {
+    for (const a of [base, form]) {
+      add([actor, 'ри', a]);
+      add([actor, 'ри', a, 'эм']);
+      assert.equal(read(actor + ' ри ' + a).main.property.word, a);
+    }
+  }
+  for (const question of ['лам', 'лим']) add(['там ри', form, question]);
+  // VOICE-11 also includes a possessor, a plural subject and a nominal predicate.
+  for (const a of [base, form]) {
+    add(['мон сула ри', a]);
+    add(['ариам ри', a]);
+    add(['то ри', a, 'там эм']);
+    add(['то ри', a, 'там']);
+    add(['и ри', a, 'ари ин тив']);
+    add(['и ри ло', a, 'ари']);
+    add(['и ли ри', a, 'ари эм']);
+    add(['и ми ри', a, 'ари']);
+    add(['и та тэ а ри', a, 'ари эт']);
+    add(['и ри', a, 'ари ари'], false);
+    add(['и ри', a, 'ари ин'], false);
+    add(['и ри', a, 'ари куа тив'], false);
+  }
+  add(['и ри ло', form, 'ин тив']);
+  add(['и та тэ а ри', form, 'ин тив эт']);
+  add(['и ми ри', form, 'ин тив']);
+  add(['и ли ри ло', form]);
+  add(['и та тэ а ри', form, 'эт']);
+  add(['а лип ри', form]);
+  add(['то ри', form, 'сок сула эм']);
+  add(['и ми', form, 'тамам']);
+  add(['и пи', form, 'ари']);
+  add(['и ри', form, 'ари']);
+  assert.equal(read(form + ' ари').fragment, 'noun');
+  cases.set('~ ' + form + ' ари', 'fragment:noun');
+  withListener('ри ' + form + ' эм');
+  add(['и ри', base, 'ин тив']);
+  assert.equal(read('и ри ' + base + ' ин тив').main.role.kind, 'place');
+  for (const reference of ['тив', 'тамам', 'а', 'имэ']) {
+    add(['и ри', form, 'ин', reference]);
+    assert.equal(read('и ри ' + form + ' ин ' + reference).main.role.kind, 'reference');
+  }
+  for (const actor of ['и', 'там']) {
+    add([actor, 'ри', form.replace(/[аэиоу]/, '$&$&')], false);
+    add([actor, 'ри', form, form], false);
+    add([actor, 'ри ув', form], false);
+  }
+  add(['и ми', form], false);
+  add(['и ри', form, 'ин'], false);
+  add(['и ри', form, 'ин там сули'], false);
+  add(['там ри', form, 'ин тив'], false);
+  add(['эмас эн', form, 'эла', base], false);
+}
+for (const text of ['и ри симу', 'там ри симу', 'и ри ваау', 'там ри вииу']) add([text], false);
+const totalFailures = [...cases.values()].filter(s => s === 'reject').length;
+console.log('Уникальных входов', cases.size, 'принято', cases.size-totalFailures, 'отказов', totalFailures);
 if (process.argv.includes('--dialogues')) {
   const turns = JSON.parse(readFileSync(0,'utf8'));
   let admitted = 0, restored = 0, groups = 0;

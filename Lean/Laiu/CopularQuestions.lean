@@ -28,7 +28,10 @@ def Reading.render (r : Reading) : List String :=
     A future overlap between categories must not be resolved by priority. -/
 def candidates (ws : List String) : List Complement :=
   let qualities := match ws with
-    | [a] => if Morphology.adjectives.contains a then [.quality a] else []
+    | [a] =>
+      if Morphology.adjectives.contains a ||
+          Morphology.adjectives.any (fun root => Morphology.superlative root == a)
+      then [.quality a] else []
     | _ => []
   let places := match ws with
     | ["ин", place] => (Syntax.readPlace place).toList.map Complement.inside
@@ -70,6 +73,29 @@ theorem distinct_inputs {xs ys : List String} {r : Reading}
 
 example : parse ["ил", "ри", "нар", "эм"] =
     some ⟨"ил", .quality "нар", .neutral⟩ := by decide
+
+/-- No one-word degree reading competes with a nominal or a place. -/
+theorem simple_qualities :
+    (Morphology.adjectives ++ Morphology.adjectives.map Morphology.superlative).all
+      (fun a => candidates [a] == [.quality a]) = true := by decide
+
+/-- For canonical pronouns, noun roots and non-local deictics the central
+    question parser has no competing reading of the bare quality. -/
+theorem bare_quality_questions :
+    (Syntax.Person.all.map Syntax.Person.word ++ Morphology.nouns ++ ["то","во","том","вом"]).all (fun s =>
+      (Morphology.adjectives ++ Morphology.adjectives.map Morphology.superlative).all
+        (fun a => (YesNoQuestions.parseCandidates [s, "ри", a]).isEmpty)) = true := by decide
+
+example : parse ["и", "ри", "сиим", "эм"] =
+    some ⟨"и", .quality "сиим", .neutral⟩ := by decide
+example : parse ["тив", "ри", "ваа", "эм"] =
+    some ⟨"тив", .quality "ваа", .neutral⟩ := by decide
+example : parse ["там", "ри", "сиим", "эм"] =
+    some ⟨"там", .quality "сиим", .neutral⟩ := by decide
+example : (parse ["то", "ри", "сиим", "ари", "эм"]).map Reading.render =
+    some ["то", "ри", "сиим", "ари", "эм"] := by decide
+example : parse ["там", "ри", "сииим", "эм"] = none ∧
+    parse ["там", "ри", "сиим", "ин", "тив", "эм"] = none := by decide
 example : parse ["а", "ри", "ин", "там", "эм"] =
     some ⟨"а", .inside .house, .neutral⟩ := by decide
 example : parse ["то", "ри", "там", "сула", "эм"] =

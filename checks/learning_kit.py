@@ -1,0 +1,309 @@
+"""Автономный учебный комплект Laiu. Сборка и сверка по открытым материалам."""
+import argparse
+from hashlib import sha256
+from html.parser import HTMLParser
+from io import BytesIO
+import json
+from pathlib import Path
+import posixpath
+import re
+from urllib.parse import urlsplit
+from zlib import error as ZlibError
+from zipfile import BadZipFile, ZipFile, ZipInfo, ZIP_DEFLATED
+
+import check_docs
+from offline import ROOT
+import study
+import trial_lexicon
+
+# Расширение каталога или новый набор для записи не расширяют состав архива.
+STATIC = {
+    "Атлас": "index.html atlas.css network.css app.js data.js graph.js layout.js network.js render.js",
+    "Письмо": ("Проверка.html input_trials.js input_check.js input_syntax.js input_dialogue.js "
+               "input_page.js Имена.html Имена.js Расширение.js Laiu.ttf LaiuHand.ttf "
+               "LaiuCompact.ttf LaiuExtended.ttf"),
+    "Звучание": "Проба.html recording.js",
+    "Корпус": "pud-terms.tsv",
+}
+SYNTHETIC = "practices timing love dialogue invitation conditions modal-time group-time".split()
+PROMPTS = "quantifiers comfort echo warm locations desire water affection".split()
+SOUNDS = {s + ".js" for s in SYNTHETIC + PROMPTS}
+PAGES = ("Тетрадь.html", "Письмо/Проверка.html", "Атлас/index.html",
+         "Звучание/Проба.html", "Словарь.html")
+MANIFEST = "manifest.json"
+CREDIT = "Корпус/Источник.txt"
+LICENSE = "https://creativecommons.org/licenses/by-sa/3.0/"
+ORIGINAL = ("https://github.com/UniversalDependencies/UD_English-PUD/blob/"
+            "b476442618b0bd52c973bbc0235205397f765f03/en_pud-ud-test.conllu")
+IPA = "https://www.internationalphoneticassociation.org/IPAcharts/IPA_charts_TI/IPA_charts_TI.html"
+SOURCE = f"""Laiu · автор Вишно · проект https://github.com/landiunload/Laiu
+Опыты с переводом, глоссы pud-terms.tsv и указатель PUD в «Словаре проб»
+используют материалы UD English PUD r2.19 (Google, Universal Dependencies).
+Исходник {ORIGINAL}
+Перевод и адаптация для Laiu · CC BY-SA 3.0 · {LICENSE}
+Английские предложения и тексты пересказов в комплект не входят.
+Синтетические записи Laiu созданы с помощью eSpeak NG.
+"""
+
+
+def home(lessons, tasks, dialogues, recordings):
+    return f"""<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Laiu · Первое занятие</title>
+<style>
+@font-face{{font-family:Hand;src:url("Письмо/LaiuHand.ttf")}}
+*{{box-sizing:border-box}}
+body{{margin:0 auto;padding:1.6rem 5% 3rem;max-width:62rem;background:#fffaf0;color:#163f3a;
+font:1.05rem/1.53 system-ui,sans-serif}}
+header,footer{{font-size:.92rem}}
+header{{display:flex;justify-content:space-between;align-items:center}}
+header b{{font:bold 2rem Georgia,serif}}
+h1{{font:normal clamp(2rem,6vw,3.8rem)/1.07 Georgia,serif;margin:1.4rem 0 1rem}}
+section,nav{{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(18rem,100%),1fr));gap:1rem}}
+section{{margin:1rem 0;padding:1.2rem;background:#dcece3;border-radius:1rem}}
+section span{{display:block;font:3.5rem/1.35 Hand;color:#184d43}}
+a{{color:#125548;text-underline-offset:.2em}}
+nav a,.start{{display:block;border-radius:.9rem;padding:1rem;text-decoration:none}}
+.start{{background:#155444;color:white}}
+nav a{{border:1px solid #8da49b}}
+a:hover,a:focus-visible{{outline:3px solid #b65828;outline-offset:2px}}
+strong{{display:block;font-size:1.2rem}}
+footer{{border-top:1px solid #8da49b;margin-top:1.2rem}}
+</style></head>
+<body><header><b>Laiu</b>Пробное издание</header>
+<main><h1>Кто идёт?</h1>
+<p>Прочти обе фразы вслух. Во второй продли первый звук на одну долю.
+Найди в письме Laiu дугу над первым знаком.</p>
+<section aria-label="Две фразы">
+<div><span aria-hidden="true">и ки.</span><b>и ки.</b> &nbsp; Я иду.</div>
+<div><span aria-hidden="true">ии ки.</span><b>ии ки.</b> &nbsp; Мы идём.</div>
+</section>
+<a class="start" href="Тетрадь.html"><strong>Открыть первый урок →</strong>
+В тетради {lessons} уроков, {tasks} заданий с ключами и {dialogues} разговоров.
+Начни с первого урока и включи «Письмо Laiu».</a>
+<p>Чтобы вернуться сюда, нажми «Назад» в браузере или открой <b>index.html</b> в корне комплекта.</p>
+<nav aria-label="Самостоятельная практика">
+<a href="Письмо/Проверка.html"><strong>Набрать фразу</strong>
+Введи «а ки эм?» и найди знак вопроса. Проверка охватывает часть грамматики.</a>
+<a href="Атлас/index.html"><strong>Открыть Атлас</strong>
+Поищи «слышать» и «слушать». Сравни слова и их связи на карте.</a>
+<a href="Звучание/Проба.html"><strong>Сравнить на слух</strong>
+Нажми «Начать пробу». В восьми пробах звучит синтезатор. Всего записей — {recordings}.
+Ещё восемь требуют своего голоса или локального файла.</a>
+<a href="Словарь.html"><strong>Заглянуть в словарь проб</strong>
+Найди «вэну» и посмотри, какое значение снято. Предложения для обсуждения
+отделены от правил языка.</a>
+</nav></main><footer>
+<p>Для занятий достаточно распакованной папки. Внешние ссылки словаря и таблица МФА
+требуют сети. Пробы PUD можно подключить вручную в проверке ввода,
+выбрав <b>Корпус/pud-terms.tsv</b>. Это экспериментальные толкования.</p>
+<p>Автор Laiu — Вишно. Синтез речи — eSpeak NG. Адаптация UD English PUD r2.19 ·
+Google, Universal Dependencies · CC BY-SA 3.0 · <a href="{CREDIT}">Источники и лицензия PUD</a>.</p>
+</footer></body></html>
+"""
+
+
+def public_file(name):
+    path = ROOT / name
+    if path.resolve(strict=True) != path or not path.is_file():
+        raise ValueError(f"Требуется обычный файл в дереве проекта — {name}")
+    if name.endswith(".ttf"):
+        return path.read_bytes()
+    return path.read_text(encoding="utf-8-sig").encode("utf-8")
+
+
+def listening(files):
+    count = 0
+    for study_id, (filename, target, _) in check_docs.LISTENING_STUDIES.items():
+        name = "Звучание/" + filename
+        if filename not in SOUNDS or name in files:
+            raise ValueError(f"Непроверенная проба — {filename}")
+        data, _ = check_docs.load_listening_material(study=study_id)
+        keys = {"study", "pairs", "preference", "training", "studyNote", "controlForms", "primaryRating"}
+        if filename[:-3] in SYNTHETIC:
+            keys |= {"source", "audioSet", "audio"}
+            if data.get("source") != "synthetic" or not data.get("audio"):
+                raise ValueError(f"Нужен проверенный синтез — {filename}")
+            count += len(data["audio"])
+        if data.keys() - keys:
+            raise ValueError(f"Посторонние поля пробы — {filename}")
+        # Переносим только разобранное содержимое и сохраняем порядок звуков.
+        blob = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+        files[name] = f"window.{target} = {blob};\n".encode()
+    return count
+
+
+def dictionary():
+    data = trial_lexicon.build()
+    if data.keys() != {"entries", "labels", "rows", "grammar", "flags", "sources"}:
+        raise ValueError("Изменился формат словаря проб")
+    # Метки и координаты публичного разбора допустимы, самих ответов нет.
+    for row in data["rows"]:
+        if (row.keys() - {"sid", "position", "version", "ref", "result", "back", "next"} or
+                row.get("result") not in {"ядро", "риск", "потеря", "ждёт"} or
+                row.get("back") is not None and
+                not re.fullmatch(r"Корпус/pud-back(?:-retest)?\.tsv:\d+", row["back"])):
+            raise ValueError("Лишние данные в указателе PUD")
+    for entry in data["entries"].values():
+        if any(t.keys() - {"code", "ref", "back", "gloss"} or
+               not re.fullmatch(r"Корпус/dialogue-practice-back\.tsv:\d+", t.get("back", ""))
+               for t in entry.get("talk", [])):
+            raise ValueError("Лишние данные в указателе разговоров")
+    return trial_lexicon.render(data)
+
+
+class References(HTMLParser):
+    """Проверка локальных переходов и ресурсов. Наружу ведут только справочные ссылки."""
+
+    def __init__(self):
+        super().__init__()
+        self.links = []
+
+    def handle_starttag(self, tag, attrs):
+        for key, value in attrs:
+            if key in ("src", "href", "poster", "action"):
+                self.links.append((tag, value or ""))
+
+
+def verify_links(files):
+    for name in sorted(files):
+        if not name.endswith((".html", ".css")):
+            continue
+        text = files[name].decode()
+        page = References()
+        if name.endswith(".html"):
+            page.feed(text)
+            page.close()
+        web = {"Словарь.html": {ORIGINAL, LICENSE}, "Письмо/Имена.html": {IPA}}.get(name, set())
+        if not web <= {link for tag, link in page.links if tag == "a"}:
+            raise ValueError(f"{name} — утрачена ссылка на источник или лицензию")
+        if name == "index.html" and not set(PAGES + (CREDIT,)) <= {v for k, v in page.links if k == "a"}:
+            raise ValueError("Неполная стартовая страница")
+        for _, address in re.findall(r"""url\(\s*(["']?)(.*?)\1\s*\)""", text):
+            page.links.append(("css", address))
+        for tag, link in page.links:
+            if tag == "a" and link in web:
+                continue
+            if tag in {"css", "img"} and link.startswith(("data:image/", "data:font/")):
+                continue
+            parsed = urlsplit(link)
+            path = (posixpath.normpath(posixpath.join(posixpath.dirname(name), parsed.path))
+                    if parsed.path else name)
+            if (not link or parsed.scheme or parsed.netloc or parsed.path.startswith("/") or
+                    "\\" in link or path not in files):
+                raise ValueError(f"{name} — недоступный ресурс {link[:90]}")
+
+
+def build():
+    files = {f"{folder}/{item}": public_file(f"{folder}/{item}")
+             for folder, names in STATIC.items() for item in names.split()}
+    count = listening(files)
+    content, data = study.build()
+    if data.keys() != {"keys", "scenes", "words"}:
+        raise ValueError("Изменился формат тетради")
+    files["Тетрадь.html"] = study.render(content, data).encode()
+    files["Словарь.html"] = dictionary().encode()
+    files["index.html"] = home(content.count("<article "), len(data["keys"]),
+                               len(data["scenes"]), count).encode()
+    files[CREDIT] = SOURCE.encode("utf-8-sig")
+    if not all(token in files["Словарь.html"].decode() for token in ("Google", "CC BY-SA 3.0", "UD English PUD r2.19")):
+        raise ValueError("Утрачена атрибуция словаря")
+    recordings = {"Звучание/" + filename for filename in SOUNDS}
+    if not recordings <= files.keys():
+        raise ValueError("Нет материалов для одной из проб")
+    verify_links(files)
+    manifest = {"schema": "laiu-learning/1", "start": "index.html", "credits": CREDIT,
+                "sha256": {name: sha256(value).hexdigest() for name, value in files.items()}}
+    files[MANIFEST] = (json.dumps(manifest, ensure_ascii=False, sort_keys=True, indent=2) + "\n").encode()
+    return files
+
+
+def pack(files):
+    buffer = BytesIO()
+    with ZipFile(buffer, "w") as archive:
+        for name in sorted(files):
+            header = ZipInfo(name)  # фиксированная дата вместо времени сборки
+            header.create_system = 3
+            header.external_attr = 0o100644 << 16
+            archive.writestr(header, files[name], compress_type=ZIP_DEFLATED)
+    return buffer.getvalue()
+
+
+def verify(payload, files):
+    # Эталон заново строится из проекта. Список имён из архива не используем как разрешение.
+    # При пустом комментарии завершающая запись ZIP имеет ровно 22 байта.
+    with ZipFile(BytesIO(payload)) as archive:
+        if (archive.comment or archive.namelist() != sorted(files) or
+                archive.infolist()[0].header_offset != 0 or payload[-22:-18] != b"PK\x05\x06"):
+            raise ValueError("Лишний, пропущенный или повторный файл в комплекте")
+        for entry in archive.infolist():
+            name = entry.filename
+            expected = files[name]
+            if (entry.orig_filename != name or entry.extra or entry.comment or
+                    entry.external_attr >> 16 != 0o100644 or entry.compress_type != ZIP_DEFLATED or
+                    entry.file_size != len(expected) or archive.read(entry) != expected):
+                raise ValueError(f"Файл изменён или устарел — {name}")
+
+
+def outside(path):
+    resolved = path.parent.resolve() / path.name
+    if resolved.is_relative_to(ROOT) or resolved.exists() or resolved.is_symlink():
+        raise ValueError("Нужен новый путь вне дерева проекта")
+    return resolved
+
+
+def run(*, target=None, source=None, unpack=None):
+    if (target is None) == (source is None):
+        raise ValueError("Укажите сборку или сверку")
+    if target is not None:
+        target = outside(target)
+        if target.suffix.lower() != ".zip":
+            raise ValueError("Ожидается расширение .zip")
+    if unpack is not None:
+        unpack = outside(unpack)
+        if target == unpack:
+            raise ValueError("Разделите пути архива и папки")
+    files = build()
+    if source is not None:
+        limit = 2 * sum(map(len, files.values()))
+        with source.open("rb") as incoming:
+            payload = incoming.read(limit + 1)
+        if len(payload) > limit:
+            raise ValueError("Слишком большой архив")
+    else:
+        payload = pack(files)
+    verify(payload, files)
+    if target:
+        with target.open("xb") as out:
+            out.write(payload)
+    if unpack:
+        unpack.mkdir()
+        # Все байты проверены, для создания путей берём только имена из белого списка.
+        for name, value in files.items():
+            dest = unpack / name
+            dest.parent.mkdir(exist_ok=True)
+            with dest.open("xb") as out:
+                out.write(value)
+    return len(files), len(payload), sha256(payload).hexdigest()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    action = parser.add_mutually_exclusive_group(required=True)
+    action.add_argument("--zip", type=Path, help="новый ZIP за пределами проекта")
+    action.add_argument("--check", type=Path, help="сверить ZIP с этой редакцией источников")
+    parser.add_argument("--unpack", type=Path, help="распаковать после проверки в новую папку")
+    args = parser.parse_args()
+    try:
+        count, size, digest = run(target=args.zip, source=args.check, unpack=args.unpack)
+    except (ValueError, OSError, BadZipFile, ZlibError) as exc:
+        parser.error(str(exc))
+    print(f"{args.zip or args.check} · {count} файлов · {size} байт · SHA-256 {digest}")
+    if args.unpack:
+        print(args.unpack / "index.html")
+
+
+if __name__ == "__main__":
+    main()

@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from html import escape
 from pathlib import Path
 import re
+from urllib.parse import quote as encode
 
 import course
 import lettering
@@ -527,17 +528,21 @@ def collect():
     return result
 
 
-def example(quote, translation, gloss, focus):
+def example(quote, translation, gloss, focus, kit=False):
     form = WORD.sub(lambda m: f"<mark>{m[0]}</mark>" if m[0] in focus else m[0],
                     escape(quote.text.lower()))
     pairs = "".join(f"<div><dt>{escape(word)}</dt><dd>{escape(label)}</dd></div>"
                     for word, label in gloss)
+    link = (f'<a class="parse" target="_blank" rel="noopener" '
+            f'href="Письмо/Проверка.html#example={encode(quote.text.lower(), safe="")}" '
+            f'aria-label="Разобрать в новой вкладке «{escape(quote.text.lower())}»">'
+            'Разобрать фразу ↗</a>') if kit else ""
     return (f'<div class="example"><div class="reading"><span class="form">{form}</span>'
             f'<span class="translation">{escape(translation)}</span></div>'
-            f'<dl class="words">{pairs}</dl></div>')
+            f'<dl class="words">{pairs}</dl>{link}</div>')
 
 
-def render():
+def render(*, kit=False):
     data = collect()
     navigation, articles, sources = [], [], []
     number = 0
@@ -550,7 +555,7 @@ def render():
             tag = '<strong class="status">Эксперимент</strong>' if trial else ""
             navigation.append(f'<a href="#{key}"><span>{number:02}</span>{title}</a>')
             focus = set(topic.focus.split())
-            rows = "".join(example(*row, focus) for row in data[key])
+            rows = "".join(example(*row, focus, kit) for row in data[key])
             articles.append(f"""
 <article id="{key}" data-status="{'trial' if trial else 'rule'}" data-tags="{escape(topic.tags)}"
          aria-labelledby="title-{key}" tabindex="-1">

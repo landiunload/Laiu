@@ -5,6 +5,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
+from urllib.parse import unquote
 
 import learning_kit as kit
 from reading_pairs import pairs
@@ -32,15 +33,28 @@ class LearningKit(unittest.TestCase):
                          {"Звучание/" + name for name in kit.SOUNDS})
         self.assertEqual({name for name in self.files if name.endswith(".html")},
                          set(kit.PAGES) | {"index.html", "Письмо/Имена.html", "Звучание/Ведущему.html"})
-        self.assertEqual(len(self.files), 66)
+        self.assertEqual(len(self.files), 72)
         for font in kit.lettering.FACES:
             path = "Письмо/" + kit.lettering.filename(font)
             self.assertEqual(self.files[path], kit.lettering.content(font))
             with self.assertRaises(ValueError):
                 kit.verify_links({k: v for k, v in self.files.items() if k != path})
-        self.assertEqual(self.files["Справочник.html"], kit.grammar_reference.render().encode())
+        self.assertEqual(self.files["Справочник.html"], kit.grammar_reference.render(kit=True).encode())
         for marker in (kit.LICENSE, kit.ORIGINAL, "Google", "CC BY-SA 3.0", "Вишно", "eSpeak NG"):
             self.assertIn(marker, self.files[kit.CREDIT].decode())
+
+    def test_every_example_has_its_own_offline_address(self):
+        page = kit.References()
+        page.feed(self.files["Справочник.html"].decode())
+        page.close()
+        path = "Письмо/Проверка.html#example="
+        actual = [unquote(url.removeprefix(path)) for tag, url in page.links
+                  if tag == "a" and url.startswith(path)]
+        expected = [quote.text.lower() for examples in kit.grammar_reference.collect().values()
+                    for quote, _, _ in examples]
+        self.assertEqual(len(actual), 138)
+        self.assertEqual(actual, expected)
+        self.assertNotIn(path, kit.grammar_reference.render())
 
     def test_reading_pairs_match_the_strategy(self):
         js = self.files["Письмо/reading_trial.js"].decode()
@@ -52,7 +66,9 @@ class LearningKit(unittest.TestCase):
         for name in ("Атлас/data.js", "Письмо/LaiuHand.ttf", kit.CREDIT, "Письмо/Имена.html", "Справочник.html",
                      "Письмо/expr-gallery.js", "Звучание/expr-length.js", "Звучание/Ведущему.html",
                      "Письмо/Чтение.html", "Письмо/reading_trial.js",
-                     "Письмо/short_seams.js", "Письмо/input_short.js"):
+                     "Письмо/short_seams.js", "Письмо/input_short.js", "Письмо/input_roles.js",
+                     "Письмо/input_numbers.js", "Письмо/input_links.js", "Письмо/input_relations.js",
+                     "Письмо/input_restrict.js", "Письмо/input_feelings.js"):
             with self.subTest(name=name), self.assertRaises(ValueError):
                 kit.verify_links({k: v for k, v in self.files.items() if k != name})
         for name, old, new in (("Словарь.html", kit.LICENSE, ""),

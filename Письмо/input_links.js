@@ -74,9 +74,13 @@ window.inputLinks = (() => {
         if (!start || !action(body, true)) return;
         const negative = body[1] === 'ли';
         parts.push([negative ? 'Отрицание события' : 'Событие', start, end-1]);
-        if (negative) notes.push('«Ли» после «' + body[0] + '» отрицает само действие.');
+        if (negative) {
+          const scope = body[2] === 'тиа' ? 'начало действия' :
+            body[2] === 'нэо' ? 'прекращение действия' : 'само действие';
+          notes.push('«Ли» после «' + body[0] + '» отрицает ' + scope + '.');
+        }
         if (negative && ws[named ? 3 : 0] === 'эли')
-          notes.push('О том, возможно ли само действие, здесь ничего не сказано.');
+          notes.push('Возможно ли событие без этого «ли», здесь не сказано.');
         return result;
       }
 

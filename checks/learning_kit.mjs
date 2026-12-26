@@ -164,27 +164,55 @@ try {
     assert.equal(await page.locator('article').count(), 45);
     const quotes = await page.locator('article .form').evaluateAll(nodes =>
       nodes.map(n => [n.closest('article').id, n.textContent]));
+    const destinations = await page.locator('article a.parse').evaluateAll(nodes =>
+      nodes.map(n => [n.closest('article').id, decodeURIComponent(n.hash.slice('#example='.length))]));
+    assert.deepEqual(destinations, quotes);
+    for (const [id, state] of [['relative','ok'],['experiment-only','outside'],['digits','group']]) {
+      const link = page.locator('#' + id + ' a.parse').first();
+      const [editor] = await Promise.all([page.waitForEvent('popup'),link.click()]);
+      await editor.waitForSelector('#syntaxTitle[data-state]');
+      assert.equal(await editor.inputValue('#phrase'), quotes.find(q => q[0] === id)[1]);
+      assert.equal(await editor.getAttribute('#syntaxTitle','data-state'),state);
+      assert.equal(await editor.isChecked('#experiments'),false);
+      await editor.close();
+    }
     await page.fill('#query','и ли лип ки');
     await page.waitForSelector('article#ability:visible');
     await checkFaces(page,'#ability .form');
     assert.equal(await page.locator('article:visible').count(), 1);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await open('Письмо/Проверка.html');
-    const readings = await page.evaluate(rows => {
+    const readGuide = rows => page.evaluate(inputs => {
       const field = document.getElementById('phrase');
-      return rows.map(([id,text]) => {
+      return inputs.map(([id,text]) => {
         field.value = text;
         field.dispatchEvent(new Event('input'));
         const title = document.getElementById('syntaxTitle');
-        return [id,text,title.dataset.state,title.textContent,document.getElementById('fatal').textContent];
+        return [id,text,title.dataset.state,title.textContent,document.getElementById('fatal').textContent,
+          document.querySelectorAll('#items .error').length,document.querySelectorAll('#syntax .roles button').length];
       });
-    }, quotes);
+    }, rows);
+    const readings = await readGuide(quotes);
     assert.equal(readings.length,138);
-    assert.deepEqual(readings.filter(r => r[4]),[]);
+    assert.deepEqual(readings.filter(r => r[4] || r[5]),[]);
+    const groups = new Set([19,20,57,58,59,80,89,90,91,96,97,98,99,102,103,104,105,108,115,116,131,132,133,134]);
+    readings.forEach(([id,text,status,, , ,buttons], i) => {
+      const expected = id.startsWith('experiment-') ? 'outside' : groups.has(i+1) ? 'group' : 'ok';
+      assert.equal(status, expected, text);
+      if (expected !== 'outside') assert.ok(buttons > 0, text);
+    });
     const contractions = readings.filter(r => r[0].startsWith('short-'));
     assert.equal(contractions.length,18);
-    assert.deepEqual(contractions.filter(r => r[2] !== 'ok'),[]);
-    assert.equal(readings.filter(r => r[2] === 'ok').length,90);
+    assert.equal(contractions.filter(r => r[2] === 'ok').length,14);
+    assert.equal(contractions.filter(r => r[2] === 'group').length,4);
+    assert.equal(readings.filter(r => r[2] === 'ok').length,110);
+    assert.equal(readings.filter(r => r[2] === 'group').length,24);
+    await page.check('#experiments');
+    const enabled = await readGuide(quotes);
+    assert.deepEqual(enabled.slice(0,134),readings.slice(0,134));
+    assert.deepEqual(enabled.slice(134).filter(r => r[2] !== 'trial' || r[4] || r[5] || !r[6]),[]);
+    await page.uncheck('#experiments');
+    assert.equal(await page.getAttribute('#syntaxTitle','data-state'),'outside');
     assert.ok(readings.some(([,s,status]) => s === 'а бис мон сули эм?' && status === 'ok'));
     await page.fill('#phrase', 'а ки эм?');
     assert.equal(await page.innerText('#syntaxTitle'), 'Вопрос');

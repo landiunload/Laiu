@@ -170,7 +170,7 @@ window.inputNumbers = (() => {
         const n = occurrences(words.slice(1, at));
         if (!n || i !== end) return;
         parts.push(['Число случаев · ' + n.digits, 1, at - 1], ...predicate);
-        notes.push('«-вэ» на последнем слове числа показывает, сколько раз произошло событие.');
+        notes.push('«-вэ» на последнем слове числа указывает, сколько раз совершается действие.');
         if (n.digits !== '0' && n.digits !== '1')
           notes.push('Можно несколько раз увидеть один и тот же предмет.');
       } else {
@@ -178,7 +178,7 @@ window.inputNumbers = (() => {
         // A bare нэ in object position belongs to the existing quantifier reader.
         if (!n || n.digits === '0') return;
         parts.push(...predicate, ['Число предметов · ' + n.digits, i, end - 1]);
-        notes.push('Число перед именем относится к предметам. Сколько раз их видели, не сказано.');
+        notes.push('Число перед именем относится к предметам. Число случаев действия здесь не указано.');
       }
       parts.push(['Объект', end, end]);
       return {kind:'statement', parts, notes:[...notes, ...name.notes]};

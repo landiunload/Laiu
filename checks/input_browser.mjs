@@ -33,6 +33,71 @@ try {
     const syntax = () => page.innerText('#syntax');
     assert.equal(await title(), 'Сообщение');
     assert.match(await syntax(), /Вопрос внутри мысли/);
+    for (const [phrase, label, selection, state] of [
+      ['И ри ов лик эн  у.', 'С кем сравниваем', 'эн  у', 'ok'],
+      ['куа тив эла куа там эла куа ти', 'Путь 3', 'куа ти', 'group'],
+      ['ир тэ и му ил куа тэр эт', 'Кому дают', 'куа тэр', 'group'],
+      ['ир тэ а пи ло тэр эт ки лу', 'Главное действие', 'ки лу', 'ok'],
+      ['и пи ло ка кити ти.', 'Число предметов', 'кити', 'ok'],
+      ['и китивэ пи ло ка ти.', 'Число случаев', 'китивэ', 'ok'],
+      ['им у та ло, у ли ки ло.', 'Открытое условие', 'им у та ло', 'ok'],
+      ['и мут а кэ ил', 'Кто побуждает', 'и', 'ok'],
+    ]) {
+      await input.fill(phrase);
+      assert.equal(await page.getAttribute('#syntaxTitle','data-state'), state, phrase);
+      await page.locator('#syntax button').filter({hasText:label}).click();
+      assert.equal(await read(), selection, phrase);
+      assert.equal(await input.inputValue(), phrase);
+      assert.ok(await fit());
+    }
+    await input.fill('и сэ пи');
+    assert.match(await syntax(), /Исполнитель не назван/);
+    for (const bad of ['па','па ти','нэ ирам','кити тивам']) {
+      await input.fill(bad);
+      assert.equal(await title(), 'Проверьте форму', bad);
+      await page.locator('#syntax .where').click();
+      assert.equal(await read(), bad.startsWith('па') ? 'па' : bad.split(' ')[1]);
+    }
+    await input.fill('кити па нэ');
+    assert.equal(await title(), 'Группа без контекста');
+    assert.match(await syntax(), /20000000/);
+    await input.fill('и пи лу кити ти');
+    assert.doesNotMatch(await syntax(), /видели/);
+    await input.fill('и нэвэ пи лу ти');
+    assert.match(await syntax(), /Число случаев · 0/);
+    assert.doesNotMatch(await syntax(), /произошло/);
+    for (const [phase,scope] of [['нэо','прекращение'],['тиа','начало']]) {
+      await input.fill('эли у ли ' + phase + ' ки лу');
+      assert.ok((await syntax()).includes('отрицает ' + scope));
+      assert.doesNotMatch(await syntax(), /отрицает само действие/);
+    }
+    await input.fill('ир тэ и му ил тэр эт');
+    assert.equal(await title(), 'За границей разбора');
+    const shared = 'и лэ мэу ааму на нэм ооу тэ а роки лу эт';
+    const full = 'лэлэ и мэу лэ ааму тэ а роки лу эт на и нэм лэ ооу тэ а роки лу эт';
+    await input.fill(shared);
+    assert.match(await syntax(), /Включите эксперименты/);
+    assert.equal(await page.isChecked('#experiments'), false);
+    await page.check('#experiments');
+    assert.match(await title(), /Эксперимент/);
+    assert.ok((await syntax()).includes(full));
+    await page.locator('#syntax button').filter({hasText:'Сила страха'}).click();
+    assert.equal(await read(), 'ооу');
+    await input.fill(full);
+    assert.ok((await syntax()).includes(shared));
+    await input.fill(full.replace('ооу тэ а роки', 'ооу тэ а ли роки'));
+    assert.match(await syntax(), /Содержание различается/);
+    assert.doesNotMatch(await syntax(), /Краткая запись/);
+    for (const [tail,label] of [['бу эт','Только получатель'],['эт бу','Только сообщение']]) {
+      await input.fill('о мит тэ а му лу ил куа и ' + tail);
+      assert.equal(await page.getAttribute('#syntaxTitle','data-state'),'trial');
+      assert.match(await syntax(), /не подтверждает передачу/);
+      await page.locator('#syntax button').filter({hasText:label}).click();
+      assert.equal(await read(),'бу');
+      assert.ok(await fit());
+    }
+    await page.uncheck('#experiments');
+    assert.doesNotMatch(await syntax(), /не подтверждает передачу/);
     await input.fill('И ли та ло тэ а ли роки лу эт эм?');
     assert.equal(await title(), 'Вопрос');
     assert.match(await syntax(), /Содержание мысли/);
@@ -394,8 +459,13 @@ try {
     // and original offsets must still work without changes to the stock files.
     await page.evaluate(() => {
       window.inputDialogue.prepare = () => () => { throw Error(); };
+      window.inputNumbers.prepare = () => () => { throw Error(); };
       document.getElementById('detach').click();
     });
+    await input.fill('и ри ов лик эн у');
+    assert.equal(await title(), 'Сообщение');
+    await input.fill('кити тэл ото');
+    assert.equal(await title(), 'За границей разбора');
     await input.fill('И ри сим.');
     assert.ok(await page.isHidden('#dialogue'));
     assert.equal(await title(), 'Сообщение');

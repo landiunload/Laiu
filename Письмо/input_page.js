@@ -6,6 +6,7 @@
   const trials = window.inputTrials;
   const phrase = $('phrase');
   let check, syntax, dialogue, compact, backup, fileRequest = 0;
+  let readers = [];
   const node = (tag, text, cls = '') => {
     const n = document.createElement(tag);
     n.textContent = text;
@@ -53,7 +54,7 @@
       const {kind,family,index,full} = expanded;
       const labels = {statement:'Сообщение',question:'Вопрос',request:'Побуждение',group:'Именная группа'};
       title.textContent = labels[kind] + ' · краткая запись';
-      title.dataset.state = 'ok';
+      title.dataset.state = kind === 'group' ? 'group' : 'ok';
       const row = node('div', '', 'roles');
       part(row, {inside:'Кто внутри', degree:'Степень', phase:'Действие', goal:'Цель'}[family], tokens[index]);
       const ending = ['.','?'].includes(tokens.at(-1).raw) ? tokens.at(-1).raw : '';
@@ -167,6 +168,7 @@
       title.dataset.state = result.status;
       function switchMode(label, enabled) {
         const button = node('button', label, 'where');
+        button.dataset.context = enabled ? 'single' : 'explicit';
         button.onclick = () => {
           box.replaceChildren();
           showSyntax(tokens, enabled);
@@ -174,6 +176,7 @@
         box.append(button);
       }
       if (result.fragment) {
+        title.dataset.state = 'group';
         title.textContent = 'Группа без контекста';
         const row = node('div', '', 'roles');
         const label = {person:'Местоимение', location:'Наречие места', moment:'Наречие времени',
@@ -268,6 +271,57 @@
       box.replaceChildren();
     }
   }
+  function roleRow(tokens, parts) {
+    const row = node('div', '', 'roles');
+    for (const [label,i,j] of parts) {
+      const {start} = tokens[i], {end} = tokens[j];
+      const button = node('button', '');
+      button.append(node('small', label), phrase.value.slice(start,end));
+      button.onclick = () => reveal(start,end);
+      row.append(button);
+    }
+    return row;
+  }
+  function showExtra(tokens) {
+    const title = $('syntaxTitle'), box = $('syntax');
+    if (!['outside','group'].includes(title.dataset.state) || !tokens.length) return;
+    const matches = [];
+    for (const {read, trial} of readers) {
+      try {
+        const found = read(tokens);
+        if (found) matches.push({...found,trial});
+      } catch {
+        // An optional reader must not interrupt typing or hide the dictionary.
+      }
+    }
+    if (!matches.length) return;
+    if (matches.length > 1) {
+      box.append(node('p', 'Есть несколько разборов. Уточните фразу или добавьте контекст.'));
+      return;
+    }
+    const {parts,notes,kind,trial} = matches[0];
+    if (trial && !$('experiments').checked) {
+      box.append(node('p', 'Для этой записи есть пробное правило. Включите эксперименты справочника.'));
+      return;
+    }
+    const group = kind === 'group';
+    const existing = group && title.dataset.state === 'group';
+    const row = roleRow(tokens, parts);
+    if (!existing) {
+      const choice = box.querySelector('[data-context="single"]');
+      box.replaceChildren(row);
+      if (group && choice) box.append(choice);
+    } else {
+      // The first reader already identifies the fragment and its missing context.
+      const old = box.querySelector('.roles');
+      if (old) old.replaceWith(row);
+      else box.prepend(row);
+    }
+    title.dataset.state = trial ? 'trial' : group ? 'group' : 'ok';
+    title.textContent = trial ? 'Эксперимент · сообщение' : group ? 'Группа без контекста' : 'Сообщение';
+    for (const note of notes) box.append(node('p',note));
+    if (group && !existing) box.append(node('p','Чтобы понять роль этой группы в разговоре, нужен контекст.'));
+  }
   function render() {
     const text = phrase.value;
     $('items').replaceChildren();
@@ -318,6 +372,7 @@
       : 'Слов из Атласа ' + known + (grammar ? ' · По правилу ' + grammar : '') +
         ' · Проб ' + samples + ' · Отказов ' + errors + ' · Долей ' + beats;
     showSyntax(tokens, false, expanded);
+    if (!expanded) showExtra(tokens);
     if (!expanded && compact) {
       let options;
       try { options = compact.suggestions(tokens); }
@@ -325,9 +380,18 @@
       if (!options.length) return;
       const title = $('syntaxTitle'), box = $('syntax');
       if (title.dataset.state !== 'ok') {
+        const {kind,family} = options[0];
         box.replaceChildren();
-        title.textContent = options[0].kind === 'group' ? 'Именная группа' : 'Полная запись';
-        title.dataset.state = 'ok';
+        title.textContent = kind === 'group' ? 'Именная группа' : 'Полная запись';
+        title.dataset.state = kind === 'group' ? 'group' : 'ok';
+        if (family === 'inside')
+          box.append(roleRow(tokens, [['Кто или что внутри',0,0],['Где',1,2]]));
+        if (family === 'degree')
+          box.append(roleRow(tokens, kind === 'group'
+            ? [['Степень',0,0],['Признак',1,1],['Имя',2,2]]
+            : [['Кто или что',0,0],['Связка',1,1],['Степень',2,2],['Признак',3,3]]));
+        if (kind === 'group')
+          box.append(node('p', 'Для роли этой группы в разговоре нужен контекст.'));
       }
       const last = tokens.at(-1).raw;
       const ending = ['.', '?'].includes(last) ? last : '';
@@ -357,6 +421,15 @@
     catch { dialogue = undefined; }
     $('dialogueMode').hidden = !dialogue;
     if (!dialogue) $('dialogue').checked = false;
+    readers = [];
+    for (const name of ['Numbers','Relations','Roles','Links','Restrict','Feelings']) {
+      try {
+        const read = window['input' + name]?.prepare(stock);
+        if (read) readers.push({read, trial:name === 'Restrict' || name === 'Feelings'});
+      } catch { /* Other independent constructions are still available. */ }
+    }
+    $('experimentMode').hidden = !readers.some(r => r.trial);
+    if ($('experimentMode').hidden) $('experiments').checked = false;
     $('count').textContent = Object.keys(stock).length + ' форм Атласа';
     $('detach').hidden = !pud;
     render();
@@ -441,6 +514,7 @@
   };
   $('speech').onchange = render;
   $('dialogue').onchange = render;
+  $('experiments').onchange = render;
   $('font').onchange = font;
   phrase.oninput = () => {
     backup = undefined;
@@ -448,6 +522,15 @@
     render();
   };
   if (!trials) $('loadState').textContent = 'Проверка проб недоступна. Подключён только Атлас.';
+  // Only prefill an untouched editor on opening a link. Never react to
+  // hash changes while editing or enable experimental rules from a URL.
+  if (phrase.value === phrase.defaultValue && location.hash.startsWith('#example=') && location.hash.length <= 2048) {
+    try {
+      const text = decodeURIComponent(location.hash.slice('#example='.length));
+      if (text.trim() && text.length <= 256 && [...text].every(c => (api.alphabet + ' ,.?!').includes(c)))
+        phrase.value = text;
+    } catch { /* An incomplete link leaves the default example in place. */ }
+  }
   configure();
   font();
 })();

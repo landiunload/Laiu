@@ -59,7 +59,8 @@ input[type=checkbox]{accent-color:var(--teal);width:18px;height:18px;vertical-al
 #syntaxPanel{border-bottom:1px solid var(--line);margin-bottom:18px;padding-bottom:16px;overflow-wrap:anywhere}
 #syntaxTitle{font-weight:600;color:var(--teal);margin:8px 0 0}
 #syntaxTitle[data-state=check]{color:#923d1a}
-#syntaxTitle[data-state=outside]{color:#775012}
+#syntaxTitle:is([data-state=outside],[data-state=trial]){color:#775012}
+#syntaxPanel label:not([hidden]){display:block;font-size:.92rem;margin:6px 0}
 #syntax p{font-size:.91rem;margin:5px 0}
 #syntax .roles{display:flex;flex-wrap:wrap;gap:6px;margin:9px 0}
 #syntax button{max-width:100%;background:#edf3eb;border-color:transparent;padding:5px 9px;color:#0b554a;font-size:1.04rem;overflow-wrap:anywhere}
@@ -92,6 +93,12 @@ input[type=checkbox]{accent-color:var(--teal);width:18px;height:18px;vertical-al
 <script defer src="input_short.js"></script>
 <script defer src="input_syntax.js"></script>
 <script defer src="input_dialogue.js"></script>
+<script defer src="input_numbers.js"></script>
+<script defer src="input_relations.js"></script>
+<script defer src="input_roles.js"></script>
+<script defer src="input_links.js"></script>
+<script defer src="input_restrict.js"></script>
+<script defer src="input_feelings.js"></script>
 <script defer src="input_page.js"></script>
 </head>
 <body>
@@ -127,6 +134,14 @@ input[type=checkbox]{accent-color:var(--teal);width:18px;height:18px;vertical-al
 <option>во ри ти. пи во эм?</option>
 <option>и тал вэл а эм?</option>
 <option>и мит мэра куа а лэм ну эм?</option>
+<optgroup label="Из справочника">
+<option>ир тэ а пи ло тэр эт ки лу</option>
+<option>и пи ло ка кити ти.</option>
+<option>и китивэ пи ло ка ти.</option>
+<option>мэн о, эли у ки лу.</option>
+<option>и сэ пи рэн у</option>
+<option>куа тив эла куа там</option>
+</optgroup>
 </select></div>
 <textarea id="phrase" rows="3" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" placeholder="Например, и та тэ а ки эт эм?">ии та тэ а ки эм.</textarea>
 <div role="group" id="keys" aria-label="Буквы Laiu и пробел"></div>
@@ -164,6 +179,7 @@ input[type=checkbox]{accent-color:var(--teal);width:18px;height:18px;vertical-al
 <div id="syntaxPanel">
 <div class="row"><h2>По фразе</h2><small>Пробный разбор</small></div>
 <label id="dialogueMode" hidden><input type="checkbox" id="dialogue" autocomplete="off"> Подключить экспериментальные разборы диалогов</label>
+<label id="experimentMode" hidden><input type="checkbox" id="experiments" autocomplete="off"> Показать эксперименты справочника</label>
 <p id="syntaxTitle" role="status"></p>
 <div id="syntax"></div>
 <small>Нажмите на роль, чтобы выделить слова. Подсказка об адресате действует до следующей правки или смены режима.</small>

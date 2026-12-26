@@ -24,6 +24,7 @@ import trial_lexicon
 STATIC = {
     "Атлас": "index.html atlas.css network.css app.js data.js graph.js layout.js network.js render.js",
     "Письмо": ("Проверка.html input_trials.js short_seams.js input_check.js input_short.js input_syntax.js input_dialogue.js "
+               "input_roles.js input_numbers.js input_links.js input_relations.js input_restrict.js input_feelings.js "
                "input_page.js Имена.html Имена.js Расширение.js Laiu.ttf LaiuHand.ttf Чтение.html reading_trial.js "
                "LaiuCompact.ttf LaiuExtended.ttf Мысль.html expr-gallery.js expr-reader.js expr-board.js "
                + " ".join(map(lettering.filename, lettering.FACES))),
@@ -295,7 +296,7 @@ def build():
     if data.keys() != {"keys", "scenes", "words"}:
         raise ValueError("Изменился формат тетради")
     files["Тетрадь.html"] = study.render(content, data).encode()
-    files["Справочник.html"] = grammar_reference.render().encode()
+    files["Справочник.html"] = grammar_reference.render(kit=True).encode()
     files["Словарь.html"] = dictionary().encode()
     files["index.html"] = home(content.count("<article "), len(data["keys"]),
                                len(data["scenes"]), count).encode()

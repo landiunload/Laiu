@@ -1,0 +1,113 @@
+// Открыть локальную статическую страницу без сервера и доступа к сети.
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+import {pathToFileURL} from 'node:url';
+
+const {chromium} = createRequire(import.meta.url)(process.env.PLAYWRIGHT_CORE || 'playwright-core');
+if (!process.argv[2]) throw Error('Укажите путь к справочнику HTML');
+const file = pathToFileURL(process.argv[2]).href;
+const browser = await chromium.launch({channel:'chrome', headless:true, args:['--mute-audio']});
+try {
+  for (const width of [1180, 360]) {
+    const page = await browser.newPage({offline:true, viewport:{width, height:820}});
+    const errors = [];
+    page.setDefaultTimeout(4000);
+    page.on('pageerror', err => errors.push(err.message));
+    page.on('request', req => {
+      if (req.url().split('#')[0] !== file) errors.push(req.url());
+    });
+    await page.goto(file);
+    const query = page.locator('#query');
+    const visible = () => page.locator('article:visible').evaluateAll(nodes => nodes.map(n => n.id));
+    const fits = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+    const target = async id => {
+      await page.waitForURL(file + '#' + id);
+      await page.waitForFunction(id => {
+        const rect = document.getElementById(id).getBoundingClientRect();
+        return rect.top >= document.getElementById('tools').getBoundingClientRect().bottom - 2
+          && rect.top < innerHeight;
+      }, id);
+    };
+    assert.equal((await visible()).length, 40);
+    assert.equal(await page.locator('#empty').isVisible(), false);
+    assert.equal(await page.locator('.form').count(), 120);
+    assert.ok(await fits());
+    await query.fill('И   ли лип КИ.');
+    assert.deepEqual(await visible(), ['ability']);
+    await query.press('Enter');
+    await target('ability');
+    await page.check('#words-ability');
+    assert.deepEqual(await page.locator('#ability dl').first().locator('dt').allTextContents(),
+      ['и', 'ли', 'лип', 'ки']);
+    assert.equal(await page.locator('#ability dl:visible').count(), 2);
+    await page.click('#ability summary');
+    assert.match(await page.innerText('#ability details'), /Вторую/);
+    await page.click('#ability .source');
+    await target('src-ability');
+    await page.click('#src-ability a');
+    await target('ability');
+    await query.fill('отрицание');
+    assert((await visible()).includes('quantity'));
+    await query.fill('эм эт');
+    assert((await visible()).includes('nested'));
+    await query.fill('тэ … эт');
+    assert((await visible()).includes('fear'));
+    await query.fill('самый тихий морской прибой');
+    assert.deepEqual(await visible(), []);
+    assert(await page.locator('#empty').isVisible());
+    await page.click('#reset');
+    assert.equal((await visible()).length, 40);
+    await page.selectOption('#mode','rule');
+    assert.equal((await visible()).length, 38);
+    await page.selectOption('#mode','trial');
+    assert.deepEqual(await visible(), ['experiment-only','experiment-feelings']);
+    if (width < 850) await page.click('#toc summary');
+    await page.click('nav a[href="#experiment-feelings"]');
+    await target('experiment-feelings');
+    await page.check('#words-experiment-feelings');
+    assert.ok(await fits());
+    await page.click('#experiment-feelings .up');
+    await page.waitForSelector('#toc nav:visible');
+    await page.selectOption('#mode','all');
+    // Check every quote and every single word. Long vowels must remain distinct.
+    const failures = await page.evaluate(() => {
+      const bad = [];
+      const field = document.getElementById('query');
+      const rows = [...document.querySelectorAll('article')].map(a => ({
+        a, forms:[...a.querySelectorAll('.form')].map(el => el.textContent),
+        words:[...a.querySelectorAll('dt')].map(el => el.textContent)
+      }));
+      const find = value => {
+        field.value = value;
+        field.dispatchEvent(new Event('input'));
+      };
+      for (const {a,forms} of rows) {
+        for (const form of forms) {
+          find(form);
+          if (a.hidden) bad.push(form);
+        }
+      }
+      for (const word of new Set(rows.flatMap(r => r.words))) {
+        find(word);
+        for (const {a,words} of rows) if (a.hidden === words.includes(word)) bad.push([word,a.id]);
+      }
+      find('');
+      return bad;
+    });
+    assert.deepEqual(failures, []);
+    assert.deepEqual(errors, []);
+    console.log(width, 'px · поиск, фильтры, цитаты, переходы и ответы проверены');
+    await page.close();
+  }
+  const staticPage = await browser.newPage({offline:true, javaScriptEnabled:false, viewport:{width:360,height:740}});
+  await staticPage.goto(file);
+  assert.equal(await staticPage.locator('#tools').isVisible(), false);
+  assert.equal(await staticPage.locator('article:visible').count(), 40);
+  await staticPage.check('#words-nested');
+  assert.equal(await staticPage.locator('#nested .words:visible').count(), 2);
+  await staticPage.click('#nested summary');
+  assert(await staticPage.locator('#nested details p').isVisible());
+  console.log('Без JavaScript · статьи, разбор и самопроверка доступны');
+} finally {
+  await browser.close();
+}

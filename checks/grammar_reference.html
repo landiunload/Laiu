@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Справочник Laiu</title>
+<style>
+:root{--ink:#163f3a;--muted:#49605b;--green:#155444;--rust:#8a3715;--line:#cbd6cc;--mint:#e7f2eb;
+  --paper:#fffaf0;--cream:#fffefa;--bar:5.1rem;scroll-padding-top:var(--bar)}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0 auto;background:var(--paper);color:var(--ink);font:1.04rem/1.53 system-ui,sans-serif;
+  max-width:76rem;padding:0 2.5rem 4rem;overflow-wrap:anywhere}
+h1,h2,h3,p{margin:0}
+a{color:var(--green);text-underline-offset:.2em}
+a:hover{text-decoration-thickness:2px}
+button,input,select{font:inherit;color:inherit}
+button,summary,select,label,input[type=checkbox]{cursor:pointer}
+button{background:transparent;border:none}
+:focus-visible{outline:3px solid #b65828;outline-offset:3px}
+:focus:not(:focus-visible){outline:none}
+.skip{position:absolute;top:-8rem}
+.skip:focus{top:0;background:white;z-index:5}
+.mast{display:flex;align-items:center;gap:1.3rem;padding:1.8rem 0 1.15rem}
+.mast .brand{font:bold italic 3.5rem/.95 Georgia,serif;color:var(--green);letter-spacing:-.065em;white-space:nowrap;
+  padding-right:1.5rem;border-right:1px solid #96a99f}
+h1{font:normal clamp(1.7rem,3vw,2.4rem)/1.08 Georgia,serif}
+.mast p{font-size:.92rem;color:var(--muted);margin-top:.25rem}
+.mast>a{margin-left:auto;font-size:.95rem}
+#tools{display:grid;grid-template-columns:1fr auto auto;gap:1rem;align-items:center;
+  padding:.65rem 0;background:var(--paper);border-block:1px solid var(--line);position:sticky;top:0;z-index:3}
+.search{display:flex;align-items:center;gap:.45rem;padding:0 .45rem 0 .95rem;border-radius:.72rem;
+  background:var(--cream);border:1px solid #779588}
+.search:focus-within{box-shadow:0 0 0 2px var(--green)}
+.search svg{width:1.25rem;height:1.25rem;flex:none}
+#query{outline:none;border:none;background:transparent;min-width:0;width:100%;padding:.69rem .25rem}
+#query::placeholder{color:#5a726c;opacity:1}
+#query::-webkit-search-cancel-button{display:none}
+#clear{font-size:1.4rem;line-height:1;height:2.4rem;min-width:2.4rem;border-radius:.4rem}
+#clear:hover{background:var(--mint)}
+#mode{background:var(--paper);padding:.6rem .5rem;border:1px solid var(--line);border-radius:.65rem}
+#count{min-width:5.4rem;font-variant-numeric:tabular-nums;font-size:.91rem;text-align:right}
+.layout{display:grid;grid-template-columns: minmax(13rem,18rem) minmax(0,1fr);gap:clamp(1.7rem,4vw,4rem);align-items:start}
+#toc{position:sticky;top:var(--bar);max-height:calc(100vh - var(--bar) - 1rem);overflow:auto;
+  padding:.65rem .7rem .75rem .2rem;scrollbar-width:thin}
+#toc summary{font-weight:680;padding:.4rem 0}
+#toc h3,article header,.check summary span{font-size:.77rem;letter-spacing:.07em;
+  text-transform:uppercase;font-weight:700;color:var(--rust)}
+#toc h3{margin:1rem 0 .45rem .3rem}
+#toc a{display:flex;align-items:baseline;gap:.75rem;text-decoration:none;line-height:1.33;
+  font-size:.96rem;padding:.54rem .4rem;border-radius:.45rem}
+#toc a span{font:normal .85rem Georgia,serif;color:var(--muted);white-space:nowrap}
+#toc a:hover,#toc a[aria-current]{background:#dfede4}
+#toc a[aria-current]{font-weight:650}
+article{padding:1.85rem 0 2.35rem}
+article+article{border-top:1px solid #aebfb4}
+article header{display:flex;justify-content:space-between;align-items:center;gap:.4rem;flex-wrap:wrap}
+.status{background:#ffdfbd;color:#6d3512;font:600 .85rem/1.25 system-ui,sans-serif;text-transform:none;
+  letter-spacing:0;border-radius:.35rem;padding:.24rem .55rem}
+h2{font:normal clamp(1.8rem,3.35vw,2.55rem)/1.13 Georgia,serif;margin:.45rem 0 .85rem}
+article p{max-width:70ch}
+.examples{background:var(--cream);border:1px solid var(--line);border-radius:1rem;
+  margin:1.15rem 0 .9rem;overflow:hidden;padding:.6rem 1.15rem .15rem}
+.toggle{accent-color:var(--green);vertical-align:-.1em;width:1em;height:1em;margin:0 .4rem 0 0}
+.examples label{font-size:.9rem;display:inline-block;padding:.25rem 0 .55rem;color:var(--muted)}
+.example{border-top:1px solid var(--line);padding:.98rem 0}
+.reading{display:grid;grid-template-columns:1fr 1fr;gap:1.25rem;align-items:baseline}
+.form{font:normal 1.65rem/1.21 Georgia,serif;letter-spacing:.012em}
+mark{font-weight:bold;background:none;color:var(--rust)}
+.translation{color:#2e4943}
+.words{display:none;flex-wrap:wrap;gap:.55rem .95rem;margin:.75rem 0 .15rem}
+.toggle:checked~.example .words{display:flex}
+.words div{border-top:2px solid #b6d6c6;max-width:14rem;padding-top:.12rem}
+dt{font-weight:650;color:var(--green)}
+dd{margin:0;font-size:.88rem;color:#425650}
+.check{border-radius:.8rem;background:var(--mint)}
+.check summary,.check p{padding:.85rem 1.15rem}
+.check summary{list-style:none;position:relative;padding-right:3rem}
+.check summary::-webkit-details-marker{display:none}
+.check summary span{display:block;color:var(--green);margin-bottom:.22rem}
+.check summary:after{content:"+";font:1.7rem/1 Georgia,serif;position:absolute;right:1.1rem;top:calc(50% - .5em)}
+.check[open] summary:after{content:"−"}
+.check p{padding-top:.1rem;color:#254d43}
+article footer{display:flex;flex-wrap:wrap;gap:.5rem 1rem;justify-content:space-between;margin-top:1rem;font-size:.88rem}
+article footer a{color:var(--muted)}
+#empty{margin-top:2rem}
+#reset{margin-top:1rem;background:var(--green);color:white;padding:.65rem 1.1rem;border-radius:.6rem}
+#sources{padding-top:1.5rem}
+.original{border-top:1px solid var(--line);margin-top:1.3rem;padding:1.25rem 0}
+.original h3{font-size:1.08rem}
+.original ul{list-style:none;padding:0}
+.original li{margin:.65rem 0}
+.original span{display:block;color:var(--muted);font-size:.89rem}
+.original q{font:1.25rem/1.4 Georgia,serif}
+.original:target h3,article:target header{color:var(--rust)}
+@media(max-width:850px){
+  body{padding:0 1.2rem 3rem}
+  .layout{display:block}
+  #toc{position:static;max-height:none;padding:.75rem 0 .45rem;border-bottom:1px solid var(--line)}
+  #toc a{padding:.66rem .35rem}
+  .mast>a{display:none}
+  #tools{gap:.65rem}
+}
+@media(max-width:650px){
+  :root{--bar:7.8rem}
+  body{font-size:1rem;padding-inline:.93rem}
+  .mast{padding-block:1.15rem;gap:.85rem}
+  .mast .brand{font-size:2.4rem;padding-right:.95rem}
+  h1{font-size:1.5rem}
+  .mast p{font-size:.83rem}
+  #tools{grid-template-columns:1fr auto;gap:.3rem}
+  .search{grid-column:1/-1}
+  #mode{max-width:100%;justify-self:start;border:none;padding:.3rem .1rem}
+  .reading{display:block}
+  .form,.translation{display:block}
+  .form{font-size:1.49rem}
+  .translation{margin-top:.3rem}
+  .examples{padding-inline:.85rem}
+  article{padding-top:1.3rem}
+}
+@media print{
+  :root{--bar:0}
+  body{font-size:10pt;background:white;max-width:none;padding:0}
+  .layout{display:block}
+  #tools,#toc,.up,.toggle,.examples label,.mast>a{display:none}
+  article,.example,.original{break-inside:avoid}
+  article{padding:1rem 0}
+  .form{font-size:14pt}
+  h2{font-size:18pt}
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#results">Перейти к правилам</a>
+<header class="mast">
+  <span class="brand">Laiu</span>
+  <div><h1>Грамматический справочник</h1><p>После девяти уроков · @@TOTAL@@ тем · @@EXAMPLES@@ примеров</p></div>
+  <a href="#sources">Источники</a>
+</header>
+<div id="tools" role="search" hidden>
+  <div class="search">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+      <circle cx="10" cy="10" r="7"/><path d="M15 15 L22 22"/>
+    </svg>
+    <input id="query" type="search" aria-label="Найти правило, слово или фразу" placeholder="Правило, слово или фраза" autocomplete="off" maxlength="160" spellcheck="false">
+    <button id="clear" type="button" aria-label="Очистить поиск" hidden>×</button>
+  </div>
+  <select id="mode" aria-label="Какие темы показать">
+    <option value="all">Все темы</option>
+    <option value="rule">Только правила</option>
+    <option value="trial">Эксперименты</option>
+  </select>
+  <output id="count" aria-live="polite"></output>
+</div>
+<noscript>Поиск доступен через Ctrl+F. Выбери тему в оглавлении. Для разбора отметь «Разбор по словам».</noscript>
+<div class="layout">
+<details id="toc" open>
+  <summary>Оглавление</summary>
+  <nav aria-label="Темы справочника">@@CONTENTS@@</nav>
+</details>
+<main id="results" tabindex="-1">
+  <section id="empty" hidden><h2>Совпадений нет</h2>
+    <p>Проверь долготу гласных или попробуй более короткую фразу.</p>
+    <button id="reset" type="button">Показать все темы</button>
+  </section>
+  @@ARTICLES@@
+  <section id="sources"><h2>Источники примеров</h2>
+    <p>Ниже приведены фрагменты заметок Laiu. Для каждой цитаты указаны раздел и строка исходного файла.
+    Разбор по словам взят из Атласа. Дословное значение слова может отличаться от перевода всей фразы.
+    Эксперименты оставлены для обсуждения. Понимание этих примеров слушателями ещё предстоит проверить.</p>
+    @@QUOTES@@
+  </section>
+</main>
+</div>
+<script>
+'use strict';
+const byId = id => document.getElementById(id);
+const query = byId('query'), mode = byId('mode'), toc = byId('toc');
+const normalize = text => text.toLowerCase().replace(/ё/g,'е').replace(/[^\p{L}\d]+/gu,' ').trim();
+const compact = matchMedia('(max-width:850px)');
+const vocabulary = new Set();
+const index = Array.from(document.querySelectorAll('article'), article => {
+  const forms = Array.from(article.querySelectorAll('.form'), el => normalize(el.textContent));
+  for (const form of forms) for (const word of form.split(' ')) vocabulary.add(word);
+  const excerpt = byId('src-' + article.id);
+  const link = document.querySelector('nav a[href="#' + article.id + '"]');
+  const fields = Array.from(article.querySelectorAll(
+    'h2,header,p,summary,.translation,dd,.source'), el => el.textContent);
+  const text = normalize([...fields,article.dataset.tags,
+    ...Array.from(excerpt.querySelectorAll('li span'), el => el.textContent)].join(' '));
+  return {article, excerpt, link, forms, text};
+});
+function fitMenu() {
+  toc.open = !compact.matches;
+}
+function highlight() {
+  const id = location.hash.slice(1);
+  if (id === 'toc') toc.open = true;
+  for (const {article,excerpt,link} of index) {
+    if (article.id === id || excerpt.id === id) {
+      link.setAttribute('aria-current','location');
+      if (compact.matches) toc.open = false;
+    } else link.removeAttribute('aria-current');
+  }
+}
+function filter() {
+  const phrase = normalize(query.value);
+  const terms = phrase.split(' ');
+  const laiu = terms.every(term => vocabulary.has(term));
+  let hits = 0;
+  for (const {article,excerpt,link,forms,text} of index) {
+    const exact = forms.some(form => (' ' + form + ' ').includes(' ' + phrase + ' '));
+    const match = !phrase || exact ||
+      (phrase === 'тэ эт' && forms.some(form => /(?:^| )тэ .+ эт(?: |$)/.test(form))) ||
+      (!laiu && terms.every(term => (' ' + text).includes(' ' + term)));
+    const show = match && (mode.value === 'all' || mode.value === article.dataset.status);
+    article.hidden = excerpt.hidden = link.hidden = !show;
+    if (show) hits++;
+  }
+  for (const group of toc.querySelectorAll('section')) group.hidden = !group.querySelector('a:not([hidden])');
+  byId('count').textContent = hits + ' из ' + index.length;
+  byId('clear').hidden = !query.value;
+  byId('empty').hidden = hits > 0;
+  toc.hidden = !hits;
+  byId('sources').hidden = !hits;
+}
+function refresh() {
+  if (location.hash) history.replaceState(null,'',location.href.split('#')[0]);
+  fitMenu();
+  highlight();
+  filter();
+  toc.scrollTop = 0;
+  window.scrollTo(0,0);
+}
+function clearSearch() {
+  query.value = '';
+  refresh();
+  query.focus();
+}
+byId('clear').addEventListener('click',clearSearch);
+byId('reset').addEventListener('click',() => {mode.value = 'all'; clearSearch()});
+query.addEventListener('input',refresh);
+query.addEventListener('keydown',e => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    const first = toc.querySelector('a:not([hidden])');
+    if (first) first.click();
+  }
+});
+mode.addEventListener('change',refresh);
+document.addEventListener('keydown',e => {
+  if (e.key === '/' && !e.ctrlKey && !e.altKey && !e.metaKey && e.target !== query) {
+    e.preventDefault();
+    query.select();
+  }
+});
+toc.addEventListener('click',e => {
+  if (compact.matches && e.target.closest('a')) toc.open = false;
+});
+function navigate() {
+  const target = byId(location.hash.slice(1));
+  if (target && target.closest('[hidden]')) {
+    mode.value = 'all';
+    query.value = '';
+    filter();
+  }
+  highlight();
+  if (target) target.scrollIntoView({block:'start'});
+}
+window.addEventListener('hashchange',navigate);
+compact.addEventListener('change',fitMenu);
+byId('tools').hidden = false;
+fitMenu();
+filter();
+navigate();
+</script>
+</body>
+</html>

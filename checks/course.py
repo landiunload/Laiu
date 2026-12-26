@@ -10,6 +10,15 @@ from sense_frequency import inventory
 
 ROOT = Path(__file__).resolve().parents[1]
 BOOK = ROOT / "Учебник Laiu.md"
+# Indexed in their own section. These are parts of complete constructions,
+# never extra dictionary roots. ShortReading verifies the surrounding phrase.
+SHORT = {
+    "нонки": "перестать идти · нэо ки",
+    "рунки": "пойти снова · ролу ки",
+    "мав": "очень · после признака",
+    "ирман": "люди в … · ирам ин",
+    "сул": "свой · только в конце сообщения с личным подлежащим и ясными границами",
+}
 FORM = re.compile(r"[аэиоупбтквсмнрл]+(?: [аэиоупбтквсмнрл]+)*[.?]?")
 LABEL = re.compile(r"\*\*([1-9][0-9]*[а-я])\.\*\* (.+)")
 VALUE = r"(?:`([^`]+)`|([0-9]{1,7}))"
@@ -53,7 +62,7 @@ def read_course(text):
             if not FORM.fullmatch(form):
                 raise ValueError(f"{n}: неверная запись {form}")
             tokens = form.rstrip(".?").split()
-            missing = set(tokens) - stock.keys()
+            missing = set(tokens) - stock.keys() - (SHORT.keys() if len(tokens) > 1 else set())
             if missing:
                 raise ValueError(f"{n}: вне словаря {sorted(missing)}")
             words.update(tokens)
@@ -89,7 +98,8 @@ open Laiu
 abbrev Words := List String
 
 def written (s : String) : Bool :=
-  Morphology.reservedForms.contains s &&
+  (Morphology.reservedForms.contains s || (PhaseJoin.table.lookup s).isSome ||
+    (PluralInside.inventory.lookup s).isSome || s == "сул" || (s == "мав" && HighDegree.eligible)) &&
   ((Script.encode s).bind Script.decode == some s)
 
 def counted (ws : Words) : Option (NumberWords.Quantity × Morphology.NounPhrase) := do
@@ -126,11 +136,23 @@ def sentenceOK (q : Bool) (ws : Words) : Bool :=
 def tokens (s : String) : Words :=
   (if s.endsWith "." || s.endsWith "?" then (s.dropEnd 1).toString else s).splitOn " "
 
+def matchesEnding (s : String) (reading : ShortReading.Reading) : Bool :=
+  match reading.kind with
+  | .group => !s.endsWith "." && !s.endsWith "?"
+  | .statement | .request => s.endsWith "."
+  | .question => s.endsWith "?"
+
 def exampleOK (s : String) : Bool :=
   let ws := tokens s
   (Phonology.unwantedResemblance ws).isNone &&
-    (if s.endsWith "." || s.endsWith "?" then sentenceOK (s.endsWith "?") ws
-     else ws.length == 1 || groupOK ws)
+    (if ws.contains "сул" then
+       s.endsWith "." && (BoundOwner.read ws).any (fun c => BoundOwner.personal c.actor)
+     else
+       (if s.endsWith "." || s.endsWith "?" then sentenceOK (s.endsWith "?") ws
+        else (ws.length == 1 && Morphology.reservedForms.contains s) || groupOK ws) ||
+       (ShortReading.read ws).any (matchesEnding s) ||
+       (s.endsWith "." && ((DesireContrast.parse ws).isSome ||
+         (OwnedAction.parse ws).any (·.render == ws))))
 
 def say (ws : Words) := String.intercalate " " ws
 def state (ws : Words) := say ws ++ "."
@@ -138,6 +160,14 @@ def state (ws : Words) := say ws ++ "."
 def solve (task s : String) : Option String := do
   let ws := tokens s
   match task with
+  | "Восстанови полную запись" =>
+    let reading ← ShortReading.read ws
+    guard (matchesEnding s reading && reading.full != ws)
+    let ending := match reading.kind with
+      | .group => ""
+      | .question => "?"
+      | _ => "."
+    return say reading.full ++ ending
   | "Сосчитай доли" => return toString (ws.map Phonology.vowelBeats).sum
   | "Сосчитай дуги" | "Сосчитай знаки без пробелов и точки в основном начертании" =>
     let signs := (← ws.mapM Script.encode).flatten.length

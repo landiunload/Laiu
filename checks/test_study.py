@@ -48,7 +48,7 @@ class Workbook(unittest.TestCase):
         self.assertEqual(html.forms, [q.label for q in self.book.exercises])
         self.assertTrue(set(html.labels) <= set(html.inputs))
         self.assertTrue(all("a" + k in html.labels for k in html.forms))
-        self.assertEqual((self.page.count("<article "), html.tables, len(html.forms)), (9, 6, 28))
+        self.assertEqual((self.page.count("<article "), html.tables, len(html.forms)), (9, 7, 32))
         for q in self.book.exercises:
             key, comment = self.data["keys"][q.label]
             self.assertEqual(key, q.answer)
@@ -71,7 +71,10 @@ class Workbook(unittest.TestCase):
         self.assertEqual(scenes[59][1][0], "и нэм ло. лэлэ и ли нэм.")
         self.assertFalse(scenes[12][1][3])
         self.assertIn("Воду взял А", scenes[74][1][3])
-        self.assertEqual(set(self.data["words"]), study.course.inventory().keys() | study.practice.TRIALS.keys())
+        self.assertEqual(set(self.data["words"]), study.course.inventory().keys() | study.practice.TRIALS.keys()
+                         | {"нонки", "рунки", "ирман", "мав", "сул"})
+        for w in study.course.SHORT:
+            self.assertEqual(self.data["words"][w][1], "Краткая запись")
         for w in study.practice.TRIALS:
             self.assertEqual(self.data["words"][w][1], "Проба")
 

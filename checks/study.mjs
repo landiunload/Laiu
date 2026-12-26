@@ -37,7 +37,7 @@ try {
     }
     await page.click('#q2а .key');
     assert.match(await page.innerText('#q2а output'), /аа ки эм\?/);
-    assert.match(await page.innerText('#score'), /0 из 28/);
+    assert.match(await page.innerText('#score'), /0 из 32/);
     for (const [key,[answer]] of Object.entries(data.keys)) {
       await page.selectOption('#lesson',{index:Number(key.slice(0,-1))-1});
       await page.fill('#a'+key,' '+answer.toUpperCase().replaceAll(' ','  ')+' ');
@@ -45,9 +45,9 @@ try {
       assert.ok(await page.isVisible('#q'+key+' output.ok'),key);
       assert.ok(await check());
     }
-    assert.match(await page.innerText('#score'),/28 из 28/);
+    assert.match(await page.innerText('#score'),/32 из 32/);
     await page.fill('#a9в','и');
-    assert.match(await page.innerText('#score'),/27 из 28/);
+    assert.match(await page.innerText('#score'),/31 из 32/);
     await page.click('#continue');
     assert.ok(await page.isVisible('#play'));
     for (let i=0;i<100;i++) {
@@ -83,11 +83,15 @@ try {
     assert.equal(await page.locator('#results code').first().textContent(),'мэс');
     await page.fill('#meaning','');
     assert.match(await page.innerText('#found'),/16 из 16/);
+    await page.selectOption('#scope',{index:3});
+    assert.deepEqual((await page.locator('#results code').allTextContents()).sort(), ['ирман','мав','нонки','рунки','сул']);
+    await page.fill('#meaning','нонки');
+    assert.match(await page.innerText('#results'), /нэо ки/);
     assert.ok(await check());
     await tab('book');
     assert.equal(await page.inputValue('#a9в'),'и');
     await page.reload();
-    assert.match(await page.innerText('#score'), /0 из 28/);
+    assert.match(await page.innerText('#score'), /0 из 32/);
     assert.deepEqual(errors,[]);
     console.log(width,'offline, lessons, exercises, roles, trial labels, dictionary');
     await page.close();

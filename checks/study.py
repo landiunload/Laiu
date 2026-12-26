@@ -111,6 +111,10 @@ def build(lean=False):
         keys[item.label] = [item.answer, line.split(" — ", 1)[1]]
     stock = course.inventory()
     words = {w: [d["d"], d["group"], d.get("base", ""), d.get("detail", "")] for w, d in stock.items()}
+    for w, meaning in course.SHORT.items():
+        if w in stock or w in practice.TRIALS:
+            raise ValueError("Проверьте статус краткой записи " + w)
+        words[w] = [meaning, "Краткая запись", "", "Зависит от соседних слов. Сверься с примером урока."]
     for w, meaning in practice.TRIALS.items():
         if w in stock:
             raise ValueError("Обновите статус пробы " + w)

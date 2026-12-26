@@ -95,7 +95,7 @@ __LESSONS__
 <h2>Слово и смысл</h2>
 <label for="meaning">Введи слово на Laiu или часть русского значения</label>
 <div class="actions"><input id="meaning" type="search" maxlength="70" spellcheck="false" placeholder="Например, слышать">
-<select id="scope" aria-label="Набор слов"><option>Атлас</option><option>Пробы диалогов</option><option>Оба набора</option></select></div>
+<select id="scope" aria-label="Набор слов"><option>Атлас</option><option>Пробы диалогов</option><option>Все записи</option><option>Краткие записи</option></select></div>
 <p class="hint" id="found" role="status"></p><div id="results"></div>
 <button type="button" id="more">Ещё слова</button>
 </section>
@@ -210,7 +210,8 @@ function lookup() {
   const q = norm($('meaning').value), set = $('scope').selectedIndex;
   hits = Object.keys(words).filter(w => {
     const [meaning,group,base] = words[w];
-    return (set === 2 || (group === 'Проба') === (set === 1)) &&
+    const category = group === 'Проба' ? 1 : group === 'Краткая запись' ? 3 : 0;
+    return (set === 2 || set === category) &&
       (w.includes(q) || norm(meaning).includes(q) || (q && base === q));
   });
   hits.sort((a,b) => Number(b === q)-Number(a === q) || a.localeCompare(b,'ru'));

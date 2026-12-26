@@ -1,0 +1,86 @@
+// Optional headless test against the file built by trial_lexicon.py --html.
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+import {pathToFileURL} from 'node:url';
+import {resolve} from 'node:path';
+
+const {chromium} = createRequire(import.meta.url)(process.env.PLAYWRIGHT_CORE || 'playwright-core');
+if (!process.argv[2]) throw Error('Укажите путь к собранному файлу');
+const url = pathToFileURL(resolve(process.argv[2])).href;
+const browser = await chromium.launch({channel:'chrome', headless:true});
+try {
+  for (const width of [1180, 360]) {
+    const page = await browser.newPage({offline:true,viewport:{width,height:820}});
+    const errors = [];
+    page.on('pageerror', err => errors.push(err.message));
+    page.on('request', req => { if (req.url() !== url) errors.push(req.url()); });
+    page.setDefaultTimeout(5000);
+    await page.goto(url);
+    const query = page.locator('#query');
+    const card = () => page.textContent('#detail');
+    const title = () => page.textContent('#detail h2');
+    const fit = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth);
+    const initial = await title();
+    assert.ok(initial && await fit());
+    await page.click('#next');
+    assert.notEqual(await title(),initial);
+    await page.click('#prev');
+    assert.equal(await title(),initial);
+    await query.fill('ВЭНУ');
+    assert.equal(await title(),'вэну');
+    assert.match(await card(),/PUD · снято/);
+    assert.match(await card(),/устало/);
+    assert.match(await card(),/Заменённые строки PUD/);
+    assert.match(await card(),/В новой редакции формы нет/);
+    assert.equal(await page.locator('#detail details[open]').count(),0);
+    assert.ok(await fit());
+    await query.fill('рядом с');
+    await page.selectOption('#source','EXPR');
+    assert.equal(await title(),'лэмэ');
+    await page.getByRole('button',{name:'лав',exact:true}).click();
+    assert.equal(await title(),'лав');
+    assert.match(await card(),/Реплика 002Б/);
+    assert.match(await card(),/отдельно и в паре/);
+    await query.fill('мику');
+    assert.match(await card(),/Вариант для сравнения · вииу/);
+    await page.click('#reset');
+    await page.selectOption('#check','atlas');
+    await query.fill('мури');
+    assert.equal(await title(),'мури');
+    assert.match(await card(),/Атлас · канон/);
+    assert.match(await card(),/PUD · расширение/);
+    assert.ok(await fit());
+    await query.fill('слова нет в списке');
+    assert.match(await card(),/Ничего не найдено/);
+    await page.click('#reset');
+    await page.selectOption('#check','revised');
+    assert.match(await card(),/редакция/);
+    assert.ok(await fit());
+    await page.click('#reset');
+    await query.fill('нЭпо');
+    assert.equal(await title(),'нэпо');
+    await query.fill('сул');
+    assert.match(await card(),/сули → сул и/);
+    assert.ok(await fit());
+    const rendered = await page.evaluate(() => {
+      let count = 0;
+      const input = document.getElementById('query');
+      const data = JSON.parse(document.getElementById('data').textContent);
+      for (const w of Object.keys(data.entries)) {
+        input.value = w;
+        input.dispatchEvent(new Event('input'));
+        if (document.querySelector('#detail h2').textContent !== w) throw Error(w);
+        if (Array.from(document.querySelectorAll('#detail a')).some(a => !a.href.startsWith('https://github.com/landiunload/Laiu/blob/main/'))) throw Error(w);
+        if (document.getElementById('detail').textContent.includes('undefined')) throw Error(w);
+        count++;
+      }
+      return count;
+    });
+    assert.ok(rendered > 0);
+    assert.deepEqual(errors,[]);
+    console.log(width,rendered,'карточек · без сети');
+    await page.close();
+  }
+} finally {
+  await browser.close();
+}

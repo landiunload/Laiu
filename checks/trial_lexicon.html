@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Laiu · Словарь проб</title>
+<style>
+*{box-sizing:border-box}
+:root{font:16px/1.5 system-ui,sans-serif;color:#193b3c;background:#f4f3ed;--line:#ccd8d4;--ink:#0c615b}
+body{max-width:1180px;margin:auto;padding:1.6rem;overflow-wrap:anywhere}
+header{display:flex;align-items:baseline;gap:1rem;flex-wrap:wrap}
+h1,h2{font:normal clamp(2rem,4vw,2.9rem) Georgia,serif;margin:0}
+h2{font-size:2.4rem}
+h3{font-size:1.05rem;margin:1.3rem 0 .4rem}
+p{margin:.5rem 0}
+small,footer,aside,.ref{font-size:.875rem;color:#41595b}
+footer{padding-top:1rem}
+a{color:var(--ink);text-underline-offset:.2em}
+input,button,select{font:inherit;color:inherit;background:white;border:1px solid #aebfba;padding:.52rem .7rem;border-radius:.5rem;min-width:0}
+button,select{cursor:pointer}
+button:hover:enabled{background:#e2eeea}
+button:disabled{opacity:.55;cursor:default}
+:focus-visible{outline:3px solid #bf7731;outline-offset:2px}
+label{font-size:.9rem;font-weight:600;min-width:0}
+label>*{display:block;width:100%;margin-top:.25rem;font-size:1rem;font-weight:normal}
+.controls{display:grid;grid-template-columns:1.5fr .85fr 1.6fr auto;gap:.65rem;align-items:end;margin:1.2rem 0 .8rem}
+main{display:grid;grid-template-columns:minmax(240px,34%) minmax(0,1fr);gap:1.2rem}
+nav,.pager{display:flex;gap:.45rem}
+.pager{align-items:center;margin-bottom:.6rem;justify-content:space-between}
+.pager button{padding:.32rem .8rem}
+#items{display:grid;gap:.16rem;max-height:70vh;overflow:auto;padding:.22rem}
+#items button{background:transparent;text-align:left;border:1px solid transparent;display:grid;gap:0;line-height:1.35}
+#items button:hover{background:#e1e9e4}
+#items small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
+#items [aria-current=true],#items [aria-current=true]:hover{background:var(--ink);color:white}
+#items [aria-current=true] small{color:#e1f4ef}
+article{background:white;border:1px solid var(--line);border-radius:1rem;padding:1.35rem;align-self:start;box-shadow:0 10px 24px #204a4108}
+blockquote{margin:.65rem 0;border-left:3px solid #90bcb4;padding-left:1rem}
+.accent{font-weight:600;color:var(--ink)}
+.notice{background:#fff1cf;color:#693f14;border-radius:.6rem;padding:.75rem;margin:.7rem 0}
+.tag,.jump{display:inline-block;font-size:.86rem;padding:.18rem .55rem;border-radius:.6rem;background:#edf4f1;color:#16544d;margin:.1rem .25rem .1rem 0}
+.jump{border-color:var(--line)}
+hr{border:none;border-top:1px solid var(--line);margin:1rem 0}
+details{margin-top:1rem}
+summary{cursor:pointer;color:var(--ink);font-weight:600}
+.row{border-top:1px solid var(--line);margin:.6rem 0;padding-top:.45rem}
+@media(max-width:720px){
+ body{padding:.85rem}
+ header{gap:.15rem .65rem}
+ .controls{grid-template-columns:minmax(0,1fr) auto;gap:.5rem}
+ .controls label:first-child,.controls label:nth-child(3){grid-column:1/-1}
+ .controls button{grid-area:2/2}
+ main{grid-template-columns:minmax(0,1fr);gap:.65rem}
+ #items{max-height:10.4rem}
+ article{padding:.95rem}
+}
+</style>
+<header><h1>Словарь проб</h1><span class="accent">Laiu · для ревью Лайи</span></header>
+<p id="info">Это шаблон. Выполните <code>python checks/trial_lexicon.py --html</code> и откройте полученный файл.</p>
+<aside>Эксперименты сохраняют свой статус. Фильтры выбирают карточки целиком. Внутри видны все источники и снятые значения.</aside>
+<div class="controls">
+<label>Поиск<input id="query" type="search" placeholder="Слово, значение или ID" maxlength="160" autocomplete="off"></label>
+<label>Источник<select id="source"><option value="">Все наборы</option></select></label>
+<label>Проверка<select id="check"><option value="">Все признаки</option></select></label>
+<button id="reset">Сбросить</button>
+</div>
+<main>
+<section aria-label="Результаты">
+<div class="pager"><span id="count" aria-live="polite"></span><nav aria-label="Страницы">
+<button id="prev" aria-label="Назад">←</button><button id="next" aria-label="Вперёд">→</button></nav></div>
+<div id="items"></div>
+</section>
+<article id="detail" aria-label="Выбранная форма" tabindex="-1"></article>
+</main>
+<footer>
+<p>Поиск и чтение работают без сети. Ссылки открывают материалы ветки main на GitHub. После изменений номера строк могут сдвинуться. Пересоберите указатель из свежей копии.</p>
+<p>Позиции и ID <a href="https://github.com/UniversalDependencies/UD_English-PUD/blob/b476442618b0bd52c973bbc0235205397f765f03/en_pud-ud-test.conllu" target="_blank" rel="noopener noreferrer">UD English PUD r2.19</a> · Google, Universal Dependencies · <a href="https://creativecommons.org/licenses/by-sa/3.0/" target="_blank" rel="noopener noreferrer">CC BY-SA 3.0</a>. Переводные глоссы и редакции Laiu экспериментальные.</p>
+</footer>
+<script type="application/json" id="data">__TRIAL_DATA__</script>
+<script>
+"use strict";
+if (document.getElementById("data").textContent.startsWith("{")) {
+const {entries, labels, rows, flags, sources, grammar} = JSON.parse(document.getElementById("data").textContent);
+const get = id => document.getElementById(id);
+const query = get("query"), source = get("source"), check = get("check");
+const words = Object.keys(entries);
+const pageSize = 24;
+let filtered = [], start = 0, selected = "";
+const family = new Map(), index = new Map();
+for (const w of words) {
+  const e = entries[w], base = e.root || w;
+  if (!family.has(base)) family.set(base, []);
+  family.get(base).push(w);
+  index.set(w, [w, e.root, ...e.senses.map(s => s.gloss),
+      ...(e.talk || []).flatMap(t => [t.code, t.gloss]),
+      ...e.refs.flatMap(i => [rows[i].sid, rows[i].position])].join(" ").toLowerCase());
+}
+function put(parent, tag, text="", cls="") {
+  const el = document.createElement(tag);
+  el.textContent = text;
+  if (cls) el.className = cls;
+  parent.append(el);
+  return el;
+}
+function ref(parent, path) {
+  const [file, line] = path.split(":");
+  const a = put(parent, "a", path, "ref");
+  a.href = "https://github.com/landiunload/Laiu/blob/main/" +
+    file.split("/").map(encodeURIComponent).join("/") + (line ? "#L"+line : "");
+  a.target = "_blank";
+  a.rel = "noopener noreferrer";
+}
+function summary(w) {
+  if (!entries[w]) return labels[w]+" · Атлас";
+  const senses = entries[w].senses.filter(s => s.status !== "снято");
+  return (senses.find(s => s.status !== "расчёт") || senses[0] || entries[w].senses[0]).gloss;
+}
+function jump(parent, w) {
+  if (!entries[w]) {
+    put(parent,"span",w+" · Атлас","tag");
+    return;
+  }
+  const b = put(parent,"button",w,"jump");
+  b.onclick = () => {
+    query.value = w;
+    source.value = check.value = "";
+    search();
+    get("detail").focus();
+  };
+}
+function linked(parent, title, forms) {
+  if (!forms) return;
+  for (const w of forms) {
+    const p = put(parent,"p",title+" · ");
+    jump(p,w);
+    p.append(summary(w));
+  }
+}
+function show(w) {
+  const card = get("detail");
+  card.replaceChildren();
+  if (!w) {
+    put(card,"h2","Ничего не найдено");
+    put(card,"p","Уберите один фильтр или проверьте написание.");
+    return;
+  }
+  const e = entries[w];
+  put(card,"h2",w);
+  put(card,"p",e.sound+" · долей "+e.beats+" · букв "+w.length+
+      (e.short ? " · без долготы "+e.short : ""),"accent");
+  put(card,"small","Звуки записаны по буквам. Долгота показана повтором. Ударения нет.");
+  if (e.question) put(card,"p",e.question,"notice");
+  if (e.warning) put(card,"p","Проверьте слог, повторы и список нежелательных сходств.","notice");
+  for (const s of e.senses) {
+    const block = put(card,"div","","row");
+    put(block,"strong",s.source+" · "+s.status, s.status === "снято" ? "" : "accent");
+    put(block,"p",s.gloss);
+    ref(block,s.ref);
+  }
+  if (e.flags.includes("compare")) put(card,"p","Сверить толкования в контексте. Разные подписи могут передавать один смысл.","notice");
+  if (e.ops) put(card,"p","Образование · "+e.ops.join(" → "));
+  const group = family.get(e.root || w);
+  if (e.root || group.length > 1) {
+    const p = put(card,"p","Семья · ");
+    if (e.root) jump(p,e.root);
+    for (const v of group) if (v !== w && v !== e.root) jump(p,v);
+  }
+  put(card,"h3","Контрасты");
+  linked(card,"Та же русская глосса",e.gloss);
+  linked(card,"Без долготы",e.loss);
+  if (e.duration) put(card,"small","На одну долю длиннее или короче · "+e.duration.join(", "));
+  linked(card,"Одна правка",e.near);
+  if (e.split) put(card,"p","Без пробелов · "+e.split.join(" "));
+  for (const [full,parts] of e.opened || []) put(card,"p","Атлас · "+full+" → "+parts.join(" "));
+  if (e.alternative) {
+    const p = put(card,"p","Вариант для сравнения · "+e.alternative[0]+" · ");
+    ref(p,e.alternative[1]);
+  }
+  if (!e.near && !e.loss && !e.gloss && !e.split && !e.opened && !e.alternative) put(card,"p","Нужен контраст в живой фразе.");
+  put(card,"small","Разрезы и соседи проверены по буквам. Возможный разрез ещё требует грамматической проверки.");
+  put(card,"h3","Употребление");
+  if (e.frame) {
+    const [frame,path] = grammar[e.frame];
+    const p = put(card,"p","В опыте TALK · "+frame+" ");
+    ref(p,path);
+  }
+  if (e.example) {
+    put(card,"blockquote",e.example[0]);
+    ref(card,e.example[1]);
+  }
+  if (e.flags.includes("missing")) put(card,"p","В выбранных материалах нет прямого действующего примера.");
+  if (e.talk) {
+    if (e.talk[0].gloss) put(card,"p","Подсказка при выдаче · "+e.talk[0].gloss);
+    for (const t of e.talk) {
+      const p = put(card,"p","Реплика "+t.code+" · ");
+      ref(p,t.ref);
+      p.append(" · отдельно и в паре · ");
+      ref(p,t.back);
+    }
+  }
+  if (e.refs.length) {
+    const refs = e.refs.map(n => rows[n]);
+    put(card,"p","Оценка относится к пересказу всей фразы моделью. Понимание слова слушателями не измерено.");
+    for (const old of [false,true]) {
+      const group = refs.filter(r => (r.version === "архив") === old);
+      if (!group.length) continue;
+      const list = put(card,"details");
+      list.open = !old;
+      put(list,"summary",(old ? "Заменённые строки PUD" : "Текущие строки PUD")+" · "+group.length);
+      for (const r of group) {
+        const p = put(list,"div","","row");
+        put(p,"div",[r.position,r.sid,r.version,r.result].join(" · "));
+        ref(p,r.ref);
+        if (r.back) { p.append(" · "); ref(p,r.back); }
+        if (old && !e.refs.includes(r.next)) {
+          const newer = rows[r.next];
+          const repl = put(p,"p","В новой редакции формы нет · ");
+          ref(repl,newer.ref);
+        }
+      }
+    }
+  }
+}
+function page() {
+  const box = get("items");
+  box.replaceChildren();
+  const end = Math.min(start+pageSize,filtered.length);
+  get("count").textContent = filtered.length ? (start+1)+"–"+end+" из "+filtered.length : "0 форм";
+  get("prev").disabled = !start;
+  get("next").disabled = end >= filtered.length;
+  for (const w of filtered.slice(start,end)) {
+    const b = put(box,"button");
+    put(b,"b",w);
+    put(b,"small",summary(w));
+    b.setAttribute("aria-current",String(w === selected));
+    b.onclick = () => {
+      selected = w;
+      for (const el of box.children) el.setAttribute("aria-current",String(el === b));
+      show(w);
+    };
+  }
+  box.scrollTop = 0;
+  show(selected);
+}
+function search() {
+  const q = query.value.toLowerCase().trim();
+  filtered = words.filter(w => {
+    const e = entries[w];
+    return index.get(w).includes(q) && (!source.value || e.senses.some(s => s.source === source.value))
+       && (!check.value || e.flags.includes(check.value));
+  });
+  const i = filtered.indexOf(q);
+  if (i > 0) filtered.unshift(...filtered.splice(i,1));
+  start = 0;
+  selected = filtered[0];
+  page();
+}
+for (const name of Object.keys(sources)) {
+  const n = words.filter(w => entries[w].senses.some(s => s.source === name)).length;
+  source.add(new Option(name+" · "+n,name));
+}
+for (const [k,v] of Object.entries(flags)) {
+  const n = words.filter(w => entries[w].flags.includes(k)).length;
+  check.add(new Option(v+" · "+n,k));
+}
+get("info").textContent = "Пробных форм "+words.length+" · глосс PUD "+sources.PUD+
+    " · проверено по "+sources["Атлас"]+" формам Атласа";
+query.oninput = source.onchange = check.onchange = search;
+get("reset").onclick = () => { query.value = source.value = check.value = ""; search(); query.focus(); };
+get("prev").onclick = () => { start -= pageSize; selected = filtered[start]; page(); };
+get("next").onclick = () => { start += pageSize; selected = filtered[start]; page(); };
+search();
+} else {
+  document.querySelectorAll("input,select,button").forEach(el => {el.disabled = true;});
+}
+</script>
+</html>

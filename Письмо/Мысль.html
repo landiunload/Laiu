@@ -147,12 +147,12 @@
             </div>
           </div>
           <div id="answer">
-            <div id="reading"><span class="speech" id="phrase" aria-live="polite" translate="no"></span></div>
+            <div id="reading" aria-live="polite" translate="no"><span class="speech" id="phrase" translate="no"></span></div>
             <p class="muted" id="cost"></p>
             <button id="practice">Проверить себя</button>
           </div>
           <form id="quiz" hidden>
-            <label for="attempt">Прочитайте граф вслух и введите фразу в выбранной форме.</label>
+            <label for="attempt">Прочитайте граф вслух и введите фразу в выбранной форме. Можно писать кириллицей или латиницей.</label>
             <textarea id="attempt" rows="3" maxlength="2048" spellcheck="false" autocomplete="off"></textarea>
             <div class="actions">
               <button class="primary" type="submit">Сверить</button>
@@ -165,7 +165,7 @@
           <h2 id="focusTitle">Фрагмент</h2>
           <div id="detail" aria-live="polite">
             <p class="overline" id="role"></p>
-            <p id="fragment" class="speech" translate="no"></p>
+            <div id="fragmentReading" translate="no"><p id="fragment" class="speech" translate="no"></p></div>
             <p id="relations" class="muted"></p>
           </div>
         </section>
@@ -180,7 +180,7 @@
       <summary>Открыть свой граф или скопировать текущий</summary>
       <p>Вставьте первую строку вывода <code>python checks/expression.py</code> с нужной фразой. Каждая вершина содержит тип, поля и номера дочерних вершин. Счёт с нуля, корень последний. Положение на листе в JSON не входит.</p>
       <label for="json">Граф EXPR · JSON</label>
-      <textarea id="json" rows="6" spellcheck="false" maxlength="65536"></textarea>
+      <textarea id="json" rows="6" spellcheck="false" maxlength="65536" translate="no"></textarea>
       <div class="actions">
         <button id="load" class="primary">Открыть граф</button>
         <button id="current">Показать текущий JSON</button>

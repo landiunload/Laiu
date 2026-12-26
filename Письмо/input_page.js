@@ -5,6 +5,16 @@
   const stock = window.LAIU?.words;
   const trials = window.inputTrials;
   const phrase = $('phrase');
+  let example = phrase.value === phrase.defaultValue ? phrase.defaultValue : undefined;
+  const display = text => window.laiuLocal?.(text) ?? text;
+  // Only the parser receives Cyrillic. One input character maps to one character,
+  // so its UTF-16 offsets also select the exact original spelling and spacing.
+  function forParser(text, speech) {
+    if (!window.laiuInput) return text;
+    if (speech) return window.laiuInput(text);
+    return text.replace(/‹[^›]*(?:›|$)|«[^»]*(?:»|$)|[^‹«]+/gu,
+      part => /^[‹«]/u.test(part) ? part : window.laiuInput(part));
+  }
   let check, syntax, dialogue, compact, backup, fileRequest = 0;
   let readers = [];
   const node = (tag, text, cls = '') => {
@@ -24,7 +34,7 @@
   function item(t) {
     const li = node('li', '', t.error ? 'problem' : '');
     const head = node('div', '', 'row');
-    const select = node('button', t.raw);
+    const select = node('button', phrase.value.slice(t.start, t.end));
     select.translate = false;
     select.onclick = () => reveal(t.start, t.end);
     head.append(select);
@@ -358,7 +368,12 @@
     $('fatal').textContent = '';
     let tokens;
     try {
-      tokens = check(text, $('speech').checked);
+      const speech = $('speech').checked;
+      tokens = check(forParser(text, speech), speech);
+      for (const token of tokens) {
+        if (token.error === 'Вне вставки нужна кириллица. Для имени используйте ‹…›.')
+          token.error = 'Для каждого слова используйте латиницу или кириллицу Laiu. Для имени используйте ‹…›.';
+      }
     } catch (e) {
       $('fatal').textContent = e.message;
       return;
@@ -386,6 +401,7 @@
       else samples++;
       beats += (t.word.match(/[аиоуэ]/gu) || []).length;
       const span = node('span', t.raw, 'glyph');
+      span.translate = false;
       preview.append(text.slice(end, t.start), span);
       end = t.end;
     }
@@ -429,11 +445,12 @@
     }
   }
   function replace(value) {
-    if (phrase.value && backup === undefined) backup = phrase.value;
+    if (phrase.value && backup === undefined) backup = {text:phrase.value, example};
     $('restore').hidden = backup === undefined;
-    phrase.value = value;
+    example = value;
+    phrase.value = display(value);
     render();
-    reveal(value.length, value.length);
+    reveal(phrase.value.length, phrase.value.length);
   }
   function configure(pud) {
     check = api.prepare(stock, trials, pud);
@@ -469,7 +486,7 @@
       if (!(await document.fonts.load('36px ' + name, 'киив')).length) throw Error();
     } catch {
       if ($('font').value === name)
-        $('fontState').textContent = 'Шрифт не открылся. Сверяйте исходную кириллицу.';
+        $('fontState').textContent = 'Шрифт не открылся. Сверяйте текст в поле ввода.';
     }
   }
 
@@ -491,12 +508,12 @@
     e.target.selectedIndex = 0;
   };
   $('restore').onclick = () => {
-    const text = backup;
+    example = backup.example;
+    phrase.value = example === undefined ? backup.text : display(example);
     backup = undefined;
-    phrase.value = text;
     $('restore').hidden = true;
     render();
-    reveal(text.length, text.length);
+    reveal(phrase.value.length, phrase.value.length);
   };
   if (!api || !stock) {
     $('fatal').textContent = 'Проверка недоступна. Откройте страницу из полной папки проекта вместе с Атласом.';
@@ -505,16 +522,29 @@
   for (const key of api.alphabet + ' ‹›?') {
     const button = node('button', key === ' ' ? 'Пробел' : key);
     if (api.alphabet.includes(key)) {
-      button.className = 'glyph';
+      const glyph = node('span', key, 'glyph');
+      glyph.setAttribute('aria-hidden', 'true');
+      button.replaceChildren(glyph);
+      button.translate = false;
       button.setAttribute('aria-label', key);
     }
     button.onclick = () => {
-      phrase.setRangeText(key, phrase.selectionStart, phrase.selectionEnd, 'end');
+      phrase.setRangeText(display(key), phrase.selectionStart, phrase.selectionEnd, 'end');
       phrase.focus();
       phrase.dispatchEvent(new Event('input'));
     };
     $('keys').append(button);
   }
+  function updateLanguage() {
+    for (const key of $('keys').querySelectorAll('button[aria-label]'))
+      key.setAttribute('aria-label', display(key.textContent));
+    if (example === undefined || phrase.value === display(example)) return;
+    const {selectionStart, selectionEnd, selectionDirection} = phrase;
+    phrase.value = display(example);
+    phrase.setSelectionRange(selectionStart, selectionEnd, selectionDirection);
+    if (check) render();
+  }
+  window.addEventListener('laiu-language', updateLanguage);
   $('terms').onchange = async e => {
     const file = e.target.files[0];
     if (!file) return;
@@ -544,6 +574,7 @@
   $('experiments').onchange = render;
   $('font').onchange = font;
   phrase.oninput = () => {
+    example = undefined;
     backup = undefined;
     $('restore').hidden = true;
     render();
@@ -553,11 +584,12 @@
   // hash changes while editing or enable experimental rules from a URL.
   if (phrase.value === phrase.defaultValue && location.hash.startsWith('#example=') && location.hash.length <= 2048) {
     try {
-      const text = decodeURIComponent(location.hash.slice('#example='.length));
+      const text = forParser(decodeURIComponent(location.hash.slice('#example='.length)), false);
       if (text.trim() && text.length <= 256 && [...text].every(c => (api.alphabet + ' ,.?!').includes(c)))
-        phrase.value = text;
+        example = phrase.value = text;
     } catch { /* An incomplete link leaves the default example in place. */ }
   }
+  updateLanguage();
   configure();
   font();
 })();

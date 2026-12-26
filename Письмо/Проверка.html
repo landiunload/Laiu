@@ -36,7 +36,7 @@ textarea{display:block;resize:vertical;margin:14px 0 12px;width:100%;padding:12p
 #keys{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:5px}
 #keys button{font-size:1.04rem;padding:4px 0}
 #keys .glyph{font-size:26px;line-height:1.25}
-#keys .glyph::after{content:attr(aria-label);display:block;font:13px/1.2 system-ui,sans-serif;color:#45605d}
+#keys button[aria-label]::after{content:attr(aria-label);display:block;font:13px/1.2 system-ui,sans-serif;color:#45605d}
 #keys button:nth-child(16){grid-column:span 2;font-size:.9rem}
 #keys button:nth-child(-n+5){background:#e5f1e8}
 #keys button:hover{background:#c9e5da}
@@ -98,17 +98,17 @@ input[type=checkbox]{accent-color:var(--teal);width:18px;height:18px;vertical-al
 <script defer src="input_links.js"></script>
 <script defer src="input_restrict.js"></script>
 <script defer src="input_feelings.js"></script>
-<script defer src="input_page.js"></script>
 <link rel="stylesheet" href="../laiu.css">
 <script defer src="en.js"></script>
 <script defer src="../laiu.js"></script>
+<script defer src="input_page.js"></script>
 </head>
 <body>
 <header><b>Laiu</b><nav><a href="Имена.html" target="_blank" rel="noopener">Ввод имён</a>
 <a href="../Атлас/index.html" target="_blank" rel="noopener">Атлас</a><small>Эксперимент</small></nav></header>
 <div class="intro">
 <h1>Проверка фразы</h1>
-<p>Пишите кириллицей. Проверим слова, долготу и границы «тэ … эт». В простых репликах покажем, кто действует и о чём спрашивают.</p>
+<p>Пишите кириллицей или латиницей. Каждое слово набирайте в одном алфавите. Проверим слова, долготу и границы «тэ … эт». В простых репликах покажем, кто действует и о чём спрашивают.</p>
 </div>
 <main>
 <section class="editor" aria-labelledby="inputLabel">
@@ -164,7 +164,7 @@ input[type=checkbox]{accent-color:var(--teal);width:18px;height:18px;vertical-al
 <option value="FlowNarrow">Рукописный сжатый · Flow Narrow</option>
 <option value="MonoNarrow">Табличный · Mono Narrow</option>
 </select></div>
-<output for="phrase" id="writing" aria-live="off" translate="no"></output>
+<output for="phrase" id="writing" aria-hidden="true" translate="no"></output>
 <small id="fontState"></small>
 </div>
 <small>Одна дуга означает два одинаковых звука, две дуги — три. При копировании остаются исходные буквы.</small>

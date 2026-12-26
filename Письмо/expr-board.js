@@ -2,6 +2,8 @@
   const {read, speak, label} = window.exprReader;
   const $ = id => document.getElementById(id);
   const local = text => window.laiuLocal?.(text) ?? text;
+  const transcription = text => document.documentElement.lang === 'en' ? window.laiuRoman(text) : text;
+  const display = text => document.body.classList.contains('script') ? text : transcription(text);
   const topics = ['Возвращение', 'Момент', 'Рядом с тобой', 'Опасность', 'Желание',
     'Событие', 'Точка обзора', 'Источник', 'Сила чувства', 'Сходство'];
   const roles = {
@@ -105,9 +107,22 @@
     }
   };
 
+  function showPhrase(element, text) {
+    const reading = element.parentElement;
+    if (document.body.classList.contains('script')) {
+      reading.setAttribute('role','img');
+      reading.setAttribute('aria-label', transcription(text));
+      element.setAttribute('aria-hidden','true');
+    } else {
+      reading.removeAttribute('role');
+      reading.removeAttribute('aria-label');
+      element.removeAttribute('aria-hidden');
+    }
+    element.textContent = display(text);
+  }
   function showReading() {
-    $('phrase').textContent = speak(root, compact, visible);
-    const text = $('phrase').textContent;
+    const text = speak(root, compact, visible);
+    showPhrase($('phrase'), text);
     $('cost').textContent = limit + 1 < root.depth ? 'Остались скрытые части.'
       : 'Гласных долей — ' + (text.match(/[аиоэу]/g) || []).length +
         ' · Букв — ' + text.replaceAll(' ', '').length;
@@ -130,7 +145,7 @@
     node.el.setAttribute('aria-current','true');
     shown().forEach(n => n.el.classList.toggle('child', node.kids.includes(n)));
     $('role').textContent = '№ ' + node.id + ' · ' + roles[node.kind];
-    $('fragment').textContent = speak(node, compact, visible);
+    showPhrase($('fragment'), speak(node, compact, visible));
     const edges = node.kids.map((n, i) => (i+1) + ' → ' + (visible(n) ? '№ ' + n.id : '…'));
     $('relations').textContent = edges.length ? 'Порядок связей · ' + edges.join(' · ') : 'Конец ветви';
   }
@@ -144,10 +159,12 @@
     const content = document.createElement('span');
     content.className = 'speech';
     content.translate = false;
-    content.textContent = label(node);
+    content.setAttribute('aria-hidden','true');
+    const name = label(node);
+    content.textContent = display(name);
     el.append(title, content);
     const edges = node.kids.map((n,i) => 'ветвь ' + (i+1) + (visible(n) ? ', вершина ' + n.id : ' скрыта'));
-    el.setAttribute('aria-label', [title.textContent, content.textContent, ...edges.map(local)].join('. '));
+    el.setAttribute('aria-label', [title.textContent, transcription(name), ...edges.map(local)].join('. '));
     el.onfocus = el.onclick = () => inspect(node);
     el.onkeydown = event => {
       const delta = {ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[event.key];
@@ -295,7 +312,8 @@
   $('cancel').onclick = () => quiz(false);
   $('quiz').onsubmit = event => {
     event.preventDefault();
-    const typed = $('attempt').value.trim().toLowerCase().split(/\s+/);
+    const answer = $('attempt').value.trim().toLowerCase();
+    const typed = (window.laiuInput?.(answer) ?? answer).split(/\s+/);
     const expected = speak(root, compact).split(' ');
     const mismatch = expected.findIndex((w, i) => typed[i] !== w);
     const same = mismatch < 0 && typed.length === expected.length;

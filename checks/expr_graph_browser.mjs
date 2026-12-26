@@ -7,6 +7,7 @@ import {pathToFileURL} from 'node:url';
 import {assertWriting} from './lettering.mjs';
 const {chromium} = createRequire(import.meta.url)(process.env.PLAYWRIGHT_CORE || 'playwright-core');
 const url = pathToFileURL(resolve('Письмо/Мысль.html')).href;
+const roman = text => text.replace(/[аэиоупбтквсмнрл]/g, c => 'aeioupbtkvsmnrl'['аэиоупбтквсмнрл'.indexOf(c)]);
 const {pairs, extra} = JSON.parse(execFileSync(process.env.PYTHON || 'python', ['-X','utf8','-c',`
 import json
 from expression_trial import CARDS
@@ -72,13 +73,55 @@ try {
     for (const [i, pair] of pairs.entries()) {
       await page.selectOption('#card', String(i));
       assert.equal(await text(), pair[0].compact);
+      for (const id of ['#reading','#fragmentReading']) {
+        const reader = await page.locator(id).ariaSnapshot();
+        assert.ok(reader.includes(roman(pair[0].compact)), reader);
+        assert.doesNotMatch(reader, /[а-яё]/i);
+      }
+      assert.doesNotMatch(await page.locator('#board').ariaSnapshot(), /[а-яё]/i);
       assert.ok(await page.locator('.node small').evaluateAll(nodes =>
         nodes.every(n => !/[а-яё]/i.test(n.textContent))));
       await layout();
     }
     await page.selectOption('#card', '0');
-    await page.click('#lang');
+    const cost = await page.textContent('#cost');
     await page.uncheck('#script');
+    assert.equal(await page.textContent('#cost'), cost);
+    assert.ok((await page.locator('#phrase').ariaSnapshot()).includes(roman(pairs[0][0].compact)));
+    for (const [i,pair] of pairs.entries()) {
+      await page.selectOption('#card', String(i));
+      for (const [side,data] of pair.entries()) {
+        await page.click(side ? '#b' : '#a');
+        assert.equal(await text(), roman(data.compact));
+        assert.equal(await page.textContent('#fragment'), roman(data.compact));
+        assert.deepEqual(await json(), data.rows);
+        assert.doesNotMatch((await page.locator('.node .speech').allTextContents()).join(' '), /[а-яё]/i);
+        await page.click('#full');
+        assert.equal(await text(), roman(data.full));
+        await page.click('#short');
+        await layout();
+      }
+    }
+    await page.selectOption('#card', '0');
+    await page.click('#a');
+    await page.click('#practice');
+    await page.fill('#attempt', pairs[0][0].compact);
+    await page.click('#quiz button.primary');
+    assert.match(await page.textContent('#feedback'), /Exact match/);
+    await page.click('#practice');
+    const typed = roman(pairs[0][0].compact);
+    await page.fill('#attempt',typed);
+    await page.click('#lang');
+    assert.equal(await page.inputValue('#attempt'),typed);
+    assert.ok(await page.isHidden('#reading'));
+    await page.click('#quiz button.primary');
+    assert.match(await page.textContent('#feedback'), /совпала/);
+    await page.click('#lang');
+    await page.click('#practice');
+    await page.fill('#attempt',typed);
+    await page.click('#quiz button.primary');
+    assert.match(await page.textContent('#feedback'), /Exact match/);
+    await page.click('#lang');
     const areas = [];
     for (const [i, pair] of pairs.entries()) {
       await page.selectOption('#card', String(i));
@@ -207,6 +250,10 @@ try {
     await page.waitForSelector('#fontStatus:visible');
     assert.equal(await page.locator('#phrase').evaluate(e => getComputedStyle(e).fontSize), '18px');
     assert.equal(await text(), pairs[8][0].full);
+    await page.click('#lang');
+    assert.equal(await text(), roman(pairs[8][0].full));
+    assert.match(await page.textContent('#fontStatus'), /Latin/);
+    await page.click('#lang');
     await page.selectOption('#scriptFace', 'MonoNarrow');
     await checkFace('MonoNarrow');
     assert.ok(await page.isHidden('#fontStatus'));

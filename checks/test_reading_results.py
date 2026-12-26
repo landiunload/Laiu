@@ -30,6 +30,13 @@ def fixture(plan=1, ms=50, replies=None):
     return b"\n".join(rows) + b"\n"
 
 
+def localized(language, plan=1, ms=50):
+    head, *lines = fixture(plan, ms).splitlines()
+    return head + b"\tinterfaceLanguage\n" + b"".join(
+        line.replace(b"laiu-read-1", b"laiu-read-2") + b"\t" + language.encode() + b"\n"
+        for line in lines)
+
+
 class Schedule(unittest.TestCase):
     def test_fixed_vectors(self):
         row = [r.assignment(1, pos) for pos in IDS]
@@ -61,6 +68,22 @@ class Schedule(unittest.TestCase):
 
 
 class Format(unittest.TestCase):
+    def test_language_is_a_session_condition(self):
+        self.assertEqual(r.parse(fixture()).language, "legacy")
+        for language in ("ru", "en", "mixed"):
+            raw = localized(language, 16, 86_400_000).replace(b"\n", b"\r\n")
+            run = r.parse(raw)
+            self.assertEqual(run.language, language)
+            self.assertEqual(run.answers, r.parse(fixture(16, 86_400_000)).answers)
+        raw = localized("en")
+        for bad in (localized("legacy"), localized(""), localized("EN"),
+                    raw.replace(b"\ten\n", b"\tru\n", 1),
+                    raw.replace(b"\ten\n", b"\n", 1),
+                    raw.replace(b"laiu-read-2", b"laiu-read-1"),
+                    raw.replace(b"interfaceLanguage", b"language")):
+            with self.assertRaises(ValueError):
+                r.parse(bad)
+
     def test_transport(self):
         for ms in (0, 86_400_000):
             raw = fixture(16, ms)
@@ -139,6 +162,18 @@ class Analysis(unittest.TestCase):
         self.assertIn("Mono\t0\t1\t2\t1\t—", r.render(result))
         self.assertIn("Hand\t1\t0\t0\t3\t0", r.render(result))
 
+    def test_languages_stay_separate(self):
+        paths = [self.store(0, fixture())] + [self.store(n, localized(lang, ms=n))
+                                              for n, lang in enumerate(("ru", "en", "mixed", "en"), 1)]
+        with self.assertRaisesRegex(ValueError, "язык"):
+            r.analyze(paths)
+        reports = r.analyze_by_language(paths)
+        self.assertEqual({k: v.fonts["Bloom"] for k, v in reports.items()}, {
+            "legacy": (4, 0, 0, 0, 50), "ru": (4, 0, 0, 0, 1),
+            "en": (8, 0, 0, 0, 3), "mixed": (4, 0, 0, 0, 3)})
+        with self.assertRaises(ValueError):
+            r.analyze_by_language([*paths, paths[-1]])
+
     def test_all_interrupted(self):
         raw = fixture().replace(b"\t0\n", b"\t1\n")
         report = r.analyze([self.store(1, raw)])
@@ -187,6 +222,11 @@ class Analysis(unittest.TestCase):
         self.assertIn("Bloom\t4\t0\t0\t0\t50", result.stdout)
         self.assertNotIn("private-", result.stdout)
         self.assertEqual(good.read_bytes(), fixture())
+        result = run(good, self.store(4, localized("en")), self.store(5, localized("mixed")))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.count("прохождений 1"), 3)
+        for label in ("без метки", "EN", "смена языка"):
+            self.assertIn(label, result.stdout)
 
 
 if __name__ == "__main__":

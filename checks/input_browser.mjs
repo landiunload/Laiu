@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {pathToFileURL} from 'node:url';
 import {resolve} from 'node:path';
+import {assertWriting} from './lettering.mjs';
 
 const {chromium} = createRequire(import.meta.url)(process.env.PLAYWRIGHT_CORE || 'playwright-core');
 const url = pathToFileURL(resolve('Письмо/Проверка.html')).href;
@@ -40,15 +41,84 @@ try {
     assert.match(await syntax(), /Вопрос внутри мысли/);
     const initial = await input.inputValue();
     await page.click('#lang');
+    assert.equal(await input.inputValue(), 'ii ta te a ki em.');
+    assert.equal(await page.getAttribute('#phrase', 'placeholder'), 'Try i ta te a ki et em?');
+    assert.doesNotMatch(await page.innerText('#sample'), /[а-яё]/i);
+    assert.doesNotMatch(await page.locator('#keys').ariaSnapshot(), /[а-яё]/i);
+    assert.equal(await page.locator('#keys button .glyph[aria-hidden="true"]').count(),15);
+    assert.deepEqual(await page.locator('#keys button[aria-label]').evaluateAll(keys => keys.map(k => k.getAttribute('aria-label'))),
+      [...'iuaoelrtksbpnvm']);
     assert.equal(await title(), 'Statement');
     assert.match(await syntax(), /Question within a thought/);
     assert.equal(await page.textContent('#count'), '830 Atlas forms');
     assert.deepEqual(await page.evaluate(() => {
       const {words, en} = window.LAIU;
-      return Object.keys(words).filter(word => !en[word] || window.laiuTranslate(words[word].d) !== en[word]);
+      return Object.keys(words).filter(word => !en[word] || window.laiuTranslate(words[word].d) !== window.laiuRoman(en[word]));
     }), []);
     assert.equal(await page.textContent('#writing'), initial);
     assert.equal(await page.innerText('#font option[value="FlowNarrow"]'), 'Narrow handwriting · Flow Narrow');
+    await assertWriting(page, '#writing .glyph', 'BloomNarrow', 1);
+    assert.equal(await page.getAttribute('#writing','aria-hidden'), 'true');
+    assert.ok(await page.isVisible('#phrase'));
+    await page.selectOption('#sample', {index:2});
+    assert.equal(await input.inputValue(), 'i ta te u ki et em?');
+    await page.click('#lang');
+    assert.equal(await input.inputValue(), 'и та тэ у ки эт эм?');
+    await page.click('#lang');
+    await page.selectOption('#sample', {index:3});
+    assert.equal(await input.inputValue(), 'mali, ‹Dana [ˈdana]›.');
+    const latin = 'I  ɾi sim.';
+    await input.fill(latin);
+    assert.equal(await title(), 'Statement');
+    assert.equal(await page.textContent('#writing'), 'И  ри сим.');
+    await page.locator('#syntax button').filter({hasText:'ɾi'}).click();
+    assert.equal(await read(), 'ɾi');
+    const typed = 'I  ki ‹Lana [ˈlana] 🪷›. «mi ta ka»\nii ta tɛ u ki em.';
+    const written = 'И  ки ‹Lana [ˈlana] 🪷›. «mi ta ka»\nии та тэ у ки эм.';
+    await input.fill(typed);
+    assert.equal(await page.textContent('#writing'), written);
+    await page.click('#copy');
+    assert.equal(await page.evaluate(() => window.copied), typed);
+    await page.locator('#items button').filter({hasText:/^tɛ$/u}).click();
+    assert.equal(await read(), 'tɛ');
+    await page.click('#lang');
+    assert.equal(await input.inputValue(), typed);
+    assert.equal(await page.textContent('#writing'), written);
+    await page.click('#lang');
+    assert.equal(await read(), 'tɛ');
+    await page.click('#keys [aria-label="a"]');
+    assert.equal(await input.inputValue(), typed.replace('tɛ', 'a'));
+    await page.selectOption('#sample', {index:1});
+    await page.click('#restore');
+    assert.equal(await input.inputValue(), typed.replace('tɛ', 'a'));
+    await input.fill('«i ta te u ki em» ‹Lana›');
+    assert.equal(await page.locator('#writing .glyph').count(), 0);
+    await page.click('details summary');
+    await page.check('#speech');
+    assert.equal(await page.textContent('#writing'), '«и та тэ у ки эм» ‹Lana›');
+    await page.uncheck('#speech');
+    await page.click('details summary');
+    await input.fill('mэli meli');
+    assert.equal(await page.textContent('#writing'), 'mэli мэли');
+    assert.deepEqual(await page.locator('#writing .glyph').allTextContents(), ['мэли']);
+    assert.equal(await page.locator('#items .error').count(), 1);
+    await page.click('#lang');
+    assert.match(await page.innerText('#items .error'), /латиницу или кириллицу/);
+    await page.click('#lang');
+    await input.fill('kiiV');
+    for (const face of ['BloomNarrow', 'FlowNarrow', 'MonoNarrow', 'BloomNarrow']) {
+      await page.selectOption('#font', face);
+      assert.equal(await page.textContent('#writing'), 'кииВ');
+      await assertWriting(page, '#writing .glyph', face, 3);
+      await assertWriting(page, '#keys .glyph', face, 1);
+    }
+    for (let i=0; i<words.length; i+=180) {
+      const batch = words.slice(i, i+180);
+      const latinWords = batch.join(' ').replace(/[а-я]/g, c => 'aeioupbtkvsmnrl'['аэиоупбтквсмнрл'.indexOf(c)]);
+      await input.fill(latinWords);
+      assert.deepEqual(await page.locator('#writing .glyph').allTextContents(), batch);
+      assert.equal(await input.inputValue(), latinWords);
+    }
     await input.fill('И тал вэл а эм?');
     assert.match(await page.innerText('#items'), /hug/);
     await input.fill('вэма');
@@ -481,7 +551,7 @@ try {
         assert.deepEqual(fonts.map(f => f.postScriptName), ['Laiu' + font + '-Regular']);
         assert.equal(fonts[0].glyphCount, selector.startsWith('#keys') ? 1 : 3);
       }
-      assert.ok(await page.locator('#keys .glyph').evaluateAll(keys => keys.every(key =>
+      assert.ok(await page.locator('#keys button[aria-label]').evaluateAll(keys => keys.length === 15 && keys.every(key =>
         key.getAttribute('aria-label') === key.textContent && key.scrollWidth <= key.clientWidth)));
       assert.equal(await page.locator('#writing .glyph').evaluate(el => getComputedStyle(el).letterSpacing), 'normal');
       await input.fill(quote);
@@ -549,6 +619,15 @@ try {
     await input.fill('а'.repeat(400));
     assert.ok(await fit());
     assert.deepEqual(errors, []);
+    await page.goto(url + '?lang=en#example=i%20tal%20vel%20a%20em%3F');
+    assert.equal(await input.inputValue(), 'i tal vel a em?');
+    assert.equal(await page.textContent('#writing'), 'и тал вэл а эм?');
+    await input.fill('I ta te a ki em.');
+    await page.evaluate(() => { location.hash = 'example=ii%20ki'; });
+    await page.click('#lang');
+    assert.equal(await input.inputValue(), 'I ta te a ki em.');
+    assert.equal(await page.textContent('#writing'), 'И та тэ а ки эм.');
+    await page.goto(url);
     // Simulate absent optional globals, then a broken parser. The dictionary
     // and original offsets must still work without changes to the stock files.
     await page.evaluate(() => {

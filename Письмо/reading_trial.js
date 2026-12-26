@@ -32,8 +32,9 @@
 
   const $ = id => document.getElementById(id);
   const buttons = [$('L'), $('R'), $('unknown')];
+  const language = () => document.documentElement.lang === 'en' ? 'en' : 'ru';
   let responses = [], current, plan, startTime, interrupted, busy = true;
-  let url;
+  let url, interfaceLanguage;
   function show(id) {
     for (const section of ['intro','test','result']) $(section).hidden = section !== id;
     $('practice').hidden = id === 'test';
@@ -51,6 +52,11 @@
     $('score').textContent = valid.length ? 'Верно ' + total + ' из ' + valid.length : 'Все задания прерваны';
     $('score').focus({preventScroll:true});
     $('context').textContent = 'Набор ' + plan + ' · выполнено без прерываний ' + valid.length + ' из 16.';
+    $('language').textContent = {
+      ru:'Варианты ответа · кириллица (RU).',
+      en:'Варианты ответа · латиница (EN).',
+      mixed:'Язык менялся. Результат учитывается отдельно.'
+    }[interfaceLanguage];
     const body = document.querySelector('tbody');
     body.replaceChildren();
     for (const font of fonts) {
@@ -61,14 +67,20 @@
       for (const cell of [font, hit, trials.length - hit - unsure, unsure, 4 - trials.length])
         row.insertCell().textContent = cell;
     }
-    const header = ['version','plan','position','pair','font','target','left','choice','ms','interrupted'];
-    const lines = responses.map((r, i) => ['laiu-read-1', plan, i+1, r.pair, r.font,
-      r.target, r.left, r.choice, r.ms, Number(r.interrupted)]);
+    const header = ['version','plan','position','pair','font','target','left','choice','ms','interrupted','interfaceLanguage'];
+    const lines = responses.map((r, i) => ['laiu-read-2', plan, i+1, r.pair, r.font,
+      r.target, r.left, r.choice, r.ms, Number(r.interrupted), interfaceLanguage]);
     const text = [header, ...lines].map(row => row.join('\t')).join('\n') + '\n';
     releaseFile();
     url = URL.createObjectURL(new Blob([text], {type:'text/tab-separated-values;charset=utf-8'}));
     $('save').href = url;
-    $('save').download = 'Laiu-reading-' + plan + '.tsv';
+    $('save').download = 'Laiu-reading-' + plan + '-' + interfaceLanguage + '.tsv';
+  }
+  function showOptions() {
+    const forms = pairs[current.pair - 1];
+    const spelling = index => language() === 'en' ? window.laiuRoman(forms[index]) : forms[index];
+    $('L').textContent = spelling(current.left);
+    $('R').textContent = spelling(1-current.left);
   }
   function next() {
     busy = true;
@@ -82,9 +94,8 @@
     $('notice').textContent = '';
     $('prompt').style.fontFamily = current.font;
     $('prompt').textContent = forms[current.target];
-    $('L').textContent = forms[current.left];
-    $('R').textContent = forms[1-current.left];
-    $('prompt').focus({preventScroll:true});
+    showOptions();
+    $('stimulus').focus({preventScroll:true});
     interrupted = document.hidden;
     requestAnimationFrame(() => {
       startTime = performance.now();
@@ -100,6 +111,12 @@
   document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
   window.addEventListener('blur', pause);
   window.addEventListener('resize', pause);
+  window.addEventListener('laiu-language', () => {
+    if ($('test').hidden) return;
+    interfaceLanguage = 'mixed';
+    pause();
+    showOptions();
+  });
   buttons.forEach((button, n) => button.addEventListener('click', event => {
     if (busy || event.detail > 1 || $('test').hidden) return;
     const elapsed = Math.round(performance.now() - startTime);
@@ -109,6 +126,7 @@
   }));
   $('start').onclick = () => {
     plan = Number($('plan').value);
+    interfaceLanguage = language();
     responses = [];
     show('test');
     next();

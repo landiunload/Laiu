@@ -58,6 +58,22 @@ for (const absent of [[], ['bloom'], ['mono'], ['bloom','mono']]) {
     assert.equal(await page.getAttribute('#ipaChart img', 'src'), 'Имена.svg#en');
     assert.equal(await page.getAttribute('#ipaChart a', 'href'), 'Имена.svg#en');
     assert.equal(await page.inputValue('#result'), '‹Гая [gɡat͡ʃt͜ʃãq]›');
+    const spelling = await page.inputValue('#ipa');
+    for (const [query, expected] of [
+      ['stress',['ˈ','ˌ']],['PRIMARY STRESS',['ˈ']],['secondary stress',['ˌ']],
+      ['schwa',['ə']],['tap',['ɾ']],['flap',['ɾ']],['length',['ː']],
+      ['glottal stop',['ʔ']],['syllable boundary',['.']],['rising tone',['˩˥']],
+      ['palatalization',['ʲ']],['aspiration',['ʰ']],['tie bar',['◌͡']],
+      ['velar nasal',['ŋ']],['voiced th',['ð']],['th',['θ','ð']],['ng',['ŋ']],
+      ['ʔ',['ʔ']],['гортанная смычка',['ʔ']],['ударение',['ˈ','ˌ']],['шва',['ə']],
+      ['definitely absent',[]],
+    ]) {
+      await page.fill('#search', query);
+      assert.deepEqual(await page.locator('#groups button').allTextContents(),expected,query);
+      assert.equal(await page.isVisible('#noSounds'),!expected.length);
+    }
+    assert.equal(await page.inputValue('#ipa'),spelling);
+    assert.equal(await page.getAttribute('#extended-result','aria-hidden'), 'true');
     await page.fill('#search', 'sh');
     const sound = page.locator('#groups button').first();
     assert.equal(await sound.getAttribute('aria-label'), 'Insert ʃ');

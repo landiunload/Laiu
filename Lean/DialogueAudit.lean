@@ -108,7 +108,7 @@ private def checkScene (i : Nat) (q r : List String) : IO Unit := do
       Syntax.parse q.tail.dropLast == some ⟨.listener,false,.neutral,.returnTo,.implicit,false,none⟩ &&
       q.getLast? == some "эм" && r.head? == some "ли" && r.tail.head?.bind readDay == some .today &&
       r.drop 2 == ["нуу"])
-  | 78 => guardScene (askPair q == some .love && (Binding.parse r).isSome)
+  | 78 => guardScene (askPair q == some .love && PairReplyTrial.matchReply q r == some .love)
   | 80 => guardScene (placeQuestion q == some (.listener, .man, .neutral))
   | 90 =>
     let some a := explicitAction q | throw (IO.userError "090: no shared action")

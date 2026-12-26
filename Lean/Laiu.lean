@@ -119,6 +119,7 @@ import Laiu.OriginParticipantBridge
 import Laiu.OriginQuantifierBridge
 import Laiu.OriginSemantics
 import Laiu.OriginSpeech
+import Laiu.PairReplyTrial
 import Laiu.PlainState
 import Laiu.Particles
 import Laiu.Phonology

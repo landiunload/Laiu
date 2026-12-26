@@ -1,0 +1,77 @@
+"""Пересчитать сводку ROADMAP.md из действующих редакций без записи файлов."""
+import argparse
+from collections import Counter
+
+import course
+import dialogue_practice as practice
+import grammar_reference
+import pud_laiu as pud
+import trial_lexicon
+
+
+TITLE = "### Готовность к первой версии"
+ROADMAP = pud.ROOT / "ROADMAP.md"
+
+
+def unsettled(pairs):
+    return [f"{pair.number:03d}{pair.pending}" for pair in pairs if pair.pending]
+
+
+def corpus_counts(reviews):
+    groups = {c.position: result for c, _, result, _ in reviews}
+    if len(groups) != len(reviews) or set(groups) != set(pud.ORDER):
+        raise ValueError("Для сводки нужна ровно одна текущая оценка каждой позиции PUD")
+    pilot = [n for n in pud.PILOT_POSITIONS if groups[n] != "ядро"]
+    return Counter(groups.values()), pilot
+
+
+def overview():
+    book = course.read_course(course.BOOK.read_text(encoding="utf-8-sig"))
+    topics = grammar_reference.collect()
+    pairs = practice.build(practice.base.build(), practice.edits())
+    pending = unsettled(pairs)
+    turns = sum(len(p.pending) for p in pairs)
+    entries = trial_lexicon.build()["entries"]
+    flags = Counter(f for entry in entries.values() for f in entry["flags"])
+    deck = pud.build()
+    initial, _ = corpus_counts(list(pud.reviews(deck, pud.REVIEWS, require_all=True)))
+    reviews = pud.latest_reviews(deck)
+    totals, pilot = corpus_counts(reviews)
+    return "\n".join((
+        "| Материал | Что проверено | Что остаётся |",
+        "| --- | --- | --- |",
+        f"| [Учебник](Учебник%20Laiu.md) и [справочник](Справочник%20Laiu.md) | "
+        f"В курсе {len(book.forms)} разных записей. Заданий с ключами — {len(book.exercises)}. "
+        f"Справочник охватывает {len(topics)} тем и {sum(map(len, topics.values()))} примеров. "
+        "| Проверить обучение с нуля и пересказы без подсказок. |",
+        f"| [Словарь](Корпус/Словарь%20проб.md) | В Атласе {len(pud.inventory())} форм. "
+        f"В указателе проб {len(entries)} форм, у {flags['example']} есть пример в основных материалах. "
+        f"| Разобрать [расхождения толкований](Корпус/Расхождения%20глосс.md) у {flags['compare']} форм. "
+        f"Для {flags['held']} форм пока отложены отдельные примеры. |",
+        f"| [Диалоги](Корпус/Практика%20разговоров.md) | В практике {len(pairs)} пар. "
+        f"Без пробных пометок — {len(pairs) - len(pending)}. | "
+        f"В {len(pending)} парах есть пробные формы. Реплик для ревью Лайи — {turns}. "
+        f"{', '.join(pending) or '—'}. |",
+        f"| [Переводы PUD](Корпус/Продолжение%20PUD.md) | Переводов и модельных пересказов — {len(reviews)}. "
+        f"При первом чтении потерь — {initial['потеря']}. После повторных проверок — {totals['ядро']} с основным прочтением, "
+        f"{totals['риск']} с риском, {totals['потеря']} с потерей. | "
+        f"В [пилоте](Корпус/Вторая%20проба.md) из {len(pud.PILOT_POSITIONS)} предложений "
+        f"под вопросом позиции {', '.join(map(str, pilot)) or '—'}. Нужны независимые пересказы людьми. |",
+    ))
+
+
+def check(text, table):
+    _, marker, tail = text.partition(TITLE)
+    if not marker or TITLE in tail or tail.lstrip().split("\n\n", 1)[0] != table:
+        raise ValueError("Обновите сводку в ROADMAP.md по выводу python checks/roadmap.py")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--check", action="store_true", help="сверить таблицу с планом")
+    args = parser.parse_args()
+    table = overview()
+    if args.check:
+        check(ROADMAP.read_text(encoding="utf-8"), table)
+    else:
+        print(table)

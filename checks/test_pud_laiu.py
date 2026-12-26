@@ -117,6 +117,26 @@ class Pilot(unittest.TestCase):
         self.assertEqual(hashlib.sha256(text.encode()).hexdigest(),
                          "9f9c77c1c4aa35d375d7b508f8133937152b2078ed18efa253d166b67bfeb54d")
 
+    def test_region_duration_and_relation_retest(self):
+        edited = pud.revisions(self.deck)
+        followup = list(pud.reviews(edited, pud.RETEST, require_all=True))[30:45]
+        self.assertEqual([x.position for x, *_ in followup],
+                         [444, 471, 524, 555, 587, 589, 603, 620, 775, 777, 797, 819, 864, 912, 936])
+        self.assertEqual(sum(self.deck[x.sid].beats for x, *_ in followup), 498)
+        self.assertEqual(sum(x.beats for x, *_ in followup), 545)
+        self.assertEqual([x.position for x, _, score, _ in followup if score == "ядро"],
+                         [471, 587, 589, 603, 620, 797, 864, 936])
+        self.assertEqual([x.position for x, _, score, _ in followup if score == "потеря"], [775])
+        for item, *_ in followup:
+            if item.position in {524, 555, 819}:
+                self.assertEqual(item.form, self.deck[item.sid].form.replace("толэр", "толус"))
+            if item.position == 936:
+                frame, subject = self.deck[item.sid].form.split(" тиа ри ло ")
+                self.assertEqual(item.form, frame + " ит кати " + subject[:-1] + " тиа ри ло.")
+        text = "\n".join(pud.RETEST.read_text(encoding="utf-8-sig").splitlines()[31:46]) + "\n"
+        self.assertEqual(hashlib.sha256(text.encode()).hexdigest(),
+                         "e9012133d67ebc86a3039d236325bfacdd33e1e710b87c9a9eef053962493d1e")
+
     def test_currency_and_bound_retest(self):
         edited = pud.revisions(self.deck)
         followup = list(pud.reviews(edited, pud.RETEST, require_all=True))[10:15]

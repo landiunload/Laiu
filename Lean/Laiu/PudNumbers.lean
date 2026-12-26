@@ -634,7 +634,6 @@ private def english (ts : Array Token) : Except String (List Reading) := do
         continue
       throw "неподдержанное имя с First"
     if let .ordinal rank := t.annotation then
-      if t.lemma == "first" && next == "greek" && word (i+2) == "text" && word (i+3) == "begin" then continue
       -- "first stages" denotes a phase of a process, without an ordinal index.
       if t.lemma == "first" && next == "stage" && word (i+2) == "of" && before == "during" then
         readings := readings.push (⟨.initialPhase,1,false⟩ : Reading)
@@ -845,22 +844,38 @@ private def compareSource (data : Array Row) (conllu : String) : Except String U
 private def corpus := include_str "../../Корпус/pud-laiu.tsv"
 private def revisions := include_str "../../Корпус/pud-retest.tsv"
 
--- Do not infer the country behind a bare dollar symbol. For the archived
--- readings there must be a real revision with the country qualifier removed.
--- Check source agreement with those revised readings, never a modified source.
+-- The first pass missed an ordinal. Pin the historical correction by ID,
+-- verify the insertion and check the new reading against unmodified UD.
+private def restoresOrdinal (row : Row) (text : String) (rs : List Reading) : Bool :=
+  row.sentId == "w03005014" && row.position == 936 &&
+  -- The nominal subject was also moved before the inchoative verb.
+  let onset := "тиа ри ло"
+  let pieces := row.text.splitOn (" " ++ onset ++ " ")
+  match pieces with
+  | [frame, subject] =>
+    text == frame ++ " ит кати " ++ (subject.dropEnd 1).toString ++ " " ++ onset ++ "." &&
+    subject.endsWith "." &&
+    agree rs (row.readings ++ [⟨.rank,1,false⟩])
+  | _ => false
+
+-- Only documented numeric corrections may change the archived inventory.
+-- A bare dollar symbol supplies no country qualifier.
 private def current (data : Array Row) (tsv : String) : Except String (Array Row) := do
   let "sent_id\toriginal\tform" :: lines := tsv.crlfToLf.trimAsciiEnd.toString.splitOn "\n"
     | throw "неверный заголовок pud-retest.tsv"
   data.mapM fun row => do
-    unless row.readings.any (·.role == .usd) do return row
+    let usd := row.readings.any (·.role == .usd)
     let some line := lines.find? (·.startsWith (row.sentId ++ "\t"))
-      | throw s!"не уточнена валюта в {row.sentId}"
+      | if usd then throw s!"не уточнена валюта в {row.sentId}" else return row
     let [_, _, text] := line.splitOn "\t" | throw "поля повторной проверки"
-    unless text == row.text.replace "‹USD›" "‹Dollar›" do
-      throw s!"при замене валюты изменился текст {row.sentId}"
     let readings ← extract text
-    let neutral := row.readings.map fun r => if r.role == .usd then {r with role := .dollar} else r
-    unless readings == neutral do throw s!"нужна только замена USD на Dollar в {row.sentId}"
+    if usd then
+      unless text == row.text.replace "‹USD›" "‹Dollar›" do
+        throw s!"при замене валюты изменился текст {row.sentId}"
+      let neutral := row.readings.map fun r => if r.role == .usd then {r with role := .dollar} else r
+      unless readings == neutral do throw s!"нужна только замена USD на Dollar в {row.sentId}"
+    else unless agree row.readings readings || restoresOrdinal row text readings do
+      throw s!"необоснованная правка числа в {row.sentId}"
     return {row with readings, text}
 
 -- A revised utterance must still convey every numeric role of the corrected
@@ -887,7 +902,7 @@ run_cmd
   | .error e => throwError "pud-retest.tsv — {e}"
   | .ok count => logInfo m!"PUD · проверено редакций — {count}"
   let nonempty := data.filter (!·.readings.isEmpty)
-  unless data.size == 1000 && n == 550 && nonempty.size == 370 do
+  unless data.size == 1000 && n == 551 && nonempty.size == 370 do
     throwError "изменился состав первой тысячи PUD. Сверьте полный набор с LAIU_PUD_ROOT"
   let root? ← IO.getEnv "LAIU_PUD_ROOT"
   if let some root := root? then
@@ -902,11 +917,19 @@ run_cmd
       (initial.filter (!·.readings.isEmpty)).size == 11 do
     throwError "изменилось количество чисел в пилоте. Проверьте с LAIU_PUD_ROOT"
   if root?.isSome then
-    logInfo m!"PUD · Laiu и en_pud, сопоставлено {n} чисел в {nonempty.size} из {data.size} строк с уточнениями валюты"
+    logInfo m!"PUD · Laiu и en_pud, сопоставлено {n} групп в {nonempty.size} из {data.size} строк с учётом редакций"
   else
     logInfo m!"PUD · Laiu, {n} чисел в {nonempty.size} из {data.size} строк. Для сверки задайте LAIU_PUD_ROOT."
 
 -- Независимые примеры и контрпримеры вне переводов.
+#guard (english #[⟨"first",true,.ordinal 1⟩, ⟨"greek",false,.ordinary⟩,
+  ⟨"text",false,.ordinary⟩, ⟨"begin",false,.ordinary⟩]).toOption == some [⟨.rank,1,false⟩]
+#guard (current #[⟨1, "x", [], "ир."⟩]
+  "sent_id\toriginal\tform\nx\tdigest\tит кати ир.").toOption.isNone
+#guard (current #[⟨936, "w03005014", [], "ир."⟩]
+  "sent_id\toriginal\tform\nw03005014\tdigest\tит кити ир.").toOption.isNone
+#guard (current #[⟨936, "w03005014", [], "ир."⟩]
+  "sent_id\toriginal\tform\nw03005014\tdigest\tит кати ир. ит кати ир.").toOption.isNone
 #guard (checkRevisions #[⟨1, "x", [⟨.count, 2, false⟩], "кити ир."⟩]
   "sent_id\toriginal\tform\nx\tdigest\tкити ир.").toOption == some 1
 #guard (checkRevisions #[⟨1, "x", [⟨.count, 2, false⟩], "кити ир."⟩]

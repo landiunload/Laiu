@@ -13,6 +13,7 @@ from zipfile import BadZipFile, ZipFile, ZipInfo, ZIP_DEFLATED
 
 import check_docs
 import expr_graph
+import grammar_reference
 from offline import ROOT
 import repetition_lesson
 import study
@@ -31,7 +32,7 @@ SYNTHETIC = "practices timing love dialogue invitation conditions modal-time gro
 PROMPTS = "quantifiers comfort echo warm locations desire water affection".split()
 SOUNDS = {s + ".js" for s in SYNTHETIC + PROMPTS}
 PAGES = ("Тетрадь.html", "Письмо/Проверка.html", "Атлас/index.html", "Звучание/Проба.html",
-         "Словарь.html", "Письмо/Мысль.html", "Звучание/Выразительность.html")
+         "Словарь.html", "Справочник.html", "Письмо/Мысль.html", "Звучание/Выразительность.html")
 MANIFEST = "manifest.json"
 CREDIT = "Корпус/Источник.txt"
 LICENSE = "https://creativecommons.org/licenses/by-sa/3.0/"
@@ -87,6 +88,8 @@ footer{{border-top:1px solid #8da49b;margin-top:1.2rem}}
 Начни с первого урока и включи «Письмо Laiu».</a>
 <p>Чтобы вернуться сюда, нажми «Назад» в браузере или открой <b>index.html</b> в корне комплекта.</p>
 <nav aria-label="Самостоятельная практика">
+<a href="Справочник.html"><strong>Свериться с правилом</strong>
+Введи «и ли лип ки» и сравни два способа отрицания. Проверь себя, затем открой ответ.</a>
 <a href="Письмо/Проверка.html"><strong>Набрать фразу</strong>
 Введи «а ки эм?» и найди знак вопроса. Проверка охватывает часть грамматики.</a>
 <a href="Атлас/index.html"><strong>Открыть Атлас</strong>
@@ -283,6 +286,7 @@ def build():
     if data.keys() != {"keys", "scenes", "words"}:
         raise ValueError("Изменился формат тетради")
     files["Тетрадь.html"] = study.render(content, data).encode()
+    files["Справочник.html"] = grammar_reference.render().encode()
     files["Словарь.html"] = dictionary().encode()
     files["index.html"] = home(content.count("<article "), len(data["keys"]),
                                len(data["scenes"]), count).encode()

@@ -31,12 +31,13 @@ class LearningKit(unittest.TestCase):
                          {"Звучание/" + name for name in kit.SOUNDS})
         self.assertEqual({name for name in self.files if name.endswith(".html")},
                          set(kit.PAGES) | {"index.html", "Письмо/Имена.html", "Звучание/Ведущему.html"})
-        self.assertEqual(len(self.files), 58)
+        self.assertEqual(len(self.files), 59)
+        self.assertEqual(self.files["Справочник.html"], kit.grammar_reference.render().encode())
         for marker in (kit.LICENSE, kit.ORIGINAL, "Google", "CC BY-SA 3.0", "Вишно", "eSpeak NG"):
             self.assertIn(marker, self.files[kit.CREDIT].decode())
 
     def test_local_links_and_credits(self):
-        for name in ("Атлас/data.js", "Письмо/LaiuHand.ttf", kit.CREDIT, "Письмо/Имена.html",
+        for name in ("Атлас/data.js", "Письмо/LaiuHand.ttf", kit.CREDIT, "Письмо/Имена.html", "Справочник.html",
                      "Письмо/expr-gallery.js", "Звучание/expr-length.js", "Звучание/Ведущему.html"):
             with self.subTest(name=name), self.assertRaises(ValueError):
                 kit.verify_links({k: v for k, v in self.files.items() if k != name})

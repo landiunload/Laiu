@@ -127,6 +127,12 @@ try {
     await page.check('#script');
     await page.evaluate(() => document.fonts.ready);
     assert.ok(await page.evaluate(() => document.fonts.check('16px Laiu')));
+    await open('Справочник.html');
+    assert.equal(await page.locator('article').count(), 40);
+    await page.fill('#query','и ли лип ки');
+    await page.waitForSelector('article#ability:visible');
+    assert.equal(await page.locator('article:visible').count(), 1);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     await open('Письмо/Проверка.html');
     await page.fill('#phrase', 'а ки эм?');
     assert.equal(await page.innerText('#syntaxTitle'), 'Вопрос');

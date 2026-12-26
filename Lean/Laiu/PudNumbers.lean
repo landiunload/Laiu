@@ -27,6 +27,7 @@ inductive Role where
   | march | april | lastDecades | midDecade | halfYears
   | lastYears | perWeek
   | may | ageAt
+  | august | january | seconds | atMinute
   | nextYears | days | months | celsius | belowCelsius | abovePercent
   | degreeFraction (denominatorMinusOne : Nat)
   deriving BEq, Repr
@@ -40,7 +41,7 @@ structure Reading where
 def Reading.quantity (r : Reading) : Quantity :=
   match r.role with
   | .rank | .grade | .year | .ad | .bc | .october | .december | .june | .dayIndex | .decade
-  | .september | .anniversary | .march | .april | .may | .midDecade =>
+  | .september | .anniversary | .march | .april | .may | .august | .january | .midDecade =>
     .ordinal (r.value - 1)
   | .decadeOfCentury | .midDecadeOfCentury | .century | .centuryAD | .centuryBC | .midYear =>
     .ordinal (r.value - 1)
@@ -66,6 +67,7 @@ def readGroup (xs : List String) (approx : Bool) (after : List String) : Option 
     | "‹Kilowatt›" :: _ => some ⟨.kiloWatt, n, approx⟩
     | "тумо" :: _ => some ⟨.years, n, approx⟩
     | "тилис" :: _ => some ⟨.minutes, n, approx⟩
+    | "типули" :: _ => some ⟨.seconds, n, approx⟩
     | "томис" :: _ => some ⟨.hours, n, approx⟩
     | "росута" :: _ => some ⟨.occurrences, n, approx⟩
     | "тумэр" :: _ => some ⟨.weeks, n, approx⟩
@@ -90,6 +92,8 @@ def readGroup (xs : List String) (approx : Bool) (after : List String) : Option 
     | "тум" :: "си" :: "турику" :: _ => some ⟨.march, i+1, approx⟩
     | "тум" :: "си" :: "тупэн" :: _ => some ⟨.april, i+1, approx⟩
     | "тум" :: "си" :: "турибэ" :: _ => some ⟨.may, i+1, approx⟩
+    | "тум" :: "си" :: "тупоси" :: _ => some ⟨.august, i+1, approx⟩
+    | "тум" :: "си" :: "тарэк" :: _ => some ⟨.january, i+1, approx⟩
     | "тум" :: _ => some ⟨.dayIndex, i+1, approx⟩
     | "тутон" :: _ => some ⟨.grade, i+1, approx⟩
     | _ => some ⟨.rank, i+1, approx⟩
@@ -115,9 +119,13 @@ private def numericWords : List String :=
 
 -- A morning range is kept as two ordered points (minutes after midnight).
 -- Its minutes cannot drift to an unrelated duration elsewhere in a sentence.
-private def morning (hour minute : Nat) : Option Nat := do
-  guard (hour ≥ 1 && hour < 12 && minute < 60)
+private def clockMinute (hour minute : Nat) : Option Nat := do
+  guard (hour < 24 && minute < 60)
   return hour * 60 + minute
+
+private def morning (hour minute : Nat) : Option Nat := do
+  guard (hour ≥ 1 && hour < 12)
+  clockMinute hour minute
 
 private def laiuTime (xs : List String) : Option Nat := do
   let [h, after] := xs.splitOn "томис" | none
@@ -153,7 +161,7 @@ def extract (s : String) : Except String (List Reading) := do
   for i in [0:words.size + 1] do
     if i < start then continue
     let token := words.getD i ""
-    if token == "томис" && start == i then throw "не указано число часов"
+    if token == "томис" && start == i && words[i+1]? != some "си" then throw "не указано число часов"
     if token.any Char.isDigit then throw s!"ожидались слова Laiu, получено {token}"
     if numericWords.contains token then continue
     if token == "мэпи" && i ≥ 1 && words[i-1]? == some "ин" &&
@@ -173,7 +181,15 @@ def extract (s : String) : Except String (List Reading) := do
       -- морэ катими describes an unspecified number of hundreds.
       let prev := if start > 0 then words.getD (start-1) "" else ""
       if token == "томис" && r.role != .hours then throw "ожидалась длительность в часах"
-      if r.role == .year && start ≥ 3 && (words.extract (start-3) start).toList == ["лаку","тосу","си"] then
+      if prev == "ин" && r.role == .hours && words[i+1]?.any numericWords.contains then
+        let minutes := (words.extract (i+1) words.size).toList.takeWhile numericWords.contains
+        let some m := NumberWords.parse minutes | throw "минуты"
+        unless words[i+1+minutes.length]? == some "тилис" do throw "единица минут"
+        let some atTime := clockMinute r.value m | throw "время вне суток"
+        readings := readings.push ⟨.atMinute,atTime,false⟩
+        start := i+2+minutes.length
+        continue
+      else if r.role == .year && start ≥ 3 && (words.extract (start-3) start).toList == ["лаку","тосу","си"] then
         readings := readings.push {r with role := .midYear}
       else if r.role == .years && (words.extract (i+1) (i+4)).toList == ["эн","мэпи","си"] then
         readings := readings.push {r with role := .initialYears}
@@ -181,7 +197,8 @@ def extract (s : String) : Except String (List Reading) := do
         readings := readings.push {r with role := .almostYears}
       else if prev == "току" && token == "тэлак" && r.role == .count then
         readings := readings.push {r with role := .lastDecades}
-      else if prev == "току" && r.role == .years then
+      else if r.role == .years && (prev == "току" || (prev == "ин" &&
+          (words.extract (i+1) (i+3)).toList == ["рэв","лэлэ"])) then
         readings := readings.push {r with role := .lastYears}
       else if r.role == .occurrences && (words.extract (i+1) (i+4)).toList == ["ин","мэви","тумэр"] then
         readings := readings.push {r with role := .perWeek}
@@ -203,6 +220,10 @@ def extract (s : String) : Except String (List Reading) := do
       else if start ≥ 4 && words[start - 4]? == some "лэлэ" &&
         words[start - 2]? == some "вэри" && prev == "ло" && r.role == .years then
         readings := readings.push {r with role := .ageNow}
+      else if r.role == .years && start ≥ 8 &&
+          (words.extract (start-8) (start-3)).toList == ["мэту","си","тумоам","си","вэрири"] &&
+          (words.getD (start-3) "").startsWith "сул" && words[start-2]? == some "ри" && prev == "ло" then
+        readings := readings.push {r with role := .ageAt}
       else if r.role == .years && start ≥ 9 &&
           (words.extract (start-9) (start-3)).toList == ["мэту","си","тумоам","си","вэрири","си"] &&
           words[start-2]? == some "ри" && prev == "ло" then
@@ -513,8 +534,17 @@ private def english (ts : Array Token) : Except String (List Reading) := do
       readings := readings.push (⟨.opensAt,a,false⟩ : Reading) |>.push ⟨.closesAt,b,false⟩
       consumed := i+4
       continue
+    if prev == "at" && t.lemma.contains "." && next != "million" && next != "billion" then
+      let [h,m] := t.lemma.splitOn "." | throw "время"
+      unless m.length == 2 do throw "две цифры минут"
+      let some atTime := (do clockMinute (← h.toNat?) (← m.toNat?)) | throw "время вне суток"
+      readings := readings.push (⟨.atMinute,atTime,false⟩ : Reading)
+      continue
     if t.lemma.endsWith "0s" then
       let year := (t.lemma.dropEnd 1).toString
+      if year.length == 2 && year.isNat then
+        readings := readings.push (⟨.decadeOfCentury,year.toNat!,false⟩ : Reading)
+        continue
       unless yearNumber year do throw "номер десятилетия"
       let some n := year.toNat? | throw "начало десятилетия"
       readings := readings.push (⟨.decade,n,false⟩ : Reading)
@@ -600,6 +630,8 @@ private def english (ts : Array Token) : Except String (List Reading) := do
       else if prev == "october" && next == "," && yearNumber (word (i+2)) then .october
       else if prev == "september" && next == "," && yearNumber (word (i+2)) then .september
       else if prev == "march" && next == "," && yearNumber (word (i+2)) then .march
+      else if prev == "august" && next == "," && yearNumber (word (i+2)) then .august
+      else if prev == "january" && next == "," && yearNumber (word (i+2)) then .january
       else if next == "march" && yearNumber (word (i+2)) then .march
       else if next == "april" && yearNumber (word (i+2)) then .april
       else if prev == "april" && next == "," && n ≥ 1 && n ≤ 30 then .april
@@ -618,10 +650,11 @@ private def english (ts : Array Token) : Except String (List Reading) := do
       else if next == "time" && !["more","less","as"].contains (word (i+2)) then .occurrences
       else if next == "occasion" then .occurrences
       else if prev == "last" && next == "decade" then .lastDecades
-      else if ["last","final"].contains prev && next == "year" then .lastYears
+      else if ["last","final","past"].contains prev && next == "year" then .lastYears
       else if next == "session" && word (i+2) == "per" && word (i+3) == "week" then .perWeek
       else if prev == "no." || ordinal then .rank
       else if next == "year" && prev == "almost" then .almostYears
+      else if next == "year" && word (i+2) == "-" && word (i+3) == "old" then .ageAt
       else if next == "year" || (next == "-" && word (i+2) == "year") then .years
       else if prev == "between" && next == "and" && (englishNumber (word (i+2))).isSome &&
           word (i+3) == "year" then .years
@@ -629,6 +662,7 @@ private def english (ts : Array Token) : Except String (List Reading) := do
       else if next == "day" then .days
       else if next == "month" then .months
       else if next == "minute" then .minutes
+      else if next == "second" then .seconds
       else if next == "hour" then .hours
       else if next == "bc" || next == "bce" then .bc
       else if next == "ad" then .ad
@@ -650,14 +684,14 @@ private def english (ts : Array Token) : Except String (List Reading) := do
       else if yearNumber t.lemma && monthNames.contains prev then .year
       else if yearNumber t.lemma && ["winter","summer"].contains next &&
           ["universiade","olympic"].contains (word (i+2)) then .year
-      else if yearNumber t.lemma && prev == "," && i ≥ 3 && ["october","september","march"].contains (word (i-3)) &&
+      else if yearNumber t.lemma && prev == "," && i ≥ 3 && monthNames.contains (word (i-3)) &&
           (word (i-2)).isNat then .year
       else if yearNumber t.lemma && ((next == "or" && yearNumber (word (i+2))) ||
           (prev == "or" && yearNumber before)) then .year
       else if prev == "of" && ["summer","winter","spring","fall","autumn"].contains before &&
           yearNumber t.lemma then .year
       else if ["in","by"].contains prev && n >= 100 && n < 1000 && [".",","].contains next then .year
-      else if ["in","until","by","since"].contains prev && n >= 1000 && n < 10000 then .year
+      else if ["in","until","by","since","after"].contains prev && n >= 1000 && n < 10000 then .year
       else .count
     let approx := ["around","about","approximately","ca."].contains prev ||
       (["$","£","€"].contains prev && ["around","about","estimate"].contains before)
@@ -819,6 +853,16 @@ run_cmd
 #guard (extract "(эн уки томис лурос катим томис)").toOption == none
 #guard (extract "томис").toOption == none
 #guard (extract "ит кити томис").toOption == none
+#guard (extract "ин китим коти томис отом ати тилис").toOption == some [⟨.atMinute,1439,false⟩]
+#guard (extract "ин китим оти томис кати тилис").toOption == none
+#guard (extract "ин кити томис уким тилис").toOption == none
+#guard (extract "ин кити томис коти тум").toOption == none
+#guard !agree [⟨.atMinute,120,false⟩] [⟨.minutes,120,false⟩]
+#guard (english #[⟨"at",false,.ordinary⟩, ⟨"23.45",true,.ordinary⟩]).toOption ==
+  some [⟨.atMinute,1425,false⟩]
+#guard (english #[⟨"at",false,.ordinary⟩, ⟨"24.00",true,.ordinary⟩]).toOption == none
+#guard (extract "уки типули").toOption == some [⟨.seconds,6,false⟩]
+#guard !agree [⟨.seconds,6,false⟩] [⟨.minutes,6,false⟩]
 #guard (extract "кити томис").toOption == some [⟨.hours,2,false⟩]
 #guard !agree [⟨.hours,2,false⟩] [⟨.opensAt,120,false⟩]
 #guard !agree [⟨.hours,2,false⟩] [⟨.minutes,2,false⟩]

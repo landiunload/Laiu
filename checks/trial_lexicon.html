@@ -247,7 +247,9 @@ function show(w) {
     const p = put(card,"p","Вариант для сравнения · "+e.alternative[0]+" · ");
     ref(p,e.alternative[1]);
   }
-  if (!e.near && !e.loss && !e.gloss && !e.split && !e.opened && !e.alternative) put(card,"p","Нужен контраст в живой фразе.");
+  if (!compared.has(w) && !e.near && !e.loss && !e.gloss && !e.split && !e.opened && !e.alternative) {
+    put(card,"p","Нужен контраст в живой фразе.");
+  }
   put(card,"small","Разрезы и соседи проверены по буквам. Возможный разрез ещё требует грамматической проверки.");
   put(card,"h3","Употребление");
   if (e.frame) {
@@ -332,7 +334,7 @@ function page() {
   box.scrollTop = 0;
   show(selected);
 }
-function search() {
+function search({keepWord}={}) {
   const q = query.value.toLowerCase().trim();
   get("byEar").setAttribute("aria-pressed",String(check.value==="byEar"));
   // Keep the original query for glosses and corpus IDs. Decode only the
@@ -348,8 +350,9 @@ function search() {
   });
   const i = filtered.indexOf(input);
   if (i > 0) filtered.unshift(...filtered.splice(i,1));
-  start = 0;
-  selected = filtered[0];
+  const position = Math.max(0,filtered.indexOf(keepWord));
+  start = Math.floor(position/pageSize)*pageSize;
+  selected = filtered[position];
   page();
 }
 for (const name of Object.keys(sources)) {
@@ -370,9 +373,10 @@ if (compared.size) {
   get("byEar").hidden = false;
   check.add(new Option("Сравнить на слух","byEar"));
   get("byEar").onclick = () => {
-    query.value = source.value = "";
-    check.value = check.value==="byEar" ? "" : "byEar";
-    search();
+    const enable = check.value !== "byEar";
+    if (enable && !compared.has(selected)) query.value = source.value = "";
+    check.value = enable ? "byEar" : "";
+    search({keepWord:selected});
   };
 }
 if (location.hash==="#compare" && compared.size) get("byEar").click();

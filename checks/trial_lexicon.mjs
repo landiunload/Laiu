@@ -129,7 +129,10 @@ try {
     await page.click('#byEar');
     assert.equal(await page.inputValue('#check'),'');
     await query.fill('mirek');
-    await page.click('.compare > summary');
+    await page.click('#byEar');
+    assert.equal(await title(),'mirek');
+    assert.equal(await query.inputValue(),'mirek');
+    assert.doesNotMatch(await card(),/Needs a contrast in real speech/i);
     const first = page.locator('.compare .pair').first();
     assert.deepEqual(await first.locator('blockquote').allTextContents(),
       ['i mukos lo mirek.', 'i mukos lo ka mirek.']);
@@ -139,6 +142,9 @@ try {
     assert.match(await first.innerText(), /I was selling a bond/);
     await page.click('#lang');
     assert.match(await first.innerText(), /я продавал на рынке облигацию/);
+    assert.doesNotMatch(await card(), /Нужен контраст в живой фразе/);
+    await page.click('#byEar');
+    assert.equal(await query.inputValue(),'mirek');
     await page.click('#lang');
     assert.ok(await fit());
     await query.fill('leme');

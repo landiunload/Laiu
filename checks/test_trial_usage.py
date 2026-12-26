@@ -25,6 +25,15 @@ class UsageTest(unittest.TestCase):
         self.assertEqual(len(examples), 10)
         forms = {s for _, a, b, _, _ in examples for s in (a, b)}
         self.assertEqual(len(forms), 17)
+        self.assertFalse(forms & {c.form for c in self.cards})
+        compared = {word for keys, *_ in examples for word in keys}
+        self.assertEqual(len(compared), 15)
+        self.assertEqual(len({w for w in compared if "held" in self.entries[w]["flags"]}), 10)
+        for _, left, right, ru, en in examples:
+            if left.endswith("вимок.") or right.endswith("вимок."):
+                self.assertEqual((left, right), ("и пи ло вимок.", "и пи ло ринус."))
+                self.assertLess(ru.index("вене"), ru.index("нерве"))
+                self.assertLess(en.index("vein"), en.index("nerve"))
         self.assertEqual({s for s in forms if s.endswith(("мирэк.", "мурак."))},
                          {f"и мукос ло{ka} {item}." for ka in ("", " ка") for item in ("мирэк", "мурак")})
         self.assertTrue({"у ри лобат.", "у ри бэпор."} <= forms)

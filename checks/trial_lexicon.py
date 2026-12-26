@@ -14,6 +14,7 @@ from offline import save_html
 from one_vowel_duration import one_step
 import pud_laiu as pud
 import pud_sounds as sound
+import trial_usage
 
 ROOT = pud.ROOT
 TEMPLATE = Path(__file__).with_suffix(".html")
@@ -44,7 +45,9 @@ FLAGS = {
     "split": "Другое деление без пробелов", "opened": "Новая граница в слове Атласа",
     "warning": "Ограничение звучания", "family": "Установлена основа",
     "generated": "Расчётное производное", "example": "Есть пример или строка",
-    "missing": "Нет прямого примера", "revised": "Есть новая редакция",
+    "missing": "Без примера в исходных материалах", "revised": "Есть новая редакция",
+    "trial": "Новая реплика для проверки", "held": "Пример отложен",
+    "counter": "Контрпример в новой пробе",
     "pending": "Нет пересказа новой или текущей строки", "risk": "Риск или потеря во фразе PUD",
     "talk": "Два пересказа реплики", "alternative": "Замена из пилота",
     "frame": "Проверяемая конструкция TALK",
@@ -413,6 +416,8 @@ def build(lean=False, *, historical=False):
             sound.verify_lean(sample[start:start+600], pools)
     for w, entry in entries.items():
         entry["flags"] = classify(w, entry, rows)
+    if not historical:
+        trial_usage.attach(entries, stock)
     return dict(entries=dict(sorted(entries.items())), labels=labels, rows=rows, grammar=grammar,
                 flags=FLAGS, sources={**{k: len(v) for k, v in pools.items()}, "PUD": len(terms)})
 

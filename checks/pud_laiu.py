@@ -19,6 +19,10 @@ TERMS = CORPUS / "pud-terms.tsv"
 REVIEWS = CORPUS / "pud-back.tsv"
 EDITS = CORPUS / "pud-retest.tsv"
 RETEST = CORPUS / "pud-back-retest.tsv"
+THIRD = CORPUS / "pud-third.tsv"
+THIRD_BACK = CORPUS / "pud-back-third.tsv"
+CONTRAST = CORPUS / "pud-contrast.tsv"
+FOLLOW_UP = CORPUS / "pud-back-contrast.tsv"
 BACK_HEADER = "sent_id code digest reading result note"
 ORDER = (*PILOT_POSITIONS, *(p for p in range(1, 1001) if p not in PILOT_POSITIONS))
 WORD = r"[аэиоупбтквсмнрл]+"
@@ -153,6 +157,19 @@ def reviews(deck, path=REVIEWS, *, require_all=False):
         raise ValueError("Отсутствует обратная проверка")
 
 
+def latest_reviews(deck):
+    """Keep the original order and use every revision, including regressions."""
+    second = revisions(deck)
+    third = revisions(second, THIRD)
+    contrast = revisions(deck, CONTRAST)
+    if second.keys() & contrast.keys():
+        raise ValueError("Две независимые редакции одной исходной строки")
+    latest = {}
+    for cards, answers in [(deck, REVIEWS), (second, RETEST), (third, THIRD_BACK), (contrast, FOLLOW_UP)]:
+        latest.update((r[0].sid, r) for r in reviews(cards, answers, require_all=True))
+    return [latest[sid] for sid in deck]
+
+
 def blind(cards, out):
     writer = csv.writer(out, delimiter="\t", lineterminator="\n")
     writer.writerow(("code", "form", "reading"))
@@ -195,17 +212,27 @@ def lengths(cards, aligned):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", nargs="?", type=Path)
+    parser.add_argument("--latest", action="store_true",
+                        help="вся тысяча с последними редакциями, также с --blind all и --collect")
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--blind", choices=("all", "pending", "pilot"))
     modes.add_argument("--collect", type=Path, help="сверить пересказы новых строк до ручной оценки")
     args = parser.parse_args()
     aligned = load_rows(args.source, json.loads(LOCK.read_text(encoding="utf-8"))) if args.source else None
     deck = build(aligned=aligned)
-    rows = list(reviews(deck))
-    changed = revisions(deck)
-    repeat = list(reviews(changed, RETEST, require_all=True))
+    if args.latest:
+        if args.blind and args.blind != "all":
+            parser.error("--latest работает с полной выдачей --blind all")
+        rows = latest_reviews(deck)
+        deck = {c.sid: c for c, *_ in rows}
+    else:
+        rows = list(reviews(deck))
+        changed = revisions(deck)
+        repeat = list(reviews(changed, RETEST, require_all=True))
     if args.blind or args.collect:
-        if args.blind in ("all", "pilot"):
+        if args.latest:
+            batch = list(deck.values())
+        elif args.blind in ("all", "pilot"):
             batch = [changed.get(c.sid, c) for c in deck.values()
                      if args.blind == "all" or c.position in PILOT_POSITIONS]
         else:
@@ -219,7 +246,10 @@ def main():
             blind(batch, sys.stdout)
         return
     print("Переводы", len(deck), "пересказы модели", len(rows), dict(Counter(r[2] for r in rows)))
-    print("Повторные версии отдельно", len(repeat), dict(Counter(r[2] for r in repeat)))
+    if args.latest:
+        print("Срез с последними редакциями, все позиции")
+    else:
+        print("Повторные версии отдельно", len(repeat), dict(Counter(r[2] for r in repeat)))
     print("Слова без меток", sum(len(c.words) for c in deck.values()),
           "метки", sum(c.labels for c in deck.values()),
           "доли без меток", sum(c.beats for c in deck.values()))

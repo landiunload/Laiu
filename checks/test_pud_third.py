@@ -1,6 +1,10 @@
 """Third renderings keep the first two trials addressable by their original digests."""
 from collections import Counter
 from hashlib import sha256
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
 import unittest
 
 import pud_laiu as pud
@@ -83,6 +87,32 @@ class ThirdTrial(unittest.TestCase):
                               sum(len(c.words) for c in rows), sum(len(c.form) for c in rows)), totals)
         for sid, c in self.third.items():
             self.assertEqual(c.labels - self.second[sid].labels, 2 if c.position == 912 else 0)
+
+    def test_whole_deck_for_retesting(self):
+        answers = pud.latest_reviews(self.first)
+        cards = [c for c, *_ in answers]
+        self.assertEqual(cards, list((self.first | self.second | self.third | self.contrast).values()))
+        self.assertEqual(sum(c.digest != self.first[c.sid].digest for c in cards), 55)
+        self.assertEqual(Counter(r[2] for r in answers), {"ядро":556, "риск":382, "потеря":62})
+        self.assertEqual((sum(c.beats for c in cards), sum(c.labels for c in cards),
+                          sum(len(c.words) for c in cards)), (36041, 1558, 22337))
+
+        def run(*flags):
+            return subprocess.run([sys.executable, "-X", "utf8", str(Path(pud.__file__)), *flags],
+                                  capture_output=True, timeout=30, encoding="utf-8", check=True).stdout
+
+        issued = run("--latest", "--blind", "all")
+        self.assertEqual(issued.splitlines(), ["code\tform\treading"] + [
+            f"{c.digest[:16]}\t{c.form}\t" for c in sorted(cards, key=lambda x: x.digest)])
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "answers.tsv"
+            path.write_text(issued.replace("\t\n", "\tновое чтение\n"), encoding="utf-8")
+            returned = run("--latest", "--collect", str(path)).splitlines()
+            self.assertEqual(returned[0].split("\t"), pud.BACK_HEADER.split())
+            for c, line in zip(sorted(cards, key=lambda c: c.position), returned[1:], strict=True):
+                self.assertEqual(line.split("\t"), [c.sid, c.digest[:16], c.digest, "новое чтение", "", ""])
+            with self.assertRaises(ValueError):
+                pud.collect(list(self.first.values()), path)
 
     def test_apply_every_edit_without_picking_winners(self):
         latest = {}

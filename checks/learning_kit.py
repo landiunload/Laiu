@@ -12,6 +12,7 @@ from zlib import error as ZlibError
 from zipfile import BadZipFile, ZipFile, ZipInfo, ZIP_DEFLATED
 
 import check_docs
+import expr_graph
 from offline import ROOT
 import study
 import trial_lexicon
@@ -21,15 +22,15 @@ STATIC = {
     "Атлас": "index.html atlas.css network.css app.js data.js graph.js layout.js network.js render.js",
     "Письмо": ("Проверка.html input_trials.js input_check.js input_syntax.js input_dialogue.js "
                "input_page.js Имена.html Имена.js Расширение.js Laiu.ttf LaiuHand.ttf "
-               "LaiuCompact.ttf LaiuExtended.ttf"),
-    "Звучание": "Проба.html recording.js",
+               "LaiuCompact.ttf LaiuExtended.ttf Мысль.html expr-gallery.js expr-reader.js expr-board.js"),
+    "Звучание": "Проба.html recording.js Выразительность.html expr-listening.js",
     "Корпус": "pud-terms.tsv",
 }
 SYNTHETIC = "practices timing love dialogue invitation conditions modal-time group-time".split()
 PROMPTS = "quantifiers comfort echo warm locations desire water affection".split()
 SOUNDS = {s + ".js" for s in SYNTHETIC + PROMPTS}
-PAGES = ("Тетрадь.html", "Письмо/Проверка.html", "Атлас/index.html",
-         "Звучание/Проба.html", "Словарь.html")
+PAGES = ("Тетрадь.html", "Письмо/Проверка.html", "Атлас/index.html", "Звучание/Проба.html",
+         "Словарь.html", "Письмо/Мысль.html", "Звучание/Выразительность.html")
 MANIFEST = "manifest.json"
 CREDIT = "Корпус/Источник.txt"
 LICENSE = "https://creativecommons.org/licenses/by-sa/3.0/"
@@ -95,6 +96,13 @@ footer{{border-top:1px solid #8da49b;margin-top:1.2rem}}
 <a href="Словарь.html"><strong>Заглянуть в словарь проб</strong>
 Найди «вэну» и посмотри, какое значение снято. Предложения для обсуждения
 отделены от правил языка.</a>
+</nav>
+<h2>Опыты с выражением мысли</h2>
+<nav aria-label="Эксперименты EXPR">
+<a href="Письмо/Мысль.html"><strong>Открыть карту мысли</strong>
+Прочти по стрелкам, чего человек боится и на что надеется. Сравни «Кратко» и «Полно».</a>
+<a href="Звучание/Выразительность.html"><strong>Как звучит мысль</strong>
+Для этой пробы нужны ведущий и набор записей живого голоса. Открой «Ведущему · подготовка».</a>
 </nav></main><footer>
 <p>Для занятий достаточно распакованной папки. Внешние ссылки словаря и таблица МФА
 требуют сети. Пробы PUD можно подключить вручную в проверке ввода,
@@ -133,6 +141,69 @@ def listening(files):
         blob = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
         files[name] = f"window.{target} = {blob};\n".encode()
     return count
+
+
+def expr_guide():
+    """Короткая версия памятки без ключей и зависимостей от хранилища заметок."""
+    note = public_file("Звучание/Проба EXPR.md").decode()
+    start, body = note.split("\n## Что лежит в файле ответов\n")
+    protocol, rest = body.split("\n## Два темпа\n")
+    pace = rest.split("\n## Долгота · VOICE-12\n")[0]
+    steps = re.findall(r"^(\d+)\. (.+)$", start, re.M)
+    if [n for n, _ in steps] != list("123456") or "\n## " in pace:
+        raise ValueError("Проверьте разделы памятки EXPR")
+    intro, table, caution = protocol.strip().split("\n\n")
+    codes = table.splitlines()[2:]
+    if not codes or any(line.count("|") != 3 for line in codes):
+        raise ValueError("Изменились поля протокола EXPR")
+    out = ["""<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Laiu · Ведущему EXPR</title>
+<style>
+body{margin:auto;max-width:45rem;padding:1rem 5%;font:1.04rem/1.55 system-ui,sans-serif;
+color:#163f3a;background:#fffaf0;overflow-wrap:anywhere}
+li,dd{margin-bottom:1rem}dd{margin-left:0}dt{font-weight:bold}a{color:inherit}
+</style></head><body><main>
+<p>Laiu · EXPR · Эксперимент</p>
+<h1>Как провести слуховую пробу</h1>
+<p>Для ведущего. Запишите голос заранее. Не подсказывайте смысл до первого пересказа.
+Не показывайте тексты диктора во время пробы. Для возврата закройте эту вкладку.</p>
+<ol>"""]
+    for _, step in steps:
+        # Убираем отсылки к номерам исследований. Обычные ссылки станут текстом.
+        step = re.sub(r" \((?:\[\[[^]]+\]\]|VOICE-\d+)\)", "", step)
+        out.append(f"<li>{study.rich(step)}</li>")
+    out.append("</ol><h2>Два темпа</h2>")
+    out.extend(f"<p>{study.rich(p)}</p>" for p in pace.strip().split("\n\n"))
+    out.append(f"<h2>Поля протокола</h2><p>{study.rich(intro)}</p><dl>")
+    for row in codes:
+        _, field, meaning, _ = row.split("|")
+        out.append(f"<dt>{study.rich(field.strip())}</dt><dd>{study.rich(meaning.strip())}</dd>")
+    out.append(f"</dl><p>{study.rich(caution)}</p></main></body></html>")
+    return "\n".join(out).encode()
+
+
+def expression(files):
+    if files["Письмо/expr-gallery.js"] != expr_graph.render().encode():
+        raise ValueError("Обновите галерею графов EXPR")
+    for group, suffix in (("cards", ""), ("edges", "Edges"), ("cuts", "Cuts"), ("length", "Length")):
+        name = f"Звучание/expr-{group}.js"
+        target = "laiuExpression" + suffix
+        cards = check_docs.read_trial_script(ROOT / name, target)
+        for card in cards:
+            # answers — варианты смысла для выбора. Ответы людей хранятся отдельно.
+            if card.keys() != {"id", "question", "answers", "variants"} or any(
+                    v.keys() - {"form", "key", "text", "together"} for v in card["variants"]):
+                raise ValueError(f"Изменились поля заданий — {name}")
+        blob = json.dumps(cards, ensure_ascii=False, separators=(",", ":"))
+        files[name] = f"window.{target} = {blob};\n".encode()
+    page = "Звучание/Выразительность.html"
+    link = 'href="Проба%20EXPR.md"'.encode()
+    if files[page].count(link) != 1:
+        raise ValueError("Изменилась ссылка на памятку EXPR")
+    files[page] = files[page].replace(link, 'href="Ведущему.html"'.encode())
+    files["Звучание/Ведущему.html"] = expr_guide()
 
 
 def dictionary():
@@ -200,6 +271,7 @@ def build():
     files = {f"{folder}/{item}": public_file(f"{folder}/{item}")
              for folder, names in STATIC.items() for item in names.split()}
     count = listening(files)
+    expression(files)
     content, data = study.build()
     if data.keys() != {"keys", "scenes", "words"}:
         raise ValueError("Изменился формат тетради")

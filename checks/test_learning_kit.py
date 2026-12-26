@@ -24,16 +24,19 @@ class LearningKit(unittest.TestCase):
         self.assertEqual({name for name in self.files if name.startswith("Корпус/")},
                          {kit.CREDIT, "Корпус/pud-terms.tsv"})
         self.assertEqual({name for name in self.files if name.startswith("Звучание/")},
-                         {"Звучание/Проба.html", "Звучание/recording.js"} |
+                         {"Звучание/Проба.html", "Звучание/recording.js", "Звучание/Выразительность.html",
+                          "Звучание/Ведущему.html", "Звучание/expr-listening.js", "Звучание/expr-cards.js",
+                          "Звучание/expr-edges.js", "Звучание/expr-cuts.js", "Звучание/expr-length.js"} |
                          {"Звучание/" + name for name in kit.SOUNDS})
         self.assertEqual({name for name in self.files if name.endswith(".html")},
-                         set(kit.PAGES) | {"index.html", "Письмо/Имена.html"})
-        self.assertEqual(len(self.files), 46)
+                         set(kit.PAGES) | {"index.html", "Письмо/Имена.html", "Звучание/Ведущему.html"})
+        self.assertEqual(len(self.files), 57)
         for marker in (kit.LICENSE, kit.ORIGINAL, "Google", "CC BY-SA 3.0", "Вишно", "eSpeak NG"):
             self.assertIn(marker, self.files[kit.CREDIT].decode())
 
     def test_local_links_and_credits(self):
-        for name in ("Атлас/data.js", "Письмо/LaiuHand.ttf", kit.CREDIT, "Письмо/Имена.html"):
+        for name in ("Атлас/data.js", "Письмо/LaiuHand.ttf", kit.CREDIT, "Письмо/Имена.html",
+                     "Письмо/expr-gallery.js", "Звучание/expr-length.js", "Звучание/Ведущему.html"):
             with self.subTest(name=name), self.assertRaises(ValueError):
                 kit.verify_links({k: v for k, v in self.files.items() if k != name})
         for name, old, new in (("Словарь.html", kit.LICENSE, ""),
@@ -41,6 +44,24 @@ class LearningKit(unittest.TestCase):
                                ("Атлас/index.html", "app.js", "https://example.org/app.js")):
             with self.subTest(name=name), self.assertRaises(ValueError):
                 kit.verify_links({**self.files, name: self.files[name].replace(old.encode(), new.encode())})
+
+    def test_expr_instructions_and_material(self):
+        for name in ("Письмо/Мысль.html", "Звучание/Выразительность.html"):
+            self.assertIn(name, kit.PAGES)
+            self.assertIn("Laiu · EXPR · Эксперимент", self.files[name].decode())
+        page = self.files["Звучание/Выразительность.html"].decode()
+        self.assertIn('href="Ведущему.html"', page)
+        self.assertNotIn(".md", page)
+        guide = self.files["Звучание/Ведущему.html"].decode()
+        self.assertEqual(guide.count("<li>"), 6)
+        for phrase in ("с согласия диктора", "25 секунд", "Не используйте ударение",
+                       "первого пересказа", "choiceMatches", "interruptions", "completed=false"):
+            self.assertIn(phrase, guide)
+        for other in ("[[", ".md", "https:", "<script", "Границы смысла</h2>"):
+            self.assertNotIn(other, guide)
+        with patch.object(kit.check_docs, "read_trial_script", return_value=[{"attempt": "x"}]):
+            with self.assertRaises(ValueError):
+                kit.expression(dict(self.files))
 
     def test_only_synthetic_or_prompts(self):
         for name in kit.SOUNDS:

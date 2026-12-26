@@ -12,6 +12,89 @@ const manifest = JSON.parse(readFileSync(resolve(root, 'manifest.json'), 'utf8')
 const files = new Set(Object.keys(manifest.sha256).map(name => resolve(root, name)));
 const local = name => pathToFileURL(resolve(root, name)).href;
 const home = local('index.html');
+
+async function expression(page, open) {
+  const fits = async p => assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  await open('Письмо/Мысль.html');
+  assert.equal(await page.innerText('header small'), 'Laiu · EXPR · Эксперимент');
+  assert.equal(await page.locator('#card option:enabled').count(), 10);
+  const graph = await page.inputValue('#json');
+  assert.equal(JSON.parse(graph).length, 4);
+  assert.equal(await page.textContent('#phrase'), 'и лэ мэу на нэм тэ а роки лу эт');
+  await page.click('#full');
+  assert.equal((await page.textContent('#phrase')).split('а роки лу').length - 1, 2);
+  assert.equal(await page.inputValue('#json'), graph);
+  await page.click('#less');
+  assert.ok(await page.isDisabled('#practice'));
+  await page.click('#all');
+  await page.click('#b');
+  assert.match(await page.textContent('#phrase'), /а ли роки лу/);
+  await page.check('#script');
+  await page.evaluate(() => document.fonts.ready);
+  assert.ok(await page.evaluate(() => document.fonts.check('16px Laiu')));
+  await fits(page);
+
+  await open('Звучание/Выразительность.html');
+  assert.equal(await page.innerText('header small'), 'Laiu · EXPR · Эксперимент');
+  await page.click('#intro summary');
+  const [guide] = await Promise.all([
+    page.waitForEvent('popup'), page.click('a[href="Ведущему.html"]'),
+  ]);
+  await guide.waitForSelector('dt', {timeout:5000});
+  assert.equal(await guide.locator('li').count(), 6);
+  assert.match(await guide.innerText('body'), /Не используйте ударение/);
+  await fits(guide);
+  await guide.close();
+  for (const [id, topics, recordings] of [
+    ['core',3,11], ['frames',8,16], ['all',11,27], ['edges',9,36], ['cuts',2,11], ['length',5,21],
+  ]) {
+    await page.click('#' + id);
+    await page.waitForSelector('#' + id + '[aria-current=page]');
+    await page.waitForSelector('#openBundle:enabled');
+    assert.equal(await page.innerText('#counter'), 'Тем — ' + topics + ' · Записей — ' + recordings);
+    assert.ok(await page.isDisabled('#start'));
+    await fits(page);
+  }
+  await page.click('#cuts');
+  await page.waitForSelector('#cuts[aria-current=page]');
+  // Тестовые сигналы живут только в этой вкладке. Доступа к устройствам нет.
+  await page.evaluate(() => {
+    let frequency = 300;
+    Object.defineProperty(navigator, 'mediaDevices', {value:{
+      async getUserMedia() {
+        const ctx = new AudioContext();
+        const tone = ctx.createOscillator(), dest = ctx.createMediaStreamDestination();
+        tone.frequency.value = frequency += 40;
+        tone.connect(dest);
+        tone.start();
+        await ctx.resume();
+        window.testTrack = dest.stream.getAudioTracks()[0];
+        window.testContext = ctx;
+        return dest.stream;
+      },
+    }});
+  });
+  await page.click('#recordVoice');
+  for (let i=1; i<=11; i++) {
+    await page.click('#capture');
+    await page.waitForFunction(() => window.testTrack?.readyState === 'live' && window.testContext.currentTime > .32);
+    await page.click('#capture');
+    await page.waitForSelector('#acceptTake:visible');
+    assert.equal(await page.evaluate(() => window.testTrack.readyState), 'ended');
+    await page.evaluate(() => window.testContext.close());
+    await page.click('#acceptTake');
+    assert.equal(await page.innerText('#recordProgress'), 'Готово ' + i + ' из 11');
+    assert.ok(await page.isEnabled('#downloadBundle'));
+    assert.equal(await page.isVisible('#useBundle'), i === 11);
+  }
+  await page.click('#useBundle');
+  await page.click('#start');
+  await page.click('#play');
+  await page.waitForSelector('#rate:visible');
+  assert.ok(await page.isHidden('#choice'));
+  await fits(page);
+}
+
 const browser = await chromium.launch({channel:'chrome', headless:true, args:['--mute-audio']});
 try {
   for (const width of [1180, 360]) {
@@ -35,6 +118,7 @@ try {
     await page.evaluate(() => document.fonts.ready);
     assert.ok(await page.evaluate(() => document.fonts.check('44px Hand') &&
       document.documentElement.scrollWidth <= innerWidth));
+    await expression(page, open);
     await open('Тетрадь.html');
     assert.equal(await page.locator('#lesson option').count(), 9);
     assert.equal(await page.locator('article form').count(), 28);
@@ -85,7 +169,7 @@ try {
     await open('Корпус/Источник.txt');
     assert.match(await page.innerText('body'), /Вишно[\s\S]*CC BY-SA 3\.0/);
     assert.deepEqual(errors, []);
-    console.log(width, 'px · все разделы открылись локально, звук воспроизведён');
+    console.log(width, 'px · все разделы работают локально, в EXPR записан и воспроизведён тестовый набор');
     await context.close();
   }
 } finally {

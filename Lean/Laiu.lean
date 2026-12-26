@@ -121,6 +121,7 @@ import Laiu.Preference
 import Laiu.Pronunciation
 import Laiu.Pronouns
 import Laiu.PudNumbers
+import Laiu.PercentReadback
 import Laiu.Quantifiers
 import Laiu.QuestionContextReview
 import Laiu.QuestionSpeech

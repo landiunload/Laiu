@@ -87,16 +87,28 @@ try {
       const find = value => {
         field.value = value;
         field.dispatchEvent(new Event('input'));
+        return rows.filter(r=>!r.a.hidden).map(r=>r.a.id).join(',');
+      };
+      const compare = source => {
+        const expected = find(source);
+        const latin = window.laiuRoman(source);
+        const ipa = latin.replaceAll('e','ɛ').replaceAll('r','ɾ');
+        const long = ipa.replace(/([aɛiou])\1/g,'$1ː');
+        for (const term of new Set([latin,ipa,long])) {
+          if (find(term) !== expected) bad.push([source,term]);
+        }
       };
       for (const {a,forms} of rows) {
         for (const form of forms) {
           find(form);
           if (a.hidden) bad.push(form);
+          compare(form);
         }
       }
       for (const word of new Set(rows.flatMap(r => r.words))) {
         find(word);
         for (const {a,words} of rows) if (a.hidden === words.includes(word)) bad.push([word,a.id]);
+        compare(word);
       }
       find('');
       return bad;
@@ -104,6 +116,12 @@ try {
     assert.deepEqual(failures, []);
     const examples = page.locator('.form,dt,q,mark');
     const original = await examples.allTextContents();
+    const forms = page.locator('article .form');
+    const source = await forms.allTextContents();
+    const reading = () => page.locator('#ability .reading').first().ariaSnapshot();
+    assert.match(await reading(),/text: и ли лип ки/);
+    const latin = await page.evaluate(lines=>lines.map(window.laiuRoman),source);
+    assert.deepEqual(await forms.evaluateAll(nodes=>nodes.map(el=>el.dataset.utterance)),source);
     const untranslated = await page.evaluate(() => {
       const missing = new Set();
       const check = s => {
@@ -124,7 +142,39 @@ try {
     assert.equal(await page.innerText('#count'), '45 of 45');
     assert.equal(await query.getAttribute('placeholder'), 'Rule, word or phrase');
     assert.match(await page.textContent('#ability .check p'), /The second/);
-    assert.deepEqual(await examples.allTextContents(), original);
+    assert.deepEqual(await forms.allTextContents(), source);
+    assert.deepEqual(await page.locator('.keyboard').allTextContents(), latin);
+    assert.equal(await page.locator('.keyboard:visible').count(),138);
+    assert.equal(await page.locator('.form[aria-hidden=true]').count(),138);
+    assert.doesNotMatch(await reading(),/[а-яё]/i);
+    assert.match(await reading(),/text: i li lip ki/);
+    assert.match(await reading(),/button "Listen · i li lip ki/);
+    assert.equal(await page.textContent('#ability .keyboard'),'i li lip ki');
+    assert.equal(await page.textContent('#src-ability q'),'i li lip ki');
+    assert.deepEqual(await page.locator('#ability dl').first().locator('dt').allTextContents(),
+      ['i','li','lip','ki']);
+    await page.uncheck('#script');
+    assert.equal(await page.locator('.keyboard:visible').count(),0);
+    assert.equal(await page.locator('.form[aria-hidden=true]').count(),0);
+    assert.match(await reading(),/mark: lip/);
+    assert.deepEqual(await forms.allTextContents(), latin);
+    assert.equal(await page.textContent('#ability mark'),'li');
+    assert.deepEqual(await forms.evaluateAll(nodes=>nodes.map(el=>el.dataset.utterance)),source);
+    const leftovers = await page.evaluate(()=>{
+      // The global language switch names its destination in that language.
+      const text = [...document.querySelectorAll('body *')].filter(el=>!el.closest('script,style,noscript,#lang'));
+      return text.flatMap(el=>[el.title,el.getAttribute('aria-label'),el.getAttribute('placeholder'),
+        ...[...el.childNodes].filter(c=>c.nodeType===3).map(c=>c.data)]).filter(s=>s&&/[а-яё]/i.test(s)).slice(0,5);
+    });
+    assert.deepEqual(leftovers,[]);
+    await query.fill('I LI LIP KI.');
+    assert.deepEqual(await visible(),['ability']);
+    await query.fill('tɛ … ɛt');
+    assert((await visible()).includes('fear'));
+    await query.fill('[kiːv]');
+    assert.ok((await visible()).length>0);
+    await page.check('#script');
+    assert.deepEqual(await forms.allTextContents(),source);
     for (const term of ['ability','способность']) {
       await query.fill(term);
       assert.deepEqual(await visible(), ['ability','modal','timing']);

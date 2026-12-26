@@ -67,6 +67,8 @@ article p{max-width:70ch}
 .example{border-top:1px solid var(--line);padding:.98rem 0}
 .reading{display:grid;grid-template-columns:1fr 1fr;gap:1.25rem;align-items:baseline}
 .form{font:normal 1.65rem/1.21 Georgia,serif;letter-spacing:.012em}
+.keyboard{display:none;font:1.04rem/1.4 Georgia,serif;color:var(--muted)}
+body:has(#script:checked) .keyboard:not(:empty){display:block}
 .writing{display:flex;align-items:center;flex-wrap:wrap;gap:.7rem;padding-bottom:1rem}
 .writing select{background:white;border:1px solid #779588;min-height:44px;border-radius:.55rem;
   padding:.42rem .6rem;max-width:100%;color:inherit}
@@ -151,7 +153,7 @@ article footer a{color:var(--muted)}
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
       <circle cx="10" cy="10" r="7"/><path d="M15 15 L22 22"/>
     </svg>
-    <input id="query" type="search" aria-label="Найти правило, слово или фразу" placeholder="Правило, слово или фраза" autocomplete="off" maxlength="160" spellcheck="false">
+    <input id="query" type="search" aria-label="Найти правило, слово или фразу" title="Поиск по смыслу, кириллице, латинице или МФА" placeholder="Правило, слово или фраза" autocomplete="off" maxlength="160" spellcheck="false">
     <button id="clear" type="button" aria-label="Очистить поиск" hidden>×</button>
   </div>
   <select id="mode" aria-label="Какие темы показать">
@@ -188,9 +190,34 @@ const byId = id => document.getElementById(id);
 const query = byId('query'), mode = byId('mode'), toc = byId('toc');
 const normalize = text => text.toLowerCase().replace(/ё/g,'е').replace(/[^\p{L}\d]+/gu,' ').trim();
 const compact = matchMedia('(max-width:850px)');
+const script = byId('script');
+// Keep the source, emphasis and links intact when the language or typeface changes.
+const samples = [...document.querySelectorAll('.form,.form mark,dt,q')].flatMap(el =>
+  [...el.childNodes].filter(n => n.nodeType===3).map(n =>
+    ({node:n,source:n.data,latin:window.laiuRoman(n.data),glyph:!!el.closest('.form')})));
+const examples = [...document.querySelectorAll('.example')].map(el => ({
+  keyboard:el.querySelector('.keyboard'), form:el.querySelector('.form')
+}));
+function updateWriting() {
+  const english = document.documentElement.lang==='en';
+  for (const {node,source,latin,glyph} of samples) {
+    const text = english && !(glyph && script.checked) ? latin : source;
+    if (node.data!==text) node.data=text;
+  }
+  for (const {keyboard,form} of examples) {
+    const source = form.dataset.utterance;
+    keyboard.textContent = english ? window.laiuRoman(source) : source;
+    // The visible keyboard spelling replaces the typeface's raw character codes.
+    if (script.checked) form.setAttribute('aria-hidden','true');
+    else form.removeAttribute('aria-hidden');
+  }
+}
+window.addEventListener('laiu-language',updateWriting);
+script.addEventListener('change',updateWriting);
+updateWriting();
 const vocabulary = new Set();
 const index = Array.from(document.querySelectorAll('article'), article => {
-  const forms = Array.from(article.querySelectorAll('.form'), el => normalize(el.textContent));
+  const forms = Array.from(article.querySelectorAll('.form'), el => normalize(el.dataset.utterance));
   for (const form of forms) for (const word of form.split(' ')) vocabulary.add(word);
   const excerpt = byId('src-' + article.id);
   const link = document.querySelector('nav a[href="#' + article.id + '"]');
@@ -217,8 +244,13 @@ function highlight() {
 function filter() {
   const phrase = normalize(query.value);
   const terms = phrase.split(' ');
-  const laiu = terms.every(term => vocabulary.has(term));
-  // The translator loads after this script. Index both languages once on first use.
+  // Keep the original query for English glosses. Decode IPA length and
+  // syllable marks before punctuation is stripped from the Laiu search.
+  const input = query.value.toLowerCase().replace(/([aɛeiou])(ː{1,2})/g,
+    (_,v,length)=>v.repeat(length.length+1)).replace(/([aɛeioupbtkvsmnrɾl])[.·](?=[aɛeioupbtkvsmnrɾl])/g,'$1');
+  const spelling = normalize(window.laiuInput(input));
+  const laiu = spelling.split(' ').every(term => vocabulary.has(term));
+  // Index both languages once on first use.
   if (/[a-z]/.test(phrase) && window.laiuTranslate) {
     for (const row of index) {
       if (!row.fields) continue;
@@ -228,9 +260,9 @@ function filter() {
   }
   let hits = 0;
   for (const {article,excerpt,link,forms,text} of index) {
-    const exact = forms.some(form => (' ' + form + ' ').includes(' ' + phrase + ' '));
+    const exact = forms.some(form => (' ' + form + ' ').includes(' ' + spelling + ' '));
     const match = !phrase || exact ||
-      (phrase === 'тэ эт' && forms.some(form => /(?:^| )тэ .+ эт(?: |$)/.test(form))) ||
+      (spelling === 'тэ эт' && forms.some(form => /(?:^| )тэ .+ эт(?: |$)/.test(form))) ||
       (!laiu && terms.every(term => (' ' + text).includes(' ' + term)));
     const show = match && (mode.value === 'all' || mode.value === article.dataset.status);
     article.hidden = excerpt.hidden = link.hidden = !show;

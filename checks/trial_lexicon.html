@@ -64,7 +64,7 @@ summary{cursor:pointer;color:var(--ink);font-weight:600}
 <aside>Эксперименты сохраняют свой статус. Фильтры выбирают карточки целиком. Внутри видны все источники и снятые значения.</aside>
 __FACES__
 <div class="controls">
-<label>Поиск<input id="query" type="search" placeholder="Слово, значение или ID" maxlength="160" autocomplete="off"></label>
+<label>Поиск<input id="query" type="search" placeholder="Слово, МФА, значение или ID" maxlength="160" autocomplete="off"></label>
 <label>Источник<select id="source"><option value="">Все наборы</option></select></label>
 <label>Проверка<select id="check"><option value="">Все признаки</option></select></label>
 <button id="reset">Сбросить</button>
@@ -101,17 +101,35 @@ for (const w of words) {
       ...(e.talk || []).flatMap(t => [t.code, t.gloss]),
       ...e.refs.flatMap(i => [rows[i].sid, rows[i].position])].join(" ").toLowerCase());
 }
+// A Laiu word can coincide with a dictionary key. Only its spelling changes.
+function showSpelling(el) {
+  const form = el.dataset.spelling;
+  el.textContent = document.documentElement.lang === "en" ? window.laiuRoman(form) : form;
+}
+function showSource(a) {
+  const [file,line] = a.dataset.source.split(":");
+  a.textContent = file.split("/").map(window.laiuLocal).join("/") + (line ? ":"+line : "");
+}
+window.addEventListener("laiu-language", () => {
+  document.querySelectorAll("[data-spelling]").forEach(showSpelling);
+  document.querySelectorAll("a.ref").forEach(showSource);
+});
 function put(parent, tag, text="", cls="") {
   const el = document.createElement(tag);
-  el.textContent = text;
   if (cls) el.className = cls;
-  if ((['b','h2'].includes(tag) && entries[text]) || tag==='blockquote' || cls==='jump') el.translate=false;
+  if ((['b','h2'].includes(tag) && entries[text]) || tag==='blockquote' || cls==='jump') {
+    el.translate = false;
+    el.dataset.spelling = text;
+    showSpelling(el);
+  } else el.textContent = text;
   parent.append(el);
   return el;
 }
 function ref(parent, path) {
   const [file, line] = path.split(":");
-  const a = put(parent, "a", path, "ref");
+  const a = put(parent, "a", "", "ref");
+  a.dataset.source = path;
+  showSource(a);
   a.href = "https://github.com/landiunload/Laiu/blob/main/" +
     file.split("/").map(encodeURIComponent).join("/") + (line ? "#L"+line : "");
   a.target = "_blank";
@@ -129,7 +147,7 @@ function jump(parent, w) {
   }
   const b = put(parent,"button",w,"jump");
   b.onclick = () => {
-    query.value = w;
+    query.value = b.textContent;
     source.value = check.value = "";
     search();
     get("detail").focus();
@@ -157,7 +175,9 @@ function show(w) {
   }
   const e = entries[w];
   put(card,"h2",w);
-  put(card,"p",w,"native").setAttribute("aria-hidden","true");
+  const glyph = put(card,"p",w,"native");
+  glyph.dataset.utterance = w;
+  glyph.setAttribute("aria-hidden","true");
   put(card,"p",e.sound+" · долей "+e.beats+" · букв "+w.length+
       (e.short ? " · без долготы "+e.short : ""),"accent");
   put(card,"small","Звуки записаны по буквам. Долгота показана повтором. Ударения нет.");
@@ -272,12 +292,18 @@ function page() {
 }
 function search() {
   const q = query.value.toLowerCase().trim();
+  // Keep the original query for glosses and corpus IDs. Decode only the
+  // spelling alternative, preserving repeated vowels and word boundaries.
+  const input = window.laiuInput(q.replace(/^\[([^\]]+)\]$|^\/([^/]+)\/$/,'$1$2')
+      .replace(/([aɛeiou])(ː{1,2})/g,(_,v,length)=>v.repeat(length.length+1))
+      .replace(/([aɛeioupbtkvsmnrɾl])[.·](?=[aɛeioupbtkvsmnrɾl])/g,'$1'));
   filtered = words.filter(w => {
     const e = entries[w];
-    return index.get(w).includes(q) && (!source.value || e.senses.some(s => s.source === source.value))
+    return (index.get(w).includes(q) || (input !== q && index.get(w).includes(input)))
+       && (!source.value || e.senses.some(s => s.source === source.value))
        && (!check.value || e.flags.includes(check.value));
   });
-  const i = filtered.indexOf(q);
+  const i = filtered.indexOf(input);
   if (i > 0) filtered.unshift(...filtered.splice(i,1));
   start = 0;
   selected = filtered[0];

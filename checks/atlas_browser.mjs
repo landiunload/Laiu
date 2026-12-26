@@ -15,6 +15,91 @@ const faces={
 };
 const ipaFiles={BloomIPA:faces.BloomNarrow,MonoIPA:faces.MonoNarrow};
 const studio=Object.keys(faces);
+async function checkLatin(){
+  const page=await browser.newPage({offline:true,viewport:{width:1180,height:815}});
+  page.setDefaultTimeout(5000);
+  page.on('pageerror',e=>errors.push(String(e)));
+  await page.addInitScript(()=>{
+    const fill=CanvasRenderingContext2D.prototype.fillText;
+    window.captions=new Set();
+    CanvasRenderingContext2D.prototype.fillText=function(text,...args){
+      if(this.canvas.id==='sky'&&this.font.includes('Segoe')&&document.documentElement.lang==='en')
+        window.captions.add(text);
+      return fill.call(this,text,...args);
+    };
+  });
+  const check=async()=>{
+    const leftovers=await page.evaluate(()=>{
+      const found=[];
+      for(const el of document.querySelectorAll('body *')){
+        if(el.closest('script,style,.glyph,[hidden]'))continue;
+        if(el.matches('#handwriting span')&&getComputedStyle(el).fontFamily==='FlowNarrow')continue;
+        const values=[el.title,el.getAttribute('aria-label'),el.getAttribute('placeholder')];
+        for(const c of el.childNodes)if(c.nodeType===3)values.push(c.data);
+        for(const v of values)if(v&&/[а-яё]/i.test(v))found.push(v);
+      }
+      return found.slice(0,5);
+    });
+    assert.deepEqual(leftovers,[]);
+  };
+  await page.goto(url+'?lang=en#мэли');
+  assert.doesNotMatch(await page.locator('.brand').ariaSnapshot(),/лаиу/i);
+  assert.match(await page.locator('.brand').ariaSnapshot(),/Laiu/);
+  await page.waitForFunction(()=>window.captions.has('meli'));
+  assert.match(await page.textContent('#inspector .head h2'),/meli\s+\[mɛ\.li\]/);
+  assert.match(await page.textContent('#inspector .analysis'),/m \(feeling\) \+ e \(outward\)/);
+  await check();
+  for(const tab of ['map','signs','dictionary','senses','names','net']){
+    await page.click('[data-tab='+tab+']');
+    await check();
+  }
+  const searched=await page.evaluate(()=>{
+    const field=document.querySelector('#find'),latin='aeioupbtkvsmnrl';
+    const {letters,words}=window.LAIU;
+    let count=0;
+    for(const word of Object.keys(words)){
+      const term=[...word].map(c=>latin[letters.indexOf(c)]).join('');
+      field.value=term;
+      field.dispatchEvent(new Event('input'));
+      const first=document.querySelector('#results .row');
+      if(first?.dataset.id!==word||first.querySelector('strong').textContent!==term||
+        first.querySelector('.glyph').textContent!==word)throw Error('Search '+term);
+      count++;
+    }
+    return count;
+  });
+  assert.equal(searched,830);
+  for(const [query,id] of [['mɛli','мэли'],['[mɛ.li]','мэли'],['/ɾɛn/','рэн'],['aɾi','ари'],
+    ['[kiːv]','киив'],['aːː','ааа'],['ɾ','~ɾ'],['t͡ʃ','~t͡ʃ'],['МЭЛИ','мэли']]){
+    await page.fill('#find',query);
+    assert.equal(await page.locator('#results .row').first().getAttribute('data-id'),id,query);
+    await check();
+  }
+  await page.press('#find','Escape');
+  await page.click('[data-tab=map]');
+  await page.click('#lang');
+  assert.match(await page.textContent('.core h2'),/мэли · meli/);
+  await page.click('#lang');
+  assert.equal(decodeURIComponent(new URL(page.url()).hash),'#мэли');
+  assert.match(await page.textContent('.core h2'),/meli · \[mɛ\.li\]/);
+  await page.click('[data-tab=net]');
+  await page.click('[data-act=split]');
+  await page.selectOption('#whole','ила');
+  assert.match(await page.textContent('#whole option:checked'),/^ila · /);
+  await check();
+  await page.click('[data-act=split]');
+  await page.click('[data-act=risk]');
+  await check();
+  await page.click('[data-act=depth0]');
+  await page.click('[data-act=connect]');
+  await page.fill('#find','nulun');
+  await page.press('#find','Enter');
+  await page.waitForSelector('#inspector .trace');
+  await check();
+  assert.deepEqual(await page.evaluate(()=>[...window.captions].filter(s=>/[а-яё]/i.test(s))),[]);
+  await page.close();
+  console.log('Atlas · 830 Latin names, IPA input, graph labels, splits and routes');
+}
 async function checkOldLinks(){
   const page=await browser.newPage({offline:true});
   page.setDefaultTimeout(4500);
@@ -27,6 +112,8 @@ async function checkOldLinks(){
   assert.equal(new URL(page.url()).searchParams.get('lang'),'ru');
   assert.equal(await page.evaluate(()=>localStorage.getItem('laiu.language')),'ru');
   assert.equal(await page.title(),'Laiu · Карта смыслов');
+  assert.doesNotMatch(await page.locator('.brand').ariaSnapshot(),/лаиу/i);
+  assert.match(await page.locator('.brand').ariaSnapshot(),/Laiu/);
   assert.equal(await page.getAttribute('#font','aria-label'),'Шрифт');
   for(const [name,pair] of [['Compact','ли'],['Hand','ки'],['Laiu','эм'],['obsolete','вэ'],['unknown','лу']]){
     await page.evaluate(name=>localStorage.setItem('laiu.font',name),name);
@@ -244,6 +331,7 @@ async function checkTypefaces(width){
   console.log(width,'px · 3 typefaces, graph, cards, repeated signs and IPA');
 }
 try{
+  await checkLatin();
   await checkFragments();
   await checkOldLinks();
   for(const width of [1180,360])await checkTypefaces(width);

@@ -104,6 +104,19 @@ function update() {
   $('saved').textContent = 'Всего заполнено ' + live.size + ' из ' + items.length;
   $('save').disabled = !live.size;
 }
+// The stored item and its TSV key always use the source form. The typeface
+// also needs that form, even when the accessible label is in Latin script.
+function updateWriting() {
+  const native = $('native').checked, english = document.documentElement.lang === 'en';
+  for (const el of $('sample').querySelectorAll('button')) {
+    const form = el.dataset.form;
+    const reading = english ? window.laiuRoman(form) : form;
+    el.firstElementChild.textContent = native ? form : reading;
+    el.setAttribute('aria-label', reading);
+  }
+}
+$('native').addEventListener('change', updateWriting);
+window.addEventListener('laiu-language', updateWriting);
 function display(i) {
   at = i;
   $('group').value = String(group());
@@ -117,7 +130,10 @@ function display(i) {
     if (!Object.hasOwn(words,token)) { $('sample').append(token); continue; }
     const el = document.createElement('button');
     el.translate = false;
-    el.textContent = token;
+    el.dataset.form = token;
+    const glyph = document.createElement('span');
+    glyph.setAttribute('aria-hidden','true');
+    el.append(glyph);
     el.setAttribute('aria-pressed','false');
     el.onclick = () => {
       for (const other of $('sample').querySelectorAll('button')) other.setAttribute('aria-pressed','false');
@@ -126,6 +142,7 @@ function display(i) {
     };
     $('sample').append(el);
   }
+  updateWriting();
   update();
 }
 $('group').onchange = () => display(5*Number($('group').value));

@@ -190,7 +190,7 @@ for(const [w,r] of Object.entries(words)){
 const data={words,sounds,shapes,affixes,ext,ipa,letters,lore,en};
 const graph=createContext({window:{LAIU:data}});
 runInContext(read('Атлас/graph.js'),graph,{filename:'graph.js'});
-const {nodes,route,roman,edges,splits}=graph.laiuGraph;
+const {nodes,route,roman,wordIPA,edges,splits}=graph.laiuGraph;
 assert.equal(nodes.size,1067);
 assert.equal(edges.length,7775);
 assert.equal(edges.some(e=>e.rel==='tie'||e.inverse==='tie'),false);
@@ -248,8 +248,14 @@ assert(splits.get('милур').some(([a,b])=>a==='мил'&&b==='ур'));
 assert.deepEqual(Array.from(route('мэли','нулун',true),p=>p.id),['мэли',':привязанность','-ун','нулун']);
 assert.deepEqual(Array.from(route('@и','@л',true)),[]);
 assert.equal(roman('мэли'),'meli');
+assert.equal(roman('Мил, мэли.'),'Mil, meli.');
+assert.equal(roman('Проверь перевод'),'Проверь перевод');
+for(const [word,sound] of [['мэли','mɛ.li'],['эмкуа','ɛm.ku.a'],['киив','kiːv'],['ааа','aːː'],
+  ['боа','bo.a'],['иииу','iːː.u'],['рэн','rɛn'],['нулун','nu.lun']])assert.equal(wordIPA(word),sound,word);
 assert.equal(new Set(activeInv.map(roman)).size,activeInv.length);
 for(const [w,r] of Object.entries(words)){
+  for(const syllable of wordIPA(w).split('.'))
+    assert.match(syllable,/^[pbtkvsmnrl]?[aɛiou]ː{0,2}[pbtkvsmnrl]?$/,w);
   for(const p of r.parts||[])assert(nodes.get(w).edges.some(e=>e.id===p),w+' / '+p);
   for(const c of letters)assert.equal(nodes.get(w).edges.some(e=>e.id==='@'+c&&e.rel==='letter'),w.includes(c));
 }
@@ -307,6 +313,12 @@ if(process.argv.includes('--check')){
   }
   const click=(dataset={},id='')=>events.click({target:{closest(sel){return sel==='button'?{id,dataset}:null}}});
   const layout=page.atlasLayout;
+  const checkEnglish=(html,source)=>{
+    const text=html.replace(/<b class="glyph [^"]+"[^>]*>[^<]*<\/b>/g,'').replace(/<[^>]+>/g,'');
+    assert(!/[а-яё]/i.test(text),'Cyrillic text in '+source+': '+text.slice(0,120));
+    for(const [,value] of html.matchAll(/(?:title|aria-label)="([^"]*)"/g))
+      assert(!/[а-яё]/i.test(value),'Cyrillic label in '+source+': '+value);
+  };
   const allLayers=new Set(edges.map(e=>e.layer));
   const all=layout.select('ну',allLayers,0);
   assert.equal(all.positions.size,nodes.size);
@@ -333,6 +345,7 @@ if(process.argv.includes('--check')){
       click({id});
       const html=elements.view.innerHTML;
       assert(html.includes('class="core"')&&!html.includes('undefined'),id);
+      if(lang==='en')checkEnglish(html,id);
       for(const edge of n.edges)assert(html.includes('data-id="'+edge.id+'"'),id);
       if(n.kind==='letter')assert(html.includes('Bloom Narrow · '),id);
     }
@@ -342,7 +355,24 @@ if(process.argv.includes('--check')){
     assert.equal(elements.view.innerHTML.includes('Extended'),false);
     click({tab:'signs'});
     assert.equal(elements.view.innerHTML.includes('Compact'),false);
-    for(const tab of ['signs','dictionary','senses','names','map'])click({tab});
+    for(const tab of ['signs','dictionary','senses','names','map']){
+      click({tab});
+      if(lang==='en')checkEnglish(elements.view.innerHTML,tab);
+    }
+    if(lang==='en'){
+      const latin='aeioupbtkvsmnrl';
+      for(const word of activeInv){
+        const key=[...word].map(c=>latin[letters.indexOf(c)]).join('');
+        assert.equal(roman(word),key);
+        for(const query of new Set([key,key.replaceAll('e','ɛ').replaceAll('r','ɾ'),'['+wordIPA(word)+']'])){
+          elements.find.value=query;
+          elements.find.oninput();
+          const html=elements.results.innerHTML;
+          assert.equal(/data-id="([^"]+)"/.exec(html)?.[1],word,query);
+          checkEnglish(html,query);
+        }
+      }
+    }
     for(const term of ['moon','луночка','nulun']){
       elements.find.value=term;
       elements.find.oninput();
@@ -367,6 +397,7 @@ if(process.argv.includes('--check')){
     }
     click({id:'мэли'});click({},'connect');click({id:'нулун'});
     assert(elements.view.innerHTML.includes(':привязанность'));
+    if(lang==='en')checkEnglish(elements.view.innerHTML,'path');
     click({},'lang');
     assert(elements.view.innerHTML.includes(':привязанность'));
   }

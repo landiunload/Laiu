@@ -17,6 +17,7 @@ import grammar_reference
 import interface
 import lettering
 from offline import ROOT
+import pronunciation
 import pud_handout
 import repetition_lesson
 import study
@@ -129,8 +130,8 @@ footer{{border-top:1px solid #8da49b;margin-top:1.2rem}}
 {lettering.selector()}</div>
 <div class="sample">
 <section aria-label="Две фразы">
-<div><span aria-hidden="true">и ки.</span><b translate="no">и ки.</b> &nbsp; Я иду.</div>
-<div><span aria-hidden="true">ии ки.</span><b translate="no">ии ки.</b> &nbsp; Мы идём.</div>
+<div><span aria-hidden="true" translate="no">и ки.</span><b>и ки.</b> &nbsp; Я иду.<i data-utterance="и ки."></i></div>
+<div><span aria-hidden="true" translate="no">ии ки.</span><b>ии ки.</b> &nbsp; Мы идём.<i data-utterance="ии ки."></i></div>
 </section>
 <button type="button" class="flow" id="tryFlow" onclick="document.getElementById('scriptFace').value='FlowNarrow'">
 <span>Рукописный сжатый · Flow Narrow</span>
@@ -391,8 +392,9 @@ def edition(hashes):
 def build():
     files = {f"{folder}/{item}": public_file(f"{folder}/{item}")
              for folder, names in STATIC.items() for item in names.split()}
-    for name in ("laiu.css", "laiu.js"):
+    for name in ("laiu.css", "laiu.js", "voice.js", *pronunciation.BANKS.values()):
         files[name] = public_file(name)
+    pronunciation.check(files)
     for name, value in files.items():
         if not name.endswith(".html"):
             continue

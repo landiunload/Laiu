@@ -22,6 +22,21 @@ jobs:
           python -m unittest discover -s checks -p test_learning_kit.py
           python checks/learning_kit.py --folder "$RUNNER_TEMP/Laiu"
           python checks/learning_kit.py --check-dir "$RUNNER_TEMP/Laiu" >> "$GITHUB_STEP_SUMMARY"
+      - name: Check speech, English and Russian in offline Chrome
+        run: |
+          npm install --prefix "$RUNNER_TEMP/voice" --no-save --ignore-scripts --no-audit --no-fund @echogarden/espeak-ng-emscripten@0.3.5 playwright-core@1.66.1
+          export LAIU_ESPEAK="$RUNNER_TEMP/voice/node_modules/@echogarden/espeak-ng-emscripten/espeak-ng.js"
+          export PLAYWRIGHT_CORE="$RUNNER_TEMP/voice/node_modules/playwright-core"
+          node checks/test_audio.mjs
+          node checks/make_audio.mjs --check
+          python checks/pronunciation.py --check
+          node checks/learning_kit.mjs "$RUNNER_TEMP/Laiu"
+          node checks/pud_handout.mjs "$RUNNER_TEMP/Laiu/Пересказ.html" "$RUNNER_TEMP/Laiu/Реплики.html"
+          for tool in trial_lexicon grammar_reference study; do
+            python "checks/$tool.py" --html "$RUNNER_TEMP/$tool.html"
+            node "checks/$tool.mjs" "$RUNNER_TEMP/$tool.html"
+          done
+          node checks/atlas_server.mjs
   verify:
     name: Lean, notes and fonts
     runs-on: ubuntu-latest

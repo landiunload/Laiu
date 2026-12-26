@@ -1,5 +1,6 @@
 """Проверки комплекта на реальных учебных материалах и повреждённых копиях."""
 from hashlib import sha256
+from io import BytesIO
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -44,7 +45,8 @@ class LearningKit(unittest.TestCase):
         self.assertEqual({name for name in self.files if name.startswith("Корпус/")},
                          {kit.CREDIT, "Корпус/pud-terms.tsv"})
         self.assertEqual({name for name in self.files if name.startswith("Звучание/")},
-                         {"Звучание/en.js", "Звучание/Проба.html", "Звучание/recording.js", "Звучание/Выразительность.html",
+                         {"Звучание/words.js", "Звучание/course.js", "Звучание/trials.js",
+                          "Звучание/en.js", "Звучание/Проба.html", "Звучание/recording.js", "Звучание/Выразительность.html",
                           "Звучание/Ведущему.html", "Звучание/expr-listening.js", "Звучание/expr-cards.js",
                           "Звучание/expr-edges.js", "Звучание/expr-cuts.js", "Звучание/expr-length.js",
                           "Звучание/expr-speech.js", "Звучание/expr-roles.js", "Звучание/expr-continuation.js",
@@ -52,7 +54,7 @@ class LearningKit(unittest.TestCase):
                          {"Звучание/" + name for name in kit.SOUNDS})
         self.assertEqual({name for name in self.files if name.endswith(".html")},
                          set(kit.PAGES) | {"index.html", "Письмо/Имена.html", "Звучание/Ведущему.html"})
-        self.assertEqual(len(self.files), 78)
+        self.assertEqual(len(self.files), 82)
         self.assertIn("Письмо/Имена.svg", self.files)
         self.assertIn("Studio 1.331", self.files["index.html"].decode())
         self.assertEqual(self.files["Пересказ.html"], kit.pud_handout.render(kit.pud_handout.current(), kit=True).encode())
@@ -250,8 +252,29 @@ class LearningKit(unittest.TestCase):
         with TemporaryDirectory() as folder:
             archive = Path(folder) / "Проба Laiu.zip"
             copy = Path(folder) / "Без сети"
-            created = kit.run(target=archive)
-            self.assertEqual(created, kit.run(source=archive, unpack=copy))
+            # Exercise the legacy byte format without leaving a second copy on disk.
+            store = {}
+            actual_open = Path.open
+
+            class Capture(BytesIO):
+                def close(self):
+                    if not self.closed:
+                        store["data"] = self.getvalue()
+                    super().close()
+
+            def open_stream(path, mode="r", *args, **kwargs):
+                if path != archive:
+                    return actual_open(path, mode, *args, **kwargs)
+                if mode == "rb":
+                    return BytesIO(store["data"])
+                self.assertEqual(mode, "xb")
+                return Capture()
+
+            with patch.object(Path, "open", open_stream):
+                created = kit.run(target=archive)
+                self.assertEqual(created, kit.run(source=archive, unpack=copy))
+            self.assertFalse(archive.exists())
+            archive.mkdir()  # An existing path must still be rejected.
             self.assertEqual({p.relative_to(copy).as_posix(): p.read_bytes()
                               for p in copy.rglob("*") if p.is_file()}, self.files)
             for args in ({"target": archive}, {"source": archive, "unpack": copy},

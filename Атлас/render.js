@@ -189,7 +189,7 @@ window.atlasRenderer=function(canvas,api){
     function label({p,x,y,radius,priority}){
       const n=nodes.get(p.id);
       const full=local&&scene.points.length<=24&&w>500||k>=3.4||priority>90&&!scene.pairs;
-      const text=n.label||api.gloss(n);
+      const text=api.title(n);
       const glyph=full?n.glyph:'';
       const face=n.kind==='ipa'?ipaFont:font;
       const offset=radius+(glyph?20:16);

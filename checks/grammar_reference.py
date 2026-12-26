@@ -532,15 +532,18 @@ def collect():
 
 
 def example(quote, translation, gloss, focus, kit=False):
+    source = escape(quote.text.lower())
     form = WORD.sub(lambda m: f"<mark>{m[0]}</mark>" if m[0] in focus else m[0],
-                    escape(quote.text.lower()))
+                    source)
     pairs = "".join(f"<div><dt>{escape(word)}</dt><dd>{escape(label)}</dd></div>"
                     for word, label in gloss)
     link = (f'<a class="parse" target="_blank" rel="noopener" '
             f'href="Письмо/Проверка.html#example={encode(quote.text.lower(), safe="")}" '
-            f'aria-label="Разобрать в новой вкладке «{escape(quote.text.lower())}»">'
+            f'aria-label="Разобрать в новой вкладке «{source}»">'
             'Разобрать фразу ↗</a>') if kit else ""
-    return (f'<div class="example"><div class="reading"><span class="form">{form}</span>'
+    return ('<div class="example"><div class="reading"><div>'
+            f'<span class="form" data-utterance="{source}">{form}</span>'
+            '<span class="keyboard" translate="no"></span></div>'
             f'<span class="translation">{escape(translation)}</span></div>'
             f'<dl class="words">{pairs}</dl>{link}</div>')
 

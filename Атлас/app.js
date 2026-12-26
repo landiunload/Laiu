@@ -1,12 +1,14 @@
 (()=>{
 const $=id=>document.getElementById(id);
+// The adjacent wordmark already gives the name in both languages.
+document.querySelector('.brand .glyph')?.setAttribute('aria-hidden','true');
 const read=k=>{try{return localStorage.getItem('laiu.'+k)}catch{}};
 const save=(k,v)=>{try{localStorage.setItem('laiu.'+k,v)}catch{}};
 const requestedLang=new URLSearchParams(window.location?.search).get('lang');
 const explicitLang=requestedLang==='ru'||requestedLang==='en';
 let english=(explicitLang?requestedLang:read('language'))==='en', tab='net', start='',path=[],alternative=[],filter='',cursor=0,net;
 if(explicitLang)save('language',requestedLang);
-const t=(ru,en)=>english?en:ru;
+const t=(ru,en)=>english?roman(en):ru;
 const typefaces=Array.from(document.querySelectorAll('#font option'),option=>[option,option.textContent]);
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const labels={
@@ -23,11 +25,17 @@ const labels={
 };
 const tr=k=>labels[k].split('|')[+english];
 const kind=n=>words[n.id]?(english?en[words[n.id].group]:words[n.id].group):tr(n.kind);
-const gloss=n=>english?n.english:n.ru;
+const gloss=n=>t(n.ru,n.english);
+const title=n=>n.label?t(n.label,n.label):gloss(n);
+function reading(n){
+  if(n.kind==='letter')return '/'+ipa[letters.indexOf(n.label)]+'/';
+  if(english)return n.kind==='word'?'['+wordIPA(n.label)+']':'';
+  return n.glyph&&n.kind!=='ipa'?roman(n.label):'';
+}
 const accent=n=>'var(--'+({letter:'blue',image:'amber',affix:'pink',field:'amber',motif:'amber',ipa:'blue',theme:'amber'}[n.kind]||'lilac')+')';
 const glyph=n=>n.glyph?'<b class="glyph '+n.kind+'" aria-hidden="true">'+esc(n.glyph)+'</b>':'';
-const row=(n,rel)=>'<button class="row" data-id="'+esc(n.id)+'" style="--accent:'+accent(n)+'" title="'+esc(gloss(n))+'">'+glyph(n)+'<span><em>'+esc(rel?tr(rel):kind(n))+'</em><strong>'+esc(n.label||gloss(n))+'</strong>'+(n.label?'<small>'+esc(gloss(n))+'</small>':'')+'</span></button>';
-const chip=id=>{const n=nodes.get(id);return '<button data-id="'+esc(id)+'" title="'+esc(gloss(n))+'">'+glyph(n)+esc(n.label||gloss(n))+'</button>'};
+const row=(n,rel)=>'<button class="row" data-id="'+esc(n.id)+'" style="--accent:'+accent(n)+'" title="'+esc(gloss(n))+'">'+glyph(n)+'<span><em>'+esc(rel?tr(rel):kind(n))+'</em><strong>'+esc(title(n))+'</strong>'+(n.label?'<small>'+esc(gloss(n))+'</small>':'')+'</span></button>';
+const chip=id=>{const n=nodes.get(id);return '<button data-id="'+esc(id)+'" title="'+esc(gloss(n))+'">'+glyph(n)+esc(title(n))+'</button>'};
 const grid=items=>'<div class="grid">'+items.join('')+'</div>';
 const all=[...nodes.values()];
 function linkedNode(fallback='мэли'){
@@ -88,7 +96,7 @@ function render(source){
   document.documentElement.classList.toggle('network',tab==='net');
   $('view').innerHTML=tab==='net'?'':tab==='map'?map(n):browse();
   if(tab==='net'){
-    net??=window.createNetwork({$,t,esc,tr,kind,gloss,glyph,choose,accent,chip,
+    net??=window.createNetwork({$,t,esc,tr,kind,title,reading,gloss,glyph,choose,accent,chip,
       connect(){start=start?'':current().id;path=[];render();if(start)$('find').focus()},
       card(){tab='map';render()},
       clear(){path=[];start='';render()},
@@ -124,8 +132,8 @@ function map(n){
     stack.push(...groups.flat());
   }
   for(const [a,b] of [[ls,rs],[rs,ls]])while(a.length<Math.min(4,b.length-1))a.push(b.splice(Math.min(4,b.length-1),1)[0]);
-  const reading=n.kind==='letter'?' /'+ipa[letters.indexOf(n.label)]+'/':
-    n.glyph&&n.kind!=='ipa'&&n.id!=='долгота'?' <small>· '+esc(roman(n.label))+'</small>':'';
+  const transcription=reading(n);
+  const suffix=!transcription?'':n.kind==='letter'?' '+transcription:' <small>· '+esc(transcription)+'</small>';
   let html='<div class="tools"><button id="prev" '+(!cursor?'disabled':'')+' aria-label="'+t('Назад','Back')+'">‹</button><button id="next" '+(cursor+1===trail.length?'disabled':'')+' aria-label="'+t('Вперёд','Forward')+'">›</button>'+
     '<button id="connect" class="'+(start?'on':'')+'">'+(start?t('Отменить поиск пути','Cancel path'):t('Найти связь','Find path'))+'</button><span class="space"></span><button id="more">'+t('Все связи','All links')+' · '+n.edges.length+'</button></div>';
   if(start)html+='<p class="legend">'+t('Введите второе слово в поиск или выберите карточку.','Search for a second word or pick a card.')+'</p>';
@@ -135,8 +143,9 @@ function map(n){
     html+='<div class="path"><b>'+ (same?t('Смысл и состав','Meaning and structure'):t('Кратчайший путь','Shortest path'))+'</b>'+show(path)+'<button id="close" aria-label="'+t('Скрыть путь','Hide path')+'">×</button></div>';
     if(!same)html+='<div class="path"><b>'+t('Смысл и состав','Meaning and structure')+'</b>'+(alternative.length?show(alternative):'<span>'+t('В карте такой путь не найден.','No such path in this map.')+'</span>')+'</div>';
   }
-  html+='<div class="graph"><svg aria-hidden="true"></svg>'+branch(ls.slice(0,4))+'<div class="core" style="--accent:'+accent(n)+'"><small>'+esc(kind(n))+'</small>'+glyph(n)+'<h2>'+esc(n.label||gloss(n))+reading+'</h2>'+(n.label?'<p>'+esc(gloss(n))+'</p>':'')+'</div>'+branch(rs.slice(0,4))+'</div>';
-  const notes=[...n.usage,...n.notes].map(pair=>pair[+english]);
+  html+='<div class="graph"><svg aria-hidden="true"></svg>'+branch(ls.slice(0,4))+'<div class="core" style="--accent:'+accent(n)+'"><small>'+esc(kind(n))+'</small>'+glyph(n)+'<h2>'+esc(title(n))+suffix+'</h2>'+(n.label?'<p>'+esc(gloss(n))+'</p>':'')+
+    (r?'<span data-utterance="'+esc(n.label)+'"></span>':'')+'</div>'+branch(rs.slice(0,4))+'</div>';
+  const notes=[...n.usage,...n.notes].map(pair=>t(...pair));
   if(r?.detailEn)notes.unshift(t(r.detail,r.detailEn));
   if(r?.derived)notes.unshift(t('Значение выведено по составу.','This reading is inferred from the parts.'));
   if(n.kind==='letter'||n.kind==='image')notes.push(t('Образ помогает запомнить слово. Сам по себе он не задаёт перевод.','Sound imagery is a memory aid. It does not determine the translation.'));
@@ -193,13 +202,22 @@ const observer=new ResizeObserver(()=>requestAnimationFrame(draw));
 document.fonts.addEventListener('loadingdone',draw);
 const norm=s=>s.toLowerCase().replaceAll('ё','е').trim();
 const index=all.map(n=>{
-  const terms=[n.label,roman(n.label),n.ru,n.english];
+  const terms=[n.label,roman(n.label),n.ru,n.english,roman(n.english)];
   if(n.kind==='letter')terms.push(ipa[letters.indexOf(n.label)]);
   for(const [phrase,ru,en] of words[n.id]?.phrases||[])terms.push(phrase,roman(phrase),ru,en);
-  return [n,terms.map(norm)];
+  return [n,[...new Set(terms.map(norm))]];
 });
+function searchKey(value){
+  // Accept a pasted transcription, including dots between syllables. Keep
+  // isolated IPA symbols available as entries in the Names panel.
+  const raw=norm(value).replace(/^\[([^\]]+)\]$|^\/([^/]+)\/$/,'$1$2');
+  if(raw==='ɾ')return raw;
+  return raw.replaceAll('ɛ','e').replaceAll('ɾ','r')
+    .replace(/([aeiou])(ː{1,2})/g,(_,v,length)=>v.repeat(length.length+1))
+    .replace(/([aeioupbtkvsmnrl])[.·](?=[aeioupbtkvsmnrl])/g,'$1');
+}
 function search(){
-  const q=norm($('find').value),box=$('results');
+  const q=searchKey($('find').value),box=$('results');
   box.hidden=!q;if(!q)return;
   const hits=index.map(([n,terms])=>[n,Math.min(...terms.map(s=>s===q?0:s.startsWith(q)?1:s.includes(q)?2:3))]).filter(([,score])=>score<3).sort((a,b)=>a[1]-b[1]);
   box.innerHTML=hits.slice(0,60).map(([n])=>row(n)).join('')||t('Совпадений нет','No matches');

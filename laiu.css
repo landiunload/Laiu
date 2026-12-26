@@ -71,4 +71,25 @@ header .brand::after{align-self:flex-end;margin:0 0 7px -7px}
     [data-reader="home"] .intro{margin-top:.9rem}
   }
 }
-@media print{.laiu-bar{display:none!important}html body{background:white}}
+html body button.listen,html #atlas button.listen{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;vertical-align:middle;
+  margin:2px 6px;padding:6px 9px;min-height:34px;width:auto;border:1px solid #abd0bd;border-radius:20px;
+  background:#ebf5ed;color:var(--pine);cursor:pointer;font:600 13px/1.2 var(--sans)
+}
+html body button.listen:is(:hover,[aria-pressed=true]),html #atlas button.listen:is(:hover,[aria-pressed=true]){
+  color:white;background:var(--pine);border-color:var(--pine)
+}
+button.listen i{position:relative;display:inline-block;width:16px;height:16px}
+button.listen i::before,button.listen i::after{content:"";position:absolute}
+button.listen i::before{inset:1px 6px 1px 0;background:currentColor;clip-path:polygon(0 29%,37% 29%,100% 0,100% 100%,37% 71%,0 71%)}
+button.listen i::after{inset:1px 0 1px 6px;border-right:2px solid;border-radius:50%}
+button.listen[aria-pressed=true] i::before{clip-path:none;inset:3px;border-radius:1px}
+button.listen[aria-pressed=true] i::after{content:none}
+button.listen[data-state=failed] i::before{content:"!";clip-path:none;inset:0;background:none;color:var(--copper)}
+button.listen[data-state=failed] i::after{content:none}
+html body :is(.core,.head,.sample,#detail,.talk,.turn) button.listen::after,
+html body button.listen[data-state=failed]::after{content:attr(data-caption)}
+html body :is(.core,.head) button.listen{margin:6px 0 0}
+html body .sample button.listen{display:flex;margin:.45rem auto 0}
+@media(max-width:760px){html body #inspector .head button.listen::after{content:none}}
+@media print{.laiu-bar,button.listen{display:none!important}html body{background:white}}

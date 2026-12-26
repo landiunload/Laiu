@@ -28,6 +28,10 @@ async function checkEnglish(page) {
   const original = await examples.allTextContents();
   const russian = await alphabet(page);
   assert.equal(russian.fragment,'');
+  const firstLine = () => page.locator('#l1 .talk').first().ariaSnapshot();
+  await page.selectOption('#lesson',{index:0});
+  assert.match(await firstLine(),/code: мали\.(?:\n|$)/);
+  await page.selectOption('#lesson',{index:8});
   await page.fill('#a9в','и роки лу.');
   await page.click('#lang');
   assert.equal(await page.title(),'Laiu Workbook');
@@ -36,6 +40,20 @@ async function checkEnglish(page) {
   assert.ok(english.heading !== russian.heading, 'The alphabet headings must switch languages');
   assert.ok(english.letters === russian.letters, 'The fifteen letter forms must stay the same');
   assert.equal(await page.inputValue('#a9в'),'и роки лу.');
+  assert.deepEqual(await examples.allTextContents(),original);
+  assert.equal(await page.locator('#l1 .talk code').first().getAttribute('data-keyboard'),'mali.');
+  await page.selectOption('#lesson',{index:0});
+  assert.match(await firstLine(),/code: mali\.(?:\n|$)/);
+  assert.match(await firstLine(),/button "Listen · mali\./);
+  const firstLesson = await page.locator('#l1').ariaSnapshot();
+  assert.doesNotMatch(firstLesson,/[а-яё]/i);
+  assert.match(firstLesson,/code: kua/);
+  await page.uncheck('#script');
+  assert.match(await firstLine(),/code: mali\.(?:\n|$)/);
+  const transcription = await examples.allTextContents();
+  assert.deepEqual(transcription,original.map(text=>text.replace(/[аэиоупбтквсмнрл]/g,
+    letter=>'aeioupbtkvsmnrl'['аэиоупбтквсмнрл'.indexOf(letter)])));
+  await page.check('#script');
   assert.deepEqual(await examples.allTextContents(),original);
   assert.ok((await page.locator('#l1 code').allTextContents()).includes('к'));
   assert.match(await page.textContent('#l3'),/And и ли ролу ки лу эм\? can be shortened/);
@@ -66,11 +84,15 @@ async function checkEnglish(page) {
       const form = $('q'+label), output = form.querySelector('output');
       form.querySelector('.key').click();
       await Promise.resolve();
-      check(output.textContent===wanted+' — '+translation(meaning),label+' key');
+      check(output.textContent===window.laiuRoman(wanted)+' — '+translation(meaning),label+' key');
       $('a'+label).value = wanted;
       form.requestSubmit();
       await Promise.resolve();
       check(output.textContent==='Match · '+translation(meaning),label+' answer');
+      $('a'+label).value = window.laiuRoman(wanted);
+      form.requestSubmit();
+      await Promise.resolve();
+      check(output.textContent==='Match · '+translation(meaning),label+' Latin answer');
       fit();
     }
     tab('play');
@@ -111,18 +133,34 @@ async function checkEnglish(page) {
     for (const entry of entries) {
       const word = entry.querySelector('code').textContent;
       const [meaning,group,base,detail] = words[word];
-      check(entry.querySelector('span').textContent===translation(meaning),word);
+      check(entry.querySelector(':scope > span').textContent===translation(meaning),word);
       check(entry.querySelector('small').textContent.startsWith(translation(group)),group);
-      if (base) check(entry.querySelector('[translate=no]').textContent===base,base);
+      if (base) check(entry.querySelector('small [translate=no]').textContent===window.laiuRoman(base),base);
       if (detail) {
         const explanation = entry.querySelector('small').lastElementChild.textContent;
         const lettersOnly = /^[аэиоупбтквсмнрл +]+$/.test(detail);
-        check(explanation===(lettersOnly?detail:translation(detail)),detail);
+        check(explanation===(lettersOnly?window.laiuRoman(detail):translation(detail)),detail);
       }
     }
     return [$('score').textContent,$('progress').textContent,$('found').textContent];
   });
   assert.deepEqual(report,['Matches · 32 of 32','Completed 100 of 100 · Correct 100 · Unsure 0','Showing 851 of 851']);
+  await page.evaluate(() => {
+    const $ = id => document.getElementById(id);
+    for (const word of Object.keys(JSON.parse($('data').textContent).words)) {
+      const latin=window.laiuRoman(word);
+      if(window.laiuInput(latin)!==word) throw Error(latin);
+      $('meaning').value=latin;
+      $('meaning').dispatchEvent(new Event('input'));
+      if($('results').querySelector('code')?.textContent!==word)throw Error('Search '+latin);
+    }
+    if(window.laiuInput('‹Mali› mɛli ɾen aа bi')!=='‹Mali› мэли рэн aа би')throw Error('Mixed spelling');
+  });
+  await page.fill('#meaning','mɛli');
+  assert.equal(await page.locator('#results code').first().textContent(),'мэли');
+  const found = await page.locator('#results p').first().ariaSnapshot();
+  assert.doesNotMatch(found,/[а-яё]/i);
+  assert.match(found,/code: meli/);
   for (const term of ['hear','Слышать']) {
     await page.fill('#meaning',term);
     assert.ok((await page.locator('#results code').allTextContents()).includes('би'));

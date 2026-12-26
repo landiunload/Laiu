@@ -36,6 +36,7 @@
   "Как звучит мысль": "How a thought sounds",
   "Для этой пробы нужны ведущий и набор записей живого голоса. Открой «Ведущему · подготовка».": "This trial needs a facilitator and recordings of a human speaker. Open the facilitator’s guide to prepare.",
   "Для занятий достаточно этой папки. Внешние ссылки словаря и таблица МФА требуют сети. Пробы PUD можно подключить вручную в проверке ввода, выбрав": "You can study offline from this folder. External dictionary links and the IPA chart require internet access. To load PUD trials in the checker, select",
+  "Корпус/pud-terms.tsv": "pud-terms.tsv",
   ". Это экспериментальные толкования.": ". These meanings are experimental.",
   "Автор Laiu — Вишно. Синтез речи — eSpeak NG. Адаптация UD English PUD r2.19 · Google, Universal Dependencies · CC BY-SA 3.0 ·": "Laiu by Vishno. Speech synthesised with eSpeak NG. Adapted from UD English PUD r2.19 · Google, Universal Dependencies · CC BY-SA 3.0 ·",
   "Источники и лицензия PUD": "PUD sources and licence"

@@ -24,9 +24,10 @@ button[aria-pressed=true],button:not([type]),button[aria-pressed=true]:hover,but
 article,#play,#dict{max-width:47rem;margin:auto;overflow-wrap:anywhere}
 code{font:600 1.12em/1.55 Georgia,serif;color:#155848}
 #lesson{min-width:0;flex:1}
-.script code{font:1.55rem/2 var(--writing),serif;letter-spacing:normal;font-kerning:normal}
+.script code{font:1.55rem/2 var(--writing),serif;letter-spacing:normal;font-kerning:normal;position:relative}
 .script .talk code{font-size:1.85rem}
-.script .talk code::after{content:attr(data-keyboard);font:1.1rem/1.5 Georgia,serif;color:#42675e;margin-left:.85rem}
+.script .talk code::after,html:lang(en) .script :is(#turns,#results) code::after{content:attr(data-keyboard);font:1.1rem/1.5 Georgia,serif;color:#42675e;margin-left:.85rem}
+html:lang(en) .script article code:not(.talk code)::after{content:attr(data-keyboard);position:absolute;clip-path:inset(50%);white-space:nowrap;overflow:hidden;width:1px;height:1px}
 .script #turns code{font-size:1.7rem}
 .talk{border-left:3px solid #70aa92;margin:.4rem 0;padding:.28rem .8rem;background:#edf3ed}
 .scroll{overflow:auto}table{width:100%;border-collapse:collapse;font-size:.96rem}
@@ -60,7 +61,7 @@ form input{flex-basis:100%}#lesson{flex-basis:100%}.bar{justify-content:flex-sta
 </style>
 <body>
 <header>
-<h1><span aria-hidden="true">лаиу</span> Тетрадь Laiu</h1>
+<h1><span translate="no" aria-hidden="true">лаиу</span> Тетрадь Laiu</h1>
 <nav aria-label="Занятия">
 <button type="button" aria-controls="book">Уроки</button>
 <button type="button" aria-controls="play">Диалоги</button>
@@ -128,10 +129,26 @@ __LESSONS__
 'use strict';
 const $ = id => document.getElementById(id);
 const {keys,scenes,words,questions} = JSON.parse($('data').textContent);
+function displayForm(el, original) {
+  el.dataset.utterance = original;
+  const english = document.documentElement.lang==='en';
+  const spelling = english ? window.laiuRoman(original) : original;
+  el.dataset.keyboard = spelling;
+  // Where ::after supplies a reading, hide only the typeface's character codes.
+  // Audio buttons follow the code element and keep their own accessible names.
+  if (el.tagName==='CODE' && $('script').checked && (english || el.closest('.talk'))) {
+    const glyph = document.createElement('span');
+    glyph.setAttribute('aria-hidden','true');
+    glyph.textContent = original;
+    el.replaceChildren(glyph);
+  } else el.textContent = spelling;
+  el.translate = false;
+  return el;
+}
 const node = (kind, text, cls = '') => {
   const item = document.createElement(kind);
   item.textContent = text; item.className = cls;
-  return item;
+  return kind==='code' ? displayForm(item,text) : item;
 };
 const tabs = [...document.querySelectorAll('nav button')];
 function tab(id) {
@@ -143,11 +160,13 @@ function tab(id) {
   window.scrollTo(0,0);
 }
 tabs.forEach(b => b.onclick = () => tab(b.getAttribute('aria-controls')));
-for(const sample of document.querySelectorAll('.talk code')) sample.dataset.keyboard=sample.textContent;
 function lettering(){
   document.body.classList.toggle('script', $('script').checked);
   $('scriptFace').disabled = !$('script').checked;
+  for(const sample of document.querySelectorAll('code,span[data-utterance]'))
+    displayForm(sample,sample.dataset.utterance ?? sample.textContent);
 }
+window.addEventListener('laiu-language',lettering);
 $('script').onchange = lettering;
 lettering();
 const pages = [...document.querySelectorAll('article')];
@@ -189,7 +208,7 @@ for (const [label,[wanted,meaning]] of Object.entries(keys)) {
   box.oninput = () => { matched.delete(label); message(''); count(); };
   f.onsubmit = e => {
     e.preventDefault();
-    const value = norm(box.value), ok = value === wanted;
+    const value = window.laiuInput(norm(box.value)), ok = value === wanted;
     if (ok) {
       matched.add(label);
       message('Совпало · ',true);
@@ -201,8 +220,7 @@ for (const [label,[wanted,meaning]] of Object.entries(keys)) {
     count();
   };
   f.querySelector('.key').onclick = () => {
-    const answer=node('span',wanted);
-    answer.translate=false;
+    const answer=displayForm(node('span',''),wanted);
     message(answer);
     out.append(' — ',node('span',meaning));
   };
@@ -298,8 +316,7 @@ function more() {
     const [meaning,group,base,detail] = words[w], item = node('p','');
     const note=node('small',group);
     if(base){
-      const form=node('span',base);
-      form.translate=false;
+      const form=displayForm(node('span',''),base);
       note.append(' · ',node('span','от '),form);
     }
     if(detail)note.append(' · ',node('span',detail));
@@ -309,17 +326,18 @@ function more() {
   $('found').textContent = hits.length ? 'Показано ' + seen + ' из ' + hits.length : 'Совпадений нет. Попробуй часть слова или другой набор.';
   $('more').hidden = seen === hits.length;
 }
+const dictionary = Object.entries(words).map(([w,[meaning,group,base]]) => ({
+  w,base,category:group==='Проба'?1:group==='Краткая запись'?3:0,
+  ru:norm(meaning),en:norm(window.laiuTranslate(meaning)),
+}));
 function lookup() {
   const q = norm($('meaning').value), set = $('scope').selectedIndex;
-  const searchEnglish = /[a-z]/.test(q) && window.laiuTranslate;
-  hits = Object.keys(words).filter(w => {
-    const [meaning,group,base] = words[w];
-    const category = group === 'Проба' ? 1 : group === 'Краткая запись' ? 3 : 0;
-    return (set === 2 || set === category) &&
-      (w.includes(q) || norm(meaning).includes(q) || (q && base === q) ||
-       (searchEnglish && norm(window.laiuTranslate(meaning)).includes(q)));
-  });
-  hits.sort((a,b) => Number(b === q)-Number(a === q) || a.localeCompare(b,'ru'));
+  const form = window.laiuInput(q);
+  hits = dictionary.filter(({w,base,category,ru,en}) =>
+    (set===2 || set===category) &&
+    (w.includes(form) || (form && base===form) || ru.includes(q) || en.includes(q))
+  ).map(row=>row.w);
+  hits.sort((a,b) => Number(b === form)-Number(a === form) || a.localeCompare(b,'ru'));
   $('results').replaceChildren(); seen = 0; more();
 }
 $('scope').onchange = $('meaning').oninput = lookup;

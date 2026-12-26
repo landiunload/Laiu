@@ -30,6 +30,11 @@ async function checkLanguages(browser) {
     assert.doesNotMatch(enTitle,/[А-Яа-я]/);
     assert.equal(await page.locator('html').getAttribute('lang'),'en',file);
     assert.equal(await page.innerText('#lang'),'RU');
+    assert.equal(await page.locator('#lang').getAttribute('title'),'Switch to Russian');
+    // Files keep their original names. Inspect spoken text and accessible names.
+    const speech = (await page.locator('body').ariaSnapshot()).split('\n')
+      .filter(line=>!line.includes('- /url: '));
+    assert.deepEqual(speech.filter(line=>/[а-яё]/i.test(line)),[],file);
     assert.equal(await page.evaluate(()=>getComputedStyle(document.body).backgroundColor),'rgb(250, 248, 242)');
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),file);
     if (local(file)!==home) {
@@ -70,6 +75,75 @@ async function checkLanguages(browser) {
   assert.deepEqual(problems,[]);
   await context.close();
   console.log('RU ↔ EN · 14 страниц · 320 px · Flow Narrow на обложке и в Атласе');
+}
+
+async function checkPronunciation(browser) {
+  const page = await browser.newPage({offline:true,viewport:{width:360,height:720}});
+  page.setDefaultTimeout(7500);
+  const errors = [];
+  page.on('pageerror', e => errors.push(e.message));
+  // Observe real playback, including failures, without using the output device.
+  await page.addInitScript(() => {
+    window.heard = [];
+    window.Audio = class extends window.Audio {
+      constructor(...args) {
+        super(...args);
+        window.clip = this;
+        this.addEventListener('playing', () => window.heard.push([this.duration,this.currentSrc]));
+      }
+    };
+  });
+  const checked = new Set();
+  for (const [file, count] of [['index.html',2],['Атлас/index.html',1],['Тетрадь.html',72],
+      ['Справочник.html',138],['Словарь.html',1]]) {
+    await page.goto(local(file)+'?lang=en#мэли');
+    const buttons = page.locator('button.listen');
+    const first = page.locator('button.listen:visible').first();
+    await first.waitFor();
+    assert.equal(await buttons.count(),count,file);
+    assert.deepEqual(await page.evaluate(()=>window.heard),[]);
+    assert.match(await first.getAttribute('aria-label'),/^Listen · [a-z ,.?!]+ · synthetic voice$/);
+    if (file==='Атлас/index.html') assert.match(await first.getAttribute('title'),/· meli ·/);
+    await first.click();
+    await page.waitForFunction(()=>window.heard.length===1);
+    assert(await page.evaluate(()=>heard[0][0]>0 && heard[0][1] ===
+      'data:audio/mpeg;base64,'+laiuClips[document.querySelector('button.listen').previousElementSibling.dataset.utterance]));
+    if (file==='index.html') {
+      await buttons.last().click();
+      await page.waitForFunction(()=>window.heard.length===2);
+      const gap = await page.evaluate(()=>heard[1][0]-heard[0][0]);
+      assert(gap>0.08 && gap<0.14);
+    }
+    await page.keyboard.press('Escape');
+    assert(await page.evaluate(()=>clip.paused));
+    assert.equal(await page.locator('.listen[aria-pressed=true]').count(),0);
+    await page.click('#lang');
+    assert.match(await first.getAttribute('title'),/^Слушать · [а-я ,.?!]+ · синтез речи$/);
+    const decoded = await page.evaluate(async done => {
+      const known = new Set(done);
+      const keys = Object.keys(window.laiuClips).filter(line=>!known.has(line));
+      const context = new OfflineAudioContext(1,1,22050);
+      for (let i=0;i<keys.length;i+=8) {
+        await Promise.all(keys.slice(i,i+8).map(async line=>{
+          const bytes = Uint8Array.from(atob(laiuClips[line]),c=>c.charCodeAt(0));
+          const audio = await context.decodeAudioData(bytes.buffer);
+          if (audio.numberOfChannels!==1 || audio.duration<0.08 || audio.duration>18 ||
+              !audio.getChannelData(0).some(x=>Math.abs(x)>0.01)) throw Error('Invalid audio for '+line);
+        }));
+      }
+      return keys;
+    },Array.from(checked));
+    for (const key of decoded) checked.add(key);
+  }
+  assert.equal(checked.size,2909);
+  for (const trial of ['Пересказ.html','Реплики.html','Звучание/Выразительность.html',
+      'Звучание/Проба.html','Письмо/Чтение.html']) {
+    await page.goto(local(trial)+'?lang=en');
+    assert(await page.evaluate(()=>!window.laiuClips && !document.querySelector('button.listen')),trial);
+  }
+  assert.deepEqual(errors,[]);
+  await page.close();
+  console.log(checked.size,'озвученных форм и фраз · без сети · воспроизведение на пяти страницах');
 }
 
 async function retelling(page, open) {
@@ -256,6 +330,7 @@ async function expression(page, open) {
 const browser = await chromium.launch({channel:'chrome', headless:true, args:['--mute-audio']});
 try {
   await checkLanguages(browser);
+  await checkPronunciation(browser);
   for (const width of [1180, 360]) {
     const context = await browser.newContext({offline:true, viewport:{width, height:820}});
     const errors = [];

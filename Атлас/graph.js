@@ -240,6 +240,22 @@ function route(from,to,meaningOnly=false,allowed=()=>true){
   return path;
 }
 function roman(label){
-  return [...label].map(l=>letters.includes(l)?ipa[letters.indexOf(l)].replace('ɛ','e'):l).join('');
+  // Only rewrite Laiu tokens. A missed Russian translation must remain detectable.
+  return label.replace(/[а-яё]+/gi,word=>{
+    const lower=word.toLowerCase();
+    if(![...lower].every(c=>letters.includes(c)))return word;
+    return [...lower].map((c,i)=>{
+      const latin=ipa[letters.indexOf(c)].replace('ɛ','e');
+      return c===word[i]?latin:latin.toUpperCase();
+    }).join('');
+  });
 }
-globalThis.laiuGraph={nodes,edges,route,roman,lengthGroups,splits};
+function wordIPA(word){
+  // Vowel length counts beats. A single consonant starts the following syllable,
+  // while a pair splits across the boundary (Фонология.md, «Структура слога»).
+  return roman(word).replaceAll('e','ɛ')
+    .replace(/([aɛiou])\1+/g,(run,v)=>v+'ː'.repeat(run.length-1))
+    .replace(/([aɛiou]ː*)([pbtkvsmnrl]{0,2})(?=[aɛiou])/g,
+      (_,v,between)=>v+(between.length===2?between[0]+'.'+between[1]:'.'+between));
+}
+globalThis.laiuGraph={nodes,edges,route,roman,wordIPA,lengthGroups,splits};

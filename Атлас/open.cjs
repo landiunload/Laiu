@@ -4,6 +4,8 @@ const {join,extname,basename}=require('node:path');
 const types={'.html':'text/html; charset=utf-8','.css':'text/css; charset=utf-8','.js':'text/javascript; charset=utf-8','.ttf':'font/ttf'};
 const allowed=new Map([['/',join(__dirname,'index.html')]]);
 allowed.set('/laiu.css',join(__dirname,'..','laiu.css'));
+allowed.set('/voice.js',join(__dirname,'..','voice.js'));
+allowed.set('/Звучание/words.js',join(__dirname,'..','Звучание','words.js'));
 for(const name of ['app.js','graph.js','data.js','atlas.css','network.css','network.js','layout.js','render.js'])allowed.set('/'+name,join(__dirname,name));
 for(const name of ['LaiuBloomNarrow-Regular','LaiuFlowNarrow-Regular','LaiuMonoNarrow-Regular']){
   const file='Письмо/'+name+'.ttf';
@@ -20,7 +22,7 @@ async function serve(req,res){
   try{
     const body=await readFile(file);
     res.writeHead(200,{'Content-Type':types[extname(file)],'Cache-Control':'no-store','X-Content-Type-Options':'nosniff',
-      'Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src data:; base-uri 'none'"});
+      'Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src data:; media-src data:; base-uri 'none'"});
     res.end(body);
   }catch{res.writeHead(500);res.end()}
 }

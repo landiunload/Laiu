@@ -1,4 +1,4 @@
-window.createNetwork=function({$,t,esc,tr,kind,gloss,glyph,choose,accent,chip,connect,card,clear,move}){
+window.createNetwork=function({$,t,esc,tr,kind,title,reading,gloss,glyph,choose,accent,chip,connect,card,clear,move}){
   const layers={
     form:['Состав и формы','Word structure','#a34149','Основа, состав, показатель или вариант формы.','Base, component, marker or variant.'],
     sense:['Смысл и контраст','Meaning and contrast','#90601f','Тематическая связь или сопоставление по словарю.','Topic or contrast based on dictionary meanings.'],
@@ -20,12 +20,11 @@ window.createNetwork=function({$,t,esc,tr,kind,gloss,glyph,choose,accent,chip,co
   const candidates=[...splits.keys()].sort((a,b)=>splits.get(b).length-splits.get(a).length||a.localeCompare(b,'ru'));
   let enabled=new Set(presets.all),depth=0,scene,lastKey='',current,state,useSemantic=true,hidden=false,split=false;
   const allows=e=>enabled.has(e.layer);
-  const title=n=>n.label||gloss(n);
   const name=k=>t(layers[k][0],layers[k][1]);
   const proof=k=>t(layers[k][3],layers[k][4]);
   const dot=k=>'<i style="--tone:'+colors[k]+'"></i>';
   const action=(code,text,on=false,tip='')=>'<button data-act="'+code+'" class="'+(on?'active':'')+'"'+(tip?' title="'+tip+'" aria-label="'+tip+'"':'')+'>'+text+'</button>';
-  const fmt=n=>n.toLocaleString('ru');
+  const fmt=n=>n.toLocaleString(t('ru','en'));
   const panel=$('inspector'),box=$('atlas');
   const short=s=>({
     'Состояние, восприятие и речь':'Восприятие и речь','Движение и повседневные занятия':'Действия',
@@ -38,7 +37,7 @@ window.createNetwork=function({$,t,esc,tr,kind,gloss,glyph,choose,accent,chip,co
     return glyph(n)+'<strong>'+esc(title(n))+'</strong><small>'+esc(n.label?gloss(n):kind(n))+'</small><small>'+esc(rel.join(' · ')||kind(n))+'</small>';
   }
   $('tools').innerHTML=action('minus','−')+'<button id="scale" data-act="fit"></button>'+action('plus','+')+action('fit','⛶')+action('center','◎')+'<button data-act="wide"></button>';
-  const renderer=window.atlasRenderer($('sky'),{t,gloss,tr,colors,short,tooltip,pick:id=>{
+  const renderer=window.atlasRenderer($('sky'),{t,title,tr,colors,short,tooltip,pick:id=>{
     if(split)split=false;
     choose(id,'plot');
   }});
@@ -51,7 +50,7 @@ window.createNetwork=function({$,t,esc,tr,kind,gloss,glyph,choose,accent,chip,co
       action('layers',t('Слои','Layers')+' · '+enabled.size,!$('layers').hidden)+
       action('risk',t('Долгота','Length'),!split&&enabled.size===1&&enabled.has('length'))+
       action('split',t('Стыки','Splits'),split)+
-      (split?'<select id="whole" aria-label="'+t('Целое слово','Whole word')+'">'+candidates.map(w=>'<option '+(w===current.id?'selected ':'')+'value="'+w+'">'+w+' · '+splits.get(w).length+'</option>').join('')+'</select>':'')+
+      (split?'<select id="whole" aria-label="'+t('Целое слово','Whole word')+'">'+candidates.map(w=>'<option '+(w===current.id?'selected ':'')+'value="'+w+'">'+esc(title(nodes.get(w)))+' · '+splits.get(w).length+'</option>').join('')+'</select>':'')+
       '<span class="spacer"></span><span class="status"><b>'+fmt(scene.points.length)+'</b> '+t('узлов','nodes')+' · <b>'+fmt(scene.paths.length)+'</b> '+t('связей','links')+'</span>';
     $('layers').innerHTML='<div class="line"><strong>'+t('Показывать связи','Show relationships')+'</strong><span class="push"></span>'+action('layers','×',false,t('Закрыть','Close'))+'</div>'+
       '<div class="line">'+action('all',t('Все','All'))+action('meaning',t('Смысл и состав','Meaning & form'))+action('writing',t('Письмо','Script'))+'</div>'+
@@ -74,7 +73,7 @@ window.createNetwork=function({$,t,esc,tr,kind,gloss,glyph,choose,accent,chip,co
   }
   function linkRow(e){
     const n=nodes.get(e.id),layer=edges[e.key].layer;
-    const detail=layer==='change'?difference(current.id,n.id):layer==='length'?n.id.replace(/([иуэоа])\1+/g,'$1'):tr(e.rel);
+    const detail=layer==='change'?difference(title(current),title(n)):layer==='length'?title(n).replace(/([иуэоаiaeou])\1+/g,'$1'):tr(e.rel);
     return '<button class="edge" data-id="'+esc(n.id)+'" title="'+esc(detail+' · '+gloss(n))+'">'+dot(layer)+'<strong>'+esc(title(n))+'<small>'+esc(detail)+(n.label?' · '+esc(gloss(n)):'')+'</small></strong>'+glyph(n)+'</button>';
   }
   function difference(a,b){
@@ -86,13 +85,14 @@ window.createNetwork=function({$,t,esc,tr,kind,gloss,glyph,choose,accent,chip,co
     const parts=r?.question?['эм-',...r.question]:r?.parts;
     const related=n.edges.filter(e=>scene.keys.has(e.key));
     const details=r?.detailEn?t(r.detail,r.detailEn):'';
-    const pronunciation=n.kind==='letter'?'/'+ipa[letters.indexOf(n.label)]+'/':n.glyph&&n.kind!=='ipa'?roman(n.label):'';
+    const pronunciation=reading(n);
     const level=state.path.length?pathView():'';
     const back=action('prev','‹',false,t('Назад','Back')),ahead=action('next','›',false,t('Вперёд','Forward'));
     panel.innerHTML='<div class="cap">'+(state.cursor?back:'')+(state.cursor+1<state.total?ahead:'')+esc(kind(n))+'<span class="push"></span>'+
       (matchMedia('(max-width:760px)').matches?action('expand',panel.classList.contains('expanded')?'⌄':'⌃',false,t('Размер карточки','Resize details')):'')+
       action('wide','×',false,t('Скрыть','Hide'))+'</div>'+
-      '<div class="head" style="--tone:'+style.color+'">'+glyph(n)+'<div><h2>'+esc(title(n))+'<small>'+esc(pronunciation)+'</small></h2>'+(n.label?'<p>'+esc(gloss(n))+'</p>':'')+'</div></div>'+
+      '<div class="head" style="--tone:'+style.color+'">'+glyph(n)+'<div><h2>'+esc(title(n))+' <small>'+esc(pronunciation)+'</small></h2>'+(n.label?'<p>'+esc(gloss(n))+'</p>':'')+
+      (r?'<span data-utterance="'+esc(n.label)+'"></span>':'')+'</div></div>'+
       '<div class="actions">'+action('connect',state.start?t('Отменить','Cancel'):t('Найти связь','Find path'))+action('card',t('Карточка','Open card'))+action('depth1',t('Рядом','Nearby'))+'</div>'+level+
       (parts?'<div class="path">'+parts.map(chip).join('<span>+</span>')+'</div>':'')+
       (details?'<div class="analysis">'+esc(details)+'</div>':'')+

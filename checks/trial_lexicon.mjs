@@ -105,6 +105,58 @@ try {
       return count;
     });
     assert.equal(rendered,1679);
+    await query.fill('рамис');
+    await page.click('#lang');
+    assert.equal(await title(),'ramis');
+    assert.deepEqual(await active.locator('a').evaluateAll(nodes=>nodes.map(a=>decodeURI(a.href))),links);
+    assert.match(await active.textContent(), /Corpus\/pud-binding\.tsv:3/);
+    await query.fill('[vɛ.nu]');
+    assert.equal(await title(),'venu');
+    assert.equal(await page.textContent('#detail blockquote'),'o mit lo venu.');
+    assert.equal(await page.textContent('#detail .sentence'),'о мит ло вэну.');
+    await query.fill('/ɾa.mis/');
+    assert.equal(await title(),'ramis');
+    await query.fill('puː.von');
+    assert.equal(await title(),'puuvon');
+    await query.fill('puvon');
+    assert.equal(await title(),'puvon');
+    await query.fill('leme');
+    await page.getByRole('button',{name:'lav',exact:true}).click();
+    assert.equal(await title(),'lav');
+    assert.equal(await query.inputValue(),'lav');
+    assert.ok(await fit());
+    if (width === 1180) {
+      const read = await page.evaluate(async () => {
+        const q = document.getElementById('query'), detail = document.getElementById('detail');
+        const data = JSON.parse(document.getElementById('data').textContent);
+        const words = Object.keys(data.entries);
+        for (const w of words) {
+          const entry = data.entries[w], latin = window.laiuRoman(w);
+          for (const term of new Set([latin, entry.sound])) {
+            q.value = term;
+            q.dispatchEvent(new Event('input'));
+            if (detail.querySelector('h2').textContent !== latin) throw Error(term+' → '+w);
+          }
+          await Promise.resolve();
+          if (detail.querySelectorAll('.native + button.listen').length !== 1 ||
+              detail.querySelectorAll('[data-utterance]').length !== 1 ||
+              detail.querySelector('.native[data-utterance]')?.dataset.utterance !== w) throw Error('audio '+w);
+          const examples = [entry.example?.[0],entry.usage?.text].filter(Boolean).map(window.laiuRoman);
+          const lines = Array.from(detail.querySelectorAll('blockquote'),p=>p.textContent);
+          if (JSON.stringify(lines)!==JSON.stringify(examples)) throw Error('examples '+w);
+          for (const el of document.querySelectorAll('main *:not(.native)')) {
+            for (const n of el.childNodes) if (n.nodeType===3 && /[а-яё]/i.test(n.data)) throw Error(w+' · '+n.data);
+            for (const attr of ['title','aria-label']) if (/[а-яё]/i.test(el.getAttribute(attr))) throw Error(w+' · '+attr);
+          }
+        }
+        return words.length;
+      });
+      assert.equal(read,rendered);
+    }
+    await query.fill('venu');
+    await page.click('#lang');
+    assert.equal(await title(),'вэну');
+    assert.equal(await page.textContent('#detail blockquote'),'о мит ло вэну.');
     assert.deepEqual(errors,[]);
     console.log(width,rendered,'карточек · без сети');
     await page.close();

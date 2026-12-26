@@ -124,7 +124,7 @@
     function apply(lang) {
       root.lang = lang==='en' ? 'en':'ru';
       toggle.textContent = root.lang==='en'?'RU':'EN';
-      toggle.title = root.lang==='en'?'Русский':'English';
+      toggle.title = root.lang==='en'?'Switch to Russian':'Переключить на английский';
       toggle.setAttribute('aria-label',toggle.title);
       visit(document.querySelector('title'));
       visit(document.body);

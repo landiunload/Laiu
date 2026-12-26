@@ -66,6 +66,7 @@ import Laiu.ModalReplies
 import Laiu.ModalChoice
 import Laiu.DecisionTrial
 import Laiu.DurationGap
+import Laiu.CompassTrial
 import Laiu.DesireSpeech
 import Laiu.Morphology
 import Laiu.MorphemeSemantics

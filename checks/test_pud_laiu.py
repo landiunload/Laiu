@@ -162,6 +162,7 @@ class Pilot(unittest.TestCase):
             (45, 1455, 55, "13e2c84e110f04ed2f7e481b329a1aff1023602946a7d89981684abcce55c3e4"),
             (45, 1492, 69, "09f5b3a464fd6129528ff64d18f60668801c38dab9c5f56552f8bdb4323ecbcf"),
             (45, 1448, 41, "b4b14f75c2c38779298ca7aeb57313811dbe3359640a71bf74d75412f6d9d736"),
+            (45, 1496, 69, "b2e2e1753c2d0cba34169b06b080101308c53632bba1281cb0fed383abd6b6dc"),
         ]:
             end = start + size
             rows = answers[start:end]

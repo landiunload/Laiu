@@ -29,7 +29,9 @@ def rich(line):
 
 
 def resource(name):
-    return b64encode((ROOT / "Письмо" / name).read_bytes()).decode("ascii")
+    path = ROOT / "Письмо" / name
+    data = path.read_text(encoding="utf-8-sig").encode() if path.suffix == ".svg" else path.read_bytes()
+    return b64encode(data).decode("ascii")
 
 
 def lessons(text, exercises):

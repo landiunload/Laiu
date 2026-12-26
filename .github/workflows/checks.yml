@@ -6,6 +6,30 @@ permissions:
   contents: read
 
 jobs:
+  learning-kit:
+    name: Offline learning kit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.12'
+      - name: Build and verify the same ZIP a reader downloads
+        run: |
+          python -m unittest discover -s checks -p test_learning_kit.py
+          python checks/learning_kit.py --zip "$RUNNER_TEMP/Laiu.zip"
+          python checks/learning_kit.py --check "$RUNNER_TEMP/Laiu.zip" --unpack "$RUNNER_TEMP/Laiu"
+          python checks/learning_kit.py --check-dir "$RUNNER_TEMP/Laiu" >> "$GITHUB_STEP_SUMMARY"
+      - name: Offer the verified kit on main
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          path: ${{ runner.temp }}/Laiu.zip
+          archive: false
+          if-no-files-found: error
   verify:
     name: Lean, notes and fonts
     runs-on: ubuntu-latest

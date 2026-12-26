@@ -4,6 +4,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import study
 
@@ -40,6 +41,16 @@ class Workbook(unittest.TestCase):
         cls.content, cls.data = study.build()
         cls.page = study.render(cls.content, cls.data)
         cls.book = study.course.read_course(study.course.BOOK.read_text(encoding="utf-8-sig"))
+
+    def test_same_alphabet_across_checkouts(self):
+        source = (study.ROOT / "Письмо" / "Азбука.svg").read_text(encoding="utf-8")
+        with tempfile.TemporaryDirectory() as work, patch.object(study, "ROOT", Path(work)):
+            path = Path(work) / "Письмо" / "Азбука.svg"
+            path.parent.mkdir()
+            path.write_bytes(source.encode())
+            expected = study.resource(path.name)
+            path.write_bytes(source.replace("\n", "\r\n").encode())
+            self.assertTrue(study.resource(path.name) == expected, "CRLF изменил встроенную азбуку")
 
     def test_book(self):
         html = Sections()

@@ -1,0 +1,158 @@
+"""Build a self-contained practice book from the checked course and dialogue edition."""
+import argparse
+from base64 import b64encode
+from html import escape
+import json
+from pathlib import Path
+import re
+
+import course
+import dialogue_practice as practice
+from offline import ROOT, save_html
+
+TEMPLATE = Path(__file__).with_suffix(".html")
+SPAN = re.compile(r"`([^`]+)`|\*\*([^*]+)\*\*|\[([^\]]+)\]\((?:<[^>]+>|[^() ]+)\)")
+
+
+def rich(line):
+    """Render the tiny inline subset used in the book. Never copy a URL or tag."""
+    fragments = []
+    start = 0
+    for hit in SPAN.finditer(line):
+        fragments.append(escape(line[start:hit.start()]))
+        tag = ("code", "strong", "em")[hit.lastindex-1]
+        fragments.append(f"<{tag}>{escape(hit[hit.lastindex])}</{tag}>")
+        start = hit.end()
+    return "".join(fragments) + escape(line[start:])
+
+
+def resource(name):
+    return b64encode((ROOT / "Письмо" / name).read_bytes()).decode("ascii")
+
+
+def lessons(text, exercises):
+    book, keys = text.split("## Ключи\n")
+    # Keep the final open-ended dialogue behind its own disclosure.
+    example = keys.split("### Один из возможных разговоров\n")[1].split("\nДальше")[0]
+    sections = re.split(r"^## (?=\d+\. )", book, flags=re.M)[1:]
+    prompts = {item.label: item for item in exercises}
+    result = []
+    for i, section in enumerate(sections, 1):
+        title, *lines = section.splitlines()
+        chunks = [f'<article id="l{i}" hidden><h2>{escape(title)}</h2>']
+        if i == len(sections):
+            lines.extend(["", "### Один из возможных разговоров", *example.splitlines()])
+        table = 0
+        for line in [*lines, ""]:
+            if line.startswith("|"):
+                cells = [c.strip() for c in line.split("|")[1:-1]]
+                if table == 0:
+                    table = len(cells)
+                    chunks.append('<div class="scroll"><table>')
+                    tag = "th"
+                else:
+                    if len(cells) != table:
+                        raise ValueError(f"Число столбцов в уроке {i}")
+                    if set(cells) == {"---"}:
+                        continue
+                    tag = "td"
+                row = "".join(f"<{tag}>{rich(c)}</{tag}>" for c in cells)
+                chunks.append(f"<tr>{row}</tr>")
+                continue
+            if table:
+                chunks.append("</table></div>")
+                table = 0
+            if not line or line == ">":
+                continue
+            if match := course.LABEL.fullmatch(line):
+                item = prompts.pop(match[1])
+                label = item.label
+                chunks.append(
+                    f'<form id="q{label}"><label for="a{label}"><b>{label}</b> {escape(item.task)}'
+                    f' · <code>{escape(item.source)}</code></label><div class="actions">'
+                    f'<input id="a{label}" maxlength="160" spellcheck="false" autocomplete="off">'
+                    '<button>Сверить</button><button type="button" class="key">Ключ</button></div>'
+                    '<output aria-live="polite"></output></form>'
+                )
+            elif line.startswith("### "):
+                title = escape(line[4:])
+                if line == "### Один из возможных разговоров":
+                    chunks.append(f"<details><summary>{title}</summary>")
+                else:
+                    chunks.append(f"<h3>{title}</h3>")
+            elif line.startswith("!["):
+                if not line.endswith("](Письмо/Рукописный.svg)"):
+                    raise ValueError("Незнакомая иллюстрация")
+                alt = escape(line[2:line.index("]")])
+                chunks.append(f'<img alt="{alt}" src="data:image/svg+xml;base64,{resource("Рукописный.svg")}">')
+            elif line.startswith("> "):
+                chunks.append('<p class="talk">' + rich(line[2:]) + "</p>")
+            else:
+                chunks.append("<p>" + rich(line) + "</p>")
+        if i == len(sections):
+            chunks.append("</details>")
+        chunks.append("</article>")
+        result.append("\n".join(chunks))
+    if prompts:
+        raise ValueError("Потеряны задания")
+    return "\n".join(result)
+
+
+def build(lean=False):
+    source = course.BOOK.read_text(encoding="utf-8-sig")
+    book = course.read_course(source)
+    if lean:
+        course.lean_check(book)
+    keys = {}
+    for item in book.exercises:
+        line, = [s for s in source.split("## Ключи\n")[1].splitlines()
+                 if s.startswith("**" + item.label + ".** ")]
+        keys[item.label] = [item.answer, line.split(" — ", 1)[1]]
+    stock = course.inventory()
+    words = {w: [d["d"], d["group"], d.get("base", ""), d.get("detail", "")] for w, d in stock.items()}
+    for w, meaning in practice.TRIALS.items():
+        if w in stock:
+            raise ValueError("Обновите статус пробы " + w)
+        words[w] = [meaning, "Проба", "", ""]
+    table = practice.edits()
+    pairs = practice.build(practice.base.build(), table)
+    scenes = []
+    for p in pairs:
+        turns = []
+        for side, text, ru, flag in zip("АБ", [p.a, p.b], [p.ru_a, p.ru_b], p.permits, strict=True):
+            unknown = practice.base._outside(text, words)
+            if unknown:
+                raise ValueError(f"Нет толкований {unknown}")
+            update = table.get(f"{p.number:03d}{side}")
+            # Never show a note for the shorter version that requires a visible choice.
+            note = update.note if update and update.condition not in ("вода", "звёзды") else ""
+            turns.append([text, ru, flag != "—", note])
+        scenes.append(turns)
+    return lessons(source, book.exercises), dict(keys=keys, scenes=scenes, words=words)
+
+
+def render(content, data):
+    raw = json.dumps(data, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+    template = TEMPLATE.read_text(encoding="utf-8-sig")
+    parts = {"LESSONS": content, "DATA": raw.replace("<", r"\u003c"), "FONT": resource("Laiu.ttf")}
+    for label in parts:
+        if template.count(f"__{label}__") != 1:
+            raise ValueError("Изменился шаблон тетради")
+    return re.sub(r"__(LESSONS|DATA|FONT)__", lambda m: parts[m[1]], template)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--lean", action="store_true", help="вывести ключи из заданий в Lean")
+    parser.add_argument("--html", nargs="?", const="", help="новый файл .html вне исходного дерева")
+    args = parser.parse_args()
+    content, data = build(args.lean)
+    page = render(content, data)
+    print("Уроков", content.count("<article "), "· упражнений", len(data["keys"]),
+          "· разговоров", len(data["scenes"]), "· словоформ с пробами", len(data["words"]))
+    if args.html is not None:
+        print(save_html(page, args.html))
+
+
+if __name__ == "__main__":
+    main()

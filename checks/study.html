@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; form-action 'none'; base-uri 'none'">
+<title>Тетрадь LaiU</title>
+<style>
+@font-face{font-family:Laiu;src:url(data:font/ttf;base64,__FONT__)}
+:root{color:#183733;background:#f8f6ef;font:17px/1.53 system-ui,sans-serif;--sea:#126455;--line:#c6d4cc}
+*{box-sizing:border-box}
+body{max-width:60rem;margin:auto;padding:clamp(.8rem,3vw,2.1rem)}
+header,.actions,nav,.bar{display:flex;align-items:center;gap:.55rem;flex-wrap:wrap}
+header{justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:1rem}
+h1,h2,h3{font:normal 2.15rem/1.15 Georgia,serif;margin:1.2rem 0 1rem}
+h1{margin:0;font-size:1.85rem}h1 span{font:1.5rem Laiu}
+h3{font-size:1.55rem}
+small,em,.hint{color:#48635e;font-size:.92rem}
+button,input,select{font:inherit;background:white;color:inherit;min-height:44px;border:1px solid #8da49e;border-radius:.5rem;padding:.38rem .72rem;max-width:100%}
+button,summary,select{cursor:pointer}button:disabled{opacity:.55;cursor:default}
+button:not(:disabled):hover,summary:hover{background:#e5efeb}
+button[aria-pressed=true],button:not([type]),button[aria-pressed=true]:hover,button:not([type]):hover{background:var(--sea);color:white}
+:focus-visible{outline:3px solid #d97430;outline-offset:3px}
+.bar{margin:1rem 0;justify-content:space-between}
+article,#play,#dict{max-width:47rem;margin:auto;overflow-wrap:anywhere}
+code{font:600 1.12em/1.55 Georgia,serif;color:#155848}
+#lesson{min-width:0;flex:1}
+.script code{font:1.5rem/1.7 Laiu,serif}
+.talk{border-left:3px solid #70aa92;margin:.4rem 0;padding:.28rem .8rem;background:#edf3ed}
+.scroll{overflow:auto}table{width:100%;border-collapse:collapse;font-size:.96rem}
+td,th{padding:.52rem .45rem;border-bottom:1px solid var(--line);text-align:left;overflow-wrap:normal}
+th{font-size:.89rem}img{display:block;width:100%;max-width:30rem;margin:auto}
+form,.turn,details{margin:.8rem 0;border:1px solid var(--line);border-radius:.7rem;padding:1rem;background:#fffefa}
+form b,.role{color:#914628;margin-right:.45rem}
+form .actions{margin-top:.64rem}input{flex:1;min-width:7rem}
+output:not(:empty){display:block;color:#894322;padding-top:.45rem}
+output.ok{color:#00634c}summary{font-weight:600}
+#meaning{width:100%}#results p{margin:0;padding:.75rem 0;border-bottom:1px solid var(--line)}
+#results code{display:inline-block;margin-right:1rem}#results small{display:block}
+aside{font-size:.92rem;line-height:1.5;margin:1rem 0}
+#scene{width:5.2rem;flex:none}.turn code{display:block;font-size:1.37rem}
+.tag{color:#8f451e;border-bottom:1px dotted currentColor;font-size:.88rem}
+footer{padding-top:.8rem;margin-top:1.6rem;border-top:1px solid var(--line);font-size:.85rem;color:#48635e}
+[hidden]{display:none!important}
+@media(max-width:540px){h2{font-size:1.75rem}button,select{padding:.36rem .56rem}
+form input{flex-basis:100%}#lesson{flex-basis:100%}.bar{justify-content:flex-start}
+#scene{width:4.7rem}#studyNav{gap:.4rem}nav{gap:.25rem;font-size:.94rem}form,.turn{padding:.78rem}}
+</style>
+<body>
+<header>
+<h1><span aria-hidden="true">лаиу</span> Тетрадь LaiU</h1>
+<nav aria-label="Занятия">
+<button type="button" aria-controls="book">Уроки</button>
+<button type="button" aria-controls="play">Диалоги</button>
+<button type="button" aria-controls="dict">Словарь</button>
+</nav>
+</header>
+<noscript>Для проверки заданий включите JavaScript. Можно также читать «Учебник LaiU.md» в проекте.</noscript>
+<div class="bar">
+<label><input id="script" type="checkbox" style="min-height:auto;min-width:auto"> Письмо LaiU</label>
+<small id="score" aria-live="polite"></small>
+</div>
+<main>
+<section id="book">
+<div id="studyNav" class="bar">
+<select id="lesson" aria-label="Урок"></select>
+<button type="button" id="prev" aria-label="Предыдущий урок">←</button>
+<button type="button" id="next" aria-label="Следующий урок">→</button>
+</div>
+<details>
+<summary>Как заниматься</summary>
+<p>Прочти реплики по очереди вслух. Попробуй ответить без ключа. Вводи слова кириллицей, сохраняя долготу, порядок и знаки конца фразы. Сравнение учитывает именно запись из учебника. Возможны и другие осмысленные фразы.</p>
+<p>После переключения письма меняется начертание. Ввод по-прежнему кириллицей. Дуги повтора видны в таблице первого урока. Подсказка выдаёт решение и пояснение. Счётчик показывает совпавшие записи, включая повторные попытки после подсказки. Введённые ответы живут до перезагрузки страницы.</p>
+</details>
+__LESSONS__
+<div class="bar"><button type="button" id="continue">Продолжить</button></div>
+</section>
+<section id="play" hidden>
+<h2>Сыграем вдвоём</h2>
+<p>Два близких человека, один адресат. Каждая пара начинает новую сцену. Закрой свою реплику и скажи её по замыслу. Потом сравни с вариантом для практики и поменяйся ролями.</p>
+<div class="actions">
+<label for="scene">Сцена</label><input id="scene" type="number" min="1" max="100" step="1" value="1">
+<button type="button" id="before" aria-label="Предыдущая сцена">←</button>
+<button type="button" id="after" aria-label="Следующая сцена">→</button>
+<select id="role" aria-label="Моя роль">
+<option value="0">Я говорю за А</option><option value="1">Я говорю за Б</option><option value="2">Читаю обе роли</option>
+</select>
+</div>
+<p class="hint" id="state" role="status"></p><div id="turns"></div>
+</section>
+<section id="dict" hidden>
+<h2>Слово и смысл</h2>
+<label for="meaning">Введи слово на LaiU или часть русского значения</label>
+<div class="actions"><input id="meaning" type="search" maxlength="70" spellcheck="false" placeholder="Например, слышать">
+<select id="scope" aria-label="Набор слов"><option>Атлас</option><option>Пробы диалогов</option><option>Оба набора</option></select></div>
+<p class="hint" id="found" role="status"></p><div id="results"></div>
+<button type="button" id="more">Ещё слова</button>
+</section>
+</main>
+<footer>Пробная тетрадь · Учебник LaiU, Атлас и «Практика ста разговоров». Русский замысел может быть шире реплики. Открытые решения отмечены отдельно. Работает без сети.</footer>
+<script type="application/json" id="data">__DATA__</script>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const {keys,scenes,words} = JSON.parse($('data').textContent);
+const node = (kind, text, cls = '') => {
+  const item = document.createElement(kind);
+  item.textContent = text; item.className = cls;
+  return item;
+};
+const tabs = [...document.querySelectorAll('nav button')];
+function tab(id) {
+  tabs.forEach(b => {
+    const section = b.getAttribute('aria-controls');
+    $(section).hidden = section !== id;
+    b.setAttribute('aria-pressed', section === id);
+  });
+  window.scrollTo(0,0);
+}
+tabs.forEach(b => b.onclick = () => tab(b.getAttribute('aria-controls')));
+$('script').onchange = e => document.body.classList.toggle('script', e.target.checked);
+const pages = [...document.querySelectorAll('article')];
+const select = $('lesson');
+pages.forEach(a => select.add(new Option(a.querySelector('h2').textContent)));
+function show(index) {
+  pages.forEach((a,i) => a.hidden = i !== index);
+  select.selectedIndex = index;
+  $('prev').disabled = index === 0;
+  $('next').disabled = index === pages.length-1;
+  $('continue').textContent = $('next').disabled ? 'Перейти к диалогам' : 'Следующий урок';
+  window.scrollTo(0,0);
+}
+select.onchange = () => show(select.selectedIndex);
+$('prev').onclick = () => show(select.selectedIndex-1);
+$('next').onclick = () => show(select.selectedIndex+1);
+$('continue').onclick = () => {
+  if ($('next').disabled) { tab('play'); $('scene').focus(); }
+  else { show(select.selectedIndex+1); select.focus(); }
+};
+const matched = new Set();
+const total = Object.keys(keys).length;
+function count() { $('score').textContent = 'Совпало с ключом · ' + matched.size + ' из ' + total; }
+const norm = s => s.trim().toLowerCase().replace(/\s+/gu,' ');
+function hint(value, wanted) {
+  if (!value) return 'Сначала запиши свой ответ.';
+  if (value.replace(/[.?]$/,'') === wanted.replace(/[.?]$/,'')) return 'Проверь знак конца фразы.';
+  if (/^\d+$/.test(wanted)) return 'Здесь нужен ответ цифрами. Проверь счёт.';
+  if (value.replace(/([аиоуэ])\1+/gu,'$1') === wanted.replace(/([аиоуэ])\1+/gu,'$1'))
+    return 'Проверь долготу гласных.';
+  if (value.replaceAll(' ','') === wanted.replaceAll(' ','')) return 'Сравни границы слов.';
+  const mine = value.split(' '), goal = wanted.split(' ');
+  const pos = goal.findIndex((w,i) => w !== mine[i]);
+  return 'Первое отличие от ключа · слово ' + (pos < 0 ? goal.length+1 : pos+1) + '.';
+}
+for (const [label,[wanted,meaning]] of Object.entries(keys)) {
+  const f = $('q'+label), box = $('a'+label), out = f.querySelector('output');
+  const message = (text,ok=false) => {out.classList.toggle('ok',ok); out.textContent = text;};
+  box.oninput = () => { matched.delete(label); message(''); count(); };
+  f.onsubmit = e => {
+    e.preventDefault();
+    const value = norm(box.value), ok = value === wanted;
+    if (ok) matched.add(label); else matched.delete(label);
+    message(ok ? 'Совпало · ' + meaning : hint(value,wanted),ok);
+    count();
+  };
+  f.querySelector('.key').onclick = () => message(wanted + ' — ' + meaning);
+}
+function scene() {
+  const field = $('scene'), current = field.valueAsNumber, valid = field.validity.valid && Number.isInteger(current);
+  $('turns').replaceChildren();
+  $('before').disabled = !valid || current === 1;
+  $('after').disabled = !valid || current === scenes.length;
+  $('state').textContent = valid ? 'Сцена ' + current + ' из ' + scenes.length : 'Укажи целое число от 1 до 100.';
+  if (!valid) return;
+  scenes[current-1].forEach(([text,ru,pending,note],i) => {
+    const turn = node('div','','turn'), own = $('role').selectedIndex === i;
+    turn.append(node('b', i ? 'Б' : 'А','role'));
+    if (pending) turn.append(node('span','Проба · требуется решение','tag'));
+    const intent = node('p','Замысел · ' + ru), utterance = node('code',text);
+    const fold = node('details','');
+    fold.append(node('summary',own ? 'Показать реплику' : 'Открыть замысел'),own ? utterance : intent);
+    if (note) fold.append(node('aside',note));
+    turn.append(own ? intent : utterance, fold);
+    $('turns').append(turn);
+  });
+}
+$('scene').oninput = $('role').onchange = scene;
+$('before').onclick = () => { $('scene').stepDown(); scene(); };
+$('after').onclick = () => { $('scene').stepUp(); scene(); };
+let hits = [], seen = 0;
+function more() {
+  for (const w of hits.slice(seen,seen+24)) {
+    const [meaning,group,base,detail] = words[w], item = node('p','');
+    item.append(node('code',w),meaning,node('small',[group,base && 'от '+base,detail].filter(Boolean).join(' · ')));
+    $('results').append(item); seen++;
+  }
+  $('found').textContent = hits.length ? 'Показано ' + seen + ' из ' + hits.length : 'Совпадений нет. Попробуй часть слова или другой набор.';
+  $('more').hidden = seen === hits.length;
+}
+function lookup() {
+  const q = norm($('meaning').value), set = $('scope').selectedIndex;
+  hits = Object.keys(words).filter(w => {
+    const [meaning,group,base] = words[w];
+    return (set === 2 || (group === 'Проба') === (set === 1)) &&
+      (w.includes(q) || norm(meaning).includes(q) || (q && base === q));
+  });
+  hits.sort((a,b) => Number(b === q)-Number(a === q) || a.localeCompare(b,'ru'));
+  $('results').replaceChildren(); seen = 0; more();
+}
+$('scope').onchange = $('meaning').oninput = lookup;
+$('more').onclick = more;
+tab('book'); show(0); count(); scene(); lookup();
+</script>
+</body>
+</html>

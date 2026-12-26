@@ -5,11 +5,11 @@ import json
 from pathlib import Path
 import re
 import subprocess
-import tempfile
 
 import dialogue_practice as practice
 import dialogue_release
 import input_trials
+from offline import save_html
 from one_vowel_duration import one_step
 import pud_laiu as pud
 import pud_sounds as sound
@@ -409,21 +409,7 @@ def render(data):
 
 
 def publish_local(data, target=None):
-    html = render(data)
-    if target:
-        path = Path(target).resolve()
-        if path.is_relative_to(ROOT.resolve()) or path.suffix.lower() != ".html":
-            raise ValueError("Выберите новый файл .html за пределами репозитория")
-        out = path.open("x", encoding="utf-8")
-    else:
-        folder = Path(tempfile.gettempdir()).resolve()
-        if folder.is_relative_to(ROOT.resolve()):
-            raise ValueError("Укажите --html с путём вне репозитория")
-        out = tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", prefix="laiu-",
-                                         suffix=".html", dir=folder, delete=False)
-    with out:
-        out.write(html)
-        return Path(out.name)
+    return save_html(render(data), target)
 
 
 def main():

@@ -26,11 +26,12 @@ class LearningKit(unittest.TestCase):
         self.assertEqual({name for name in self.files if name.startswith("Звучание/")},
                          {"Звучание/Проба.html", "Звучание/recording.js", "Звучание/Выразительность.html",
                           "Звучание/Ведущему.html", "Звучание/expr-listening.js", "Звучание/expr-cards.js",
-                          "Звучание/expr-edges.js", "Звучание/expr-cuts.js", "Звучание/expr-length.js"} |
+                          "Звучание/expr-edges.js", "Звучание/expr-cuts.js", "Звучание/expr-length.js",
+                          "Звучание/expr-speech.js"} |
                          {"Звучание/" + name for name in kit.SOUNDS})
         self.assertEqual({name for name in self.files if name.endswith(".html")},
                          set(kit.PAGES) | {"index.html", "Письмо/Имена.html", "Звучание/Ведущему.html"})
-        self.assertEqual(len(self.files), 57)
+        self.assertEqual(len(self.files), 58)
         for marker in (kit.LICENSE, kit.ORIGINAL, "Google", "CC BY-SA 3.0", "Вишно", "eSpeak NG"):
             self.assertIn(marker, self.files[kit.CREDIT].decode())
 

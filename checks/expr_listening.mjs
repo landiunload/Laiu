@@ -15,7 +15,8 @@ cards = read_trial_script(ROOT / "Звучание" / "expr-cards.js", "laiuExpr
 edges = read_trial_script(ROOT / "Звучание" / "expr-edges.js", "laiuExpressionEdges")
 cuts = read_trial_script(ROOT / "Звучание" / "expr-cuts.js", "laiuExpressionCuts")
 length = read_trial_script(ROOT / "Звучание" / "expr-length.js", "laiuExpressionLength")
-extra = {"edges":edges, "cuts":cuts, "length":length}
+speech = read_trial_script(ROOT / "Звучание" / "expr-speech.js", "laiuExpressionSpeech")
+extra = {"edges":edges, "cuts":cuts, "length":length, "speech":speech}
 def fixture(group, draft=False, duplicate=False, pace=None):
     phrases = [v["text"] for item in extra.get(group, cards)
                if group == "all" or group in extra or (item["id"] in (1, 9, 11)) == (group == "core")
@@ -31,8 +32,8 @@ def fixture(group, draft=False, duplicate=False, pace=None):
 sets = {name:fixture(name) for name in ("core", "frames", "all")}
 sets.update(bad=fixture("core",duplicate=True), draft=fixture("core",draft=True))
 sets.update({f"{name}-{pace}":fixture(name,pace=pace) for name in extra for pace in ("natural", "fast")})
-print(json.dumps(dict(cards=cards+edges+cuts+length, sets=sets)))
-`], {cwd:resolve('checks'), encoding:'utf8'}));
+print(json.dumps(dict(cards=cards+edges+cuts+length+speech, sets=sets), ensure_ascii=False))
+`], {cwd:resolve('checks'), encoding:'utf8', maxBuffer:4 * 1024 * 1024}));
 
 const browser = await chromium.launch({
   ...(process.env.PLAYWRIGHT_CHROMIUM === 'bundled' ? {} : {channel:'chrome'}),
@@ -41,7 +42,8 @@ const browser = await chromium.launch({
 try {
   for (const [block, width, series, count, pace] of [['core',360,3,3], ['frames',1200,2,8],
     ['all',390,1,11], ['edges',360,2,9,'natural'], ['edges',750,3,9,'fast'],
-    ['cuts',360,30,2,'natural'], ['cuts',750,12,2,'fast'], ['length',360,1,5,'natural'], ['length',750,2,5,'fast']]) {
+    ['cuts',360,30,2,'natural'], ['cuts',750,12,2,'fast'], ['length',360,1,5,'natural'], ['length',750,2,5,'fast'],
+    ['speech',360,6,8,'natural'], ['speech',1180,15,8,'fast']]) {
     const page = await browser.newPage({viewport:{width,height:800}});
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
@@ -105,7 +107,7 @@ try {
       assert.ok(await page.isDisabled('#start'));
     }
     const currentVoice = sets[pace ? block + '-' + pace : block];
-    if (block === 'cuts' || block === 'length') {
+    if (block === 'cuts' || block === 'length' || block === 'speech') {
       await upload(sets.all);
       await page.waitForSelector('#openBundle:enabled');
       assert.ok(await page.isDisabled('#start'));

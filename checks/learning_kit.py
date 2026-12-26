@@ -14,6 +14,7 @@ from zipfile import BadZipFile, ZipFile, ZipInfo, ZIP_DEFLATED
 import check_docs
 import expr_graph
 from offline import ROOT
+import repetition_lesson
 import study
 import trial_lexicon
 
@@ -176,6 +177,11 @@ li,dd{margin-bottom:1rem}dd{margin-left:0}dt{font-weight:bold}a{color:inherit}
         out.append(f"<li>{study.rich(step)}</li>")
     out.append("</ol><h2>Два темпа</h2>")
     out.extend(f"<p>{study.rich(p)}</p>" for p in pace.strip().split("\n\n"))
+    out.append("<h2>Разговор · для ведущего</h2>"
+               "<p>Заранее разделите группы. Одной не объясняйте повтор. Для другой после старта "
+               "прочитайте только текст ниже и учтите время урока. Через день проверьте без "
+               "подсказки с другой серией и тем же темпом. Сравнивайте пересказы до показа ответов.</p>"
+               f"<blockquote>{study.rich(repetition_lesson.lesson())}</blockquote>")
     out.append(f"<h2>Поля протокола</h2><p>{study.rich(intro)}</p><dl>")
     for row in codes:
         _, field, meaning, _ = row.split("|")
@@ -187,7 +193,8 @@ li,dd{margin-bottom:1rem}dd{margin-left:0}dt{font-weight:bold}a{color:inherit}
 def expression(files):
     if files["Письмо/expr-gallery.js"] != expr_graph.render().encode():
         raise ValueError("Обновите галерею графов EXPR")
-    for group, suffix in (("cards", ""), ("edges", "Edges"), ("cuts", "Cuts"), ("length", "Length")):
+    for group, suffix in (("cards", ""), ("edges", "Edges"), ("cuts", "Cuts"), ("length", "Length"),
+                          ("speech", "Speech")):
         name = f"Звучание/expr-{group}.js"
         target = "laiuExpression" + suffix
         cards = check_docs.read_trial_script(ROOT / name, target)

@@ -11,6 +11,52 @@ import pud_laiu as pud
 TABLE = pud.CORPUS / "trial-usage.tsv"
 BACK = pud.CORPUS / "trial-usage-back.tsv"
 HEADER = "word source decision form meaning note"
+PAIRS = pud.CORPUS / "Употребление проб.md"
+
+
+def comparisons(entries, stock, text=None):
+    """Keep contrastive teaching material out of the three blind test packets."""
+    if text is None:
+        text = PAIRS.read_text(encoding="utf-8-sig")
+    glossary = dictionaries(entries)["PUD"]
+    section = text.partition("## Что меняется в паре\n")[2].partition("\n## ")[0]
+    rows = []
+    seen = set()
+    for line in section.splitlines():
+        if not line.startswith("| ") or "`" not in line:
+            continue
+        names, left, right, ru, en = [s.strip() for s in line.strip("|").split("|")]
+        keys = names.split()
+        if not keys or len(set(keys)) != len(keys) or not ru or not en:
+            raise ValueError(f"Неполная пара — {names}")
+        pair = []
+        for form in (left, right):
+            if not (form.startswith("`") and form.endswith(".`")):
+                raise ValueError(f"Разметка примера — {form}")
+            card = pud.card(len(rows), names, form[1:-1], glossary, stock)
+            tokens = card.words
+            if card.labels or card.form != " ".join(tokens) + ".":
+                raise ValueError(f"Нужна простая фраза — {form}")
+            # Only the three frames in this exercise. Nouns require a copula.
+            if tokens[:-1] not in {("у", "ри"), ("у", "пи", "ло"), ("и", "пи", "ло"),
+                                   ("и", "пэсу", "ло"), ("и", "мукос", "ло"),
+                                   ("и", "мукос", "ло", "ка")}:
+                raise ValueError(f"Проверьте рамку — {form}")
+            pair.append(card)
+        a, b = pair
+        words = set(a.words + b.words)
+        if not set(keys) <= words & glossary.keys() or (a.form, b.form) in seen:
+            raise ValueError(f"Повтор пары или чужая карточка — {names}")
+        if len(a.words) == len(b.words):
+            if sum(x != y for x, y in zip(a.words, b.words)) != 1:
+                raise ValueError(f"Замените одно слово — {names}")
+        elif b.words != a.words[:-1] + ("ка", a.words[-1]):
+            raise ValueError(f"Добавьте только результат — {names}")
+        seen.add((a.form, b.form))
+        rows.append([keys, a.form, b.form, ru, en])
+    if not rows:
+        raise ValueError("Нет пар для сравнения")
+    return rows
 
 
 def dictionaries(entries):

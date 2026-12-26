@@ -417,10 +417,41 @@ def build(lean=False, *, historical=False):
             sound.verify_lean(sample[start:start+600], pools)
     for w, entry in entries.items():
         entry["flags"] = classify(w, entry, rows)
+    comparisons = []
     if not historical:
         trial_usage.attach(entries, stock)
+        comparisons = trial_usage.comparisons(entries, stock)
+        if lean:
+            check_market(comparisons)
     return dict(entries=dict(sorted(entries.items())), labels=labels, rows=rows, grammar=grammar,
+                comparisons=comparisons,
                 flags=FLAGS, sources={**{k: len(v) for k, v in pools.items()}, "PUD": len(terms)})
+
+
+def check_market(pairs):
+    """Run the actual teaching examples through the result-sensitive Lean parser."""
+    examples = {s for _, a, b, _, _ in pairs for s in (a, b)}
+    items = {"мирэк": "bond", "мурак": "share"}
+    checks = ["import Laiu.MarketTrial", "open Laiu.MarketTrial"]
+    seen = set()
+    for form in sorted(examples):
+        words = form.removesuffix(".").split()
+        item = items.get(words[-1])
+        literal = json.dumps(form, ensure_ascii=False)
+        if not item:
+            checks.append(f"#guard parse {literal} == none")
+            continue
+        flag = "ка" in words
+        seen.add((item, flag))
+        checks.append(f"#guard parse {literal} == some ⟨.{item}, {str(flag).lower()}⟩")
+        for world, valid in (("none", False), ("some false", not flag), ("some true", True)):
+            checks.append(f"#guard evaluate {literal} (fun _ => {world}) == some {str(valid).lower()}")
+    if len(seen) != 4:
+        raise ValueError("Для обеих бумаг нужна пара с ка и без ка")
+    result = subprocess.run(["lake", "env", "lean", "--stdin"], input="\n".join(checks) + "\n",
+                            cwd=ROOT / "Lean", encoding="utf-8", capture_output=True, timeout=90)
+    if result.returncode:
+        raise ValueError(result.stdout + result.stderr)
 
 
 def render(data, *, kit=False):
@@ -430,7 +461,8 @@ def render(data, *, kit=False):
         raise ValueError("Проверьте шаблон указателя")
     page = (template.replace("__FONTS__", lettering.css()).replace("__FACES__", lettering.selector())
             .replace("__TRIAL_DATA__", raw.replace("<", r"\u003c")))
-    return interface.screen(page, "trial_lexicon", kit=kit, vocabulary=interface.lexicon())
+    explanations = {ru: en for _, _, _, ru, en in data.get("comparisons", [])}
+    return interface.screen(page, "trial_lexicon", kit=kit, vocabulary=interface.lexicon() | explanations)
 
 
 def publish_local(data, target=None):

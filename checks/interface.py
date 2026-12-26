@@ -37,7 +37,7 @@ def lexicon():
 
 def audio_scripts(section, external):
     groups = {"home": ("course",), "study": ("words", "course"),
-              "grammar_reference": ("course", "words"), "trial_lexicon": ("words", "trials")}
+              "grammar_reference": ("course", "words"), "trial_lexicon": ("words", "course", "trials")}
     if section not in groups:
         return ""
     paths = [pronunciation.BANKS[key] for key in groups[section]] + ["voice.js"]

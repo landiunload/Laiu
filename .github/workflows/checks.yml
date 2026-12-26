@@ -71,6 +71,7 @@ jobs:
           python checks/check_fonts.py
           python checks/course.py --lean
           python checks/pud_sounds.py --all --lean
+          python checks/trial_lexicon.py --lean
           python -m unittest discover -s checks
       - name: Verify the fixed PUD comparison corpus
         run: |

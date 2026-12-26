@@ -23,8 +23,12 @@ def materials():
     examples |= {key[0] for key in data["keys"].values()}
     examples |= {"и ки.", "ии ки."}
     examples = {s for s in examples if not s.isdigit() and re.search("[аиоуэ]", s)}
-    trials = set(trial_lexicon.build()["entries"])
-    result = {"words": words, "course": examples - words, "trials": trials - words}
+    dictionary = trial_lexicon.build()
+    trials = set(dictionary["entries"])
+    trials |= {line for e in dictionary["entries"].values()
+               for line in (e.get("example", [None])[0], e.get("usage", {}).get("text")) if line}
+    trials |= {line for _, a, b, *_ in dictionary["comparisons"] for line in (a, b)}
+    result = {"words": words, "course": examples - words, "trials": trials - words - examples}
     for group in result.values():
         for line in group:
             if not re.fullmatch(r"[аэиоупбтквсмнрл ,.!?]+", line):

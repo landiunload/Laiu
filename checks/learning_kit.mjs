@@ -105,7 +105,7 @@ async function checkPronunciation(browser) {
   });
   const checked = new Set();
   for (const [file, count] of [['index.html',2],['Атлас/index.html',1],['Тетрадь.html',72],
-      ['Справочник.html',138],['Словарь.html',1]]) {
+      ['Справочник.html',138],['Словарь.html',2]]) {
     await page.goto(local(file)+'?lang=en#мэли');
     const buttons = page.locator('button.listen');
     const first = page.locator('button.listen:visible').first();
@@ -129,6 +129,18 @@ async function checkPronunciation(browser) {
     assert.equal(await page.locator('.listen[aria-pressed=true]').count(),0);
     await page.click('#lang');
     assert.match(await first.getAttribute('title'),/^Слушать · [а-я ,.?!]+ · синтез речи$/);
+    if (file==='Словарь.html') {
+      await page.click('#lang');
+      await page.click('#byEar');
+      await page.fill('#query','mirek');
+      const sample = page.locator('.compare .listen').first();
+      await sample.click();
+      await page.waitForFunction(()=>window.heard.length===2);
+      assert.equal(await sample.getAttribute('aria-pressed'),'true');
+      await page.click('.compare > summary');
+      assert.equal(await sample.getAttribute('aria-pressed'),'false');
+      assert(await page.evaluate(()=>clip.paused));
+    }
     const decoded = await page.evaluate(async done => {
       const known = new Set(done);
       const keys = Object.keys(window.laiuClips).filter(line=>!known.has(line));
@@ -145,7 +157,7 @@ async function checkPronunciation(browser) {
     },Array.from(checked));
     for (const key of decoded) checked.add(key);
   }
-  assert.equal(checked.size,2909);
+  assert.equal(checked.size,3064);
   for (const trial of ['Пересказ.html','Реплики.html','Звучание/Выразительность.html',
       'Звучание/Проба.html','Письмо/Чтение.html']) {
     await page.goto(local(trial)+'?lang=en');

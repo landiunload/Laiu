@@ -95,7 +95,8 @@ try {
         if (Array.from(document.querySelectorAll('#detail a')).some(a => !a.href.startsWith('https://github.com/landiunload/Laiu/blob/main/'))) throw Error(w);
         if (document.getElementById('detail').textContent.includes('undefined')) throw Error(w);
         const e = data.entries[w];
-        const expected = [e.example?.[0], e.usage?.text].filter(Boolean);
+        const pairs = data.comparisons.filter(([keys])=>keys.includes(w)).flatMap(([,a,b])=>[a,b]);
+        const expected = [...pairs,e.example?.[0], e.usage?.text].filter(Boolean);
         for (const selector of ['.sentence','blockquote']) {
           const texts = Array.from(document.querySelectorAll('#detail '+selector), n=>n.textContent);
           if (JSON.stringify(texts)!==JSON.stringify(expected)) throw Error(selector+' '+w);
@@ -120,6 +121,26 @@ try {
     assert.equal(await title(),'puuvon');
     await query.fill('puvon');
     assert.equal(await title(),'puvon');
+    await page.click('#byEar');
+    assert.equal(await page.inputValue('#check'),'byEar');
+    assert.equal(await page.locator('#items button').count(),15);
+    assert.equal(await page.locator('details.compare[open]').count(),1);
+    assert.ok(await fit());
+    await page.click('#byEar');
+    assert.equal(await page.inputValue('#check'),'');
+    await query.fill('mirek');
+    await page.click('.compare > summary');
+    const first = page.locator('.compare .pair').first();
+    assert.deepEqual(await first.locator('blockquote').allTextContents(),
+      ['i mukos lo mirek.', 'i mukos lo ka mirek.']);
+    assert.equal(await first.locator('.listen:visible').count(),2);
+    assert.ok(await first.locator('details p').isHidden());
+    await first.locator('summary').click();
+    assert.match(await first.innerText(), /I was selling a bond/);
+    await page.click('#lang');
+    assert.match(await first.innerText(), /я продавал на рынке облигацию/);
+    await page.click('#lang');
+    assert.ok(await fit());
     await query.fill('leme');
     await page.getByRole('button',{name:'lav',exact:true}).click();
     assert.equal(await title(),'lav');
@@ -138,10 +159,13 @@ try {
             if (detail.querySelector('h2').textContent !== latin) throw Error(term+' → '+w);
           }
           await Promise.resolve();
-          if (detail.querySelectorAll('.native + button.listen').length !== 1 ||
-              detail.querySelectorAll('[data-utterance]').length !== 1 ||
-              detail.querySelector('.native[data-utterance]')?.dataset.utterance !== w) throw Error('audio '+w);
-          const examples = [entry.example?.[0],entry.usage?.text].filter(Boolean).map(window.laiuRoman);
+          const pairs = data.comparisons.filter(([keys])=>keys.includes(w)).flatMap(([,a,b])=>[a,b]);
+          const spoken = [w,...pairs,entry.example?.[0],entry.usage?.text].filter(Boolean);
+          const controls = Array.from(detail.querySelectorAll('.native + button.listen'),
+            b=>b.previousElementSibling.dataset.utterance);
+          if (JSON.stringify(controls)!==JSON.stringify(spoken) ||
+              detail.querySelectorAll('[data-utterance]').length!==spoken.length) throw Error('audio '+w);
+          const examples = spoken.slice(1).map(window.laiuRoman);
           const lines = Array.from(detail.querySelectorAll('blockquote'),p=>p.textContent);
           if (JSON.stringify(lines)!==JSON.stringify(examples)) throw Error('examples '+w);
           for (const el of document.querySelectorAll('main *:not(.native)')) {

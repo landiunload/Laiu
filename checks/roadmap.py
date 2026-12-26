@@ -31,7 +31,10 @@ def overview():
     pairs = practice.build(practice.base.build(), practice.edits())
     pending = unsettled(pairs)
     turns = sum(len(p.pending) for p in pairs)
-    entries = trial_lexicon.build()["entries"]
+    dictionary = trial_lexicon.build()
+    entries = dictionary["entries"]
+    compared = {word for keys, *_ in dictionary["comparisons"] for word in keys}
+    held_in_pairs = sum("held" in entries[w]["flags"] for w in compared)
     flags = Counter(f for entry in entries.values() for f in entry["flags"])
     deck = pud.build()
     initial, _ = corpus_counts(list(pud.reviews(deck, pud.REVIEWS, require_all=True)))
@@ -47,7 +50,8 @@ def overview():
         f"| [Словарь](Корпус/Словарь%20проб.md) | В Атласе {len(pud.inventory())} форм. "
         f"В указателе проб {len(entries)} форм, у {flags['example']} есть пример в основных материалах. "
         f"| Разобрать [расхождения толкований](Корпус/Расхождения%20глосс.md) у {flags['compare']} форм. "
-        f"Для {flags['held']} форм пока отложены отдельные примеры. |",
+        f"Отдельный пересказ отложен для {flags['held']} форм. "
+        f"Из них {held_in_pairs} доступны для учебного сравнения на слух. |",
         f"| [Диалоги](Корпус/Практика%20разговоров.md) | В практике {len(pairs)} пар. "
         f"Без пробных пометок — {len(pairs) - len(pending)}. | "
         f"В {len(pending)} парах есть пробные формы. Реплик для ревью Лайи — {turns}. "

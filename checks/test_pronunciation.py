@@ -13,8 +13,8 @@ class Pronunciation(unittest.TestCase):
     def test_inventory(self):
         banks = audio.materials()
         self.assertEqual({name: len(lines) for name, lines in banks.items()},
-                         {"words": 851, "course": 398, "trials": 1660})
-        self.assertEqual(len(set.union(*banks.values())), 2909)
+                         {"words": 851, "course": 398, "trials": 1815})
+        self.assertEqual(len(set.union(*banks.values())), 3064)
         lessons = banks["words"] | banks["course"]
         self.assertTrue({"и ки.", "ии ки.", "мэли"} <= lessons)
         _, data = study.build()
@@ -22,7 +22,14 @@ class Pronunciation(unittest.TestCase):
         quotes = [row[0].text.lower() for group in grammar_reference.collect().values() for row in group]
         self.assertEqual((len(turns), len(quotes)), (200, 138))
         self.assertTrue(set(turns + quotes) <= lessons)
-        self.assertTrue(set(trial_lexicon.build()["entries"]) <= banks["words"] | banks["trials"])
+        dictionary = trial_lexicon.build()
+        self.assertTrue(set(dictionary["entries"]) <= banks["words"] | banks["trials"])
+        lines = {line for e in dictionary["entries"].values()
+                 for line in (e.get("example", [None])[0], e.get("usage", {}).get("text")) if line}
+        self.assertEqual(len(lines), 154)
+        self.assertTrue(lines <= lessons | banks["trials"])
+        self.assertTrue({line for _, a, b, *_ in dictionary["comparisons"] for line in (a, b)}
+                        <= lessons | banks["trials"])
 
     def test_clip_errors(self):
         clip = audio.read_bank("words")["мэли"]

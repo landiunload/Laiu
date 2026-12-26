@@ -158,8 +158,7 @@ footer{{border-top:1px solid #8da49b;margin-top:1.2rem}}
 <a href="Реплики.html"><strong>Понять короткую реплику</strong>
 Начни с пяти фраз. Нажми на незнакомое слово. Отметь, что захочется переспросить.</a>
 <a href="Словарь.html"><strong>Заглянуть в словарь проб</strong>
-Найди «вэну» и посмотри, какое значение снято. Предложения для обсуждения
-отделены от правил языка.</a>
+Нажми «Сравнить на слух». Найди «мирэк» и послушай, как «ка» меняет смысл фразы.</a>
 <a href="Пересказ.html"><strong>Пересказать своими словами</strong>
 Прочти пять сообщений. Сверь значения слов и запиши, что понял. Скачай ответы, чтобы продолжить позже.</a>
 </nav>
@@ -305,8 +304,10 @@ def expression(files):
 def dictionary(data=None):
     if data is None:
         data = trial_lexicon.build()
-    if data.keys() != {"entries", "labels", "rows", "grammar", "flags", "sources"}:
+    if data.keys() != {"entries", "labels", "rows", "grammar", "flags", "sources", "comparisons"}:
         raise ValueError("Изменился формат словаря проб")
+    if data["comparisons"] != trial_usage.comparisons(data["entries"], trial_usage.pud.inventory()):
+        raise ValueError("Сверьте учебные пары с опубликованными репликами")
     # Метки и координаты публичного разбора допустимы, самих ответов нет.
     sources = {"laiu": "back", "retest": "back-retest", "third": "back-third",
                "contrast": "back-contrast", "stance": "back-perspective", "scope": "back-perspective",

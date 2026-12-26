@@ -8,6 +8,23 @@
 __FONTS__
 .native{font:2.35rem/1.95 var(--writing),serif;overflow-wrap:anywhere;margin:0;color:#155444}
 .native.sentence{font-size:1.55rem;margin-top:.5rem}
+.compare{background:#edf4ef;border-radius:.75rem;padding:.8rem 1rem;margin:.9rem 0}
+.compare details{margin:.5rem 0}
+.compare .pair+.pair{border-top:1px solid var(--line);margin-top:1rem}
+.compare blockquote{margin:.4rem 0}
+.sample-line{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:0 .6rem}
+.sample-line button.listen{grid-area:1/2/3/3}
+.sample-line blockquote{grid-column:1}
+.sample-line p{margin:0}
+#byEar{margin:0 0 .75rem;color:#145b49;background:#edf4ef;border-color:#95b9a7}
+#byEar[aria-pressed=true]{background:#145b49;color:white}
+@media(min-width:721px) and (min-height:500px){
+  main>section{position:sticky;top:1rem;align-self:start}
+}
+@media(max-width:440px){
+  html body #detail .sample-line button.listen::after{display:none}
+  .sample-line{gap:0 .2rem}
+}
 #scriptFace{max-width:100%;margin-bottom:.75rem}
 *{box-sizing:border-box}
 :root{font:16px/1.5 system-ui,sans-serif;color:#193b3c;background:#f4f3ed;--line:#ccd8d4;--ink:#0c615b}
@@ -63,6 +80,7 @@ summary{cursor:pointer;color:var(--ink);font-weight:600}
 <p id="info">Это шаблон. Выполните <code>python checks/trial_lexicon.py --html</code> и откройте полученный файл.</p>
 <aside>Эксперименты сохраняют свой статус. Фильтры выбирают карточки целиком. Внутри видны все источники и снятые значения.</aside>
 __FACES__
+<button id="byEar" type="button" aria-pressed="false" hidden>Сравнить на слух</button>
 <div class="controls">
 <label>Поиск<input id="query" type="search" placeholder="Слово, МФА, значение или ID" maxlength="160" autocomplete="off"></label>
 <label>Источник<select id="source"><option value="">Все наборы</option></select></label>
@@ -85,10 +103,11 @@ __FACES__
 <script>
 "use strict";
 if (document.getElementById("data").textContent.startsWith("{")) {
-const {entries, labels, rows, flags, sources, grammar} = JSON.parse(document.getElementById("data").textContent);
+const {entries, labels, rows, flags, sources, grammar, comparisons = []} = JSON.parse(document.getElementById("data").textContent);
 const get = id => document.getElementById(id);
 const query = get("query"), source = get("source"), check = get("check");
 const words = Object.keys(entries);
+const compared = new Set(comparisons.flatMap(([keys])=>keys));
 const pageSize = 24;
 let filtered = [], start = 0, selected = "";
 const family = new Map(), index = new Map();
@@ -162,8 +181,27 @@ function linked(parent, title, forms) {
   }
 }
 function phrase(card, form) {
-  put(card,"p",form,"native sentence").setAttribute("aria-hidden","true");
-  put(card,"blockquote",form);
+  const line = put(card,"div","","sample-line");
+  const glyph = put(line,"p",form,"native sentence");
+  glyph.setAttribute("aria-hidden","true");
+  glyph.dataset.utterance = form;
+  put(line,"blockquote",form);
+}
+function compare(card, word) {
+  const examples = comparisons.filter(([keys])=>keys.includes(word));
+  if (!examples.length) return;
+  const box = put(card,"details","","compare");
+  box.open = check.value === "byEar";
+  put(box,"summary","Сравнить на слух · эксперимент");
+  put(box,"p","Послушай обе фразы. Что изменилось?");
+  for (const [,left,right,hint] of examples) {
+    const pair = put(box,"div","","pair");
+    phrase(pair,left);
+    phrase(pair,right);
+    const answer = put(pair,"details");
+    put(answer,"summary","Показать разницу");
+    put(answer,"p",hint);
+  }
 }
 function show(w) {
   const card = get("detail");
@@ -181,6 +219,7 @@ function show(w) {
   put(card,"p",e.sound+" · долей "+e.beats+" · букв "+w.length+
       (e.short ? " · без долготы "+e.short : ""),"accent");
   put(card,"small","Звуки записаны по буквам. Долгота показана повтором. Ударения нет.");
+  compare(card,w);
   if (e.question) put(card,"p",e.question,"notice");
   if (e.warning) put(card,"p","Проверьте слог, повторы и список нежелательных сходств.","notice");
   for (const s of e.senses) {
@@ -229,10 +268,13 @@ function show(w) {
       phrase(card,u.text);
       put(card,"p","Замысел · "+u.meaning);
       put(card,"p","Проба с подсказками. Оценку слушателей ещё предстоит получить.");
+    } else if (compared.has(w)) {
+      put(card,"h3","Отдельная проверка понимания");
+      put(card,"p","У слова есть учебная пара. Самостоятельный пересказ пока не проверен.");
     } else {
       put(card,"h3","Пример отложен · "+u.source);
     }
-    put(card,"p",u.note);
+    if (u.text || !compared.has(w)) put(card,"p",u.note);
     ref(card,u.ref);
   } else if (e.flags.includes("missing")) {
     put(card,"p","В выбранных материалах нет прямого действующего примера.");
@@ -292,6 +334,7 @@ function page() {
 }
 function search() {
   const q = query.value.toLowerCase().trim();
+  get("byEar").setAttribute("aria-pressed",String(check.value==="byEar"));
   // Keep the original query for glosses and corpus IDs. Decode only the
   // spelling alternative, preserving repeated vowels and word boundaries.
   const input = window.laiuInput(q.replace(/^\[([^\]]+)\]$|^\/([^/]+)\/$/,'$1$2')
@@ -301,7 +344,7 @@ function search() {
     const e = entries[w];
     return (index.get(w).includes(q) || (input !== q && index.get(w).includes(input)))
        && (!source.value || e.senses.some(s => s.source === source.value))
-       && (!check.value || e.flags.includes(check.value));
+       && (!check.value || (check.value==="byEar" ? compared.has(w) : e.flags.includes(check.value)));
   });
   const i = filtered.indexOf(input);
   if (i > 0) filtered.unshift(...filtered.splice(i,1));
@@ -323,7 +366,17 @@ query.oninput = source.onchange = check.onchange = search;
 get("reset").onclick = () => { query.value = source.value = check.value = ""; search(); query.focus(); };
 get("prev").onclick = () => { start -= pageSize; selected = filtered[start]; page(); };
 get("next").onclick = () => { start += pageSize; selected = filtered[start]; page(); };
-search();
+if (compared.size) {
+  get("byEar").hidden = false;
+  check.add(new Option("Сравнить на слух","byEar"));
+  get("byEar").onclick = () => {
+    query.value = source.value = "";
+    check.value = check.value==="byEar" ? "" : "byEar";
+    search();
+  };
+}
+if (location.hash==="#compare" && compared.size) get("byEar").click();
+else search();
 } else {
   document.querySelectorAll("input,select,button").forEach(el => {el.disabled = true;});
 }

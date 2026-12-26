@@ -60,7 +60,10 @@
   function mount() {
     document.querySelectorAll('[data-utterance]').forEach(attach);
     const stopIfHidden = () => {
-      if (active && (!active.button.isConnected || !active.button.getClientRects().length)) stop();
+      if (!active) return;
+      const {button} = active;
+      // Closed details can retain the previous layout box in Chromium.
+      if (!button.isConnected || button.closest('details:not([open])') || !button.getClientRects().length) stop();
     };
     new MutationObserver(records=>{
       stopIfHidden();

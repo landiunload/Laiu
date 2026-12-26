@@ -20,6 +20,23 @@ class UsageTest(unittest.TestCase):
         cls.rows = list(use.read_usage(cls.entries, cls.stock))
         cls.cards = [c for _, _, c, *_ in cls.rows if c]
 
+    def test_minimal_pairs(self):
+        examples = use.comparisons(self.entries, self.stock)
+        self.assertEqual(len(examples), 10)
+        forms = {s for _, a, b, _, _ in examples for s in (a, b)}
+        self.assertEqual(len(forms), 17)
+        self.assertEqual({s for s in forms if s.endswith(("мирэк.", "мурак."))},
+                         {f"и мукос ло{ka} {item}." for ka in ("", " ка") for item in ("мирэк", "мурак")})
+        self.assertTrue({"у ри лобат.", "у ри бэпор."} <= forms)
+        self.assertFalse({"у лобат.", "у бэпор."} & forms)
+        source = use.PAIRS.read_text(encoding="utf-8-sig")
+        for old, new in (("мирэк мукос |", "вимок мукос |"), ("у ри лобат.", "у лобат."),
+                         ("и мукос ло ка мирэк.", "и мукос ка ло мирэк."),
+                         ("и пи ло вимок.", "и пи ло ринус."), ("вэвэл.", "вэвэлц.")):
+            self.assertIn(old, source)
+            with self.subTest(old=old), self.assertRaises(ValueError):
+                use.comparisons(self.entries, self.stock, source.replace(old, new))
+
     def test_exact_coverage(self):
         missing = {w for w, e in self.entries.items() if "missing" in e["flags"]}
         self.assertEqual({w for w, *_ in self.rows}, missing)

@@ -103,6 +103,20 @@ class Pilot(unittest.TestCase):
         self.assertEqual(hashlib.sha256(snapshot.encode()).hexdigest(),
                          "ba55bc32b2d0f319e851d7eac637012643424654dc71abd0f415135285e6a047")
 
+    def test_cause_scope_and_continuation_retest(self):
+        edited = pud.revisions(self.deck)
+        followup = list(pud.reviews(edited, pud.RETEST, require_all=True))[15:30]
+        self.assertEqual([x.position for x, *_ in followup],
+                         [117,156,234,262,264,265,266,268,342,350,355,362,387,409,426])
+        self.assertEqual(sum(self.deck[x.sid].beats for x, *_ in followup), 534)
+        self.assertEqual(sum(x.beats for x, *_ in followup), 574)
+        self.assertEqual([x.position for x, _, score, _ in followup if score == "ядро"],
+                         [156,266,268,342,387,426])
+        self.assertEqual([x.position for x, _, score, _ in followup if score == "потеря"], [264])
+        text = "\n".join(pud.RETEST.read_text(encoding="utf-8-sig").splitlines()[16:31]) + "\n"
+        self.assertEqual(hashlib.sha256(text.encode()).hexdigest(),
+                         "9f9c77c1c4aa35d375d7b508f8133937152b2078ed18efa253d166b67bfeb54d")
+
     def test_currency_and_bound_retest(self):
         edited = pud.revisions(self.deck)
         followup = list(pud.reviews(edited, pud.RETEST, require_all=True))[10:15]
@@ -140,6 +154,7 @@ class Pilot(unittest.TestCase):
             (45, 1679, 106, "c0d700d51cbd6a44adaaca117a835264f307e76dbb45b95e0d2894568ef6ed07"),
             (45, 1439, 61, "4b8ec39a9d2bb9dddbffe74a6a9df7c543decac3e8fc9f311ba2027e034585a7"),
             (45, 1835, 102, "4d508121afcda6c93848201ade5801c0910be8d892645314ac5a7e64070a6c40"),
+            (45, 1877, 64, "e66fa20137ee10bb4d606ea865899c70f5c33446a00a67cf49fae88a398e67a9"),
         ]:
             end = start + size
             rows = answers[start:end]

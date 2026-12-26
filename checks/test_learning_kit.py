@@ -29,11 +29,12 @@ class LearningKit(unittest.TestCase):
                          {"Звучание/Проба.html", "Звучание/recording.js", "Звучание/Выразительность.html",
                           "Звучание/Ведущему.html", "Звучание/expr-listening.js", "Звучание/expr-cards.js",
                           "Звучание/expr-edges.js", "Звучание/expr-cuts.js", "Звучание/expr-length.js",
-                          "Звучание/expr-speech.js", "Звучание/expr-roles.js"} |
+                          "Звучание/expr-speech.js", "Звучание/expr-roles.js", "Звучание/expr-continuation.js",
+                          "Звучание/expr-first.js"} |
                          {"Звучание/" + name for name in kit.SOUNDS})
         self.assertEqual({name for name in self.files if name.endswith(".html")},
                          set(kit.PAGES) | {"index.html", "Письмо/Имена.html", "Звучание/Ведущему.html"})
-        self.assertEqual(len(self.files), 76)
+        self.assertEqual(len(self.files), 78)
         self.assertIn("Письмо/Имена.svg", self.files)
         self.assertIn("Studio 1.331", self.files["index.html"].decode())
         self.assertEqual(self.files["Пересказ.html"], kit.pud_handout.render(kit.pud_handout.current()).encode())
@@ -84,6 +85,7 @@ class LearningKit(unittest.TestCase):
     def test_local_links_and_credits(self):
         for name in ("Атлас/data.js", "Письмо/LaiuHand.ttf", kit.CREDIT, "Письмо/Имена.html", "Справочник.html",
                      "Письмо/expr-gallery.js", "Звучание/expr-length.js", "Звучание/expr-roles.js",
+                     "Звучание/expr-continuation.js", "Звучание/expr-first.js",
                      "Звучание/Ведущему.html", "Письмо/Имена.svg",
                      "Письмо/Чтение.html", "Письмо/reading_trial.js",
                      "Письмо/short_seams.js", "Письмо/input_short.js", "Письмо/input_roles.js",
@@ -113,7 +115,8 @@ class LearningKit(unittest.TestCase):
         self.assertEqual(guide.count("<li>"), 6)
         for phrase in ("с согласия диктора", "25 секунд", "Не используйте ударение",
                        "первого пересказа", "choiceMatches", "interruptions", "completed=false",
-                       "Детали разговора", "25 фраз", "Не договаривайте её"):
+                       "Детали разговора", "25 фраз", "Не договаривайте её", "Путь и речь", "12 фраз",
+                       "Начало разговора", "15 фраз"):
             self.assertIn(phrase, guide)
         for other in ("[[", ".md", "https:", "<script", "Границы смысла</h2>"):
             self.assertNotIn(other, guide)

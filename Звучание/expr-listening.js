@@ -5,7 +5,8 @@
   const params = new URLSearchParams(location.search);
   const requested = params.get('block');
   const extra = {edges:window.laiuExpressionEdges, cuts:window.laiuExpressionCuts, length:window.laiuExpressionLength,
-    speech:window.laiuExpressionSpeech, roles:window.laiuExpressionRoles};
+    speech:window.laiuExpressionSpeech, roles:window.laiuExpressionRoles,
+    continuation:window.laiuExpressionContinuation, first:window.laiuExpressionFirst};
   const blocks = ['all', 'core', 'frames', ...Object.keys(extra)];
   const block = blocks.includes(requested) ? requested : 'all';
   const pace = ['natural', 'fast'].find(value => value === params.get('pace'));

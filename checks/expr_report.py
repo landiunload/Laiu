@@ -26,6 +26,8 @@ def cards():
         "length": length,
         "speech": read_trial_script(ROOT / "Звучание" / "expr-speech.js", "laiuExpressionSpeech"),
         "roles": read_trial_script(ROOT / "Звучание" / "expr-roles.js", "laiuExpressionRoles"),
+        "continuation": read_trial_script(ROOT / "Звучание" / "expr-continuation.js", "laiuExpressionContinuation"),
+        "first": read_trial_script(ROOT / "Звучание" / "expr-first.js", "laiuExpressionFirst"),
     }
 
 

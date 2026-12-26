@@ -146,7 +146,7 @@ async function expression(page, open) {
   await guide.close();
   for (const [id, topics, recordings] of [
     ['core',3,11], ['frames',8,16], ['all',11,27], ['edges',9,36], ['cuts',2,11], ['length',5,21],
-    ['speech',8,21], ['roles',5,25],
+    ['speech',8,21], ['roles',5,25], ['continuation',4,12], ['first',5,15],
   ]) {
     await page.click('#' + id);
     await page.waitForSelector('#' + id + '[aria-current=page]');

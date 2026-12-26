@@ -927,6 +927,7 @@ private def scope := include_str "../../Корпус/pud-scope.tsv"
 private def repair := include_str "../../Корпус/pud-repair.tsv"
 private def focus := include_str "../../Корпус/pud-focus.tsv"
 private def bindingTrial := include_str "../../Корпус/pud-binding.tsv"
+private def repeatTrial := include_str "../../Корпус/pud-repeat.tsv"
 
 -- The first pass missed an ordinal. Pin the historical correction by ID,
 -- verify the insertion and check the new reading against unmodified UD.
@@ -1005,7 +1006,8 @@ run_cmd
     logInfo m!"PUD · дополнительные чтения — {count}"
   for (name, forms, expected, modes) in [("stance", stance, 6, []), ("scope", scope, 8, []),
       ("repair", repair, 51, [("n01121051",2,SeriesUse.title)]),
-      ("focus", focus, 6, [("n01121051",2,SeriesUse.index)]), ("binding", bindingTrial, 2, [])] do
+      ("focus", focus, 6, [("n01121051",2,SeriesUse.index)]), ("binding", bindingTrial, 2, []),
+      ("repeat", repeatTrial, 2, [])] do
     match checkRevisions data forms modes with
     | .error e => throwError "pud-{name}.tsv — {e}"
     | .ok count =>

@@ -139,6 +139,8 @@ class LearningKit(unittest.TestCase):
                                       "back": "здесь был текст ответа"}]},
                            {"rows": [{"result": "ядро", "ref": "Корпус/pud-binding.tsv:3",
                                       "back": "Корпус/pud-back-focus.tsv:7"}]},
+                           {"rows": [{"result": "риск", "ref": "Корпус/pud-repeat.tsv:2",
+                                      "back": "Корпус/pud-back-binding.tsv:2"}]},
                            {"rows": [{"result": "риск", "ref": "Корпус/pud-other.tsv:2",
                                       "back": "Корпус/pud-back.tsv:2"}]},
                            {"entries": {"и": {"usage": {"source": "PUD", "ref": "Корпус/trial-usage.tsv:7",

@@ -98,7 +98,7 @@ class Effort(unittest.TestCase):
         self.assertEqual([r.version(True) for r in rows], [(c, result) for c, _, result, _ in expected])
         self.assertEqual(len(rows), 1000)
         changed = [r for r in rows if r.replacement is not None]
-        self.assertEqual(len(changed), 116)
+        self.assertEqual(len(changed), 118)
         self.assertEqual(sum(len(r.intermediate) for r in changed), 18)
         self.assertEqual(effort.sample(20, latest=True), rows[:20])
         for reset, expected in [(1, (7124, 158899)), (20, (5611, 129855)), (0, (1471, 37687))]:
@@ -109,14 +109,22 @@ class Effort(unittest.TestCase):
             self.assertEqual(sum(d.card.beats for d in sent), 36377)
             self.assertEqual([sum(d.outcome == k for d in sent) for k in effort.OUTCOMES], [587, 413, 0])
         direct = effort.delivery(changed, self.terms, reset=1, revised=True)
-        self.assertEqual(sum(d.total for d in direct), 33121)
+        self.assertEqual(sum(d.total for d in direct), 33929)
         chains = list(effort.exchanges(changed, self.terms))
-        self.assertEqual([sum(len(s) == n for s, _ in chains) for n in (2, 3, 4)], [101, 12, 3])
-        self.assertEqual(sum(len(s)-1 for s, _ in chains), 134)
-        self.assertEqual(sum(total for _, total in chains), 51536)
-        self.assertEqual(sum(s[0].text for s, _ in chains), 10810)
-        self.assertEqual(sum(d.text for s, _ in chains for d in s[1:]), 14390)
-        self.assertEqual(sum(d.notes for s, _ in chains for d in s), 24728)
+        self.assertEqual([sum(len(s) == n for s, _ in chains) for n in (2, 3, 4)], [103, 12, 3])
+        self.assertEqual(sum(len(s)-1 for s, _ in chains), 136)
+        self.assertEqual(sum(total for _, total in chains), 52652)
+        self.assertEqual(sum(s[0].text for s, _ in chains), 11094)
+        self.assertEqual(sum(d.text for s, _ in chains for d in s[1:]), 14674)
+        self.assertEqual(sum(d.notes for s, _ in chains for d in s), 25252)
+        unchanged = [(s, n) for s, n in chains if s[0].card.position not in (84, 260)]
+        self.assertEqual(len(unchanged), 116)
+        self.assertEqual(sum(total for _, total in unchanged), 51536)
+        for group, _ in chains:
+            if group[0].card.position in (84, 260):
+                first, second = group
+                self.assertEqual((first.text, first.card.beats), (second.text, second.card.beats))
+                self.assertEqual(second.notes, 0)
         border, = [(s, n) for s, n in chains if s[0].card.position == 715]
         self.assertEqual(border[1], 1052)
         self.assertEqual([d.text for d in border[0]], [146, 155, 176, 180])
@@ -124,7 +132,7 @@ class Effort(unittest.TestCase):
         self.assertEqual([d.outcome for d in border[0]], ["потеря"] * 3 + ["риск"])
         shared = list(effort.exchanges(rows, self.terms, shared=True))
         self.assertEqual(sum(d.notes for s, _ in shared for d in s), 37850)
-        self.assertEqual(sum(total for _, total in shared), 146817)
+        self.assertEqual(sum(total for _, total in shared), 147125)
         with self.assertRaises(ValueError):
             effort.sample(latest=True, retests=0)
 

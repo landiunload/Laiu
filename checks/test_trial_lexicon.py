@@ -91,7 +91,8 @@ class LexiconTest(unittest.TestCase):
         data = lex.build()
         rows = data["rows"]
         entries = data["entries"]
-        self.assertEqual(len(rows), 1134)
+        self.assertEqual(len(rows), 1136)
+        self.assertEqual(sum(row["version"] == "архив" for row in rows), 136)
         current = {c.sid: (c, status) for c, _, status, _ in pud.latest_reviews(self.deck)}
         live = [i for i, row in enumerate(rows) if row["version"] != "архив"]
         self.assertCountEqual([rows[i]["sid"] for i in live], current)

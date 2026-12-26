@@ -105,7 +105,7 @@ class LatestTransferTest(unittest.TestCase):
     def test_active_cards_and_directions(self):
         stock = pud.inventory()
         self.assertEqual(len(self.latest), 1000)
-        self.assertEqual(sum(self.deck[c.sid] != c for c, _ in self.latest.values()), 116)
+        self.assertEqual(sum(self.deck[c.sid] != c for c, _ in self.latest.values()), 118)
         for prefix, source, target, total, top, all_words, complete in (
             ("n", self.news, self.wiki, 1059, (9, 573, 1), (580, 3263, 124), (88, 36)),
             ("w", self.wiki, self.news, 990, (9, 435, 2), (580, 2804, 133), (72, 61)),

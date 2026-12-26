@@ -250,7 +250,8 @@ def dictionary(data=None):
     # Метки и координаты публичного разбора допустимы, самих ответов нет.
     sources = {"laiu": "back", "retest": "back-retest", "third": "back-third",
                "contrast": "back-contrast", "stance": "back-perspective", "scope": "back-perspective",
-               "repair": "back-repair", "focus": "back-focus", "binding": "back-binding"}
+               "repair": "back-repair", "focus": "back-focus", "binding": "back-binding",
+               "repeat": "back-repeat"}
     for row in data["rows"]:
         origin = re.fullmatch(r"Корпус/pud-([a-z]+)\.tsv:[1-9][0-9]*", row.get("ref", ""))
         answer = re.fullmatch(r"Корпус/pud-([a-z-]+)\.tsv:[1-9][0-9]*", row.get("back") or "")

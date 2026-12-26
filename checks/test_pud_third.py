@@ -166,16 +166,21 @@ class ThirdTrial(unittest.TestCase):
         self.assertEqual([c for c, *_ in focused], list((before | focus).values()))
         self.assertEqual(Counter(r[2] for r in focused), {"ядро": 586, "риск": 412, "потеря": 2})
         self.assertEqual([c.position for c, _, code, _ in focused if code == "потеря"], [715, 738])
+        bound = pud.latest_reviews(self.first, through=pud.BINDING)
         final = pud.latest_reviews(self.first)
         binding = pud.revisions(before | focus, pud.BINDING)
         self.assertEqual(list(binding), [c.sid for c, _, code, _ in focused if code == "потеря"])
         self.assertEqual(Counter(r[2] for r in final), {"ядро": 587, "риск": 413})
         cards = [c for c, *_ in final]
-        self.assertEqual(cards, list((before | focus | binding).values()))
+        self.assertEqual([c for c, *_ in bound], list((before | focus | binding).values()))
+        self.assertEqual(sum(c.digest != self.first[c.sid].digest for c, *_ in bound), 116)
+        ordered = pud.revisions(before | focus | binding, pud.REPEAT)
+        self.assertEqual([c.position for c in ordered.values()], [84, 260])
+        self.assertEqual(cards, list((before | focus | binding | ordered).values()))
         self.assertEqual((sum(c.beats for c in cards), sum(c.labels for c in cards),
                           sum(len(c.words) for c in cards)), (36377, 1562, 22564))
         self.assertEqual(len(cards), 1000)
-        self.assertEqual(sum(c.digest != self.first[c.sid].digest for c in cards), 116)
+        self.assertEqual(sum(c.digest != self.first[c.sid].digest for c in cards), 118)
 
         def run(*flags):
             return subprocess.run([sys.executable, "-X", "utf8", str(Path(pud.__file__)), *flags],
@@ -200,6 +205,7 @@ class ThirdTrial(unittest.TestCase):
         repair = pud.revisions(earlier, pud.REPAIR)
         focus = pud.revisions(earlier | repair, pud.FOCUS)
         binding = pud.revisions(earlier | repair | focus, pud.BINDING)
+        ordered = pud.revisions(earlier | repair | focus | binding, pud.REPEAT)
         for deck, answers, counts in [(self.first, pud.REVIEWS, (530, 374, 96)),
                                        (self.second, pud.RETEST, (550, 377, 73)),
                                        (self.third, BACK, (552, 377, 71)),
@@ -207,7 +213,8 @@ class ThirdTrial(unittest.TestCase):
                                        (self.perspective, pud.PERSPECTIVE_BACK, (564, 387, 49)),
                                        (repair, pud.REPAIR_BACK, (585, 409, 6)),
                                        (focus, pud.FOCUS_BACK, (586, 412, 2)),
-                                       (binding, pud.BINDING_BACK, (587, 413, 0))]:
+                                       (binding, pud.BINDING_BACK, (587, 413, 0)),
+                                       (ordered, pud.REPEAT_BACK, (587, 413, 0))]:
             latest.update({c.sid: status for c, _, status, _ in pud.reviews(deck, answers, require_all=True)})
             self.assertEqual(len(latest), 1000)
             observed = Counter(latest.values())

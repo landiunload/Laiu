@@ -136,9 +136,23 @@ try {
         roles[0].click();
         expected(el.value.slice(el.selectionStart,el.selectionEnd)===display(w),'selection '+text);
       }
-      for(const left of ['и ки ло куа тив.', 'и ки ло тив.']){
+      for(const left of ['о ки ло куа тив.', 'о ки ло тив.']){
         const [t]=await enter(left+' ли роки лу. и лик.');
-        expected(t.dataset.reading==='ok' && [...t.querySelectorAll('[data-expanded]')].some(b=>b.innerText===display('и ли роки лу.')),'story');
+        expected(t.dataset.reading==='ok' && [...t.querySelectorAll('[data-expanded]')].some(b=>b.innerText===display('о ли роки лу.')),'story');
+      }
+      const narrative='о ки ло. о нум нэпу. о пи мулом пува.';
+      await enter(narrative);
+      expected(!box.querySelector('.use-short'),'confirm identity before shortening');
+      const hero=document.getElementById('sameReferent');
+      expected(!!hero,'missing co-reference control');
+      hero.click();
+      await Promise.resolve();
+      box.querySelector('.use-short').click();
+      expected(el.value===display('о ки ло. нум нэпу. пи мулом пува.'),'story edit '+el.value);
+      expected(box.querySelectorAll('[data-expanded]').length===2,'linked subjects');
+      for(const left of ['и ки ло.', 'о ки куа а.', 'о ки эм?', 'о ки.\n','о ки. «а».']){
+        const t=await enter(left+' ли роки лу.');
+        expected(t.at(-1).dataset.reading!=='ok' && !t.at(-1).querySelector('[data-expanded]'),left);
       }
       const [quote]=await enter('и нум нэпу. и тули тэ «и ли ки лу?» эт. и нум мупу.');
       expected(quote.dataset.reading==='outside' && quote.querySelectorAll('.line').length===3 &&
@@ -157,6 +171,23 @@ try {
         const [q,a]=await enter('эмки ти а пи?\n'+form+' ти.');
         expected(q && a && box.querySelector('.scene-total b').innerText==='8','counting numbers');
       }
+      // Insertions keep the writer’s original spelling, including IPA.
+      for(const greeting of ['мали, ‹Dana›.', '‹m-m›, мали, ‹Dana›.', 'мэли ‹Dana›!']){
+        const [t]=await enter(greeting);
+        expected(t?.dataset.reading==='ok' && t.innerText.includes('Dana'),greeting+' '+t?.innerText);
+      }
+      const named=['мэли ‹Dana [da.na]›, эмкуа а ки лу?', 'и ки лу куа тив.'];
+      await enter(named.join('\n'));
+      expected(!!box.querySelector('.use-short'),'named greeting');
+      box.querySelector('.use-short').click();
+      expected(el.value===display(named[0]+'\nтив.'),'keep name and IPA');
+      for(const greeting of ['мали, ‹›.', 'мали, ‹Dana.', 'мали, ‹Dana› пи.','мали, «Dana».']){
+        expected((await enter(greeting))[0]?.dataset.reading!=='ok',greeting);
+      }
+      el.value=display('мали, ')+'‹Дана [ˈdana]›.';
+      el.dispatchEvent(new Event('input'));
+      await Promise.resolve();
+      expected(box.querySelector('.turn')?.innerText.includes('‹Дана [ˈdana]›'),'verbatim insertion');
       const place=document.getElementById('samePlace');
       if((await enter('а ри лу тоу эм?\nла.')).at(-1).dataset.reading!=='context') wrong.push('place');
       place.click();

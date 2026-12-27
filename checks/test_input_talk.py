@@ -1,4 +1,4 @@
-"""Compare live turn-taking with independently parsed Lean questions and replies."""
+"""Compare the conversation and story readers with independent Lean readings."""
 from functools import lru_cache
 from itertools import product
 import json
@@ -7,14 +7,15 @@ import subprocess
 import unittest
 
 import core_input
+import standard
+from expression_persons import PEOPLE
 
 ROOT = Path(__file__).resolve().parents[1]
 LEAN = ROOT / "Lean"
 BUILT = LEAN / ".lake/build/lib/lean/Laiu"
-READERS = ("SpatialAnswers", "TransferAnswers", "ConditionalReplies", "ModalReplies")
+READERS = ("SpatialAnswers", "TransferAnswers", "ConditionalReplies", "ModalReplies", "NarrativeSubject")
 SCRIPT = """
 globalThis.window = {};
-require('./Атлас/data.js');
 const {sources,cases} = JSON.parse(require('node:fs').readFileSync(0,'utf8'));
 for (const [filename,source] of Object.entries(sources))
   require('node:vm').runInThisContext(source,{filename});
@@ -24,14 +25,17 @@ const syntax = window.inputDialogue.prepare(stock,window.inputSyntax.prepare(sto
 const readers = ['Numbers','Relations','Roles','Links','Turns'].map(n=>window['input'+n].prepare(stock));
 const complete = window.inputComplete.prepare(stock);
 const compact = window.inputShort.prepare(stock);
-let samePlace = false;
-const talk = window.inputTalk.prepare(stock,{check,syntax,readers,complete,compact,sharedPlace:()=>samePlace});
-const results = cases.map(([text,two=true,offer=false,shared=false]) => {
+let samePlace = false, confirmed = false;
+const talk = window.inputTalk.prepare(stock,{check,syntax,readers,complete,compact,
+  sharedPlace:()=>samePlace,sameReferent:()=>confirmed});
+const results = cases.map(([text,two=true,offer=false,shared=false,same=false]) => {
   samePlace = shared;
+  confirmed = same;
   const result = talk.read(text,two,false,offer);
   if (result.error) throw Error(text+' '+result.error);
   const last = result.turns.at(-1).rows.at(-1);
-  const after = offer ? talk.read(result.shorter,two,false,false).turns.at(-1).rows.at(-1) : {};
+  confirmed = false;
+  const after = offer && last.short ? talk.read(result.shorter,two,false,false).turns.at(-1).rows.at(-1) : {};
   return [last.reading,last.expanded||null,last.short||null,after.expanded||null];
 });
 process.stdout.write(JSON.stringify(results));
@@ -43,8 +47,9 @@ def sources():
     # Project the actual source readers in memory, without writing or
     # importing a previously generated website or a DOM.
     files = core_input.files()
-    return {name: files[f"Письмо/{name}.js"].decode("utf-8")
-            for name in (*core_input.READERS, *core_input.MODULES) if name != "input_page"}
+    scripts = {name: files[f"Письмо/{name}.js"].decode("utf-8")
+               for name in (*core_input.READERS, *core_input.MODULES) if name != "input_page"}
+    return {"Атлас/data.js": standard.atlas().decode("utf-8"), **scripts}
 
 
 def browser(cases):
@@ -54,16 +59,20 @@ def browser(cases):
     return json.loads(output.stdout)
 
 
-def typed(cases):
-    records = [f"{family}|{';'.join(questions)}|{reply.replace(',', '')}"
-               for family, questions, reply, _ in cases]
+def lean(records):
     proc = subprocess.run(["lake", "env", "lean", "-DwarningAsError=true", "--run",
                            "../checks/talk_answers.lean"], cwd=LEAN, timeout=90, encoding="utf-8",
                           capture_output=True, input="\n".join(records))
     if proc.returncode:
         raise AssertionError(proc.stdout + proc.stderr)
+    return proc.stdout.splitlines()
+
+
+def typed(cases):
+    records = [f"{family}|{';'.join(questions)}|{reply.replace(',', '')}"
+               for family, questions, reply, _ in cases]
     return [() if s == "-" else tuple(form.replace(" ,", ",") + "." for form in s.split("|"))
-            for s in proc.stdout.splitlines()]
+            for s in lean(records)]
 
 
 def words(*items):
@@ -222,6 +231,96 @@ class TalkAnswers(unittest.TestCase):
             if short:
                 self.assertEqual(back, pair[1], pair)
                 self.assertIn(short.split()[0], ("и", "о"), pair)
+
+
+@unittest.skipUnless((BUILT / "NarrativeSubject.olean").exists(), "Build Lean first")
+class Narrative(unittest.TestCase):
+    def test_motion(self):
+        # All 13 × 13 subject transitions with independent polarity, phase,
+        # verb, tense and result. Lean parses each complete second sentence.
+        cases = [(p, q, words(neg, phase, verb, tense, result))
+                 for p, q, neg, phase, verb, tense, result in product(
+                     PEOPLE, PEOPLE, ("", "ли"), ("", "тиа", "нэо"), ("ки", "ру", "роки"),
+                     ("", "ло", "лэ", "лу"), ("", "ка"))]
+        refs = lean([f"motion|{p} ки ло .|{q} {body} ." for p, q, body in cases])
+        full = browser([[f"{p} ки ло. {q} {body}.", False, True, False, True]
+                        for p, q, body in cases])
+        withheld, bare, shortened = [], {}, set()
+        for (p, q, body), ref, row in zip(cases, refs, full, strict=True):
+            actor, compact, reading = ref.replace(" .", ".").split("|")
+            status, expanded, offer, back = row
+            text = f"{p} ки ло. {q} {body}."
+            explicit = f"{q} {body}."
+            self.assertEqual(actor, p if p in ("у", "о", "э") else "-", text)
+            self.assertEqual(compact, f"{body}." if actor == q else explicit, text)
+            self.assertEqual((status, expanded), ("ok", None), text)
+            if compact != explicit:
+                withheld.append(text)
+            if offer:
+                # Another contraction (e.g. of phase) may keep the subject.
+                # A competing reading may also suppress the suggestion.
+                self.assertEqual(back, explicit, text)
+                if offer.split()[0] != q:
+                    self.assertEqual(offer, compact, text)
+                    shortened.add(q)
+            # Readers cannot know q. Dropping it must yield the same reading
+            # for all 13 originals, even when it would change the referent.
+            key = f"{p} ки ло. {body}."
+            expected = ("context", None) if actor == "-" else ("ok", reading)
+            self.assertEqual(bare.setdefault(key, expected), expected, text)
+        self.assertEqual((len(cases), len(withheld), len(bare)), (24336, 432, 1872))
+        self.assertEqual(shortened, {"у", "о", "э"})
+
+        # No confirmation from the writer. Independent contractions are fine.
+        rows = browser([[text, False, True] for text in withheld])
+        for text, (status, _, offer, back) in zip(withheld, rows, strict=True):
+            self.assertEqual(status, "ok", text)
+            if offer:
+                self.assertEqual(offer.split()[0], text.split()[0], text)
+                self.assertEqual(back, text.split(". ")[1], text)
+        rows = browser([[text, False] for text in bare])
+        for (text, expected), (status, expanded, _, _) in zip(bare.items(), rows, strict=True):
+            self.assertEqual((status, expanded), expected, text)
+
+    def test_context(self):
+        # The source supplies only the current paragraph to Lean. JS must
+        # locate its boundary in the original text, including blank lines.
+        cases = [
+            ("о ки ло.", "о нум нэпу.", True),
+            ("о ки ло.", "о ли роки лу.", True),
+            ("о ки ло. о нум нэпу.", "о пи мулом пува.", True),
+            ("о ки ло. у ки лу.", "у ли роки лу.", True),
+            ("о сэ пи ло.", "о ли роки лу.", True),
+            ("о ки куа а.", "о ли роки лу.", False),
+            ("о ки куа авэ.", "о ли роки лу.", False),
+            ("о сэ пи ло рэн ир.", "о ли роки лу.", False),
+            ("о ки эм?", "о ли роки лу.", False),
+            ("а мо ки.", "о ли роки лу.", False),
+            ("о ки ло.\n", "о ли роки лу.", False),
+            ("о ки ло.\n\n", "о ли роки лу.", False),
+            ("о ки ло.", "а мо ки.", False),
+        ]
+
+        def tokens(text):
+            return text.rsplit("\n", 1)[-1].replace(".", " .").replace("?", " ?")
+
+        refs = lean([f"story|{tokens(prev)}|{tokens(full)}" for prev, full, _ in cases])
+        writing = browser([[prev+" "+full, False, True, False, True] for prev, full, _ in cases])
+        listening = browser([[prev+" "+full.split(" ", 1)[1], False] for prev, full, _ in cases])
+        for case, ref, written, heard in zip(cases, refs, writing, listening, strict=True):
+            prev, full, safe = case
+            _, compact, reading = ref.replace(" .", ".").split("|")
+            self.assertEqual(compact != full, safe, case)
+            self.assertEqual(written[0], "ok", case)
+            if safe:
+                self.assertEqual(written[2:], [compact, full], case)
+                self.assertEqual(heard[:2], ["ok", reading], case)
+            else:
+                self.assertIsNone(written[2], case)
+                self.assertEqual(reading, full.split(" ", 1)[1], case)
+                self.assertIsNone(heard[1], case)
+                if reading != "мо ки.":
+                    self.assertEqual(heard[0], "context", case)
 
 
 if __name__ == "__main__":

@@ -10,6 +10,8 @@ window.inputTalk = (() => {
     "Пишите кириллицей или латиницей. Начинайте каждую реплику с новой строки. Нажмите на роль под текстом, чтобы выделить слово.":"Write in Cyrillic or Latin letters. Put each turn on a new line. Tap a role below the text to select the word.",
     "Ведите рассказ от одного лица. Пишите кириллицей или латиницей, по одному отрывку в строке.":"Use a single narrator. Write one passage per line in Cyrillic or Latin letters.",
     "Разбор":"Analysis",
+    "Повторное местоимение называет того же героя":"Repeated pronouns refer to the same character",
+    "Вставка":"Insertion",
     "Фраза":"Phrase",
     "Рассказ":"Story",
     "Вдвоём":"Two speakers",
@@ -80,7 +82,7 @@ window.inputTalk = (() => {
   const word = t=>t.word || t.raw;
   const spell = ws=>ws.join(' ').replace(/ ([,.?!])/gu,'$1');
   const beats = text=>(text.match(/[аиоуэ]/gu)||[]).length;
-  function prepare(stock,{check,syntax,readers,complete,compact,sharedPlace=()=>false}) {
+  function prepare(stock,{check,syntax,readers,complete,compact,sharedPlace=()=>false,sameReferent=()=>false}) {
     const optional = fn=>{try { return fn(); } catch {return undefined;}};
     const echo=optional(()=>window.inputEcho.prepare(stock));
     const spoken=optional(()=>window.inputSpoken.prepare(stock));
@@ -468,6 +470,72 @@ window.inputTalk = (() => {
       if(series?.short && series.expanded===row.text) options.push(series.short);
       return options.filter(t=>beats(t)<beats(row.text)).sort((a,b)=>beats(a)-beats(b))[0];
     }
+    // NarrativeSubject.anchor / restore. A period carries the referent
+    // alone. Do not copy tense, polarity or the identity of another actor.
+    const third=new Set(['у','о','э']);
+    function predicateStart(ws) {
+      let i=Number(ws[0]==='ли');
+      if(ws[i]==='сэ') i++;
+      if(ws[i]==='тиа' || ws[i]==='нэо') i++;
+      return verb(ws[i]) && !person(ws[0]) && !ws.includes('мо');
+    }
+    function continueStory(rows,offer) {
+      for(let i=1;i<rows.length;i++) {
+        const left=rows[i-1], right=rows[i];
+        if(left.reading!=='ok' || left.end!=='.' || left.kind!=='statement' ||
+            right.ws?.at(-1)!=='.' || right.tokens.some(t=>t.error) || right.ws.includes(',')) continue;
+        const [actor,...first]=left.expanded ? check(left.expanded).map(word):left.ws;
+        if(!third.has(actor) || !predicateStart(first) ||
+            first.some(w=>w==='рэн' || w===',' || person(w) && w!==actor)) continue;
+        if(right.reading==='ok') {
+          if(!offer || !sameReferent() || right.kind!=='statement' || right.expanded || right.ws[0]!==actor) continue;
+          const tail=right.ws.slice(1,-1);
+          if(!predicateStart(tail) || !boundary.safe(tail)) continue;
+          const text=spell(tail)+'.';
+          if(analyse(check(text),false).reading!=='ok') right.short=text;
+          continue;
+        }
+        if(!predicateStart(right.ws)) continue;
+        const full=actor+' '+right.text;
+        const restored=analyse(check(full),false);
+        if(restored.reading!=='ok' || restored.kind!=='statement' || restored.expanded) continue;
+        Object.assign(right,{reading:'ok',end:'.',expanded:full,kind:'statement',notes:['Пропущенное подлежащее'],
+          parts:restored.parts.filter(([,a])=>a>0).map(([role,a,b])=>[role,a-1,b-1])});
+      }
+    }
+    // Foreign material is opaque. Recognise an address by punctuation
+    // and position; its spelling never joins the Laiu vocabulary.
+    function address(tokens,text,one) {
+      if(tokens.some(t=>t.error || ['«','»'].includes(t.raw))) return;
+      const ws=tokens.map(word), parts=[];
+      let i=0;
+      const close=at=>ws[at]==='‹'?ws.indexOf('›',at+1):-1;
+      const first=close(0);
+      if(first>0 && ws[first+1]===',' && ws[first+2]==='мали') {
+        parts.push(['Вставка',0,first]);
+        i=first+2;
+      }
+      if(ws[i]==='мали' && ws[i+1]===',') {
+        parts.push(['Приветствие',i,i]);
+        i+=2;
+      }
+      const start=i;
+      if(ws[i]==='мэли') i++;
+      const last=close(i);
+      if(last<=i+1) return;
+      parts.push(['Обращение',start,last]);
+      const raw=text.slice(tokens[0].start,tokens.at(-1).end);
+      if(last===ws.length-2 && ['.','!'].includes(ws.at(-1)) && (i || ws.at(-1)==='!'))
+        return {kind:'greeting',reading:'ok',tokens,ws,parts,text:raw,notes:[]};
+      if(ws[last+1]!==',' || last+2>=ws.length || close(last+2)!==-1) return;
+      const tail=tokens.slice(last+2);
+      if(tail.some(t=>['‹','›'].includes(t.raw))) return;
+      const clause=analyse(tail,one);
+      if(clause.reading!=='ok' || !['question','open','statement','directive','request'].includes(clause.kind)) return;
+      for(const [role,a,b] of clause.parts) parts.push([role,last+2+a,last+2+b]);
+      const expanded=clause.expanded && text.slice(tokens[0].start,tail[0].start)+clause.expanded;
+      return {...clause,expanded,parts,tokens,ws,text:raw,named:true};
+    }
     function split(tokens) {
       const blocks=[];
       let start=0, depth=0;
@@ -502,32 +570,14 @@ window.inputTalk = (() => {
           return {error:'Не больше 64 предложений за раз. Разделите текст на части.'};
         const rows=clauses.map(part=>{
           if(!part.some(t=>/[«»‹›]/u.test(t.raw))) return analyse(part,one);
+          const named=address(part,text,one);
+          if(named) return named;
           return {tokens:part,text:text.slice(part[0].start,part.at(-1).end),reading:'outside',
             kind:'outside',parts:[],notes:['Разберите цитату отдельно. Смена говорящего внутри неё не предполагается.']};
         });
-        // Ask the sequential grammar about the neighbouring pair, including
-        // short forms restored on the left. A third sentence is independent.
-        for(let i=1;i<rows.length;i++) {
-          const left=rows[i-1], right=rows[i];
-          if(left.reading!=='ok' || left.end!=='.' || right.reading==='ok' ||
-              !right.ws || right.tokens.some(t=>t.error) || right.ws.includes(',')) continue;
-          const previousText=left.expanded||left.text;
-          const actor=check(previousText)[0]?.word;
-          if(!person(actor) || !motion.has(right.ws[Number(right.ws[0]==='ли')])) continue;
-          const both=complete.parse(check(previousText+' '+right.text))?.result;
-          if(both?.kind!=='sequence') continue;
-          const full=actor+' '+right.text;
-          const restored=analyse(check(full),false);
-          if(restored.reading!=='ok' || restored.question) continue;
-          Object.assign(right,{reading:'ok',expanded:full,kind:'statement',notes:['Пропущенное подлежащее'],
-            parts:restored.parts.filter(([,a])=>a>0).map(([role,a,b])=>[role,a-1,b-1])});
-        }
+        continueStory(rows,offer && !one);
         const first=rows[0];
-        if(!quoted && rows.length>1 && rows.some(r=>r.reading==='outside')) {
-          const combined=analyse(tokens,one);
-          if(combined.reading==='ok' && !['answer','courtesy'].includes(first.kind)) rows.splice(0,rows.length,combined);
-        }
-        const used=one && previous && !quoted && previous.rows.length===1 &&
+        const used=one && previous && !quoted && !previous.named && previous.rows.length===1 &&
           previous.rows[0].reading==='ok' && !rows.some(r=>r.tokens.some(t=>t.error));
         let linked=false, echoShort;
         if(used) {
@@ -551,14 +601,14 @@ window.inputTalk = (() => {
           const opening=index===0 || index===1 && first.kind==='greeting';
           const prior=one && opening ? previous?.rows : undefined;
           if(row.reading!=='outside') explain(prior,row);
-          if(offer && row.reading==='ok' && !row.expanded) {
-            if(row===rows.at(-1)) row.short=echoShort;
+          if(offer && row.reading==='ok' && !row.expanded && !row.named) {
+            if(row===rows.at(-1) && echoShort) row.short=echoShort;
             row.short ||= suggest(row,prior,one);
           }
         }
-        const turn={number:++number,rows,tokens};
+        const turn={number:++number,rows,tokens,named:quoted};
         turns.push(turn);
-        previous=one && !quoted ? turn:null;
+        previous=one && rows.every(r=>r.reading==='ok') ? turn:null;
       }
       let shorter=text, saved=0;
       for(const row of turns.flatMap(t=>t.rows).reverse()) if(row.short) {
@@ -592,10 +642,11 @@ window.inputTalk = (() => {
     return {read};
   }
   function view({stock,check,syntax,readers,complete,compact,render,replace,roleRow,node}) {
-    const parser=prepare(stock,{check,syntax,readers,complete,compact,sharedPlace:()=>$('samePlace').checked});
+    const parser=prepare(stock,{check,syntax,readers,complete,compact,
+      sharedPlace:()=>$('samePlace').checked,sameReferent:()=>$('sameReferent').checked});
     const $=id=>document.getElementById(id), mode=$('talkMode'), field=$('phrase');
     const examples={two:'мали, эмкуа а ки лу?\nи ки лу куа тив.\nа ми нэпу эм?\nла, малу.',
-      story:'ну ри сим. и пи ну.\nи ки лику. и ки куа тив.'};
+      story:'о ки ло. о нум нэпу. о пи мулом пува.\nу ки ло. ли роки лу.'};
     const kindNames={greeting:'Приветствие',reply:'Ответ на вопрос',statement:'Утверждение',
       question:'Вопрос',open:'Открытый вопрос',answer:'Ответ собеседника',accept:'Согласие с просьбой',
       decline:'Отказ от просьбы',group:'Только часть мысли',directive:'Побуждение',request:'Побуждение',
@@ -613,6 +664,7 @@ window.inputTalk = (() => {
       $('readingKind').previousElementSibling.textContent=active?'Разбор':'По фразе';
       $('readingKind').textContent=duo?'Разговор':active?'Рассказ':'Разбор простых фраз';
       $('samePlaceOption').hidden=!duo;
+      $('sameHeroOption').hidden=mode.value!=='story';
       $('talkHelp').textContent=duo?'Каждая строка — ответ другого собеседника на «ты». Пустая строка начинает новую сцену.':
         active?'Один рассказчик. Новая строка начинает отдельный отрывок.':
         'В режиме «Вдвоём» можно разобрать диалог по строкам.';
@@ -620,7 +672,7 @@ window.inputTalk = (() => {
       $('talkSample').textContent=duo?'Пример разговора':'Пример рассказа';
     }
     $('talkControls').hidden=false;
-    $('samePlace').onchange=()=>render();
+    $('sameReferent').onchange=$('samePlace').onchange=()=>render();
     mode.onchange=()=>{controls();render();};
     $('talkSample').onclick=()=>replace(examples[mode.value]);
     if(new URLSearchParams(location.search).get('conversation')==='1' || location.hash==='#conversation') {

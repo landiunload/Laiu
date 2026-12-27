@@ -109,6 +109,7 @@ def _page():
 </select>
 <button type="button" id="talkSample" hidden>Пример разговора</button></div>
 <small id="talkHelp"></small>
+<label id="sameHeroOption" hidden><input type="checkbox" id="sameReferent" autocomplete="off">Повторное местоимение называет того же героя</label>
 <label id="samePlaceOption" hidden><input type="checkbox" id="samePlace" autocomplete="off">У нас общее «здесь»</label>
 </div>
 """ + marker)

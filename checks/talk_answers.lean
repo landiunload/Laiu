@@ -2,6 +2,7 @@ import Laiu.SpatialAnswers
 import Laiu.TransferAnswers
 import Laiu.ConditionalReplies
 import Laiu.ModalReplies
+import Laiu.NarrativeSubject
 
 /- Independent reference readings for tests of the dialogue page. A record
    contains a family, zero or more questions, and a short answer. Never use
@@ -46,8 +47,30 @@ def implicitPresent (words : Words) : Option Words := do
   guard (explicit.aspect == .continuing && read shorter == some explicit)
   return shorter ++ words.drop action.length
 
+/-- The writer alone can confirm co-reference. The independent reading of
+    the bare continuation uses only the preceding assertion. Return both
+    the selected short form and the reading of a hypothetical omission. -/
+def narrative (previous continuation : Words) (movement : Bool) : IO String := do
+  let verb := fun w => Morphology.verbs.contains w
+  let actor := NarrativeSubject.anchor verb previous
+  let compact := NarrativeSubject.compact verb actor continuation true
+  let restored := NarrativeSubject.restore verb actor compact
+  let bare := NarrativeSubject.restore verb actor continuation.tail
+  unless restored == continuation &&
+      NarrativeSubject.compact verb actor continuation false == continuation do
+    throw (IO.userError "Narrative subject did not round-trip")
+  if movement then
+    let some event := Syntax.parse continuation.dropLast | throw (IO.userError "Invalid motion")
+    unless Syntax.parse restored.dropLast == some event do
+      throw (IO.userError "Changed movement")
+  return String.intercalate "|" [(actor.map Syntax.Person.word).getD "-",
+    String.intercalate " " compact, String.intercalate " " bare]
+
 def evaluate (line : String) : IO String := do
   let [family,context,response] := line.splitOn "|" | throw (IO.userError "Malformed test record")
+  if family == "motion" || family == "story" then
+    let previous := if context.isEmpty then [] else context.splitOn " "
+    return ← narrative previous (response.splitOn " ") (family == "motion")
   let questions := if context.isEmpty then [] else (context.splitOn ";").map (·.splitOn " ")
   match resolve family questions (response.splitOn " ") with
   | some words =>

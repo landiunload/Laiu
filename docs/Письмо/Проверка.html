@@ -114,7 +114,12 @@ input[type=checkbox]{accent-color:var(--teal);width:18px;height:18px;vertical-al
 .turn:focus{outline:2px solid #c78446;outline-offset:3px;border-radius:8px}
 .names{grid-column:2;display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-height:28px;overflow-wrap:anywhere}
 .names b{color:#075449}
-#syntax .turn .part-link{margin-left:8px;font-size:.8rem;padding:3px 8px;color:#075449}
+#sceneFacts{margin-top:8px;color:#075449;font-size:.92rem}
+#sceneFacts summary{cursor:pointer}
+#sceneFacts[open]{background:#f6f2e8;border-radius:12px;padding:10px 12px}
+#sceneFacts label{display:flex;align-items:baseline;gap:7px;margin:6px 0}
+#sceneFacts small{display:block;color:var(--ink);line-height:1.45}
+#syntax .turn :is(.part-link,.cue-link){margin-left:8px;font-size:.8rem;padding:3px 8px;color:#075449}
 #syntax .line:focus{outline:2px solid #197463;outline-offset:3px;border-radius:6px}
 #syntax .turn-link{margin-left:auto;font-size:.8rem;padding:3px 8px;color:#075449}
 .quoted{border-left:3px solid #88b7aa;padding:5px 0 5px 12px;margin:9px 0;overflow-wrap:anywhere}
@@ -208,7 +213,7 @@ input[type=checkbox]{accent-color:var(--teal);width:18px;height:18px;vertical-al
 <option>куа тив эла куа там</option>
 </optgroup>
 </select></div>
-<div id="talkControls" hidden><span id="speakers"></span><span id="topics"></span><span id="implicit"></span><span id="threads"></span>
+<div id="talkControls" hidden><span id="speakers"></span><span id="topics"></span><span id="implicit"></span><span id="threads"></span><span id="setting"></span>
 <div class="row"><label for="talkMode">Как читать</label>
 <select id="talkMode" autocomplete="off">
 <option value="plain">Фраза</option>
@@ -222,6 +227,12 @@ input[type=checkbox]{accent-color:var(--teal);width:18px;height:18px;vertical-al
 <small id="returnHelp" hidden>Чтобы вернуться к вопросу, скажи «лэм», повтори название предмета и сделай паузу. В переписке выбери «Ответить».</small>
 <label id="sameHeroOption" hidden><input type="checkbox" id="sameReferent" autocomplete="off">Повторное местоимение называет того же героя</label>
 <label id="samePlaceOption" hidden><input type="checkbox" id="samePlace" autocomplete="off">У нас общее «здесь»</label>
+<details id="sceneFacts" hidden>
+<summary>Что известно собеседникам</summary>
+<label><input type="checkbox" id="fixedSites" autocomplete="off">Каждый остаётся в названном им месте</label>
+<label><input type="checkbox" id="fixedFocus" autocomplete="off">Виден жест на тот же предмет</label>
+<small>Место или предмет надо сначала назвать этому собеседнику. При смене сцены оставь пустую строку.</small>
+</details>
 </div>
 <textarea id="phrase" rows="3" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" placeholder="Например, и та тэ а ки эт эм?">ии та тэ а ки эм.</textarea>
 <div role="group" id="keys" aria-label="Буквы Laiu и пробел"></div>

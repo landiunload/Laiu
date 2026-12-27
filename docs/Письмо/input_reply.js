@@ -3,6 +3,10 @@
 window.inputReply = (() => {
   'use strict';
   const labels = {
+    "Говорящий отвечает за себя. «Ли» без паузы отрицает следующий глагол. Сам вопрос остаётся открытым.": "The speaker answers for themselves. Without a pause, “li” negates the following verb. The question remains open.",
+    "Говорящий называет своё чувство. Исход события остаётся открытым.": "The speaker names their feeling. The outcome remains open.",
+    "Говорящий обращается к собеседнику. Его слова не подтверждают и не отрицают услышанное.": "The speaker addresses the other person. Their words neither confirm nor deny what they heard.",
+    "Говорящий сообщает, что он здесь. Оба собеседника имеют в виду одно место.": "The speaker says they are here. Both speakers mean the same place.",
     "Уточняют свойство того, что собеседник попросил передать.": "The speaker asks about a property of the item requested.",
     "«Ли» опровергает вопрос. Меняется только признак предмета.": "«Ли» rejects the question. Only the property of the object changes.",
     "«Ли» опровергает вопрос. В ответе указан другой владелец.": "«Ли» rejects the question. The reply identifies a different owner.",
@@ -51,6 +55,10 @@ window.inputReply = (() => {
   const beats = s => (s.match(/[аиоуэ]/giu)||[]).length;
   const profile = s => s.replace(/(.)\1+/gu,'$1');
   const note = {
+    unsure:'Говорящий отвечает за себя. «Ли» без паузы отрицает следующий глагол. Сам вопрос остаётся открытым.',
+    outlook:'Говорящий называет своё чувство. Исход события остаётся открытым.',
+    respond:'Говорящий обращается к собеседнику. Его слова не подтверждают и не отрицают услышанное.',
+    present:'Говорящий сообщает, что он здесь. Оба собеседника имеют в виду одно место.',
     offered:'Уточняют свойство того, что собеседник попросил передать.',
     property:'«Ли» опровергает вопрос. Меняется только признак предмета.',
     holder:'«Ли» опровергает вопрос. В ответе указан другой владелец.',
@@ -136,7 +144,7 @@ window.inputReply = (() => {
         before+=head.map(t=>t.raw).join(' ')+', ';
       }
       if (!body.length || body.some(t=>!t.word)) return;
-      const open=['эмас','эмси','эмбо'].includes(body[0].word);
+      const open=['эмас','эмси','эмбо','эмкуа','эмэн','эмлу','эмир'].includes(body[0].word);
       if ((end==='?')!==(open || body.at(-1).word==='эм')) return;
       const words=body.map(t=>t.word);
       return {cue,stop,named,setting,words,question:end==='?',say:w=>before+w.join(' ')+after+end};
@@ -325,8 +333,66 @@ window.inputReply = (() => {
         return result('confirm',['а',...short]);
     }
 
+    // A personal statement leaves an open fact unresolved. Its tense,
+    // polarity and complement are entirely local to the second turn.
+    function openFact(ws) {
+      const gap=ws[0];
+      if (gap==='эмбо' && ws.length===2 && noun(ws[1])) return true;
+      if (gap==='эмбо' && noun(ws[1]) && ws[2]==='ри')
+        return ws.length===3 || ws.length===4 && times.has(ws[3]);
+      let i=gap!=='эмир' && person.has(ws[1]) ? 2 : 1;
+      const mutual=gap==='эмлу' && ws[1]==='ила';
+      const again=mutual && ws[i]==='ролу';
+      if (again) i++;
+      const v=ws[i++];
+      if (times.has(ws[i])) i++;
+      if (mutual && v==='пи') return i+1===ws.length && ws[i]==='наа';
+      if (i!==ws.length || again) return false;
+      if (gap==='эмбо' && v==='ри') return true;
+      if (gap==='эмас') return senses.has(v) || ['ро','ми','ву','нум'].includes(v);
+      return ['эмбо','эмкуа','эмэн','эмлу','эмир'].includes(gap) && motion.has(v);
+    }
+
+    function personal(old,reply,short) {
+      if (reply.setting || reply.question) return;
+      const {cue,stop}=reply, [x,y,z]=short;
+      const q=old.words;
+      if (!cue && old.question && q.at(-1)!=='эм' && x==='ли' && ['та','ро','тим'].includes(y) &&
+          (short.length===2 || short.length===3 && times.has(z)) && openFact(q)) return 'unsure';
+      if (!cue && !old.question && q[0]==='и' && short.length===2 && y==='а' &&
+          ['тим','рэл'].includes(x)) {
+        let i=q[1]==='ли' ? 2 : 1;
+        if (!['ра','ро','мэу','нэм','тим'].includes(q[i++]) || q[i++]!=='тэ' || q[i++]!=='а') return;
+        if (q[i]==='ли') i++;
+        if (!motion.has(q[i]) && !simple.has(q[i])) return;
+        i++;
+        if (times.has(q[i])) i++;
+        if (q[i]==='эт') i++;
+        if (i===q.length) return 'respond';
+      }
+      if (!cue && old.question && q.at(-1)==='эм' && short.length===1 && ['мэу','нэм'].includes(x)) {
+        let i=['и','а','ила'].includes(q[0]) ? 1 : 0;
+        const modal=q[i]==='лип';
+        if (modal) i++;
+        if (modal && q[i++]!=='лу') return;
+        const v=q[i++];
+        if (!modal && q[i++]!=='лу') return;
+        if (!motion.has(v) && !(v==='ко' && q[i]==='ка')) return;
+        if (q[i]==='ка') i++;
+        if (i===q.length-1) return 'outlook';
+      }
+      if (x!=='ри' || y!=='тоу' || short.length!==2 || !sharedPlace()) return;
+      const body=q[0]==='а' ? q.slice(1) : q;
+      if (!cue && !old.question && body[0]==='мо' && body[1]==='ри' && body.at(-1)==='тоу' &&
+          (body.length===3 || body.length===4 && body[2]==='ри')) return 'present';
+      if (cue==='ла' && stop===',' && body.at(-1)==='эм' && body[0]==='бис' &&
+          (body.length===2 || body.length===3 && ['бис','и'].includes(body[1]))) return 'present';
+    }
+
     function recover(frame,old,reply,short) {
       if (!audible(reply.cue ? [reply.cue,...short] : short)) return;
+      const kind=old.allowPersonal && personal(old,reply,short);
+      if (kind) return {kind,personal:true,detail:true,full:['и',...short]};
       if (old.item && !reply.setting) return refer(old.item,old,reply,short);
       const extra=detail(old,reply,short);
       if (extra || reply.setting || !frame) return extra;
@@ -379,10 +445,11 @@ window.inputReply = (() => {
         return result('object',[actor,...core,...short]);
     }
 
-    function run(previous,current,offer) {
+    function run(previous,current,offer,allowPersonal) {
       const old=line(previous,false), reply=line(current,true);
       if (!old || !reply) return null;
       const frame=context(old);
+      old.allowPersonal=allowPersonal;
       old.item=itemFrame(old);
       if (!frame && !old.question && !['а','и','мо'].includes(old.words[0])) return null;
       const w=reply.words;
@@ -421,11 +488,13 @@ window.inputReply = (() => {
         '«Ла» подтверждает весь вопрос. После паузы названо ещё одно действие.');
       if (w.at(-1)==='бу') notes.push('«Бу» относится к названному предмету.');
       if (reply.named) notes.push('Ласковое обращение остаётся в своей реплике.');
-      return {restored:reply.say(answer.full),notes};
+      return {restored:reply.say(answer.full),notes,...(answer.personal ? {personal:true} : {})};
     }
 
-    return {read:(previous,current)=>run(previous,current,false),
-            suggest:(previous,current)=>run(previous,current,true)};
+    // The host knows whether these are still the two immediate turns of
+    // a fresh exchange. Older readers supply a single pair by definition.
+    return {read:(previous,current,allowPersonal=true)=>run(previous,current,false,allowPersonal),
+            suggest:(previous,current,allowPersonal=true)=>run(previous,current,true,allowPersonal)};
   }
   return {prepare,labels};
 })();

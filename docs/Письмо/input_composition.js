@@ -62,6 +62,7 @@ window.inputComposition = (() => {
     "Метка дополнения":"Object marker",
     "Получатель":"Recipient",
     "Источник":"Source",
+    "От чего зависит":"Depends on",
     "Направление":"Destination",
     "Место":"Location",
     "Ориентир":"Landmark",
@@ -98,15 +99,15 @@ window.inputComposition = (() => {
   const time = set('ло лэ лу'), question = set('эм лам лим'), motion = set('ки ру роки пунат');
   const modals = set('ми мэру лип тал тил');
   const thoughts = set('та мит ра тим ро нэм мэу ми мэло рис тэпо мэти мэрис мэво тэмис');
-  const simple = set('но ки ру роки вэри нэпо буван витус нэсу киран вукон викис нобэр норэс нэлис бакэр пунат мэпэн ровун');
-  const needsObject = set('сум му кэ бис вэл тун пум рувэ лэром пунар рупан вэма мэла мэба мопэр кунус попут нэрэ кусил мэпу рибапо мэрис бивос пубарэ кэнис кэрот каман рэтан нэрук мэво сэкур тусэ корус рулак ронат субоми миполу супир вэпис');
+  const simple = set('но ки ру роки вэри нэпо буван витус нэсу киран вукон викис нобэр норэс нэлис бакэр пунат мэпэн ровун налут вэпук лавок');
+  const needsObject = set('сум му кэ бис вэл тун пум рувэ лэром пунар рупан вэма мэла мэба мопэр кунус попут нэрэ кусил мэпу рибапо мэрис бивос пубарэ кэнис кэрот каман рэтан нэрук мэво сэкур тусэ корус рулак ронат субоми миполу супир вэпис килот кобон нэлэр мэки кубир');
   const transfer = set('кэ му мит мэба бэрэ бипун бэкис бэран мэкэс тэлон тавэр лэку минок мукос мэтэл рибапо');
   const comparison = set('ув ов нал');
   const quantity = set('ам иам нэ мэви');
   const scopeRoles = {'Глагол':'Сказуемое','Время':'Время сказуемого','Результат':'Указание на результат',
     'Повтор':'Снова','Перед объектом':'Метка дополнения','О ком речь':'Действующее лицо'};
   const locative = set('боу ниу ину эну тоу воу');
-  const spatial = set('ин ба бо ни лав нэн бэпул сапэр');
+  const spatial = set('ин ба бо ни лав нэн бэпул сапэр синэс');
   const limit = 192;
 
   function prepare(stock) {
@@ -265,6 +266,8 @@ window.inputComposition = (() => {
           if (group(w)==='Предлоги') {
             const target=argument('Ориентир');
             if (role==='Получатель') action.recipient=target;
+            if (w==='ин') action.inside=target;
+            if (w==='синэс') require(!person(target));
             if (action.verb==='мэпу' && w==='куа') require(!person(target));
             if (w==='эн' && ['пи','би','бис'].includes(action.verb)) require(!person(target));
             if (w==='лэсик') {
@@ -286,12 +289,12 @@ window.inputComposition = (() => {
         }
       }
 
-      function frame(ctx, dependent=false, command=false) {
+      function frame(ctx, dependent=false, command=false, sharedObject=null) {
         require(ctx.open!=='эмас' || dependent);
         take(dependent?'Действия одного участника':'Содержание');
         const owner=command ? ctx.action.recipient : ctx.who;
         const child=nested(()=>sequence({inherit:dependent || command ? owner : null,
-          locked:dependent, inFrame:true, command, shared:dependent}));
+          locked:dependent, inFrame:true, command, shared:dependent, sharedObject}));
         if (dependent && time.has(peek())) {
           take('Время сказуемого');
           notes.add('Общее время не задаёт точной одновременности.');
@@ -327,8 +330,17 @@ window.inputComposition = (() => {
             }
           }
         }
-        if (pos===start) require(!marked && (!needsObject.has(name) || ctx.open==='эмас' || ctx.shared));
+        if (pos===start) {
+          require(!marked);
+          if (needsObject.has(name) && ctx.open!=='эмас') {
+            // Sharing a subject does not license a missing object. Only a
+            // coordinated action frame can supply that object after эт.
+            require(ctx.sharedObject);
+            ctx.sharedObject.required=true;
+          }
+        }
         if (action.object) {
+          if (ctx.sharedObject) ctx.sharedObject.explicit=true;
           require(ctx.open!=='эмас');
           restrict(ctx);
         }
@@ -404,6 +416,11 @@ window.inputComposition = (() => {
             require(!peek() || peek()==='.');
             notes.add('Последняя рамка содержания закрывается в конце реплики.');
           }
+        } else if (v==='лавок') {
+          require(eat('эн','От чего зависит'));
+          if (peek()==='тэ') frame(ctx);
+          else argument('Ориентир');
+          action.adjunctRank=1;
         } else if (v==='тэбун' || v==='тэмис' && peek()!=='тэ') {
           require(eat('лэм','О чём речь'));
           if (v==='тэбун' && peek()==='тэ') frame(ctx);
@@ -432,6 +449,8 @@ window.inputComposition = (() => {
         }
         const beforeLinks=pos;
         adjuncts(action,ctx);
+        // The container belongs to this action even when the object is the passive subject.
+        if (v==='кубир') require(action.inside);
         if (ctx.open==='эмкуа' || ctx.open==='эмэн') {
           const marker=ctx.open==='эмкуа' ? 'куа' : 'эн';
           require(motion.has(v)||transfer.has(v)||v==='мэпу' && marker==='куа');
@@ -558,14 +577,15 @@ window.inputComposition = (() => {
         if (peek()==='тэ' && !ctx.locked && person(ctx.who)) {
           const start=pos;
           ctx.action={};
-          frame(ctx,true);
+          const sharedObject={required:false,explicit:false};
+          frame(ctx,true,false,sharedObject);
           const inner = words.slice(start+1,pos-1);
           require(inner.some(w=>at(conjunction,w)));
           if (time.has(peek())) ctx.action.time=take('Время сказуемого');
           if (noun(peek()) || adjective(peek())) {
-            require(inner.filter(verb).every(w=>!simple.has(w)) && !inner.some(noun));
+            require(!sharedObject.explicit && inner.filter(verb).every(w=>!simple.has(w)) && !inner.some(noun));
             argument('Общее дополнение');
-          }
+          } else require(!sharedObject.required);
           notes.add('Общее время не задаёт точной одновременности.');
           return ctx;
         }
@@ -745,5 +765,5 @@ window.inputComposition = (() => {
       }
     };
   }
-  return {prepare,labels};
+  return {prepare,labels,spatial:Object.freeze([...spatial])};
 })();

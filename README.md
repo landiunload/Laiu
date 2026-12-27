@@ -31,9 +31,13 @@
 
 [Ласковые прозвища](Грамматика.md#ласковые-прозвища) · [Что можно опустить в речи](Грамматика.md#что-можно-опустить) · [Краткость речи](<Формальный анализ.md#краткость-в-сопоставимых-фразах>) · [Компактное письмо](Письменность.md#связки)
 
-**Практика** · [Независимый пересказ](docs/Пересказ.html) · [Слух](docs/Слух.html) · [Карта мысли](docs/Письмо/Мысль.html) · [Смысл фразы](docs/Смысл.html) · [Справочник](docs/Справочник.html). В Атласе найди **мэли**, **meli** или **дорогой сердцу**. На карте мысли сравни, как меняется смысл, когда отрицание переходит из одной ветви в другую.
+**Чтение** · [Книга](docs/Книга.html) открывает файл Laiu на твоём устройстве. Переключай краткую и полную запись, сверяй её с переводом. [Точность речи](docs/Смысл.html#precision) даёт 14 примеров с голосом и объяснением.
 
-**English** · [Test comprehension on 20 texts](https://landiunload.github.io/Laiu/Пересказ.html?lang=en). Extra meanings apply only within the given text. Find **meli** or **dear** in the Atlas. Try both readings on a thought map and listen again. The workbook offers nine lessons and 32 exercises with answers. The phrase checker covers a defined subset of the grammar.
+**Reading** · [Open a local book](https://landiunload.github.io/Laiu/Книга.html?lang=en) and compare the short and full forms. [Speaking precisely](https://landiunload.github.io/Laiu/Смысл.html?lang=en#precision) offers 14 examples with audio.
+
+**Практика** · [Независимый пересказ](docs/Пересказ.html) · [413 с пояснениями](docs/Пересказ.html#phrases) · [Слух](docs/Слух.html) · [Карта мысли](docs/Письмо/Мысль.html) · [Смысл фразы](docs/Смысл.html) · [Справочник](docs/Справочник.html). В Атласе найди **мэли**, **meli** или **дорогой сердцу**. На карте мысли сравни, как меняется смысл, когда отрицание переходит из одной ветви в другую.
+
+**English** · [Test comprehension on 20 texts](https://landiunload.github.io/Laiu/Пересказ.html?lang=en). [Read the 413 texts with phrase notes](https://landiunload.github.io/Laiu/Пересказ.html?lang=en#phrases). Extra meanings apply only within the given text. Find **meli** or **dear** in the Atlas. Try both readings on a thought map and listen again. The workbook offers nine lessons and 32 exercises with answers. The phrase checker covers a defined subset of the grammar.
 
 ## Проверки
 

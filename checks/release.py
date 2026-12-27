@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import re
 
+import book
 import core_guide
 import core_input
 import expression
@@ -23,6 +24,7 @@ def materials():
     phrases |= {turn[0] for scene in data["scenes"] for turn in scene}
     phrases |= {row[0].text.lower() for group in grammar_reference.collect(core=True).values() for row in group}
     phrases |= {key[0] for key in data["keys"].values()}
+    phrases.update(line for line, *_ in core_guide.precision_examples())
     phrases |= {"и ки.", "ии ки.", *core_guide.local_example()}
     phrases |= {expression.say(expression.parse(line), short)
                 for pair in expression_trial.CARDS for line in pair for short in (False, True)}
@@ -55,6 +57,9 @@ def audio():
 
 
 SECTIONS = (
+    ("Книга.html", "Читать книгу", "Read a book",
+     "Открой свою книгу. Сравни краткую и полную запись Laiu с переводом.",
+     "Open a book from your device. Compare the short and full forms with a translation."),
     ("Тетрадь.html#extra", "Сменить ситуацию", "Change the scene",
      "Ещё 17 разговоров. Сначала ответь от себя, затем поменяйся ролями.",
      "Try 17 more conversations. Answer in your own words, then switch roles."),
@@ -77,16 +82,16 @@ SECTIONS = (
      "Раскрой общую часть, послушай обе формы и прочти граф самостоятельно.",
      "Expand a shared branch, listen to both forms and read the map yourself."),
     ("Пересказ.html", "Независимый пересказ", "Independent retelling",
-     "Проверь понятность 20 сообщений. Дополнительные значения действуют только в этих текстах.",
-     "Test your understanding of 20 messages. Extra meanings apply only to these texts."),
+     "Начни с 20 сообщений. Доступны ещё 980 и подсказки к трудным оборотам.",
+     "Start with 20 texts, then try 980 more. Reveal a tricky phrase when you need help."),
 )
 REQUIRED = ("Тетрадь.html", "Тетрадь.html#dialogues", "Справочник.html", "Письмо/Проверка.html",
             "Атлас/index.html", *(row[0] for row in SECTIONS))
-FOOTER = "Laiu · Вишно. Все уроки работают без сети. Образцы произношения созданы синтезатором eSpeak NG. Ударения нет."
+FOOTER = "Laiu · Вишно. Все уроки работают без сети. Примеры произношения озвучены нейросетью Kokoro. Ударения нет."
 
 
 def home(content, data):
-    labels = {FOOTER: "Laiu by Vishno. All lessons work offline. Speech samples use eSpeak NG. Laiu has no word stress."}
+    labels = {FOOTER: "Laiu by Vishno. All lessons work offline. Pronunciation examples use Kokoro neural speech. Laiu has no word stress."}
     links = []
     for path, title, en, description, english in SECTIONS:
         labels[title] = en
@@ -201,6 +206,7 @@ def build():
     files["Слух.html"] = core_ear.render().encode()
     reader = kit.pud_handout
     files["Пересказ.html"] = reader.render(reader.current(), kit=True, core=True).encode()
+    files["Книга.html"] = book.render().encode()
     files["index.html"] = home(content, data)
     for path in files:
         if path.endswith('.html'):

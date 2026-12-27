@@ -1,8 +1,8 @@
 {
-  "edition": "37ea9fa4c938",
+  "edition": "2c01d49d3e93",
   "schema": "laiu-learning/1",
   "sha256": {
-    "index.html": "b9bd91754492db1631c8597d6c07f4cd419a29ba39496d3eb0a2ed81d8f3076b",
+    "index.html": "9e6ef1801843f22962e5d351c56a0b3394932419e60c7ecb9d9102c2830d8654",
     "laiu.css": "2c81a7481fdfdc7830443dd1ff8ab609a817d19fc0795d0843cf832eba15c4f3",
     "laiu.js": "d64074e7fb5b1f93a4107ee2ccd48fa0fe25c79677fa88c281bcbc961c8596a6",
     "voice.js": "3b04991ab14fc571d84be6eee357d8b17182a45dfb96c2aaa5c87352a933d808",
@@ -15,9 +15,10 @@
     "Атлас/network.css": "d21e1f396860ab06af59a1fe9bea281cdb995fc9228f287d6750b24a658c8748",
     "Атлас/network.js": "d45d5a2d4ed79c89f211960b5d8c62b4e086e8d48e0fd06f68717e9fa1241849",
     "Атлас/render.js": "e18fe45fa91c89c8e852071192ffdbd831fadf24a85986dba2e3d2caa54e8cf1",
-    "Звучание/course.js": "37648087edd8ca0d10660de4a82e1bc1995217e323f08324995c4c6b6104f887",
-    "Звучание/words.js": "f0933f93d37fb6f5a53021b1ca18bbc70eae943377d8cdf698c67f930afa9319",
-    "Пересказ.html": "fd2a92f6648c460c782f213985fdc7c68c39c179f2fbe00bedec92f7800c2b9f",
+    "Звучание/course.js": "904bf67452566ec3ab5815eafa798fcb729d38c60a5a801db729ee1781471db5",
+    "Звучание/words.js": "4589f5544c22e80816ea227b21e2a4b65878dcfc397352e1fbe74a1987817679",
+    "Книга.html": "e80084460d2848dad805ce6bd04c1dcc5d2f1836182c2dceadf66ac0962477a0",
+    "Пересказ.html": "80f01cb9d084003e4cf66a94c0132efbc03e5d0084d349466c905e7d7db6c43a",
     "Письмо/LaiuBloomNarrow-Regular.ttf": "6781b771cca171aa40283e4feec338fe981f919176e9221efb66fb6ed3c5336f",
     "Письмо/LaiuFlowNarrow-Regular.ttf": "583da1f9b61fe8a6bea24fcc4e65bc76fb9263a0b4fb0a0de0feefcfc2bd0ed5",
     "Письмо/LaiuMonoNarrow-Regular.ttf": "c203150afa322f7936bcaf581cb14b00c4ebe45823346daee7887ab3d4339ba5",
@@ -44,7 +45,7 @@
     "Письмо/Проверка.html": "b0d6be4fc7591666f1b862e1dd05a94c2c9092586c2f97deef60767b4a6f77e2",
     "Письмо/Чтение.html": "0e8c86943de05beaa3312c0b6db74be54b2e40154a6b7d4948c9bd33dcf436ec",
     "Слух.html": "0d8c9502b61b7bff12f216bf85e08a7f5b7cb309d458cdf159cedbb22500bc27",
-    "Смысл.html": "239dc31731afba0fba971a2020c55a028823dfed10d9e8261f986a6fc3581666",
+    "Смысл.html": "1ba9582a69d3a82898a54417e5b6888468b116106900565bbc953e338c9f0e30",
     "Справочник.html": "9cf5aff7186a70edb4c0a2f8025640187af766b01535ee994e0adce339b350b9",
     "Тетрадь.html": "94884057dcb2b373a0de76b845ec5d7bdb68684eaa0d07fb87a294775729916a"
   },

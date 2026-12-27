@@ -1,0 +1,580 @@
+<!doctype html>
+<html lang="ru" data-reader="book" data-home="index.html">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; font-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Книга · Laiu</title>
+<style>
+@font-face{font-family:BloomNarrow;src:url("Письмо/LaiuBloomNarrow-Regular.ttf") format("truetype");unicode-range:U+0020-0021,U+002C-002E,U+003A,U+003F,U+0410-044F}
+@font-face{font-family:FlowNarrow;src:url("Письмо/LaiuFlowNarrow-Regular.ttf") format("truetype");unicode-range:U+0020-0021,U+002C-002E,U+003A,U+003F,U+0410-044F}
+@font-face{font-family:MonoNarrow;src:url("Письмо/LaiuMonoNarrow-Regular.ttf") format("truetype");unicode-range:U+0020-0021,U+002C-002E,U+003A,U+003F,U+0410-044F}
+:root{--writing:BloomNarrow}
+:root:has(#scriptFace option[value="BloomNarrow"]:checked){--writing:BloomNarrow}
+:root:has(#scriptFace option[value="FlowNarrow"]:checked){--writing:FlowNarrow}
+:root:has(#scriptFace option[value="MonoNarrow"]:checked){--writing:MonoNarrow}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{max-width:61rem;margin:auto;padding:clamp(.85rem,3vw,2rem);font:17px/1.5 system-ui,sans-serif}
+main{max-width:51rem;margin:auto}
+h1,h2,p{margin:0}
+h1{font-size:clamp(2rem,6vw,3rem);letter-spacing:-.03em;line-height:1.16}
+h2{font:normal clamp(1.9rem,5vw,2.7rem)/1.2 var(--display)}
+button,select,input{font:inherit;color:inherit;min-width:0;max-width:100%;margin:0}
+button,select,input[type=search]{border:1px solid var(--line);background:var(--card);padding:.55rem .85rem;min-height:44px}
+button,input[type=range],input[type=checkbox],select,.toggle{cursor:pointer}
+button{color:var(--pine);font-weight:600}
+button:disabled{opacity:.42;cursor:default}
+button:hover:enabled{background:var(--mint)}
+.primary{background:var(--pine);border-color:var(--pine);color:white}
+.primary:hover:enabled{background:var(--ink)}
+.simple{background:transparent;border:none;font-size:.92rem;padding:.45rem}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:1.15rem;box-shadow:0 6px 24px #153d3306}
+#empty{text-align:center;padding:clamp(1.35rem,6vw,3.8rem) 1rem;margin-top:clamp(1.4rem,5vw,3rem)}
+#empty svg{width:7.7rem;max-width:100%;margin-bottom:.8rem}
+#empty p{color:var(--gray);max-width:24rem;margin:.75rem auto 1.5rem}
+#choose{padding:.75rem 1.5rem}
+#empty small{display:block;color:var(--gray);margin:1.2rem auto 0;max-width:22rem}
+#status{color:var(--copper);text-align:center;margin:1rem 0}
+#status:empty{display:none}
+header,.bar,.toggle,.row,nav,.search,.settings{display:flex;gap:.7rem;align-items:center;flex-wrap:wrap}
+header,.bar,nav,.settings{justify-content:space-between}
+header{margin:1.4rem 0 1.1rem}
+.bar,.settings{font-size:.95rem}
+#scriptFace{width:19rem}
+.tabs{display:flex;border:1px solid #a9beb2;border-radius:12px;padding:2px;background:var(--card)}
+.tabs button{background:transparent;border:0;min-height:40px;padding:.4rem .8rem;font-weight:500}
+.tabs button[aria-pressed=true]{color:white;background:var(--pine)}
+.toggle{min-height:44px;gap:.5rem}
+.toggle input{width:1.2rem;height:1.2rem}
+.search{display:grid;grid-template-columns:1fr auto;gap:.6rem;margin-top:.85rem;font-size:.95rem}
+.search input{width:100%;min-width:0;padding-left:2.5rem}
+.search label{position:relative;min-width:0}
+.search svg{width:1.2rem;position:absolute;left:.85rem;top:50%;transform:translateY(-50%);color:var(--gray);pointer-events:none}
+#matches{color:var(--gray);font-size:.88rem;margin-top:.35rem}
+article{margin:1rem 0;padding:clamp(1.1rem,4vw,2.2rem);overflow-wrap:anywhere}
+#position{display:flex;align-items:center;gap:1rem;font:600 .85rem/1.4 var(--sans);color:var(--copper);font-variant-numeric:tabular-nums}
+#position::after{content:"";flex:1;height:1px;background:var(--line)}
+#glyph{font:normal clamp(1.65rem,4.3vw,2.35rem)/1.85 var(--writing),var(--display);color:var(--pine);margin:.7rem 0}
+#spelling{font:500 clamp(1rem,2.3vw,1.12rem)/1.58 var(--sans);color:var(--gray)}
+#source{border-top:1px solid var(--line);margin-top:1.1rem;padding-top:1.1rem;font:normal clamp(1.25rem,3vw,1.55rem)/1.52 var(--display)}
+#glyph,#spelling,#source{white-space:pre-wrap;unicode-bidi:plaintext}
+nav button{min-width:7rem}
+#place{flex:1;min-width:5rem;min-height:40px;accent-color:var(--pine)}
+#hint{font-size:.86rem;color:var(--gray);text-align:center;margin:.8rem 0}
+#none{margin:1rem 0;padding:2rem 1rem;text-align:center}
+@media(max-width:620px){
+  header{gap:.4rem}
+  header .row{gap:.3rem}
+  header .simple{padding:.25rem .25rem .25rem 0}
+  .settings{gap:.3rem .6rem}
+  .bar, #scriptFace {width:100%}
+  #scriptFace{padding-inline:.5rem;font-size:.88rem}
+  #place{order:-1;flex-basis:100%}
+  nav{gap:.25rem .7rem}
+  nav button{min-width:0;flex:1}
+  #clear{font-size:.86rem;padding-inline:.35rem}
+}
+@media print{header,.settings,.search,nav,#hint,#matches{display:none}article{box-shadow:none}}
+
+/* Shared screen and print theme for the offline reader and the Atlas. */
+:root, :root.network {
+  color-scheme:light;
+  --paper:#faf8f2; --card:#fffefa; --pine:#145b49; --copper:#a34829;
+  --ink:#163c34; --gray:#536c63; --line:#cddad1; --mint:#e1efe6;
+  --blue:var(--pine); --green:var(--pine); --teal:var(--pine); --sea:var(--pine);
+  --muted:var(--gray); --rust:var(--copper); --amber:#89500f; --pink:#a14357;
+  --slate:var(--card); --base:var(--paper); --lilac:var(--pine); --border:var(--line);
+  --display:Georgia,"Times New Roman",serif;
+  --sans:"Segoe UI",system-ui,sans-serif;
+  background:var(--paper); color:var(--ink); font-family:var(--sans);
+  accent-color:var(--pine);
+}
+html body {background:var(--paper);color:var(--ink);font-family:var(--sans)}
+html h1 {font-family:var(--display);font-weight:400;color:var(--ink);text-wrap:balance}
+html :is(button,input,textarea,select){border-radius:10px}
+html :is(select,input:not([type=button],[type=range],[type=checkbox],[type=radio]),textarea){
+  border-color:#a9beb2;background-color:var(--card);color:var(--ink)
+}
+html select {max-width:100%;text-overflow:ellipsis}
+html :focus-visible {outline:3px solid var(--copper);outline-offset:3px}
+html ::selection {background:#f3d9bc;color:#173b32}
+html .laiu-bar {
+  font:15px/1.35 var(--sans); display:flex; flex-wrap:wrap; gap:.6rem 1rem;
+  align-items:center; box-sizing:border-box; margin:0 auto 1.1rem;
+  max-width:76rem; padding:.7rem 0 .85rem; border-bottom:1px solid var(--line)
+}
+.laiu-bar .wordmark,header .brand,.network header .brand{
+  font:normal bold 25px/1.2 var(--display);letter-spacing:-.03em;color:var(--ink)
+}
+.laiu-bar .wordmark::after,header .brand::after{content:"";display:inline-block;
+  width:6px;height:6px;border-radius:50%;background:var(--copper);margin-left:3px}
+header .brand::after{align-self:flex-end;margin:0 0 7px -7px}
+.laiu-bar .trail{display:flex;align-items:center;gap:.65rem;color:var(--gray);min-width:0}
+.laiu-bar a,header #kitHome{
+  text-decoration:none; white-space:nowrap; color:var(--pine); font:600 14px/1.4 var(--sans)
+}
+.laiu-bar a:hover,header #kitHome:hover{text-decoration:underline;text-underline-offset:.25em}
+.laiu-bar .trail::before{content:"/";color:#83968d}
+.laiu-bar button#lang,header button#lang {
+  margin-left:auto;display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  min-width:54px;padding:8px 11px;background:var(--card);color:var(--pine);
+  border:1px solid #99b4a7;cursor:pointer;font:600 14px/1.4 var(--sans);border-radius:24px
+}
+.laiu-bar button#lang:hover,header button#lang:hover{color:white;background:var(--pine)}
+#lang::before {content:"";width:14px;height:14px;border:1.5px solid;border-radius:50%;
+  background:linear-gradient(transparent 46%,currentColor 46% 54%,transparent 54%),
+    radial-gradient(ellipse 4px 8px,transparent 71%,currentColor 73% 93%,transparent 95%)}
+@media (max-width:600px){
+  html .laiu-bar{gap:9px;margin-bottom:.6rem}
+  .laiu-bar .wordmark{font-size:22px}
+  .laiu-bar .trail{gap:7px}
+  .laiu-bar a,header #kitHome{font-size:13px}
+}
+@media screen {
+  .laiu-bar ~ header.mast .brand,.laiu-bar ~ header>b:first-child{display:none}
+  .laiu-bar ~ header.mast{padding-top:.6rem}
+  :is([data-reader="Мысль"],[data-reader="Имена"]) .laiu-bar{
+    width:calc(100% - clamp(2rem,7vw,5rem));max-width:65rem;margin-bottom:0
+  }
+  [data-reader="Проба"] .laiu-bar{max-width:660px}
+  [data-reader="Выразительность"] .laiu-bar{max-width:700px}
+  :is([data-reader="Проба"],[data-reader="Выразительность"]) body{padding-top:1rem}
+  :is([data-reader="Проба"],[data-reader="Выразительность"]) main{background:var(--card)}
+  :is([data-reader="Проба"],[data-reader="Выразительность"]) header small{color:var(--pine)}
+  [data-reader="home"] .sample section>div{padding-inline:.25rem}
+  [data-reader="home"] .sample section b{white-space:nowrap}
+  @media(max-width:420px) {
+    [data-reader="home"] .sample section b{display:block}
+    [data-reader="home"] header{gap:.15rem}
+    [data-reader="home"] .intro{margin-top:.9rem}
+  }
+}
+html body button.listen,html #atlas button.listen{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;vertical-align:middle;
+  margin:2px 6px;padding:6px 9px;min-height:34px;width:auto;border:1px solid #abd0bd;border-radius:20px;
+  background:#ebf5ed;color:var(--pine);cursor:pointer;font:600 13px/1.2 var(--sans)
+}
+html body button.listen:is(:hover,[aria-pressed=true]),html #atlas button.listen:is(:hover,[aria-pressed=true]){
+  color:white;background:var(--pine);border-color:var(--pine)
+}
+button.listen i{position:relative;display:inline-block;width:16px;height:16px}
+button.listen i::before,button.listen i::after{content:"";position:absolute}
+button.listen i::before{inset:1px 6px 1px 0;background:currentColor;clip-path:polygon(0 29%,37% 29%,100% 0,100% 100%,37% 71%,0 71%)}
+button.listen i::after{inset:1px 0 1px 6px;border-right:2px solid;border-radius:50%}
+button.listen[aria-pressed=true] i::before{clip-path:none;inset:3px;border-radius:1px}
+button.listen[aria-pressed=true] i::after{content:none}
+button.listen[data-state=failed] i::before{content:"!";clip-path:none;inset:0;background:none;color:var(--copper)}
+button.listen[data-state=failed] i::after{content:none}
+html body :is(.core,.head,.sample,#detail,.talk,.turn) button.listen::after,
+html body button.listen[data-state=failed]::after{content:attr(data-caption)}
+html body :is(.core,.head) button.listen{margin:6px 0 0}
+html body .sample button.listen{display:flex;margin:.45rem auto 0}
+@media(max-width:760px){html body #inspector .head button.listen::after{content:none}}
+@media print{.laiu-bar,button.listen{display:none!important}html body{background:white}}
+</style>
+<script>window.laiuEnglish={"В поиске стрелки переходят между совпадениями.":"While searching, the arrows move between matches.","Введи другой запрос или очисти поиск.":"Try a different query or clear the search.","Выбери HTML-книгу Laiu с краткой и полной записью.":"Choose a Laiu HTML book with both short and full forms.","Выбрать файл":"Choose file","Дальше":"Next","Другая книга":"Open another book","Закрыть книгу":"Close book","Исходный текст":"Source text","Книга · Laiu":"Book · Laiu","Краткая":"Short","Назад":"Previous","Не удалось открыть книгу. Проверь формат HTML и кодировку UTF-8.":"Could not open this book. Check the HTML format and UTF-8 encoding.","Открой книгу в браузере с JavaScript.":"Enable JavaScript in your browser to open a book.","Открыть книгу":"Open a book","Очистить поиск":"Clear search","Перейти к фразе":"Go to phrase","Перелистывай стрелками клавиатуры.":"Turn pages with the arrow keys.","По шесть фраз":"Six phrases per page","Поиск по книге":"Search the book","Полная":"Full","Слово или фраза":"Word or phrase","Совпадение {0} из {1}":"Match {0} of {1}","Совпадений нет":"No matches","Текст останется на этом устройстве. Страница работает без сети.":"The text stays on this device. You can read offline.","Файл больше 8 МБ.":"The file exceeds 8 MB.","Форма Laiu":"Laiu form","Фраза {0} из {1}":"Phrase {0} of {1}","Читаю файл…":"Opening file…","Чтение":"Reading"};
+// Text-only localisation. The learner's answers and Laiu examples are never rewritten.
+(() => {
+  'use strict';
+  const root = document.documentElement;
+  // A reversible keyboard spelling. Fold neither repeated vowels nor boundaries.
+  const cyrillic = 'аэиоупбтквсмнрл', latin = 'aeioupbtkvsmnrl';
+  function transcribe(text, from, to) {
+    return text.replace(/‹[^›]*(?:›|$)|[\p{L}\p{M}]+/gu, word => {
+      if (word.startsWith('‹')) return word;
+      const lower = word.toLowerCase();
+      const plain = from===latin ? lower.replaceAll('ɛ','e').replaceAll('ɾ','r') : lower;
+      if (plain.length!==word.length || ![...plain].every(c => from.includes(c))) return word;
+      return [...plain].map((c,i) => {
+        const mapped = to[from.indexOf(c)];
+        return word[i]===lower[i] ? mapped : mapped.toUpperCase();
+      }).join('');
+    });
+  }
+  window.laiuRoman = text => transcribe(text,cyrillic,latin);
+  window.laiuInput = text => transcribe(text,latin,cyrillic);
+  const atlas = window.LAIU;
+  const words = Object.create(null);
+  if (atlas) for (const [word, item] of Object.entries(atlas.words)) {
+    if (atlas.en[word]) words[item.d] = atlas.en[word];
+    if (item.detailEn) words[item.detail] = item.detailEn;
+    if (atlas.en[item.group]) words[item.group] = atlas.en[item.group];
+  }
+  const dict = Object.assign(words, window.laiuEnglish, {
+    'Все разделы':'All sections', 'Начертание Laiu':'Laiu typeface',
+    'Печатный · Bloom Narrow':'Print · Bloom Narrow',
+    'Рукописный сжатый · Flow Narrow':'Narrow handwriting · Flow Narrow',
+    'Табличный · Mono Narrow':'Tabular · Mono Narrow', 'Письмо Laiu':'Laiu script'
+  });
+  const clean = s => s.trim().replace(/\s+/g,' ');
+  // Delimited slots are literal text, not regular expressions or HTML.
+  const patterns = Object.keys(dict).filter(k => /\{\d+\}/.test(k))
+    .sort((a,b) => b.length-a.length).map(k => [k.split(/(\{\d+\})/),dict[k]]);
+  function translate(source) {
+    const key = clean(source);
+    if (!key) return source;
+    let value = dict[key];
+    if (!value && key.endsWith(' · Атлас') && dict[key.slice(0,-8)]) {
+      value = dict[key.slice(0,-8)]+' · Atlas';
+    }
+    if (!value && root.dataset.reader==='trial_lexicon' && /[·→]/.test(key) && !key.startsWith('Пробных форм ')) {
+      value = key.split(/([·→])/).map(s => /^[·→]$/.test(s)?s:translate(s)).join('');
+    }
+    if (!value) {
+      outer: for (const [parts, target] of patterns) {
+        if (!key.startsWith(parts[0]) || !key.endsWith(parts.at(-1))) continue;
+        const captures = {};
+        let from = parts[0].length;
+        for (let i=1;i<parts.length;i+=2) {
+          const until = i+2===parts.length ? key.length-parts[i+1].length : key.indexOf(parts[i+1],from);
+          if (until<from) continue outer;
+          captures[parts[i]] = key.slice(from,until);
+          from = until+parts[i+1].length;
+        }
+        value = target.replace(/\{\d+\}/g,s => captures[s] ?? s);
+        break;
+      }
+    }
+    return value ? source.replace(source.trim(), () => value) : source;
+  }
+  window.laiuTranslate = s => window.laiuRoman(translate(s));
+  window.laiuLocal = s => root.lang==='en' ? window.laiuTranslate(s) : s;
+  const original = new WeakMap();
+  const attributes = ['placeholder','title','aria-label','alt','label'];
+  function localize(node, field, raw) {
+    let saved = original.get(node);
+    if (!saved) original.set(node,saved = new Map());
+    const previous = saved.get(field);
+    const input = previous?.shown===raw ? previous.source : raw;
+    const shown = window.laiuLocal(input);
+    saved.set(field,{source:input,shown});
+    if (shown===raw) return;
+    if (field) node.setAttribute(field,shown);
+    else node.data = shown;
+  }
+  const skip = 'script,style,code,kbd,samp,[translate=no],[contenteditable=true],.glyph,.native,.ref,[lang=und],[data-reader=grammar_reference] :is(.form,dt,q,mark)';
+  function visit(node) {
+    if (node.nodeType===3) {
+      if (node.data.trim() && node.parentElement?.tagName!=='TEXTAREA') localize(node,'',node.data);
+    } else if (node.nodeType===1 && !node.matches(skip)) {
+      if (node.matches('option:not([value])')) node.value=node.text;
+      for (const attr of attributes) if (node.hasAttribute(attr)) localize(node,attr,node.getAttribute(attr));
+      if (!node.matches('textarea')) for (const child of node.childNodes) visit(child);
+    }
+  }
+  let explicit = new URLSearchParams(location.search).has('lang');
+  function links() {
+    for (const a of document.querySelectorAll('a[href]')) {
+      const href = a.getAttribute('href');
+      if (!href.startsWith('?') && !/^(?![a-z]+:|\/\/)[^?#]+\.html(?:[?#]|$)/i.test(href)) continue;
+      const [path,fragment] = href.split('#');
+      const [name,query] = path.split('?'), args = new URLSearchParams(query);
+      if (root.lang==='en'||explicit) args.set('lang',root.lang);
+      else args.delete('lang');
+      const next = name+(args.size?'?'+args:'')+(fragment?'#'+fragment:'');
+      if (href!==next) a.setAttribute('href',next);
+    }
+  }
+  function start() {
+    const bar = document.createElement('div');
+    bar.className = 'laiu-bar';
+    const logo = document.createElement('span');
+    logo.className = 'wordmark';
+    logo.textContent = 'Laiu';
+    bar.append(logo);
+    if (root.dataset.home) {
+      const where = document.createElement('span'), a = document.createElement('a');
+      where.className = 'trail';
+      a.href = root.dataset.home;
+      a.textContent = 'Все разделы';
+      where.append(a);
+      bar.append(where);
+    }
+    const toggle = document.createElement('button');
+    toggle.type='button';
+    toggle.id='lang';
+    toggle.translate=false;
+    bar.append(toggle);
+    document.body.prepend(bar);
+    function apply(lang) {
+      root.lang = lang==='en' ? 'en':'ru';
+      toggle.textContent = root.lang==='en'?'RU':'EN';
+      toggle.title = root.lang==='en'?'Switch to Russian':'Переключить на английский';
+      toggle.setAttribute('aria-label',toggle.title);
+      visit(document.querySelector('title'));
+      visit(document.body);
+      for (const img of document.querySelectorAll('[data-reader=study] img[src^="data:image/svg+xml"]')) {
+        const source = img.getAttribute('src').split('#')[0];
+        img.src = source + (root.lang==='en'?'#en':'');
+      }
+      links();
+      window.dispatchEvent(new CustomEvent('laiu-language',{detail:root.lang}));
+    }
+    function remember(lang) {
+      try { localStorage.setItem('laiu.language',lang); } catch {}
+    }
+    toggle.onclick=()=>{
+      explicit = true;
+      apply(root.lang==='ru'?'en':'ru');
+      remember(root.lang);
+      const args = new URLSearchParams(location.search);
+      args.set('lang',root.lang);
+      try { history.replaceState(history.state,'','?'+args+location.hash); } catch {}
+    };
+    let lang = new URLSearchParams(location.search).get('lang');
+    if (lang==='en'||lang==='ru') remember(lang);
+    else try { lang=localStorage.getItem('laiu.language'); } catch {}
+    apply(lang);
+    new MutationObserver(records=>{
+      let addedLinks = false;
+      for (const r of records) {
+        const owner = r.target.nodeType===1?r.target:r.target.parentElement;
+        if (!owner || owner.closest(skip)) continue;
+        if (r.type==='attributes') {
+          if (r.attributeName==='href') addedLinks=true;
+          else if (owner.hasAttribute(r.attributeName)) localize(owner,r.attributeName,owner.getAttribute(r.attributeName));
+        } else if (r.type==='characterData') visit(r.target);
+        else for (const node of r.addedNodes) {
+          if (!node.isConnected) continue;
+          visit(node);
+          if (node.nodeType===1 && (node.matches('a')||node.querySelector('a'))) addedLinks=true;
+        }
+      }
+      if (addedLinks) links();
+    }).observe(document.body,{subtree:true,childList:true,characterData:true,attributeFilter:[...attributes,'href']});
+  }
+  if (document.readyState==='loading') document.addEventListener('DOMContentLoaded',start,{once:true});
+  else start();
+})();
+</script>
+</head>
+<body>
+<main>
+<input type="file" id="file" accept=".html,.htm,text/html" hidden>
+<noscript>Открой книгу в браузере с JavaScript.</noscript>
+<section id="empty" class="panel">
+  <svg aria-hidden="true" viewBox="0 0 144 98" fill="none" stroke="#145b49" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M7 25Q42 18 72 33Q102 18 137 25V89Q103 82 72 94Q41 82 7 89Z" fill="#e1efe6"/>
+    <path d="M72 87Q42 70 15 76V13Q47 11 72 28Q97 11 129 13V76Q102 70 72 87Z" fill="#fffefa"/>
+    <path d="M72 28V87M29 33Q41 31 58 40M29 44Q41 42 58 51M29 55Q41 53 53 60M87 41Q99 34 113 34M87 52Q99 45 113 45"/>
+    <path d="M98 17V5L111 3V27L105 23L98 30Z" fill="#a34829" stroke="#a34829"/>
+  </svg>
+  <h1>Открыть книгу</h1>
+  <p>Выбери HTML-книгу Laiu с краткой и полной записью.</p>
+  <button id="choose" class="primary">Выбрать файл</button>
+  <small>Текст останется на этом устройстве. Страница работает без сети.</small>
+</section>
+<p id="status" role="alert"></p>
+<section id="reader" hidden>
+  <header>
+    <h2>Чтение</h2>
+    <div class="row"><button id="another" class="simple">Другая книга</button><button id="close" class="simple">Закрыть книгу</button></div>
+  </header>
+  <div class="settings">
+    <div class="tabs" role="group" aria-label="Форма Laiu">
+      <button id="short" aria-pressed="true">Краткая</button>
+      <button id="full" aria-pressed="false">Полная</button>
+    </div>
+    <label class="toggle"><input id="original" type="checkbox" checked>Исходный текст</label>
+    <label class="toggle"><input id="pages" type="checkbox">По шесть фраз</label>
+    <select id="scriptFace" aria-label="Начертание Laiu"><option value="BloomNarrow">Печатный · Bloom Narrow</option><option value="FlowNarrow" selected>Рукописный сжатый · Flow Narrow</option><option value="MonoNarrow">Табличный · Mono Narrow</option></select>
+  </div>
+  <div class="search">
+    <label>
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>
+      <input id="query" type="search" aria-label="Поиск по книге" placeholder="Слово или фраза" maxlength="256" autocomplete="off" spellcheck="false">
+    </label>
+    <button class="simple" id="clear" hidden>Очистить поиск</button>
+  </div>
+  <p id="matches" role="status" hidden></p>
+  <article class="panel" aria-live="polite">
+    <p id="position"></p>
+    <p id="glyph" lang="und" translate="no"></p>
+    <p id="spelling" lang="und" translate="no"></p>
+    <p id="source" translate="no"></p>
+  </article>
+  <p id="none" class="panel" hidden>Введи другой запрос или очисти поиск.</p>
+  <nav>
+    <button id="prev">← <span>Назад</span></button>
+    <input id="place" type="range" min="1" value="1" aria-label="Перейти к фразе">
+    <button id="next" class="primary"><span>Дальше</span> →</button>
+  </nav>
+  <p id="hint"></p>
+</section>
+</main>
+<script>
+(() => {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const input = $('file'), query = $('query'), place = $('place');
+  const bad = 'Не удалось открыть книгу. Проверь формат HTML и кодировку UTF-8.';
+  const check = valid => { if (!valid) throw Error(bad); };
+
+  // Read only the JSON object. The surrounding HTML and scripts stay plain text.
+  function extract(text) {
+    const start = /\bconst\s+d\s*=\s*(?=\{)/.exec(text);
+    check(start);
+    const from = start.index + start[0].length;
+    let quoted = false, depth = 0;
+    for (let i = from; i < text.length; i++) {
+      const c = text[i];
+      if (quoted && c === '\\') { i++; continue; }
+      if (c === '"') quoted = !quoted;
+      if (quoted) continue;
+      if (c === '{') depth++;
+      if (c === '}' && --depth === 0) return JSON.parse(text.slice(from, i + 1));
+    }
+    throw Error(bad);
+  }
+
+  function unpack(data) {
+    const rows = [];
+    function append(versions, ru, en, skip) {
+      check(Array.isArray(versions) && versions.length === 2);
+      const columns = [...versions, ru, en];
+      check(columns.every(c => Array.isArray(c) && c.length === ru.length));
+      check(ru.length >= skip && rows.length + ru.length - skip <= 5000);
+      for (let i = skip; i < ru.length; i++) rows.push(columns.map(c => c[i]));
+    }
+    check(Array.isArray(data.variants));
+    append(data.variants.slice(-2), data.russian, data.english, 1);
+    for (const part of ["street", "home", "news"]) {
+      const group = data[part];
+      append(group.versions, group.ru, group.en, 0);
+    }
+    return rows;
+  }
+
+  let rows = [], matches = [], at = 0, mode = 1, generation = 0;
+  const normalize = s => s.normalize('NFC').trim().toLowerCase().replace(/\s+/g,' ');
+  function pageSize() {
+    return $('pages').checked && !query.value.trim() ? 6 : 1;
+  }
+  function show() {
+    const searching = Boolean(query.value.trim()), found = matches.length > 0;
+    const size = pageSize();
+    const where = matches.indexOf(at);
+    const first = Math.floor(where / size) * size;
+    $('pages').disabled = searching;
+    $('clear').hidden = !query.value;
+    $('matches').hidden = !searching;
+    $('matches').textContent = found ? 'Совпадение '+(where+1)+' из '+matches.length : 'Совпадений нет';
+    $('none').hidden = found;
+    document.querySelector('article').hidden = !found;
+    document.querySelector('nav').hidden = !found;
+    $('hint').hidden = !found;
+    if (!found) return;
+    const group = matches.slice(first, first + size).map(i => rows[i]);
+    const line = group.map(row => row[mode]).join(' ');
+    const english = document.documentElement.lang === 'en';
+    $('position').textContent = size===1 ? 'Фраза '+(at+1)+' из '+rows.length :
+      (first+1)+'–'+(first+group.length)+' / '+rows.length;
+    $('glyph').textContent = line;
+    $('spelling').textContent = english ? window.laiuRoman(line) : line;
+    $('source').lang = english ? 'en' : 'ru';
+    $('source').hidden = !$('original').checked;
+    $('source').textContent = $('original').checked ? group.map(row => row[english ? 3 : 2]).join(' ') : '';
+    $('prev').disabled = first === 0;
+    $('next').disabled = first + size >= matches.length;
+    $('hint').textContent = searching ? 'В поиске стрелки переходят между совпадениями.' : 'Перелистывай стрелками клавиатуры.';
+    place.max = matches.length;
+    place.value = where + 1;
+    place.setAttribute('aria-valuetext', window.laiuLocal($('position').textContent));
+  }
+  function search() {
+    const key = normalize(query.value);
+    matches = [];
+    rows.forEach((row, i) => {
+      if (!key || row.some(s => normalize(s).includes(key)) ||
+          row.slice(0, 2).some(s => normalize(window.laiuRoman(s)).includes(key))) matches.push(i);
+    });
+    if (matches.length && !matches.includes(at)) at = matches[0];
+    show();
+  }
+  function install(lines) {
+    check(Array.isArray(lines) && lines.length > 0 && lines.length <= 5000);
+    check(lines.every(row => Array.isArray(row) && row.length === 4 &&
+      row.every(s => typeof s === 'string' && s.trim() && s.length <= 4096 && !/[\uD800-\uDFFF]/u.test(s))));
+    rows = lines;
+    at = 0;
+    query.value = $('status').textContent = '';
+    $('empty').hidden = true;
+    $('reader').hidden = false;
+    search();
+  }
+  $('choose').onclick = $('another').onclick = () => input.click();
+  input.onchange = async () => {
+    const file = input.files[0];
+    if (!file) return;
+    const ticket = ++generation;
+    input.value = '';
+    if (file.size > 8388608) { $('status').textContent = 'Файл больше 8 МБ.'; return; }
+    $('status').textContent = 'Читаю файл…';
+    try {
+      const bytes = await file.arrayBuffer();
+      if (ticket !== generation) return;
+      install(unpack(extract(new TextDecoder('utf-8', {fatal:true}).decode(bytes))));
+    } catch {
+      if (ticket === generation) $('status').textContent = bad;
+    }
+  };
+  $('close').onclick = () => {
+    generation++;
+    rows = [];
+    matches = [];
+    $('reader').hidden = true;
+    $('empty').hidden = false;
+    query.value = '';
+    for (const id of ['glyph','spelling','source','matches','position','status']) $(id).textContent = '';
+    $('choose').focus();
+  };
+  function jump(index) {
+    if (matches[index] !== undefined) { at = matches[index]; show(); }
+  }
+  function turn(direction) {
+    const size = pageSize();
+    const target = (Math.floor(matches.indexOf(at) / size) + direction) * size;
+    if (matches[target] === undefined) return;
+    jump(target);
+    if (size > 1) document.querySelector('article').scrollIntoView({block:'start'});
+  }
+  $('prev').onclick = () => turn(-1);
+  $('next').onclick = () => turn(1);
+  $('pages').onchange = show;
+  place.oninput = () => jump(Number(place.value)-1);
+  query.oninput = search;
+  $('clear').onclick = () => { query.value = ''; search(); query.focus(); };
+  $('original').onchange = show;
+  for (const [i, id] of ['full','short'].entries()) $(id).onclick = () => {
+    mode = i;
+    $('short').setAttribute('aria-pressed', String(mode === 1));
+    $('full').setAttribute('aria-pressed', String(mode === 0));
+    show();
+  };
+  window.addEventListener('keydown', event => {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || !matches.length) return;
+    if (event.target.closest('input,select,textarea,[contenteditable]')) return;
+    if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+      event.preventDefault();
+      turn(event.key === 'ArrowLeft' ? -1 : 1);
+    }
+  });
+  window.addEventListener('laiu-language', () => { if (rows.length) show(); });
+
+  // Only the separately generated companion is a script. A file chosen by
+  // the reader can never become its URL or override a newer selection.
+  if (location.protocol === 'file:') {
+    window.laiuOpenBook = lines => {
+      if (generation !== 0) return;
+      try { install(lines); } catch { $('status').textContent = bad; }
+    };
+    const companion = document.createElement('script');
+    companion.src = 'book.local.js';
+    companion.onload = companion.onerror = () => { delete window.laiuOpenBook; companion.remove(); };
+    document.head.append(companion);
+  }
+})();
+</script>
+</body>
+</html>

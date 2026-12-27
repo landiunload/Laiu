@@ -68,6 +68,15 @@ READINGS = [
 ]
 
 
+def precision_examples():
+    from precision_speech import parse
+    source = (standard.ROOT / "Корпус/Точность речи.md").read_text(encoding="utf-8")
+    rows = re.findall(r"^\| `([^`]+\.)` \| ([^|]+) \| ([^|]+) \| \d+ \| \d+ \|$", source, re.M)
+    if len(rows) != 14 or not all(parse(line) for line, *_ in rows):
+        raise ValueError("Check time, source and modal scope")
+    return rows
+
+
 def render():
     labels = {}
     def local(ru, en):
@@ -82,7 +91,7 @@ def render():
     title = local("Смысл фразы", "Meaning in context")
     content = [f'<h1>{title}</h1>', '<nav>']
     for anchor, ru, en in (('turns', 'Разговор', 'Conversation'), ('map', 'Десять мыслей', 'Ten thoughts'),
-                           ('words', 'Слова', 'Vocabulary')):
+                           ('precision', 'Точность речи', 'Speaking precisely'), ('words', 'Слова', 'Vocabulary')):
         content.append(f'<a href="#{anchor}">{local(ru, en)}</a>')
     content.append('</nav>')
     def explain(ru, en):
@@ -112,6 +121,30 @@ def render():
         foil = expression.parse(pair[1])
         mode = "" if pair[1] == expression.say(foil, True) else "&amp;full=1"
         content.append(f'<a href="Письмо/Мысль.html?card={i}&amp;side=b{mode}">{local("Сравнить на карте →", "Compare on the map →")}</a></details></article>')
+    content.append(f'<h2 id="precision">{local("Точность речи", "Speaking precisely")}</h2>')
+    explain("В этих примерах есть три слова из текстов для пересказа. «Киран» значит работать, «тумо» — год, «тэпоум» — предварительная оценка.",
+            "These examples use three words from the reading texts. Kiran means to work, tumo means year and tepoum means a preliminary assessment.")
+    for i, (line, ru, en) in enumerate(precision_examples()):
+        if i in (0, 5, 8, 12):
+            if i:
+                content.append('</article>')
+            heading, label = {
+                0: ("Факт, оценка или условие?", "Fact, estimate or condition?"),
+                5: ("Что продолжается?", "What continues?"),
+                8: ("О каком годе речь?", "Which year?"),
+                12: ("Проверь себя", "Try it yourself"),
+            }[i]
+            content.append(f'<article class="precision"><h3>{local(heading, label)}</h3>')
+        content.append(spoken(line))
+        content.append(f'<details><summary>{local("Сверить смысл", "Check the meaning")}</summary>{local(ru, en)}</details>')
+        if i == 7:
+            explain("Сравни последние две фразы. Повтор «тил» продлевает обязанность, повтор «киран» — работу.",
+                    "Compare the last two sentences. Repeating til keeps the obligation in force. Repeating kiran keeps the work going.")
+        if i == 9:
+            explain("Если в разговоре всплыли два далёких года, «во» подходит к обоим. Назови год числом.",
+                    "If you have discussed two distant years, vo could refer to either. Give the year in numbers.")
+    content.append('</article>')
+    content.append(f'<p><a href="Пересказ.html">{local("Попробовать пересказ →", "Try retelling a text →")}</a></p>')
     content.append(f'<h2 id="words">{local("Слова и границы", "Words and boundaries")}</h2>')
     paragraphs = source.split("\n\n")
     for part in ("`тум` привязан", "Пожелание обращено", "`лав` задаёт", "Время события"):

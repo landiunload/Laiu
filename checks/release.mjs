@@ -17,7 +17,10 @@ try{
     const page=await browser.newPage({offline:true,viewport:{width,height:800}});
     page.setDefaultTimeout(7500);
     page.on('pageerror',e=>errors.push(e.message));
-    page.on('requestfailed',r=>{if(r.url().startsWith('file:')) errors.push(r.url())});
+    page.on('requestfailed',r=>{if(r.url().startsWith('file:') &&
+      !(r.url()===pathToFileURL(resolve(root,'book.local.js')).href &&
+        decodeURI(page.url()).includes('/Книга.html?') &&
+        r.failure()?.errorText==='net::ERR_FILE_NOT_FOUND')) errors.push(r.url())});
     const open=async(file,hash='')=>{
       await page.goto(pathToFileURL(resolve(root,file)).href+'?lang='+lang+hash);
       await page.evaluate(()=>document.fonts.ready);

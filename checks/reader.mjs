@@ -50,8 +50,20 @@ try {
   const digest=rows=>createHash('sha256').update(rows.map(row=>row.join('\t')).join('\n')).digest('hex');
   assert.equal(deck.items.length,1000);
   assert.equal(deck.pilot,20);
-  assert.equal(digest(deck.items.slice(0,20)),'c7d5b76e7921feba5534f4fb8fa208458d489cd5e55ec59b8130f643cfe92568');
-  assert.equal(digest(deck.items),'8b0651d2b41e380c43e693badd95b9c30f0e30d8cf5e591900ff4ac4aa5eb57c');
+  assert.equal(Object.keys(deck.hints).length,413);
+  const legacy=await page.evaluate(()=>[...earlier].map(([code,{form,current}])=>({
+    code,form,current,old:[code,form,'Previous answer.'].join('\t'),
+    changed:[...items[index.get(current)],'New answer.'].join('\t'),n:index.get(current)+1
+  })));
+  assert.equal(legacy.length,415);
+  const updates=legacy.slice(0,413), older=legacy.slice(413);
+  const previous=new Map(updates.map(({current,code,form})=>[current,[code,form]]));
+  assert.deepEqual([...previous.keys()].sort(),Object.keys(deck.hints).sort());
+  const restore=rows=>rows.map(row=>previous.get(row[0])??row).sort();
+  const oldPilot=restore(deck.items.slice(0,20));
+  const oldDeck=oldPilot.concat(restore(deck.items.slice(20)));
+  assert.equal(digest(oldPilot),'c7d5b76e7921feba5534f4fb8fa208458d489cd5e55ec59b8130f643cfe92568');
+  assert.equal(digest(oldDeck),'8b0651d2b41e380c43e693badd95b9c30f0e30d8cf5e591900ff4ac4aa5eb57c');
   assert.equal(await page.locator('#group option').count(),4);
   assert.match(await page.innerText('header'),/retell it in English/);
   assert.equal(await page.title(),'In your own words · Laiu');
@@ -137,12 +149,10 @@ try {
   assert.equal(await page.inputValue('#answer'),'I prefer this wording.');
   await page.reload();
   const [a,b]=first.rows;
-  const legacy=await page.evaluate(()=>[...earlier].map(([code,{form,current}])=>({
-    old:[code,form,'Previous answer.'].join('\t'),changed:[...items[index.get(current)],'New answer.'].join('\t'),
-    n:index.get(current)+1
-  })));
-  assert.equal(legacy.length,2);
+  const stale=updates.find(row=>row.form===deck.items[row.n-1][1]);
+  assert.ok(stale,'a gloss-only edit still requires a new answer');
   for (const bad of [packet(a,a),packet(a,b.replace(deck.items[1][1],'и ки.')),packet(a,legacy[0].old),
+                     packet(stale.old),packet(older[0].old),
                      packet(a,b.replace('Reading 2','🌿'.repeat(2049))),Buffer.from([255,254]),
                      ...['+','-','=','@'].map(s=>packet(a,b.replace('Reading 2',s+'no')))]) {
     await load(bad,/File not applied/);
@@ -152,10 +162,44 @@ try {
   await page.check('#allowOld');
   await load(packet(a,legacy[0].old,legacy[0].changed),/File not applied/);
   assert.ok(await page.isDisabled('#save'));
-  await load(packet(a,...legacy.map(x=>x.old)),/Changed tasks/);
-  assert.equal(await page.textContent('#step'),'Message '+legacy[0].n);
+  await load(packet(a,...older.map(x=>x.old)),/Changed tasks/);
+  assert.equal(await page.textContent('#step'),'Message '+older[0].n);
   assert.equal(await page.inputValue('#answer'),'');
   assert.deepEqual((await save('#save',1)).rows,[a]);
+  await page.reload();
+  // Replay actual previous editions. Matching text alone does not authorise a transfer.
+  const asAnswer=row=>[...row,'Previous answer.'].join('\t');
+  for (const [source,kept] of [[oldPilot,17],[oldDeck,587]]) {
+    const file=packet(...source.map(asAnswer));
+    await page.uncheck('#allowOld');
+    await load(file,/File not applied/);
+    assert.ok(await page.isDisabled('#save'));
+    await page.check('#allowOld');
+    await load(file,new RegExp('Answers read from file .*'+kept+'\\.'));
+    if (source===oldDeck) assert.match(await page.textContent('#notice'),/Changed tasks — 413\./);
+    assert.equal(await page.inputValue('#answer'),'');
+    assert.ok(await page.isDisabled('#savePilot'));
+    assert.deepEqual((await save('#save',kept)).rows,
+      deck.items.slice(0,source.length).filter(([id])=>!deck.hints[id]).map(asAnswer));
+    await fit();
+    await page.reload();
+  }
+  const pos=deck.items.findIndex(([code])=>deck.hints[code]);
+  assert.ok(pos>=0 && pos<20);
+  const sample=deck.hints[deck.items[pos][0]];
+  await page.evaluate(i=>display(i),pos);
+  assert.ok(!await page.isVisible('#reading'));
+  await page.click('#reveal');
+  assert.equal(await page.textContent('#meaning'),' — '+sample.en);
+  await page.selectOption('#scriptFace','FlowNarrow');
+  assert.equal(await page.textContent('#anchor'),sample.anchor);
+  assert.ok(await page.locator('#anchor').evaluate(el=>getComputedStyle(el).fontFamily.includes('FlowNarrow')));
+  await fit();
+  await page.click('#lang');
+  assert.equal(await page.textContent('#meaning'),' — '+sample.ru);
+  await page.click('#reveal');
+  assert.equal(await page.textContent('#reading'),'');
+  await page.click('#lang');
   await page.reload();
   // Exercise both languages for every item and every distinct glossary entry.
   const seen=await page.evaluate(async()=>{
@@ -172,6 +216,17 @@ try {
       check($('step').textContent==='Message '+(i+1),key+' number');
       const buttons=[...$('sample').querySelectorAll('button')];
       const fresh=buttons.filter(b=>!visited.has(b.dataset.form));
+      const local=hints[key];
+      check($('fragment').hidden===!local && $('reading').hidden && !$('reading').textContent,key+' hidden');
+      check($('reveal').getAttribute('aria-expanded')==='false',key+' reset');
+      if(local) {
+        check(form.includes(local.anchor) && $('reveal').textContent==='Phrase meaning',key+' fragment');
+        $('reveal').click();
+        await Promise.resolve();
+        check(!$('reading').hidden && $('reveal').textContent==='Hide hint',key+' opened');
+        check($('anchor').textContent===laiuRoman(local.anchor) && $('meaning').textContent===' — '+local.en,key+' EN meaning');
+        check($('anchor').getAttribute('aria-label')===laiuRoman(local.anchor),key+' label');
+      }
       for(const b of fresh) {
         const word=b.dataset.form;
         if(visited.has(word)) continue;
@@ -184,6 +239,7 @@ try {
       }
       $('lang').click();
       check($('sample').textContent===form,key+' RU');
+      if (local) check($('reading').textContent===local.anchor+' — '+local.ru,key+' RU meaning');
       for(const b of fresh) {
         b.click();
         const word=b.dataset.form;
@@ -192,6 +248,7 @@ try {
       }
       $('lang').click();
       check($('sample').textContent===laiuRoman(form),key+' EN');
+      if (local) check($('meaning').textContent===' — '+local.en,key+' EN restored');
       $('answer').value='Reading '+(i+1);
       $('answer').dispatchEvent(new Event('input'));
       if (i%50===0) await new Promise(resolve=>setTimeout(resolve,0));
@@ -214,8 +271,38 @@ try {
   await page.click('#next');
   await page.click('#gap');
   assert.equal(await page.textContent('#step'),'Message 996');
+  await page.goto(url+'?lang=en&set=local#phrases');
+  assert.equal(await page.inputValue('#rangeSelect'),'phrases');
+  assert.equal(await page.locator('#group option').count(),83);
+  const subset=deck.items.filter(([id])=>deck.hints[id]);
+  const shown=await page.evaluate(()=>{
+    const keys=[];
+    const next=document.querySelector('#next');
+    for(let i=0;i<414;i++){
+      if(document.getElementById('fragment').hidden || !document.getElementById('reading').hidden)
+        throw Error('Missing or pre-revealed hint');
+      keys.push(items[at][0]);
+      if(next.disabled) break;
+      next.click();
+    }
+    return keys;
+  });
+  assert.deepEqual(shown,subset.map(([id])=>id));
+  assert.equal(await page.getAttribute('#progress','max'),'3');
+  await page.fill('#answer','Last in the phrase set.');
+  assert.equal((await save('#save',1)).rows[0],[...subset.at(-1),'Last in the phrase set.'].join('\t'));
+  await page.click('#gap');
+  assert.ok(await page.isDisabled('#prev'));
+  await page.selectOption('#rangeSelect','all');
+  await page.selectOption('#rangeSelect','phrases');
+  await page.selectOption('#group','82');
+  await page.click('#next');
+  await page.click('#next');
+  assert.equal(await page.inputValue('#answer'),'Last in the phrase set.');
+  await fit();
+  await blind();
   assert.deepEqual(failures,[]);
-  console.log('Reader · 20 + 980 messages ·',seen,'glosses · RU/EN · local TSV · OK');
+  console.log('Reader · 20 + 980 messages · 413 local hints ·',seen,'glosses · RU/EN · local TSV · OK');
 } finally {
   await browser.close();
 }

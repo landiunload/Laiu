@@ -7,6 +7,7 @@ import tempfile
 import unittest
 
 import learning_kit
+import precision
 import pud_handout as handout
 import pud_laiu as pud
 import standard
@@ -20,6 +21,7 @@ class Reader(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.cards = handout.current()
+        cls.reader, cls.hints = precision.prepare()
         cls.page = handout.render(cls.cards, kit=True, core=True)
         cls.data = payload(cls.page)
 
@@ -29,7 +31,7 @@ class Reader(unittest.TestCase):
         self.assertEqual(len(items), 1000)
         self.assertEqual(len({code for code, _ in items}), 1000)
         for group, chosen in ((items[:20], True), (items[20:], False)):
-            expected = sorted((c.digest[:16], c.form) for c in self.cards
+            expected = sorted((c.digest[:16], c.form) for c in self.reader
                               if (c.position in pud.PILOT_POSITIONS) == chosen)
             self.assertEqual(group, [list(row) for row in expected])
         self.assertEqual(handout.render(reversed(self.cards), kit=True, core=True), self.page)
@@ -42,11 +44,14 @@ class Reader(unittest.TestCase):
             handout.render(self.cards, hints=self.data["words"], kit=True, core=True)
 
     def test_scoped_glosses(self):
-        self.assertEqual(set(self.data), {"items", "words", "scope", "pilot"})
-        self.assertEqual(self.data["words"], handout.meanings(self.cards))
+        self.assertEqual(set(self.data), {"items", "words", "scope", "pilot", "hints"})
+        self.assertEqual(self.data["words"], handout.meanings(self.reader))
+        self.assertEqual(self.data["hints"], self.hints)
         scope = self.data["scope"]
         self.assertEqual(scope, standard.reading_scope(self.data["words"]))
-        self.assertEqual(Counter(scope.values()), {"standard": 303, "context": 10, "local": 1453})
+        original = standard.reading_scope(handout.meanings(self.cards))
+        self.assertEqual(Counter(original.values()), {"standard": 303, "context": 10, "local": 1453})
+        self.assertEqual(set(scope), {word for c in self.reader for word in c.words})
         self.assertEqual((scope["мури"], scope["коасам"]), ("context", "context"))
         self.assertIn("слово этого текста", self.page.lower())
         self.assertIn("не расширяют стандарт", self.page)
@@ -63,18 +68,35 @@ class Reader(unittest.TestCase):
         self.assertNotRegex(self.page, r'\b[nw][0-9]{8}\b')
         self.assertIn("connect-src 'none'", self.page)
 
-    def test_tsv_binding_unchanged(self):
+    def test_answers_preserve_only_unchanged_bindings(self):
         original = handout.data(self.cards)
-        self.assertEqual(dict(self.data["items"]), dict(original["items"]))
+        legacy = payload(handout.render(self.cards, kit=True))
+        self.assertEqual(legacy, original)
+        current = dict(self.data["items"])
+        self.assertEqual({key: value for key, value in original["items"] if key in current},
+                         {code: form for code, form in current.items() if code not in self.hints})
+        self.assertEqual(len(current.keys() & dict(original["items"]).keys()), 587)
+        previous = handout.reader_data(self.cards)["previous"]
+        self.assertEqual(len(previous), 415)
+        self.assertEqual({new for _, _, new in previous}, self.hints.keys())
+        self.assertEqual(len({old for old, _, _ in previous} | current.keys()), 1415)
+        for old, form, new in previous[:413]:
+            self.assertEqual(dict(original["items"])[old], form)
+            self.assertIn(new, self.hints)
+        transitions = {old: target for old, _, target in previous[:413]}
+        self.assertEqual(previous[413:], [[old, form, transitions[latest]]
+                                         for old, form, latest in handout.earlier(self.cards)])
         with tempfile.TemporaryDirectory() as folder:
             file = Path(folder) / "answers.tsv"
             for count in (20, 1000):
                 rows = [f"{code}\t{form}\tReading {i}." for i, (code, form)
                         in enumerate(self.data["items"][:count])]
                 file.write_text("code\tform\treading\n" + "\n".join(rows) + "\n", encoding="utf-8-sig")
-                restored = pud.collect(self.cards, file, partial=count < 1000)
+                restored = pud.collect(self.reader, file, partial=count < 1000)
                 self.assertEqual(len(restored), count)
+                with self.assertRaises(ValueError):
+                    pud.collect(self.cards, file, partial=count < 1000)
                 if count == 20:
                     self.assertEqual([c.position for c, _ in restored], list(pud.PILOT_POSITIONS))
                     with self.assertRaises(ValueError):
-                        pud.collect(self.cards, file)
+                        pud.collect(self.reader, file)

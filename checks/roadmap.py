@@ -2,6 +2,7 @@
 import argparse
 from collections import Counter
 
+import precision
 import course
 import dialogue_practice as practice
 import grammar_reference
@@ -43,6 +44,9 @@ def overview():
     initial, _ = corpus_counts(list(pud.reviews(deck, pud.REVIEWS, require_all=True)))
     reviews = pud.latest_reviews(deck)
     totals, pilot = corpus_counts(reviews)
+    reader, hints = precision.prepare(reviews=reviews)
+    before = {card.position: card.form for card, *_ in reviews}
+    updated = sum(c.form != before[c.position] for c in reader)
     return "\n".join((
         "| Материал | Что проверено | Что остаётся |",
         "| --- | --- | --- |",
@@ -60,10 +64,10 @@ def overview():
         f"В исходной разметке {turns} реплика в {len(pending)} парах требовала решения. "
         f"Проверить с людьми перенос на новые сцены. |",
         f"| [Переводы PUD](Корпус/Продолжение%20PUD.md) | Переводов и модельных пересказов — {len(reviews)}. "
-        f"При первом чтении потерь — {initial['потеря']}. После повторных проверок — {totals['ядро']} с основным прочтением, "
+        f"При первом чтении потерь — {initial['потеря']}. В оценённой редакции после повторных проверок — {totals['ядро']} с основным прочтением, "
         f"{totals['риск']} с риском, {totals['потеря']} с потерей. | "
         f"В [пилоте](Корпус/Вторая%20проба.md) из {len(pud.PILOT_POSITIONS)} предложений "
-        f"под вопросом позиции {', '.join(map(str, pilot)) or '—'}. Нужны независимые пересказы людьми. |",
+        f"уточнены позиции {', '.join(map(str, pilot)) or '—'}. В [текущем чтении](docs/Пересказ.html) изменено {updated} фраз, ещё {len(hints)-updated} получили уточнение без замены слов. Все {len(hints)} требуют независимого пересказа людьми. |",
     ))
 
 

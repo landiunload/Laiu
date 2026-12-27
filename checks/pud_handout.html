@@ -48,6 +48,11 @@ button,select{min-height:44px}
 #sample button{min-height:0}
 #sample{line-height:1.75}
 #scopeHint{font-size:.88rem;color:var(--copper);font-weight:600;display:block;margin:.5rem 0 0}
+#fragment{margin-top:.65rem}
+#fragment button{font-size:.9rem}
+#reading{margin-top:.6rem;padding:.3rem .85rem;border-left:3px solid var(--pine)}
+#anchor{font-weight:600}
+body:has(#native:checked) #anchor{font:normal 1.4rem/1.8 var(--writing),serif}
 .tools .quiet{color:var(--pine);text-decoration:underline;text-underline-offset:.2em;border:0;background:transparent;padding:.1rem}
 #resume{margin-top:1rem;border-top:1px solid var(--line);padding-top:.75rem}
 #load{font-size:1rem}
@@ -80,7 +85,7 @@ footer .actions button{font-weight:550}
 <main>
 @@core@@
 <div id="range" class="row between tools">
-<label>Набор <select id="rangeSelect"><option value="pilot">Первые 20</option><option value="all">Все 1 000</option></select></label>
+<label>Набор <select id="rangeSelect"><option value="pilot">Первые 20</option><option value="all">Все 1 000</option><option value="phrases">413 с пояснениями</option></select></label>
 <label>Пятёрка <select id="group"></select></label>
 <span id="pilotCount"></span>
 </div>
@@ -99,7 +104,11 @@ footer .actions button{font-weight:550}
 <div class="row"><label><input id="native" type="checkbox" checked> Письмо Laiu</label>@@FACES@@</div></div>
 <div id="sample" aria-live="polite"></div>
 <p id="gloss" aria-live="polite">Нажми на слово, чтобы увидеть его значение.</p>
-@@core@@<small id="scopeHint" aria-live="polite" hidden></small>@@/core@@
+@@core@@<small id="scopeHint" aria-live="polite" hidden></small>
+<div id="fragment" hidden>
+<button id="reveal" aria-expanded="false" aria-controls="reading">Значение фрагмента</button>
+<p id="reading" translate="no" aria-live="polite" hidden><span id="anchor" role="group"></span><span id="meaning"></span></p>
+</div>@@/core@@
 <details><summary>Краткая памятка</summary><p>@@GUIDE@@</p></details>
 <label id="answerLabel" for="answer">Твой пересказ</label>
 <textarea id="answer" rows="3" maxlength="4096" autocomplete="off" placeholder="Кто что сделал? Что осталось неясным?"></textarea>
@@ -152,29 +161,36 @@ footer .actions button{font-weight:550}
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
-const {items,words,pilot,scope} = JSON.parse($('data').textContent);
+const {items,words,pilot,scope@@core@@,hints@@/core@@} = JSON.parse($('data').textContent);
 const earlier = new Map(@@OLDER@@.map(([code,form,current]) => [code,{form,current}]));
 $('resumeOld').hidden = !earlier.size;
 const live = new Map(), index = new Map(items.map(([code],i)=>[code,i]));
 const head = 'code\tform\treading';
 let at = 0, request = 0;
-const group = () => Math.floor(at/5);
+@@core@@// The view order can change. Answer keys and saved positions never do.
+const phrases=items.flatMap(([code],i)=>hints[code]?[i]:[]);
+const ranks=new Map(phrases.map((i,rank)=>[i,rank]));
+let focused=false;
+const cursor=()=>focused?ranks.get(at):at;
+const absolute=rank=>focused?phrases[rank]:rank;
+const group=()=>Math.floor(cursor()/5);@@/core@@@@legacy@@const group = () => Math.floor(at/5);@@/legacy@@
 const clean = s => s.replace(/[\p{C}\p{Z}\s]+/gu,' ').trim();
 const badStart = value => /^[=+@-]/.test(value);
 const text = i => live.get(i) || '';
 let limit = pilot || items.length;
 function groups(end) {
-  limit = end;
+  @@core@@focused=end===phrases.length;
+  @@/core@@limit = end;
   $('group').replaceChildren();
   for (let i=0;i<limit;i+=5) $('group').add(new Option((i+1)+'–'+Math.min(i+5,limit),i/5));
-  if (pilot) $('rangeSelect').value = end===pilot?'pilot':'all';
+  if (pilot) $('rangeSelect').value = @@core@@focused?'phrases':@@/core@@end===pilot?'pilot':'all';
 }
 groups(limit);
 @@core@@
 // Keep all responses indexed by the same 1,000 prompts, even in the short view.
 function gap() {
   for (let offset=1;offset<limit;offset++) {
-    const i = (at+offset)%limit;
+    const i = absolute((cursor()+offset)%limit);
     if (!live.has(i)) return i;
   }
   return -1;
@@ -184,6 +200,11 @@ $('gap').onclick=()=>{
   if (i>=0) navigate(i);
 };
 $('rangeSelect').onchange=()=>{
+  if ($('rangeSelect').value==='phrases') {
+    groups(phrases.length);
+    navigate(phrases.find(i=>!live.has(i)) ?? phrases[0]);
+    return;
+  }
   const first=$('rangeSelect').value==='pilot';
   groups(first ? pilot : items.length);
   const start=first ? 0 : pilot;
@@ -203,17 +224,42 @@ function updateScope() {
   $('gap').disabled=gap()<0;
   $('next').textContent=at+1===limit && limit===pilot ? 'К остальным 980 →' : 'Дальше →';
   const answered=limit===pilot ? initial : live.size;
-  credit.hidden=answered!==limit || items.slice(0,limit).some((_,i)=>badStart(clean(text(i))));
+  credit.hidden=focused || answered!==limit || items.slice(0,limit).some((_,i)=>badStart(clean(text(i))));
   if (credit.hidden) {
     credit.open=false;
     credit.querySelector('a')?.parentElement.remove();
   }
 }
+function showHint(open) {
+  const hint=hints[items[at][0]];
+  $('fragment').hidden=!hint;
+  const visible=!!hint && open;
+  $('reading').hidden=!visible;
+  $('reveal').setAttribute('aria-expanded',String(visible));
+  $('reveal').textContent=visible?'Скрыть подсказку':'Значение фрагмента';
+  const anchor=$('anchor');
+  if (!visible) {
+    anchor.replaceChildren();
+    anchor.removeAttribute('aria-label');
+    $('meaning').replaceChildren();
+    return;
+  }
+  const english=document.documentElement.lang==='en';
+  const reading=english?window.laiuRoman(hint.anchor):hint.anchor;
+  anchor.setAttribute('aria-label',reading);
+  const glyph=document.createElement('span');
+  glyph.setAttribute('aria-hidden','true');
+  glyph.textContent=$('native').checked?hint.anchor:reading;
+  anchor.replaceChildren(glyph);
+  $('meaning').textContent=' — '+(english?hint.en:hint.ru);
+}
+$('reveal').onclick=()=>showHint($('reading').hidden);
 @@/core@@
 function update() {
   const offset = group()*5;
-  const rows = items.slice(offset,offset+5);
-  const completed = rows.filter((_,k)=>clean(text(offset+k))).length;
+  @@core@@const rows = focused ? phrases.slice(offset,offset+5) : items.slice(offset,offset+5);
+  const completed = rows.filter((_,k)=>clean(text(absolute(offset+k)))).length;@@/core@@@@legacy@@const rows = items.slice(offset,offset+5);
+  const completed = rows.filter((_,k)=>clean(text(offset+k))).length;@@/legacy@@
   $('progress').max = rows.length;
   $('progress').value = completed;
   $('count').textContent = 'Готово ' + completed + ' из ' + rows.length;
@@ -226,7 +272,8 @@ function update() {
 // also needs that form, even when the accessible label is in Latin script.
 function updateWriting() {
   const native = $('native').checked, english = document.documentElement.lang === 'en';
-  for (const el of $('sample').querySelectorAll('button')) {
+  @@core@@if (!$('reading').hidden) showHint(true);
+  @@/core@@for (const el of $('sample').querySelectorAll('button')) {
     const form = el.dataset.form;
     const reading = english ? window.laiuRoman(form) : form;
     el.firstElementChild.textContent = native ? form : reading;
@@ -248,17 +295,18 @@ window.addEventListener('laiu-language',()=>{
 @@/core@@
 window.addEventListener('laiu-language', updateWriting);
 function display(i) {
-  if (i<0 || i>=items.length) return;
-  if (i>=limit) groups(items.length);
+  if (@@core@@!Number.isInteger(i) || @@/core@@i<0 || i>=items.length) return;
+  @@core@@if (focused ? !ranks.has(i) : i>=limit) groups(items.length);@@/core@@@@legacy@@if (i>=limit) groups(items.length);@@/legacy@@
   at = i;
   $('group').value = String(group());
   $('step').textContent = 'Сообщение ' + (at+1);
   $('answer').value = text(i);
-  $('next').disabled = at+1 === items.length;
-  $('prev').disabled = at === 0;
+  $('next').disabled = @@core@@focused ? cursor()+1 === limit : @@/core@@at+1 === items.length;
+  $('prev').disabled = @@core@@cursor()@@/core@@@@legacy@@at@@/legacy@@ === 0;
   $('sample').replaceChildren();
   $('gloss').textContent = 'Нажми на слово, чтобы увидеть его значение.';
-  @@core@@$('scopeHint').hidden=true;@@/core@@
+  @@core@@$('scopeHint').hidden=true;
+  showHint(false);@@/core@@
   for (const token of items[at][1].split(/([иуаоэлртксбпнвм]+)/u)) {
     if (!Object.hasOwn(words,token)) { $('sample').append(token); continue; }
     const el = document.createElement('button');
@@ -288,9 +336,11 @@ function navigate(i) {
   // On narrow screens the next message can start above the visible area.
   if (pilot) $('step').scrollIntoView({block:'nearest'});
 }
-$('group').onchange = () => navigate(5*Number($('group').value));
+@@core@@$('group').onchange = () => navigate(absolute(5*Number($('group').value)));
+$('prev').onclick = () => navigate(absolute(cursor()-1));
+$('next').onclick = () => navigate(absolute(cursor()+1));@@/core@@@@legacy@@$('group').onchange = () => navigate(5*Number($('group').value));
 $('prev').onclick = () => navigate(at-1);
-$('next').onclick = () => navigate(at+1);
+$('next').onclick = () => navigate(at+1);@@/legacy@@
 $('answer').oninput = () => {
   if (clean($('answer').value)) live.set(at,$('answer').value);
   else live.delete(at);
@@ -348,15 +398,19 @@ $('file').onchange = async () => {
     }
     for (const [i,value] of proposed) if (!live.has(i)) live.set(i,value);
     @@core@@if ([...seen].some(i=>i>=pilot) && limit===pilot) groups(items.length);@@/core@@
-    const next = changed.find(i=>!live.has(i)) ?? items.findIndex((_,i)=>!live.has(i));
+    const next = changed.find(i=>!live.has(i)) ?? @@core@@(focused ? phrases.find(i=>!live.has(i)) ?? -1 : @@/core@@items.findIndex((_,i)=>!live.has(i))@@core@@)@@/core@@;
     display(next===-1 ? at : next);
     $('notice').textContent = 'Прочитано ответов из файла — '+proposed.size+'.' +
-      (changed.length ? ' Прежние ответы оставлены в файле. Изменились задания '+
+      (@@core@@changed.length>5 ? ' Изменено заданий — '+changed.length+'. Прежние ответы оставлены в файле.' :
+        @@/core@@changed.length ? ' Прежние ответы оставлены в файле. Изменились задания '+
         changed.map(i=>i+1).join(', ')+'.' : '');
   } catch(e) {
     if (request === id) $('notice').replaceChildren('Файл не применён. ',e.message);
   }
 };
-display(0);
+@@core@@if (location.hash==='#phrases') {
+  groups(phrases.length);
+  display(phrases[0]);
+} else @@/core@@display(0);
 </script>
 </html>

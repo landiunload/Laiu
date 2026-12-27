@@ -259,16 +259,20 @@ def main():
     parser.add_argument("source", nargs="?", type=Path)
     parser.add_argument("--latest", action="store_true",
                         help="вся тысяча с последними редакциями, также с --blind all и --collect")
+    parser.add_argument("--reader", action="store_true",
+                        help="проверить файл из учебного Пересказа вместе с --partial")
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--blind", choices=("all", "pending", "pilot"))
     modes.add_argument("--collect", type=Path, help="сверить пересказы новых строк до ручной оценки")
-    modes.add_argument("--partial", type=Path, help="сверить непустую часть выдачи --latest без изменения оценок")
+    modes.add_argument("--partial", type=Path, help="сверить ответы --latest или --reader без изменения оценок")
     args = parser.parse_args()
-    if args.partial and not args.latest:
-        parser.error("--partial требует --latest")
+    if args.reader and (args.latest or not args.partial):
+        parser.error("--reader требует --partial и несовместим с --latest")
+    if args.partial and not (args.latest or args.reader):
+        parser.error("--partial требует --latest или --reader")
     aligned = load_rows(args.source, json.loads(LOCK.read_text(encoding="utf-8"))) if args.source else None
     deck = build(aligned=aligned)
-    if args.latest:
+    if args.latest or args.reader:
         if args.blind and args.blind != "all":
             parser.error("--latest работает с полной выдачей --blind all")
         rows = latest_reviews(deck)
@@ -278,7 +282,10 @@ def main():
         changed = revisions(deck)
         repeat = list(reviews(changed, RETEST, require_all=True))
     if args.blind or args.collect or args.partial:
-        if args.latest:
+        if args.reader:
+            from precision import prepare
+            batch, _ = prepare(reviews=rows)
+        elif args.latest:
             batch = list(deck.values())
         elif args.blind in ("all", "pilot"):
             batch = [changed.get(c.sid, c) for c in deck.values()

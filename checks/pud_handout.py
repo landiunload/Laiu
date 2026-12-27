@@ -8,6 +8,7 @@ import re
 import interface
 import lettering
 from offline import save_html
+import precision
 import pud_laiu as pud
 import standard
 
@@ -54,10 +55,12 @@ def earlier(cards):
 
 
 def reader_data(cards):
-    """Keep the original TSV identifiers. Show the pilot first, blind within each set."""
-    reference = current()
+    """Keep unchanged TSV identifiers. Show the pilot first, blind within each set."""
+    reviews = pud.latest_reviews(pud.build())
+    reference = [c for c, *_ in reviews]
     if len(cards) != len(reference) or set(cards) != set(reference):
         raise ValueError("Для самостоятельного чтения нужны все текущие сообщения")
+    cards, hints = precision.prepare(reviews=reviews)
     result = data(cards)
     pilot = {c.digest[:16] for c in cards if c.position in pud.PILOT_POSITIONS}
     if len(pilot) != 20 or len(cards) != 1000:
@@ -67,6 +70,15 @@ def reader_data(cards):
     result["items"].sort(key=lambda row: row[0] not in pilot)
     result["pilot"] = len(pilot)
     result["scope"] = standard.reading_scope(result["words"])
+    result["hints"] = dict(sorted(hints.items()))
+    # Older answer files predate the last two edits at positions 84 and 260.
+    # Resolve both previous editions directly to the new code, never via a
+    # second import. Both old answers are skipped even if the spelling matches.
+    changed = sorted([old.digest[:16], old.form, new.digest[:16]]
+                     for old, new in zip(reference, cards, strict=True) if old != new)
+    transitions = {code: target for code, _, target in changed}
+    result["previous"] = changed + [[code, form, transitions.get(target, target)]
+                                    for code, form, target in earlier(reference)]
     return result
 
 
@@ -75,7 +87,10 @@ def render(cards, *, hints=None, kit=False, core=False):
     if core and hints is not None:
         raise ValueError("Подсказки для чтения привязаны к кодам сообщений")
     payload = reader_data(cards) if core else data(cards, hints=hints)
-    old = [] if hints is not None else earlier(cards)
+    if core:
+        old = payload.pop("previous")
+    else:
+        old = [] if hints is not None else earlier(cards)
     template = Path(__file__).with_suffix(".html").read_text(encoding="utf-8-sig")
     template = re.sub(r"@@(core|legacy)@@(.*?)@@/\1@@",
                       lambda match: match[2] if (match[1] == "core") == core else "", template, flags=re.S)
@@ -96,6 +111,11 @@ def render(cards, *, hints=None, kit=False, core=False):
         english = {key: value for key, value in interface.english("pud_handout").items()
                    if not key.startswith(("Laiu · Письменная проба", "Вишно · Laiu. Экспериментальные",
                                           "Короткие реплики", "Прочитай сообщение и перескажи его по-русски. Если"))}
+        english["413 с пояснениями"] = "413 with phrase notes"
+        english["Значение фрагмента"] = "Phrase meaning"
+        english["Скрыть подсказку"] = "Hide hint"
+        english["Прочитано ответов из файла — {0}. Изменено заданий — {1}. Прежние ответы оставлены в файле."] = (
+            "Answers read from file — {0}. Changed tasks — {1}. Old responses remain in the file.")
     return interface.screen(page, "pud_handout", kit=kit, core=core, english_override=english,
                             vocabulary=interface.hints(payload["words"]))
 

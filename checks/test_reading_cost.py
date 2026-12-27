@@ -35,3 +35,24 @@ class ReadingCost(unittest.TestCase):
         for language, shared, separate in (("ru", 132037, 250381), ("en", 127273, 233448)):
             self.assertEqual(report["all"][language]["body_plus_shared_sheet"], shared)
             self.assertEqual(report["all"][language]["body_plus_each_sheet"], separate)
+
+    def test_each_local_reading_has_a_real_cost(self):
+        report = cost.assess(reader=True)
+        for group, count in (("pilot", 3), ("all", 413), ("risk", 413)):
+            row = report[group]
+            self.assertEqual(row["phrase_hints"], count)
+            def fmt(n):
+                return f"{n:,}".replace(",", " ")
+            shown = [fmt(row["messages"]), fmt(row["body"])]
+            for field in ("phrase_cost", "shared_with_phrases", "each_with_phrases"):
+                shown.append(" / ".join(fmt(row[lang][field]) for lang in ("ru", "en")))
+            note = cost.pud.CORPUS / "Бенчмарк PUD.md"
+            self.assertIn("| " + " | ".join(shown) + " |", note.read_text(encoding="utf-8").splitlines())
+            for lang in ("ru", "en"):
+                charges = row[lang]
+                self.assertGreater(charges["phrase_cost"], count)
+                for mode in ("each", "shared"):
+                    self.assertEqual(charges[mode + "_with_phrases"],
+                                     charges["body_plus_" + mode + "_sheet"] + charges["phrase_cost"])
+                if group == "risk":
+                    self.assertEqual(charges["phrase_cost"], report["all"][lang]["phrase_cost"])

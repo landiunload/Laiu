@@ -97,18 +97,22 @@ window.inputComposition = (() => {
   const moments = {лоло:'ло', лэлэ:'лэ', лулу:'лу'};
   const time = set('ло лэ лу'), question = set('эм лам лим'), motion = set('ки ру роки');
   const modals = set('ми мэру лип тал тил');
-  const thoughts = set('та мит ра тим ро нэм мэу ми мэло рис тэпо мэти');
+  const thoughts = set('та мит ра тим ро нэм мэу ми мэло рис тэпо мэти мэрис');
   const simple = set('но ки ру роки вэри нэпо киран вукон викис нобэр норэс нэлис бакэр');
-  const needsObject = set('сум му кэ бис вэл тун пум рувэ лэром пунар рупан вэма мэла мэба мопэр кунус попут нэрэ кусил');
-  const transfer = set('кэ му мит мэба бэрэ бипун бэкис бэран мэкэс тэлон тавэр лэку минок мукос мэтэл');
+  const needsObject = set('сум му кэ бис вэл тун пум рувэ лэром пунар рупан вэма мэла мэба мопэр кунус попут нэрэ кусил мэпу рибапо мэрис');
+  const transfer = set('кэ му мит мэба бэрэ бипун бэкис бэран мэкэс тэлон тавэр лэку минок мукос мэтэл рибапо');
   const comparison = set('ув ов нал');
   const quantity = set('ам иам нэ мэви');
+  const scopeRoles = {'Глагол':'Сказуемое','Время':'Время сказуемого','Результат':'Указание на результат',
+    'Повтор':'Снова','Перед объектом':'Метка дополнения','О ком речь':'Действующее лицо'};
   const locative = set('боу ниу ину эну тоу воу');
   const spatial = set('ин ба бо ни лав нэн бэпул');
   const limit = 192;
 
   function prepare(stock) {
     const nominal = window.inputNominal.prepare(stock);
+    let scope;
+    try { scope=window.inputScope?.prepare(stock); } catch { /* Other clauses stay available. */ }
     const group = w => stock[w]?.group;
     const person = w => stock[w]?.theme === 'Местоимения' &&
       ['Местоимения','Ясные формы'].includes(group(w));
@@ -231,6 +235,7 @@ window.inputComposition = (() => {
           let order,role;
           if (w==='эн' && (motion.has(action.verb) || transfer.has(action.verb) || ['варэ','пи','би','бис'].includes(action.verb)))
             [order,role]=[1,'Источник'];
+          else if (w==='куа' && action.verb==='мэпу') [order,role]=[2,'Направление'];
           else if (w==='куа' && (motion.has(action.verb) || transfer.has(action.verb)))
             [order,role]=[2,motion.has(action.verb)?'Направление':'Получатель'];
           else if (w==='лэм' && ['мит','бипун','тэнус','мэба','бэран'].includes(action.verb))
@@ -257,6 +262,7 @@ window.inputComposition = (() => {
           if (group(w)==='Предлоги') {
             const target=argument('Ориентир');
             if (role==='Получатель') action.recipient=target;
+            if (action.verb==='мэпу' && w==='куа') require(!person(target));
             if (w==='эн' && ['пи','би','бис'].includes(action.verb)) require(!person(target));
             if (w==='лэсик') {
               require(eat('на','Соединение'));
@@ -329,6 +335,7 @@ window.inputComposition = (() => {
         }
       }
       function predicate(ctx, dependent=false) {
+        if ((dependent || ctx.omitted) && quantified(ctx,dependent)) return ctx;
         const directive=eat('мо','Побуждение');
         if (ctx.command) require(directive);
         if (directive && !ctx.command) require(['а','аа','ааа','ии','ила'].includes(cls(ctx.who)));
@@ -377,7 +384,9 @@ window.inputComposition = (() => {
                    numeric(peek())) action.object=argument('Именная группа');
           else require(spatial.has(peek()) || ctx.open==='эмбо');
         } else if (peek()==='тэ' && (thoughts.has(v) || modals.has(v))) {
-          const implicit = predicateStart(peek(1)) && peek(1)!=='ли' || peek(1)==='ли' && verb(peek(2));
+          // Initial нэ can quantify the explicit subject, even though it also names zero.
+          const implicit = predicateStart(peek(1)) && peek(1)!=='ли' && !quantity.has(peek(1)) ||
+            peek(1)==='ли' && verb(peek(2));
           require(!implicit || modals.has(v) || v==='мэу');
           if (!['ми','мэу'].includes(v) && modals.has(v)) require(implicit);
           frame(ctx,implicit);
@@ -399,7 +408,7 @@ window.inputComposition = (() => {
         adjuncts(action,ctx);
         if (ctx.open==='эмкуа' || ctx.open==='эмэн') {
           const marker=ctx.open==='эмкуа' ? 'куа' : 'эн';
-          require(motion.has(v)||transfer.has(v));
+          require(motion.has(v)||transfer.has(v)||v==='мэпу' && marker==='куа');
           require(!words.slice(beforeLinks,pos).includes(marker) && !(marker==='куа' && action.recipient));
         }
         if (peek()===',' && peek(1)==='пору') {
@@ -422,6 +431,47 @@ window.inputComposition = (() => {
           notes.add('Порядок событий определяется каждым глаголом отдельно.');
         }
         return ctx;
+      }
+      function quantified(ctx,dependent=false) {
+        if (!scope || !(ctx.inFrame || dependent) || ctx.open || ctx.command) return false;
+        const shared=dependent || ctx.omitted;
+        if (shared ? !person(ctx.who) : ctx.locked) return false;
+        // Give the scope reader one complete clause. The containing frame owns
+        // question markers, conjunctions and closing words, never a reply.
+        let end=pos, hasQuantity=false;
+        while (end<words.length) {
+          const w=words[end];
+          if (!tokens[end].word || w==='эт' || w==='тэ' || question.has(w) || at(conjunction,w)) break;
+          if (quantity.has(w)) hasQuantity=true;
+          ++end;
+        }
+        if (!hasQuantity) return false;
+        // A modal or a conjunction can supply a known subject. Use it only
+        // for validation, keeping every displayed span in the original text.
+        const source=tokens.slice(pos,end);
+        if (shared) source.unshift({word:ctx.who,raw:ctx.who,source:'Атлас'});
+        const row=scope(source);
+        if (row?.kind!=='statement') return false;
+        const offset=shared ? pos-1 : pos;
+        const passive=row.parts.some(([role])=>role==='Пассив');
+        const action={passive};
+        for (const [role,i,j] of row.parts) {
+          if (shared && !i) continue;
+          const w=words[offset+i];
+          if (role==='Время') action.time=w;
+          if (role==='Глагол') action.verb=w;
+          const name=dependent && role==='Глагол' ? 'Зависимое действие' :
+            role==='Кто действует' ? (passive?'Исполнитель':'Действующее лицо') :
+            role==='Кого или что' ? (passive?'Объект действия':'Прямое дополнение') :
+            scopeRoles[role] || role;
+          label(name,offset+i,offset+j);
+        }
+        if (at(moments,ctx.frontTime) && action.time) require(moments[ctx.frontTime]===action.time);
+        for (const note of row.notes) notes.add(note);
+        ctx.action=action;
+        if (!shared) ctx.who=person(peek()) ? peek() : null;
+        pos=end;
+        return true;
       }
       function clause(opts={}) {
         const ctx={focus:0,...opts};
@@ -447,6 +497,7 @@ window.inputComposition = (() => {
             return {...shared,possible:true};
           }
         }
+        if (quantified(ctx)) return ctx;
         const subjectStart=parts.length;
         if (!ctx.who) {
           if (ctx.inherit && predicateStart(peek())) {

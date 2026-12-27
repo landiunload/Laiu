@@ -19,7 +19,8 @@ SOURCE = ROOT / "Письмо"
 READERS = ("short_seams", "input_check", "input_short", "input_syntax", "input_dialogue",
            "input_numbers", "input_relations", "input_roles", "input_links", "input_turns", "input_page")
 
-MODULES = ("input_nominal", "input_scope", "input_meaning", "input_composition", "input_brief", "input_condition", "input_complete")
+MODULES = ("input_nominal", "input_scope", "input_meaning", "input_composition", "input_brief", "input_condition", "input_complete",
+           "input_spoken", "input_echo", "input_talk")
 
 LABELS = {
     "Здесь доступны словарные значения. Для всей фразы пока нет проверенной схемы.":
@@ -92,6 +93,25 @@ def _page():
     imports = ''.join(f'<script defer src="{f}.js"></script>\n' for f in MODULES)
     if page.count(anchor) != 1:
         raise ValueError("Check input script order")
+    page = page.replace('</style>', interface.read('checks/talk.css') + '\n</style>', 1)
+    page = page.replace('<h1>Проверка фразы</h1>', '<h1 id="conversation">Проверка фразы</h1>')
+    page = page.replace('<small>Разбор простых фраз</small>',
+                        '<small id="readingKind">Разбор простых фраз</small>')
+    marker = '<textarea id="phrase"'
+    if page.count(marker) != 1:
+        raise ValueError('Missing input editor')
+    page = page.replace(marker, """<div id="talkControls" hidden>
+<div class="row"><label for="talkMode">Как читать</label>
+<select id="talkMode" autocomplete="off">
+<option value="plain">Фраза</option>
+<option value="story">Рассказ</option>
+<option value="two">Вдвоём</option>
+</select>
+<button type="button" id="talkSample" hidden>Пример разговора</button></div>
+<small id="talkHelp"></small>
+<label id="samePlaceOption" hidden><input type="checkbox" id="samePlace" autocomplete="off">У нас общее «здесь»</label>
+</div>
+""" + marker)
     return page.replace(anchor, imports + anchor)
 
 

@@ -1,0 +1,217 @@
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+import {resolve} from 'node:path';
+import {pathToFileURL} from 'node:url';
+import {execFileSync} from 'node:child_process';
+const {chromium}=createRequire(import.meta.url)(process.env.PLAYWRIGHT_CORE || 'playwright-core');
+const root=resolve(process.argv[2]||'docs');
+const browser=await chromium.launch({channel:'chrome',headless:true});
+const errors=[];
+const checks=[
+  ['а ки лу эм? аа ки лу эм?','роки.',null],
+  ['а ки лу эм?','тиа ки.','и тиа ки лу.'],
+  ['а ки лу эм?','ли нэо ру куа там.','и ли нэо ру лу куа там.'],
+  ['эмбо аа ри? эмбо а ри?','тив.',null],
+  ['эмкуа а ки лу? эмкуа авэ ки ло?','тив.',null],
+  ['эмкуа а ки лу? эмкуа а му ил?','куа о.',null],
+  ['а мил и эм?','','ла, вимун.',null],
+  ['а мил и эм? а мэло лу и эм?','ла, малу.',null],
+  ['а ли мил и эм?','ли, вимун.','и мил а, вимун.'],
+  ['эмэн а кэ ил?','эн о.','и кэ ил эн о.'],
+  ['эмки ти а пи?','3 ти.','и пи коти ти.'],
+  ['эмкивэ а ки ло ин тив?','китивэ.','и китивэ ки ло ин тив.'],
+  ['и ки лу эм?','ру.','а ру лу.'],
+  ['а мил сии эм?','ли.','и ли мил сии.'],
+  ['эмбо а ри?','тив, нулун.','и ри ин тив, нулун.'],
+  ['эмки ир пи ти?','кити ир.','кити ир пи ти.'],
+  ['а ки лу эм?','ки ло.','и ки ло.'],
+  ['о ки лу эм?','ли роки.','о ли роки лу.'],
+  ['а ки лу куа тив эм?','ки лу ин тив.','и ки лу ин тив.'],
+  ['а ки лу эм?','','ки.',null],
+  ['эмбо а ри?','ли, малу.',null],
+  ['эмкивэ а ки ло ин тив?','кити.',null],
+  ['эмкуа а ки лу?','тив.','и ки лу куа тив.'],
+  ['эмбо а ри?','тив.','и ри ин тив.'],
+  ['эмэн ки?','тив.','и ки эн тив.'],
+  ['эмкуа му лу ил?','а.','и му лу ил куа а.'],
+  ['эмэн кэ ло ка ил?','у.','и кэ ло ка ил эн у.'],
+  ['эмас а пи?','ну.','и пи ну.'],
+  ['эмки ари а пи?','кити.','и пи кити ари.'],
+  ['эмир ми ву?','ила.','ила ми ву.'],
+  ['эмас а ми нум?','ил.','и ми нум ил.'],
+  ['эмлу а роки лу?','лулу.','и роки лу лулу.'],
+  ['а ли ки лу куа тив лим?','ли.','и ки лу куа тив.'],
+  ['а лип ли ки эм?','ли.','и ли лип ли ки.'],
+  ['ро мон сули эм?','ла.','и ро мон сула.'],
+  ['а мил и эм?','ла.','и мил а.'],
+  ['а ки эм?','ли, малу.','и ли ки, малу.'],
+  ['эмбо а ри? эмкуа а ки лу?','куа тив.','и ки лу куа тив.'],
+  ['эмбо а ри? эмкуа а ки лу?','тив.',null],
+  ['эмкуа а ки лу? эмкуа а ки ло?','куа тив.',null],
+  ['эмкуа а ки лу?','эн тив.',null],
+  ['а ми ил эм? а ми ву эм?','ла.',null],
+  ['эмбо а ри?','ла.',null],
+  ['ии мил ну эм?','ла.',null],
+  ['а му лу ил бу куа и эм?','ли.',null],
+  ['эмлу а ки лу?','лоло.',null],
+  ['эмкуа а ки лу?','','тив.',null],
+  ['эмкуа а ки лу?','малу.','тив.',null],
+  ['эмкуа а ки лу?','аноио.','тив.',null],
+];
+const scenes=JSON.parse(execFileSync(process.env.PYTHON || 'python',['-X','utf8','-c',
+  "import json,sys;sys.path.insert(0,'checks');import core_dialogues,study;print(json.dumps([[[row[0] for row in s] for s in deck] for deck in [core_dialogues.build()[0],study.build(core=True)[1]['scenes']]]))"],{windowsHide:true}));
+try {
+  for(const lang of ['ru','en']){
+    const page=await browser.newPage({offline:true,viewport:{width:lang==='en'?350:1110,height:800}});
+    page.on('pageerror',err=>errors.push(err.message));
+    await page.goto(pathToFileURL(resolve(root,'Письмо/Проверка.html')).href+'?lang='+lang+'&conversation=1');
+    assert.equal(await page.locator('#talkMode').count(),1,'missing conversation controls');
+    assert.equal(await page.locator('#talkMode').inputValue(),'two');
+    assert.equal(await page.locator('#syntax .turn').count(),4,'opening conversation should have four turns');
+    const result=await page.evaluate(async ({checks,scenes,lang})=>{
+      const display=s=>lang==='en'?window.laiuRoman(s):s;
+      const el=document.querySelector('#phrase'), title=document.querySelector('#syntaxTitle'), box=document.querySelector('#syntax');
+      async function enter(text){
+        el.value=display(text);el.dispatchEvent(new Event('input'));
+        await Promise.resolve();
+        const turns=[...box.querySelectorAll('.turn')];
+        if(lang==='en' && /[а-яё]/iu.test(box.innerText)) throw Error('English '+box.innerText.slice(0,320));
+        return turns;
+      }
+      const wrong=[];
+      for(const row of checks){
+        const answer=row.at(-1), input=row.slice(0,-1).join('\n');
+        const turns=await enter(input);
+        const actual=turns.at(-1)?.querySelector('[data-expanded]')?.innerText || null;
+        if(!turns.length || (!answer && turns.at(-1)?.dataset.reading==='ok' ) || actual!==(answer && display(answer))) wrong.push([input,answer,actual]);
+      }
+      for(const pair of [['а мо но.','ла.'],['эмкуа а ки лу?','и ки ло куа тив.']]){
+        const reply=(await enter(pair.join('\n'))).at(-1);
+        if(reply.dataset.reading!=='ok' || reply.querySelector('[data-expanded]')) wrong.push(pair);
+      }
+      for(const [question,full,reduced] of [['эмас а ми нум?','и ми нум нэпу.','нэпу.'],
+        ['а ки лу эм?','и роки лу.','роки.'],
+        ['а ки лу эм?','и ли нэо ру лу куа там.','ли нэо ру куа там.'],
+        ['эмэн а му лу ил куа о?','и му лу ил эн у куа о.','у.'],
+        ['эмкуа а му лу ил эн о?','и му лу ил эн о куа у.','у.'],
+        ['эмки ир пи ти?','кити ир пи ти.','кити.'],
+        ['эмки ти а пи?','и пи коти ти.','коти.'],
+        ['эмкивэ а ки ло ин тив?','и китивэ ки ло ин тив.','китивэ.'],
+        ['эмас а нум?','и нум мупу.','мупу.'],
+        ['эмас а пи?','и пи мулом пува.','мулом пува.'],
+        ['эмас а пи?','и пи кити пува.','кити пува.'],
+        ['эмбо пулэ ри?','пулэ ри ба сэпату.','ба сэпату.'],
+        ['эмбо вэс ри?','вэс ри ин сув.','сув.'],
+        ['эмбо а ри?','и ри ин тив, нулун.','тив, нулун.'],
+        ['эмбо а ри?','нулун, и ри ин тив.','нулун, тив.']]) {
+        const original=question+'\n'+full;
+        const t=await enter(original);
+        const choice=t.at(-1)?.querySelector('[data-saved]')?.innerText;
+        if(choice!==display(reduced)) {wrong.push([question,full,reduced,choice]);continue;}
+        box.querySelector('.use-short').click();
+        await Promise.resolve();
+        const restored=box.querySelector('.turn:last-child [data-expanded]')?.innerText;
+        if(restored!==display(full)) wrong.push([original,restored]);
+        document.getElementById('restore').click();
+        if(el.value!==display(original)) wrong.push(['undo',original]);
+      }
+      const expected=(yes,msg)=>{if(!yes) throw Error(lang+' '+msg);};
+      const mode=document.getElementById('talkMode');
+      mode.value='story';mode.dispatchEvent(new Event('change'));
+      for(const [text,ru,en,w] of [
+        ['и пи ли ам ти.','Отрицание количества','Quantity negation','ли'],
+        ['и ли пи нэ ти.','Отрицание действия','Action negation','ли'],
+        ['тумло и ки.','День','Day','тумло'],
+        ['лулу и ли роки.','Время события','Event time','лулу'],
+        ['и пи сии.','Себя','Self','сии'],
+        ['ии пи наа.','Друг друга','Each other','наа'],
+        ['и му нэпу куа а. и му ил куа а.','Получатель','Recipient','куа'],
+        ['и та тэ а ки эм эт эм?','Внутренний вопрос','Embedded question','эм'],
+        ['и та тэ а пи ли ам ти эт.','Отрицание количества','Quantity negation','ли'],
+      ]){
+        const t=await enter(text);
+        const roles=[...box.querySelectorAll('.roles button')].filter(b=>
+          b.firstChild.innerText===(lang==='en'?en:ru) && b.lastChild.innerText===display(w));
+        expected(t[0]?.dataset.reading==='ok' && roles.length===(w==='куа'?2:1),text+' '+box.innerText);
+        roles[0].click();
+        expected(el.value.slice(el.selectionStart,el.selectionEnd)===display(w),'selection '+text);
+      }
+      for(const left of ['и ки ло куа тив.', 'и ки ло тив.']){
+        const [t]=await enter(left+' ли роки лу. и лик.');
+        expected(t.dataset.reading==='ok' && [...t.querySelectorAll('[data-expanded]')].some(b=>b.innerText===display('и ли роки лу.')),'story');
+      }
+      const [quote]=await enter('и нум нэпу. и тули тэ «и ли ки лу?» эт. и нум мупу.');
+      expected(quote.dataset.reading==='outside' && quote.querySelectorAll('.line').length===3 &&
+        quote.querySelectorAll('.roles').length===2,'quote boundaries');
+      expected((await enter('и ки.\n'.repeat(64))).length===64,'64');
+      expected(!(await enter('и ки.\n'.repeat(65))).length && title.dataset.state==='outside','65');
+      expected((await enter('а ки эм?\nла.')).at(-1).dataset.reading==='context','story switches');
+      mode.value='two';mode.dispatchEvent(new Event('change'));
+      const original='— Эмас а нум?\n— И нум нэпу.';
+      await enter(original);
+      box.querySelector('.use-short').click();
+      expected(el.value===display('— Эмас а нум?\n— Нэпу.'),'caps or dash '+el.value);
+      document.getElementById('restore').click();
+      expected(el.value===display(original),'undo case');
+      for(const form of ['коти','3']){
+        const [q,a]=await enter('эмки ти а пи?\n'+form+' ти.');
+        expected(q && a && box.querySelector('.scene-total b').innerText==='8','counting numbers');
+      }
+      const place=document.getElementById('samePlace');
+      if((await enter('а ри лу тоу эм?\nла.')).at(-1).dataset.reading!=='context') wrong.push('place');
+      place.click();
+      const totals=[];
+      for(const deck of scenes){
+        let restored=0, spoken=0, saved=0, choices=0, context=0, outside=0;
+        for(const [i,pair] of deck.entries()){
+          const t=await enter(pair.join('\n'));
+          if (t.length!==2) throw Error('pair '+pair);
+          for(const [j,turn] of t.entries()){
+            const state=turn.dataset.reading;
+            if(state==='outside') {outside++;wrong.push([i+1,pair[j],state]);}
+            if(state==='context') context++;
+            if(turn.querySelector('[data-expanded]')) restored++;
+            spoken+=(pair[j].match(/[аиоуэ]/gu)||[]).length;
+            const candidate=turn.querySelector('[data-saved]');
+            if(candidate) { saved+=Number(candidate.dataset.saved); choices++; }
+          }
+          if(box.querySelector('.use-short')){
+            box.querySelector('.use-short').click();
+            await Promise.resolve();
+            if([...box.querySelectorAll('.turn')].some(t=>t.dataset.reading!=='ok')) wrong.push(pair);
+            document.getElementById('restore').click();
+            if(el.value!==display(pair.join('\n'))) wrong.push(['undo',i+1]);
+          }
+        }
+        totals.push({restored,spoken,saved,choices,context,outside});
+      }
+      return {totals,wrong};
+    },{checks,scenes,lang});
+    console.log(lang,result.totals,result.wrong.slice(0,12));
+    assert.deepEqual(result.wrong,[]);
+    assert.deepEqual(result.totals,[
+      {restored:94,spoken:912,saved:26,choices:12,context:0,outside:0},
+      {restored:102,spoken:1110,saved:31,choices:14,context:0,outside:0}
+    ]);
+    await page.goto(pathToFileURL(resolve(root,'index.html')).href+'?lang='+lang);
+    await page.locator('a[href$="#conversation"]').click();
+    assert.equal(await page.locator('#talkMode').inputValue(),'two');
+    assert.equal(await page.locator('#syntax .turn').count(),4);
+    assert.ok(await page.locator('#syntax .use-short').isVisible());
+    await page.goto(pathToFileURL(resolve(root,'Краткость.html')).href+'?lang='+lang+'#conversation');
+    const samples=await page.locator('.exchange').evaluateAll(cards=>cards.map(c=>[
+      c.querySelector('a').href,...[...c.querySelectorAll('[data-utterance]')].map(e=>e.textContent)]));
+    assert.equal(samples.length,4);
+    for(const [url,ask,full,short] of samples) {
+      await page.goto('about:blank');
+      await page.goto(url);
+      assert.equal(await page.locator('#phrase').inputValue(),ask+'\n'+full);
+      await page.locator('.use-short').click();
+      assert.equal(await page.locator('#phrase').inputValue(),ask+'\n'+short);
+      await page.locator('#restore').click();
+      assert.equal(await page.locator('#phrase').inputValue(),ask+'\n'+full);
+    }
+    assert.deepEqual(errors,[]);
+    await page.close();
+  }
+} finally { await browser.close(); }

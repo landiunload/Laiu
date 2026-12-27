@@ -46,6 +46,7 @@ jobs:
           node checks/concise.mjs docs
           node checks/lexicon_browser.mjs docs
           node checks/composition.mjs docs
+          node checks/talk.mjs docs
           node checks/atlas_browser.mjs
   verify:
     name: Lean, notes and fonts

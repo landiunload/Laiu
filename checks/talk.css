@@ -1,0 +1,21 @@
+#talkControls{margin-top:14px}
+#talkHelp{display:block;margin-top:6px;line-height:1.45}
+#talkSample{color:var(--teal);font-size:.87rem}
+.scene-total{display:flex;align-items:center;gap:4px 12px;flex-wrap:wrap;margin:10px 0}
+.scene-total small:last-child{flex-basis:100%}
+.scene-total b{color:#075449;font-size:1.15rem;font-variant-numeric:tabular-nums}
+.turn{display:grid;grid-template-columns:28px 1fr;gap:8px;margin-top:10px;padding-top:12px;border-top:1px solid var(--line)}
+.speaker{display:grid;place-items:center;background:#d6ebe3;color:#0b554a;font-size:.95rem;min-width:28px;height:28px;border-radius:50%}
+.turn:nth-of-type(odd) .speaker{background:#fae3d4;color:#783b1d}
+.turn[data-reading=outside] .speaker,.turn[data-reading=context] .speaker{box-shadow:0 0 0 2px #c78446}
+.line{grid-column:2;min-width:0}
+.line+.line{margin-top:4px}
+#syntax .turn button{font-size:.97rem}
+#syntax .turn .roles{margin:4px 0 8px;gap:5px}
+#syntax .turn p{font-size:.88rem}
+.offer{display:flex;gap:2px 8px;flex-wrap:wrap;align-items:baseline;color:#145045;background:#f3f5e5;padding:6px 10px;border-radius:12px}
+.offer small:first-child{width:100%}
+.offer b{font-size:1.07rem;font-weight:600}
+.restored{display:block;color:#115e52;font-weight:600}
+.scene{font-weight:600}
+@media(max-width:500px){#talkControls .row{gap:6px}#talkControls label{font-size:.89rem}#talkMode,#talkSample{font-size:.85rem;padding:4px 7px}.turn{grid-template-columns:24px minmax(0,1fr)}}

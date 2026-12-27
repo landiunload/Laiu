@@ -1,4 +1,5 @@
 import Laiu.OpenQuestions
+import Laiu.PolarityAnswers
 import Laiu.Pronouns
 import Laiu.Repetitions
 import Laiu.Restriction
@@ -74,8 +75,41 @@ private def restoreSubject (active : Option Directives.Addressee) (words : List 
   let (focused, bare) := splitAskedFocus words
   putAskedFocus focused (OpenQuestions.restore active bare)
 
+/-- Fixed perspective: keep the other participant as named in the question.
+    For a change of speaker use readForReply before recover or compact. -/
 def readQuestion (words : List String) (active : Option Directives.Addressee := none) : Option Context :=
   readExplicitQuestion (restoreSubject active words)
+
+/-- In a two-person dialogue only the participant already named in the
+    question changes perspective. The new answer is in the respondent's
+    own words. Unresolved groups require an explicit reply. -/
+def readForReply (words : List String) (active : Option Directives.Addressee := none) :
+    Option Context := do
+  let question ← readQuestion words active
+  let other ← question.knownOther.mapM PolarityAnswers.replyPerson
+  return { question with knownOther := other }
+
+/-- The source or recipient carried over from the question denotes the
+    same participant after the speakers exchange roles. -/
+theorem readForReply_same_reference {words : List String} {active : Option Directives.Addressee}
+    {question reply : Context} (asked : readQuestion words active = some question)
+    (answered : readForReply words active = some reply) {α : Type} (before after : Person → α)
+    (same : ∀ p q, PolarityAnswers.replyPerson p = some q → after q = before p) :
+    reply.knownOther.map after = question.knownOther.map before := by
+  unfold readForReply at answered
+  rw [asked] at answered
+  cases h : question.knownOther with
+  | none =>
+    simp [h] at answered
+    subst reply
+    rfl
+  | some p =>
+    cases moved : PolarityAnswers.replyPerson p with
+    | none => simp [h, moved] at answered
+    | some q =>
+      simp [h, moved] at answered
+      subst reply
+      simp [same p q moved]
 
 def compactQuestion (active : Option Directives.Addressee) (words : List String) : List String :=
   let (focused, bare) := splitAskedFocus words
@@ -209,5 +243,11 @@ example : compactQuestion (some .one) ["эмкуа", "а", "бу", "му", "ил
 example : compactQuestion (some .one) ["эмкуа", "бу", "а", "му", "ил"] =
     ["эмкуа", "бу", "му", "ил"] := by decide
 example : readQuestion ["эмкуа", "бу", "а", "му", "ил", "бу"] = none := by decide
+
+example : recover (readForReply ["эмэн", "а", "му", "лу", "ил", "куа", "и", "бу"]) ["эн", "а"] =
+    some ["и", "му", "лу", "ил", "эн", "а", "куа", "а", "бу"] := by decide
+example : compact (readForReply ["эмкуа", "му", "лу", "ил", "эн", "а"] (some .one))
+    ["и", "му", "лу", "ил", "эн", "и", "куа", "у"] = ["у"] := by decide
+example : readForReply ["эмкуа", "а", "му", "ил", "эн", "имэ"] = none := by decide
 
 end Laiu.TransferAnswers

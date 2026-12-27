@@ -1,0 +1,700 @@
+// A line is one turn. A blank line ends a scene. Grammar is applied to
+// each utterance before a slot can be filled from the adjacent turn.
+window.inputTalk = (() => {
+  'use strict';
+  const labels = {
+    "У нас общее «здесь»":"We share the same “here”",
+    "Уточните, у вас общее «здесь» или разные места.":"Clarify whether “here” refers to the same place for both speakers.",
+    "Проверка речи":"Speech and dialogue",
+    "Ваш текст":"Your text",
+    "Пишите кириллицей или латиницей. Начинайте каждую реплику с новой строки. Нажмите на роль под текстом, чтобы выделить слово.":"Write in Cyrillic or Latin letters. Put each turn on a new line. Tap a role below the text to select the word.",
+    "Ведите рассказ от одного лица. Пишите кириллицей или латиницей, по одному отрывку в строке.":"Use a single narrator. Write one passage per line in Cyrillic or Latin letters.",
+    "Разбор":"Analysis",
+    "Фраза":"Phrase",
+    "Рассказ":"Story",
+    "Вдвоём":"Two speakers",
+    "Как читать":"Reading mode",
+    "Разговор":"Conversation",
+    "Пример разговора":"Try a conversation",
+    "Пример рассказа":"Try a story",
+    "Каждая строка — ответ другого собеседника на «ты». Пустая строка начинает новую сцену.":"Take turns, one line per speaker, addressing each other as singular “you”. A blank line starts a new scene.",
+    "Один рассказчик. Новая строка начинает отдельный отрывок.":"One narrator. Start a new line for a separate passage.",
+    "В режиме «Вдвоём» можно разобрать диалог по строкам.":"Choose Two speakers to read a conversation line by line.",
+    "Фразы разобраны":"Sentences parsed",
+    "Есть места для уточнения":"Some passages need clarification",
+    "Первая реплика":"First turn",
+    "Вторая реплика":"Second turn",
+    "Новая сцена":"New scene",
+    "Реплика":"Turn",
+    "Рассказчик":"Narrator",
+    "Обращение":"Address",
+    "Вопросительное слово":"Question word",
+    "Участник":"Participant",
+    "Действие":"Action",
+    "Уточнение":"Detail",
+    "Роль в ответе":"Role in reply",
+    "Ответ на вопрос":"Reply to a question",
+    "Согласие с просьбой":"Acceptance of a request",
+    "Отказ от просьбы":"Refusal of a request",
+    "Приветствие":"Greeting",
+    "Вежливая реплика":"Courtesy",
+    "Ответ собеседника":"Speaker’s reply",
+    "Утверждение":"Statement",
+    "Пожелание":"Wish",
+    "Побуждение":"Directive",
+    "Два действия":"Two actions",
+    "Связанные события":"Linked events",
+    "Только часть мысли":"Part of a thought",
+    "Пропущено обращение на «ты».":"Singular “you” is understood.",
+    "В ответе меняются роли «я» и «ты».":"The roles of “I” and “you” switch in the reply.",
+    "Предмет, действие и время взяты из вопроса.":"The question supplies the object, action and time.",
+    "Ответ отрицает высказывание целиком.":"The reply denies the entire statement.",
+    "Уточните, к какой реплике относится ответ.":"Specify which utterance the answer refers to.",
+    "Без предыдущего вопроса или высказывания смысл неполон.":"This needs an earlier question or statement.",
+    "Подходят разные вопросы. Повторите действие или предлог.":"More than one question fits. Repeat the action or the preposition.",
+    "Этот ответ не заполняет пропуск в вопросе.":"This reply does not supply the missing part of the question.",
+    "Назовите участников явно. Состав группы мог измениться.":"Name the participants explicitly. Group membership may have changed.",
+    "Этот отрывок пока не разбирается целиком.":"This passage could not be fully parsed.",
+    "Разберите цитату отдельно. Смена говорящего внутри неё не предполагается.":"Read the quotation separately. No speaker change is inferred inside it.",
+    "Не больше 64 предложений за раз. Разделите текст на части.":"Use at most 64 sentences at a time. Split the text into sections.",
+    "Развёртка":"Expanded form",
+    "Как сказать короче":"Shorter wording",
+    "Смысл ответа":"Meaning of the reply",
+    "Понятно только в этой беседе.":"This depends on the current conversation.",
+    "Гласные доли во всём тексте":"Vowel beats in the whole text",
+    "Включая оба голоса. Переспросы в расчёт не входят.":"Both speakers are counted. Requests for clarification are not included.",
+    "Сохранить в поле короткую запись":"Use the shorter version",
+    "Назвать действие полностью":"Show full wording",
+    "Кто или что":"Who or what",
+    "Пропущенное подлежащее":"Implied subject",
+    "Название предмета":"Object name",
+    "Ещё одно предложение":"Next sentence"
+  };
+  const yesNo = new Set(['эм','лам','лим']);
+  const motion = new Set(['ки','ру','роки']);
+  const greetings = new Set(['мали','малэ','малу']);
+  const tense = new Set(['ло','лэ','лу']);
+  const points = {лоло:'ло',лэлэ:'лэ',лулу:'лу'};
+  const times = new Set(['мэс','нуу','аруу','тумло','тумлу','тумлэ','лоло','лэлэ','лулу']);
+  const endMark = new Set(['.','?','!']);
+  const word = t=>t.word || t.raw;
+  const spell = ws=>ws.join(' ').replace(/ ([,.?!])/gu,'$1');
+  const beats = text=>(text.match(/[аиоуэ]/gu)||[]).length;
+  function prepare(stock,{check,syntax,readers,complete,compact,sharedPlace=()=>false}) {
+    const optional = fn=>{try { return fn(); } catch {return undefined;}};
+    const echo=optional(()=>window.inputEcho.prepare(stock));
+    const spoken=optional(()=>window.inputSpoken.prepare(stock));
+    const canonical=w=>stock[w]?.alias || w;
+    const person=w=>['Местоимения','Ясные формы'].includes(stock[w]?.group);
+    const noun=w=>!!window.inputNumbers.noun(stock,w);
+    const owner=w=>stock[w]?.op==='сул-';
+    const verb=w=>stock[w]?.group==='Глаголы';
+    const boundary=window.shortSeams.prepare(stock);
+    const unsupported=new Set(['ии','аа','инэ','ааа']);
+    const val=(obj,key)=>Object.hasOwn(obj,key) && obj[key];
+    // One exchange changes the deictic centre exactly once. Preserve
+    // third-person words, including clear forms, and inclusive "ила".
+    function flip(ws) {
+      const result=[];
+      for (const w of ws) {
+        const stem=owner(w)?stock[w].base:w;
+        const p=canonical(stem);
+        if (person(stem) && unsupported.has(p)) return;
+        result.push((owner(w)?'сул':'')+(p==='и'?'а':p==='а'?'и':stem));
+      }
+      return result;
+    }
+    function strip(ws) {
+      const end=endMark.has(ws.at(-1))?ws.at(-1):'';
+      const body=ws.slice(0,ws.length-Number(!!end));
+      const prefix=[];
+      if (body[1]===',' && (greetings.has(body[0]) || stock[body[0]]?.op==='-ун'))
+        prefix.push(...body.splice(0,2));
+      const suffix=body.length>=3 && body.at(-2)===',' &&
+        (stock[body.at(-1)]?.op==='-ун' || ['малэ','малу'].includes(body.at(-1))) ? body.splice(-2) : [];
+      return {end,body,prefix,suffix};
+    }
+    function legacyParts(r,tokens) {
+      const roles=new Map();
+      const links={source:'Источник',giver:'Источник',goal:'Направление',recipient:'Получатель',
+        place:'Место',location:'Место',reference:'Ориентир сравнения',companion:'С кем',
+        topic:'О чём',until:'До какого момента',beside:'Рядом с чем',behind:'За чем'};
+      const focus={actor:'Только · участник',action:'Только · действие',item:'Только · предмет',
+        giver:'Только · источник',recipient:'Только · получатель'};
+      function mark(t,name){if(t?.word && !roles.has(t)) roles.set(t,name);}
+      function clause(c,embedded=false) {
+        if(!c) return;
+        const object=!c.verb?'Что желают':c.verb.word==='ри'?'Кто или что это':
+          r.gap==='pair'?'Кого':'Прямое дополнение';
+        for(const [key,name] of Object.entries({who:c.relative?'Кто из названных':'Участник',
+          negative:'Отрицание действия',objectNegative:'Отрицание количества',
+          verb:'Сказуемое',time:'Время сказуемого',day:'День',moment:'Время события',object,
+          property:'Признак',quality:'Признак',directive:'Побуждение',ask:'Где',
+          question:embedded?'Внутренний вопрос':'Внешний вопрос',owner:'Владелец',
+          holder:'Владелец',phase:c.phase?.word==='тиа'?'Начало':'Прекращение',result:'Указание на результат',
+          again:'Снова',continuing:'Продолжение',mark:'Метка дополнения',pace:'Обстоятельство',
+          counted:'Название предмета',quantity:'Количество'})) mark(c[key],name);
+        if(c.link) mark(c.link,c.link.word==='сии'?'Себя':'Друг друга');
+        if(c.focus) mark(c.focus.token,focus[c.focus.target]);
+        for(const t of c.restrictor?.words || []) mark(t,'Из чего выбрать');
+        for(const link of [c.role,c.extra]) {
+          if(!link) continue;
+          mark(link.marker,links[link.kind]);
+          mark(link.value,link.marker?'Ориентир':links[link.kind]);
+          mark(link.owner,'Чей ориентир');
+        }
+      }
+      mark(r.ask,'Вопросительное слово');
+      mark(r.address,'Обращение');
+      mark(r.answer,'Ответ собеседника');
+      mark(r.preface,'Ответ собеседника');
+      mark(r.joint,'Противопоставление');
+      mark(r.polite,'Вежливость');
+      mark(r.courtesy,r.courtesy?.word==='мали'?'Приветствие':'Вежливая реплика');
+      clause(r.main);
+      // The old reader also uses child for a second, independent clause.
+      // Only a parsed frame makes the second question an embedded one.
+      if(r.child) {
+        const open=tokens.find(t=>t.word==='тэ');
+        mark(open,r.child.relative?'Описание имени':'Содержание');
+        if(open) mark(tokens.find(t=>t.word==='эт'),'Рамка закончена');
+        clause(r.child,!!open);
+      }
+      return tokens.flatMap((t,i)=>t.word ? [[roles.get(t) ||
+        (r.fragment?'Именная группа':verb(t.word)?'Действие':'Уточнение'),i,i]]:[]);
+    }
+    // Ordinary readers get the same tokens as in single-phrase mode. A
+    // lexical match alone must never validate a multiword construction.
+    // A final address belongs to the reply, including in an ellipsis.
+    // Analyse only the proposition; restore the address at the same end.
+    function analyse(tokens,one) {
+      const ws=tokens.map(word), {suffix,end}=strip(ws);
+      if(suffix.length && !tokens.at(end?-2:-1).error) {
+        const at=ws.length-suffix.length-Number(!!end);
+        const row=plain([...tokens.slice(0,at),...tokens.slice(at+2)],one);
+        if(row.reading!=='outside') {
+          if(row.expanded) row.expanded=row.expanded.replace(/[.?!]$/u,'')+spell(suffix)+end;
+          row.parts.push([stock[suffix[1]]?.op==='-ун'?'Обращение':'Вежливая реплика',at+1,at+1]);
+          return {...row,tokens,ws,text:spell(ws)};
+        }
+      }
+      return plain(tokens,one);
+    }
+    function travelPosition(ws) {
+      const i=Number(ws[0]==='ли');
+      return i+Number(['тиа','нэо'].includes(ws[i]));
+    }
+    function plain(tokens,one) {
+      const ws=tokens.map(word), text=spell(ws);
+      const short=optional(()=>compact?.(tokens));
+      let found, prior;
+      if(short) {
+        found={kind:short.kind,parts:[[short.kind==='group'?'Именная группа':'Краткая форма для речи',
+          0,ws.length-1-Number(endMark.has(ws.at(-1)))]],notes:[],
+          restored:spell(short.full)+(endMark.has(ws.at(-1))?ws.at(-1):'')};
+      } else {
+        found=optional(()=>complete.recognise(tokens,one));
+        if(!found && !tokens.some(t=>t.error)) {
+          prior=tokens.some(t=>stock[t.word]?.lexicalOnly) ? null : optional(()=>syntax(tokens,one));
+          if(prior?.status==='ok') found={...prior,parts:legacyParts(prior,tokens),notes:[]};
+          if(!found) {
+            for(const read of readers) {
+              const pick=optional(()=>read(tokens));
+              if (pick && (!found || found.kind==='group')) found=pick;
+              if (found && found.kind!=='group') break;
+            }
+          }
+          if(!found) found=complete.parse(tokens)?.result;
+          if(!found && ws.at(-1)==='.' && stock[ws[0]]?.group==='Предлоги') {
+            const phrase=complete.parse(tokens.slice(0,-1))?.result;
+            if(phrase?.kind==='group') found=phrase;
+          }
+          if(!found && prior?.fragment)
+            found={kind:'group',parts:legacyParts(prior,tokens),notes:[]};
+        }
+      }
+      if(!found && ws.at(-1)==='.' && motion.has(ws[travelPosition(ws)]) &&
+          !tokens.some(t=>t.error) && analyse(check('и '+text),false).reading==='ok')
+        found={kind:'group',parts:[['Сказуемое',0,ws.length-2]],notes:[]};
+      const row={tokens,ws,text,kind:found?.kind || 'outside',parts:found?.parts||[],
+        notes:[...(found?.notes||[])],reading:'ok',expanded:found?.restored || found?.expanded};
+      if (!found || !tokens.length || tokens.some(t=>t.error && !short)) {
+        row.reading='outside';
+        row.notes=['Этот отрывок пока не разбирается целиком.'];
+        return row;
+      }
+      if(found.kind==='group') row.reading='context';
+      row.gap=prior?.gap;
+      const {prefix,body,end}=strip(ws);
+      if(tokens.some(t=>/^\d+$/u.test(t.word))) {
+        const parts=tokens.flatMap(t=>/^\d+$/u.test(t.word) && t.source==='Грамматика' ?
+          t.gloss.split(' '):[word(t)]);
+        const spoken=strip(parts).body;
+        body.splice(0,body.length,...spoken);
+      }
+      row.body=body;
+      row.end=end;
+      const open=stock[body[0]]?.group==='Вопросительные слова' || body[0]==='эмкивэ';
+      row.question=found.kind==='open' || found.kind==='question' ||
+        found.kind!=='group' && end==='?' && (open || yesNo.has(body.at(-1)));
+      if(one && (row.question || found.kind==='directive')) {
+        const explicit=optional(()=>spoken?.read(tokens,true));
+        const expanded=explicit?.restored || row.expanded;
+        if(expanded) row.body=strip(expanded.match(/[аэиоупбтквсмнрл]+|[,.!?]/gu)).body;
+        else if(prior?.main?.who?.supplied) {
+          const offset=Number(open || times.has(body[0]));
+          row.body=[...body.slice(0,offset),'а',...body.slice(offset)];
+        }
+        if(expanded) row.expanded=expanded;
+        if(row.body.filter(w=>w==='а').length>body.filter(w=>w==='а').length) {
+          row.notes.push('Пропущено обращение на «ты».');
+          row.expanded=spell([...prefix,...row.body])+end;
+        }
+      }
+      if(row.question && row.body[0]==='эмбо' && row.body.length===2 &&
+         (person(row.body[1]) || noun(row.body[1]))) row.body=[...row.body,'ри'];
+      if(yesNo.has(row.body.at(-1))) row.gap='polar';
+      else if(open) row.gap ||= ({эмкуа:'goal',эмбо:'place',эмэн:'source',эмлу:'when',
+        эмир:'actor',эмас:'object',эмси:'owner'})[body[0]];
+      if(body[0]==='эмкивэ') row.gap='times';
+      if(body[0]==='эмки' && !row.gap)
+        row.gap=verb(body[2])?'countSubject':'countObject';
+      if(found.kind==='courtesy' && body[0]==='мали') row.kind='greeting';
+      return row;
+    }
+    const relations=new Set(['ин','ба','бо','ни','лав','нэн','бэпул']);
+    const locative=new Set(['боу','ниу','ину','эну','тоу','воу']);
+    const firstVerb=ws=>ws.findIndex(verb);
+    function polar(q,answer) {
+      const v=travelPosition(answer);
+      if(motion.has(answer[v])) {
+        // A correction inherits the participant and tense only, never
+        // negation, destination or result from the rejected predicate.
+        const actor=flip(q.body.slice(0,1))?.[0] || q.body[0], i=firstVerb(q.body);
+        if(!person(actor) || !motion.has(q.body[i]) || q.body.includes('тэ')) return;
+        const full=[actor,...answer], time=q.body[i+1];
+        if(tense.has(time) && !answer.some(w=>tense.has(w))) full.splice(v+2,0,time);
+        return full;
+      }
+      if(!['ла','ли'].includes(answer[0]) || answer.length!==1) return;
+      const positive=answer[0]==='ла';
+      const proposition=q.body.slice(0,-1);
+      const full=flip(proposition);
+      if(!full || !full.length || full.some(w=>['мэн','эли','эна','на','эу','эла','мэти'].includes(w))) return;
+      const actor=Number(times.has(full[0]));
+      // Negate only a simple matrix predicate. In particular a rejection of
+      // "only" does not specify which constituent the listener challenges.
+      if(!positive) {
+        if(!(person(full[actor]) || noun(full[actor]) || ['во','то'].includes(full[actor])) || full.some(w=>['бу','ам','иам','нэ','нэлу','наа','тэ'].includes(w))) return;
+        const pos=actor+1;
+        if(full[pos]==='ли') full.splice(pos,1);
+        else if(verb(full[pos]) || ['ролу','тиа','нэо','сэ'].includes(full[pos])) full.splice(pos,0,'ли');
+        else return;
+      }
+      return full;
+    }
+    function openSlot(q,answer) {
+      if(!answer.length || answer.some(w=>!stock[w] || ['ла','ли','бу','мо'].includes(w))) return;
+      const question=q.body.slice(1), gap=q.gap;
+      // Keep structurally compatible questions even if their group has
+      // no automatic counterpart. Such a match prevents a silent choice.
+      const full=flip(question) || question;
+      if(full.includes('тэ') || full.includes('на')) return;
+      const one=answer.length===1, x=answer[0];
+      const i=firstVerb(full), v=full[i];
+      if(i<0) return;
+      const group=one && (noun(x)||person(x)) || nominal.group(answer);
+      if(gap==='place' || gap==='goal' || gap==='source') {
+        const marker={place:'ин',goal:'куа',source:'эн'}[gap];
+        if(['кэ','му','рибапо'].includes(v) && gap!=='place') {
+          const focus=full[0]==='бу';
+          const participant=one ? x : answer.length===2 && x===marker ? answer[1] : null;
+          if(!participant || !person(participant) || full.includes(marker)) return;
+          const body=focus?full.slice(1):full.slice();
+          const before=marker==='эн' && body.includes('куа')?body.indexOf('куа'):body.length;
+          body.splice(before,0,marker,participant,...(focus?['бу']:[]));
+          return body;
+        }
+        if(!motion.has(v) && v!=='ри' && v!=='мэпу') return;
+        if(one && locative.has(x) && gap==='place') return [...full,x];
+        const marked=gap==='place'?relations.has(x):x===marker;
+        const place=marked?answer.slice(1):answer;
+        if(!place.length || !nominal.group(place) && !(marked && place.length===1 && person(place[0]))) return;
+        if(!marked && !noun(x)) return;
+        return [...full,...(marked?answer:[marker,...answer])];
+      }
+      if(gap==='selection' && one && ['то','во'].includes(x) && full[0]==='эн' &&
+          stock[full[1]]?.op==='-ам' && person(full[2]) && i===3) {
+        return [...full.slice(2),x,stock[full[1]].base];
+      }
+      if(gap==='actor' && group && i===0) return [...answer,...full];
+      if(gap==='subject' && group && i===0) return [...answer,...full];
+      if(gap==='object' && group && !['ин','куа','эн'].some(w=>full.includes(w)))
+        return [...full,...answer];
+      if(gap==='when' && one && times.has(x)) {
+        const explicit=full.find(w=>tense.has(w));
+        const requested=val(points,x) || ({тумло:'ло',тумлэ:'лэ',тумлу:'лу'})[x];
+        if(requested && explicit && requested!==explicit) return;
+        return [...full,x];
+      }
+      if(gap==='owner' && answer.length===2 && answer[0]===full.at(-1) && owner(answer[1]))
+        return [...full,answer[1]];
+      if(gap==='times') {
+        const last=stock[answer.at(-1)];
+        if(last?.op!=='-вэ' || !window.inputNumbers.integer([...answer.slice(0,-1),last.base]) ||
+           !person(full[0])) return;
+        return [full[0],...answer,...full.slice(1)];
+      }
+      if(gap==='countSubject' || gap==='countObject') {
+        const counted=full.shift();
+        const count=answer.at(-1)===counted ? answer.slice(0,-1):answer;
+        if(!noun(counted) || !window.inputNumbers.integer(count)) return;
+        return gap==='countSubject' ? [...count,counted,...full] : [...full,...count,counted];
+      }
+    }
+    const nominal=window.inputNominal.prepare(stock);
+    // Construct candidate answers, then validate the resulting independent
+    // utterance. Do not select by recency when two different readings fit.
+    function resolve(previous,row) {
+      if(!previous?.length || row.question || !row.body || !row.body.length) return;
+      const pending=previous.filter(r=>r.question);
+      if(!pending.length || !previous.at(-1).question || previous.some(r=>r.reading==='outside')) return;
+      const polarity=['ла','ли'].includes(row.body[0]);
+      const fragment=row.reading==='context' || polarity && row.body.length===1;
+      if(!fragment) return;
+      const readings=new Map();
+      let unresolved=false;
+      for(const q of pending) {
+        const words=q.gap==='polar'?polar(q,row.body):openSlot(q,row.body);
+        if(!words) continue;
+        if(!flip(q.body) || !sharedPlace() && q.body.some(w=>['тоу','воу'].includes(w))) {unresolved=true;continue;}
+        const text=spell(words);
+        const checked=analyse(check(text+'.'),false);
+        if(checked.reading==='ok' && !checked.question) readings.set(text,q);
+      }
+      if(!unresolved && readings.size===1 && !(polarity && pending.length!==1)) {
+        const [[text,q]]=readings;
+        const {prefix,suffix}=strip(row.ws);
+        const expanded=(prefix.length ? spell(prefix)+' ' : '')+text+spell(suffix)+(row.end||'.');
+        const switched=q.body.some(w=>['и','а','сули','сула'].includes(w));
+        return {expanded,notes:[switched?'В ответе меняются роли «я» и «ты».':'Понятно только в этой беседе.']};
+      }
+      const blocked=pending.some(q=>!flip(q.body));
+      return {missing:true,notes:[pending.length>1 ? 'Подходят разные вопросы. Повторите действие или предлог.' :
+        unresolved && !blocked ? 'Уточните, у вас общее «здесь» или разные места.' :
+        blocked ? 'Назовите участников явно. Состав группы мог измениться.' :
+        polarity && pending[0].gap==='polar' && row.body[0]==='ли' ? 'Ответ отрицает высказывание целиком.' :
+        'Этот ответ не заполняет пропуск в вопросе.']};
+    }
+
+    function explain(previous,row) {
+      const match=resolve(previous,row);
+      if(match) {
+        row.reading=match.missing?'context':'ok';
+        row.expanded=match.expanded;
+        row.notes=match.notes;
+        if(match.expanded) row.kind='reply';
+      } else if(row.body && ['ла','ли'].includes(row.body[0]) && row.body.length===1) {
+        if(previous?.length===1 && previous[0].reading==='ok' && ['request','directive'].includes(previous[0].kind))
+          row.kind=row.body[0]==='ла'?'accept':'decline';
+        else {
+          row.reading='context';
+          row.notes=['Уточните, к какой реплике относится ответ.'];
+        }
+      }
+      if(row.reading==='context' && !row.notes.length)
+        row.notes.push('Без предыдущего вопроса или высказывания смысл неполон.');
+    }
+    function recoverShort(previous,row) {
+      if(!previous || row.kind!=='statement' || !row.body || row.expanded ||
+          row.end!=='.' || row.body.some(w=>['бу',',','тэ','на'].includes(w))) return;
+      const {prefix,suffix}=strip(row.ws);
+      const v=firstVerb(row.body);
+      if(v<0) return;
+      // Preserve voluntariness and affection. Never replace a declaration
+      // of feeling with a mere yes or no, or silently remove an address.
+      const options=[],tail=row.body.slice(v+1);
+      for(const q of previous) {
+        if(!q.question || !q.body) continue;
+        if(q.gap==='polar' && motion.has(row.body[v]) && person(row.body[0])) {
+          const bare=row.body.slice(1);
+          if(tense.has(row.body[v+1])) options.push([...bare.slice(0,v),...bare.slice(v+1)]);
+          options.push(bare);
+        } else if(['goal','source','place'].includes(q.gap)) {
+          const link=tail.findIndex(w=>q.gap==='place'?relations.has(w):w===(q.gap==='goal'?'куа':'эн'));
+          if(link===-1) continue;
+          let end=tail.indexOf('куа',link+1);
+          if(end<0) end=tail.length;
+          options.push(tail.slice(link+1,end),tail.slice(link,end));
+        } else if(q.gap==='object' || q.gap==='owner') {
+          // The entire noun group fills one slot, including count, quality
+          // and owner. Dropping an adjective can change the referent.
+          if(q.gap==='object') options.push(row.body.slice(q.body.length-1));
+          else options.push(tail.slice(-2));
+        } else if(q.gap==='actor' || q.gap==='subject') options.push(row.body.slice(0,v));
+        else if(q.gap==='when') options.push(tail.slice(-1));
+        else if(q.gap==='times') options.push(row.body.slice(1,v));
+        else if(q.gap==='countObject' && tail.at(-1)===q.body[1]) options.push(tail.slice(0,-1));
+        else if(q.gap==='countSubject' && row.body[v-1]===q.body[1]) options.push(row.body.slice(0,v-1));
+      }
+      for(const words of options) {
+        if(!words.length || !boundary.safe(words)) continue;
+        const text=spell([...prefix,...words,...suffix])+'.';
+        const candidate=analyse(check(text),false);
+        if(candidate.reading==='outside') continue;
+        if(resolve(previous,candidate)?.expanded===row.text) return text;
+      }
+    }
+    // Prefer a complete answer if the shortened turn no longer conveys
+    // the same thought to a subsequent turn. Never stack two suggestions.
+    function suggest(row,previous,one) {
+      if(row.reading!=='ok' || !row.body || row.expanded || !row.end) return;
+      const options=[];
+      if(one) {
+        const short=optional(()=>recoverShort(previous,row));
+        if(short) options.push(short);
+      }
+      for(const module of [compact,complete.brief,spoken]) {
+        const offers=optional(()=>module?.suggestions?.(row.tokens,module===spoken && one));
+        for(const candidate of offers||[]) {
+          const short=spell(candidate.short)+row.end;
+          const shortened=check(short);
+          const readBack=module===spoken ? spoken.read(shortened,one)?.restored :
+            module===compact ? spell(compact(shortened)?.full||[])+row.end : module(shortened)?.restored;
+          if(readBack===row.text) options.push(short);
+        }
+      }
+      const series=optional(()=>complete.parse(row.tokens,'ok')?.suggestion);
+      if(series?.short && series.expanded===row.text) options.push(series.short);
+      return options.filter(t=>beats(t)<beats(row.text)).sort((a,b)=>beats(a)-beats(b))[0];
+    }
+    function split(tokens) {
+      const blocks=[];
+      let start=0, depth=0;
+      for(let i=0;i<tokens.length;i++) {
+        const c=tokens[i].raw;
+        if(c==='«'||c==='‹') depth++;
+        if((c==='»'||c==='›') && depth) depth--;
+        if(!depth && endMark.has(c)) {
+          blocks.push(tokens.slice(start,i+1));
+          start=i+1;
+        }
+      }
+      if(start<tokens.length) blocks.push(tokens.slice(start));
+      return blocks;
+    }
+    function read(text,one=false,speech=false,offer=true) {
+      if(typeof text!=='string' || text.length>4096) return;
+      const turns=[],all=[];
+      let offset=0,previous=null,number=0,sentences=0;
+      for(const line of text.split('\n')) {
+        const start=offset;
+        offset+=line.length+1;
+        if(!line.trim()) {previous=null;number=0;continue;}
+        const skip=line.match(/^\s*[—–-]\s+/u)?.[0].length||0;
+        const tokens=check(line.slice(skip),speech);
+        if(!tokens.length) continue;
+        for(const t of tokens) {t.start+=start+skip;t.end+=start+skip;}
+        all.push(...tokens);
+        const quoted=/[«»‹›]/u.test(line);
+        const clauses=split(tokens);
+        if((sentences+=clauses.length)>64)
+          return {error:'Не больше 64 предложений за раз. Разделите текст на части.'};
+        const rows=clauses.map(part=>{
+          if(!part.some(t=>/[«»‹›]/u.test(t.raw))) return analyse(part,one);
+          return {tokens:part,text:text.slice(part[0].start,part.at(-1).end),reading:'outside',
+            kind:'outside',parts:[],notes:['Разберите цитату отдельно. Смена говорящего внутри неё не предполагается.']};
+        });
+        // Ask the sequential grammar about the neighbouring pair, including
+        // short forms restored on the left. A third sentence is independent.
+        for(let i=1;i<rows.length;i++) {
+          const left=rows[i-1], right=rows[i];
+          if(left.reading!=='ok' || left.end!=='.' || right.reading==='ok' ||
+              !right.ws || right.tokens.some(t=>t.error) || right.ws.includes(',')) continue;
+          const previousText=left.expanded||left.text;
+          const actor=check(previousText)[0]?.word;
+          if(!person(actor) || !motion.has(right.ws[Number(right.ws[0]==='ли')])) continue;
+          const both=complete.parse(check(previousText+' '+right.text))?.result;
+          if(both?.kind!=='sequence') continue;
+          const full=actor+' '+right.text;
+          const restored=analyse(check(full),false);
+          if(restored.reading!=='ok' || restored.question) continue;
+          Object.assign(right,{reading:'ok',expanded:full,kind:'statement',notes:['Пропущенное подлежащее'],
+            parts:restored.parts.filter(([,a])=>a>0).map(([role,a,b])=>[role,a-1,b-1])});
+        }
+        const first=rows[0];
+        if(!quoted && rows.length>1 && rows.some(r=>r.reading==='outside')) {
+          const combined=analyse(tokens,one);
+          if(combined.reading==='ok' && !['answer','courtesy'].includes(first.kind)) rows.splice(0,rows.length,combined);
+        }
+        const used=one && previous && !quoted && previous.rows.length===1 &&
+          previous.rows[0].reading==='ok' && !rows.some(r=>r.tokens.some(t=>t.error));
+        let linked=false, echoShort;
+        if(used) {
+          const match=optional(()=>echo?.read(previous.tokens,tokens));
+          if(match) {
+            const last=rows.at(-1), part=last.tokens;
+            const full=rows.length===2 ? match.restored.slice(first.text.length).trim() : match.restored;
+            const restored=analyse(check(full),true);
+            if(rows.length===2) explain(previous.rows,first);
+            Object.assign(last,{reading:'ok',expanded:full,notes:match.notes,
+              kind:restored.question?'question':'reply',question:restored.question,gap:restored.gap,
+              body:restored.body,parts:[['Ответ собеседника',0,part.length-1]]});
+            linked=true;
+          } else if(offer) {
+            const option=optional(()=>echo?.suggest(previous.tokens,tokens));
+            if(option) echoShort=rows.length===2 ? option.short.slice(first.text.length).trim():option.short;
+          }
+        }
+        for(const [index,row] of rows.entries()) {
+          if(linked) break;
+          const opening=index===0 || index===1 && first.kind==='greeting';
+          const prior=one && opening ? previous?.rows : undefined;
+          if(row.reading!=='outside') explain(prior,row);
+          if(offer && row.reading==='ok' && !row.expanded) {
+            if(row===rows.at(-1)) row.short=echoShort;
+            row.short ||= suggest(row,prior,one);
+          }
+        }
+        const turn={number:++number,rows,tokens};
+        turns.push(turn);
+        previous=one && !quoted ? turn:null;
+      }
+      let shorter=text, saved=0;
+      for(const row of turns.flatMap(t=>t.rows).reverse()) if(row.short) {
+        const delta=beats(row.text)-beats(row.short);
+        if(delta<=0) {delete row.short;continue;}
+        row.saved=delta;
+        saved+=delta;
+        shorter=shorter.slice(0,row.tokens[0].start)+row.short+shorter.slice(row.tokens.at(-1).end);
+      }
+      if(offer && saved) {
+        // Re-read the WHOLE edited exchange with offers disabled. The same
+        // reply may have relied on precisely the detail that was removed.
+        const back=read(shorter,one,speech,false);
+        const same=back?.turns?.length===turns.length && turns.every((t,i)=>{
+          const b=back.turns[i];
+          return b.number===t.number && b.rows.length===t.rows.length && t.rows.every((r,j)=>{
+            const other=b.rows[j];
+            return r.reading===other.reading && (r.expanded||r.text)===(other.expanded||other.text);
+          });
+        });
+        if(!same) {
+          for(const row of turns.flatMap(t=>t.rows)) {delete row.short;delete row.saved;}
+          shorter=text;
+          saved=0;
+        }
+      }
+      const total=all.reduce((n,t)=>n+beats(/^\d+$/u.test(t.word) && t.source==='Грамматика' ?
+        t.gloss:t.word||''),0);
+      return {turns,tokens:all,shorter,saved,beats:total};
+    }
+    return {read};
+  }
+  function view({stock,check,syntax,readers,complete,compact,render,replace,roleRow,node}) {
+    const parser=prepare(stock,{check,syntax,readers,complete,compact,sharedPlace:()=>$('samePlace').checked});
+    const $=id=>document.getElementById(id), mode=$('talkMode'), field=$('phrase');
+    const examples={two:'мали, эмкуа а ки лу?\nи ки лу куа тив.\nа ми нэпу эм?\nла, малу.',
+      story:'ну ри сим. и пи ну.\nи ки лику. и ки куа тив.'};
+    const kindNames={greeting:'Приветствие',reply:'Ответ на вопрос',statement:'Утверждение',
+      question:'Вопрос',open:'Открытый вопрос',answer:'Ответ собеседника',accept:'Согласие с просьбой',
+      decline:'Отказ от просьбы',group:'Только часть мысли',directive:'Побуждение',request:'Побуждение',
+      sequence:'Связанные события',courtesy:'Вежливая реплика',contrast:'Противопоставление',
+      pair:'Два действия',outside:'За границей разбора'};
+    const heading=$('conversation'), intro=heading.nextElementSibling;
+    const hint=intro.textContent;
+    function controls() {
+      const duo=mode.value==='two', active=mode.value!=='plain';
+      field.rows=active?6:3;
+      heading.textContent=active?'Проверка речи':'Проверка фразы';
+      $('inputLabel').textContent=active?'Ваш текст':'Ваша фраза';
+      intro.textContent=duo?'Пишите кириллицей или латиницей. Начинайте каждую реплику с новой строки. Нажмите на роль под текстом, чтобы выделить слово.':
+        active?'Ведите рассказ от одного лица. Пишите кириллицей или латиницей, по одному отрывку в строке.':hint;
+      $('readingKind').previousElementSibling.textContent=active?'Разбор':'По фразе';
+      $('readingKind').textContent=duo?'Разговор':active?'Рассказ':'Разбор простых фраз';
+      $('samePlaceOption').hidden=!duo;
+      $('talkHelp').textContent=duo?'Каждая строка — ответ другого собеседника на «ты». Пустая строка начинает новую сцену.':
+        active?'Один рассказчик. Новая строка начинает отдельный отрывок.':
+        'В режиме «Вдвоём» можно разобрать диалог по строкам.';
+      $('talkSample').hidden=!active;
+      $('talkSample').textContent=duo?'Пример разговора':'Пример рассказа';
+    }
+    $('talkControls').hidden=false;
+    $('samePlace').onchange=()=>render();
+    mode.onchange=()=>{controls();render();};
+    $('talkSample').onclick=()=>replace(examples[mode.value]);
+    if(new URLSearchParams(location.search).get('conversation')==='1' || location.hash==='#conversation') {
+      mode.value='two';
+      const untouched=field.value===field.defaultValue || field.value===window.laiuLocal?.(field.defaultValue);
+      if(untouched && !location.hash.startsWith('#example=')) replace(examples.two);
+    }
+    controls();
+    function show(scene) {
+      const title=$('syntaxTitle'), box=$('syntax');
+      if(scene.error) {
+        title.dataset.state='outside';
+        title.textContent=scene.error;
+        return;
+      }
+      if(!scene.turns.length) return;
+      const one=mode.value==='two';
+      const ok=scene.turns.every(t=>t.rows.every(r=>r.reading==='ok'));
+      title.dataset.state=ok?'ok':'outside';
+      title.textContent=ok?'Фразы разобраны':'Есть места для уточнения';
+      const totals=node('div','','scene-total');
+      totals.append(node('small','Гласные доли во всём тексте'),node('b',scene.saved ?
+        scene.beats+' → '+(scene.beats-scene.saved) : String(scene.beats)));
+      if(one) totals.append(node('small','Включая оба голоса. Переспросы в расчёт не входят.'));
+      box.append(totals);
+      if(scene.saved && ok) {
+        const use=node('button','Сохранить в поле короткую запись','use-short');
+        use.onclick=()=>{
+          // Preserve the user's alphabet, case, spacing between turns and
+          // untouched clauses, including passages written in another script.
+          let text=field.value;
+          for(const row of scene.turns.flatMap(t=>t.rows).reverse()) if(row.short) {
+            const start=row.tokens[0].start, end=row.tokens.at(-1).end;
+            const source=text.slice(start,end);
+            let short=/[a-z]/iu.test(source) ? window.laiuRoman(row.short) : row.short;
+            if(/^\p{Lu}/u.test(source)) short=short[0].toUpperCase()+short.slice(1);
+            text=text.slice(0,start)+short+text.slice(end);
+          }
+          replace(text,true);
+        };
+        box.append(use);
+      }
+      for(const [i,turn] of scene.turns.entries()) {
+        if(i && turn.number===1 && one) box.append(node('p','Новая сцена','scene'));
+        const block=node('div','','turn');
+        block.dataset.reading=turn.rows.some(r=>r.reading==='outside')?'outside':
+          turn.rows.some(r=>r.reading==='context')?'context':'ok';
+        const badge=node('b',one?(turn.number%2?'A':'B'):String(i+1),'speaker');
+        block.append(badge);
+        for(const row of turn.rows) {
+          const line=node('div','','line');
+          line.append(node('small',kindNames[row.kind] || 'Реплика'));
+          if(row.parts.length) line.append(roleRow(row.tokens,row.parts));
+          else line.append(node('p',row.text));
+          if(row.expanded) {
+            line.append(node('small','Развёртка'));
+            const expanded=node('b',row.expanded,'restored');
+            expanded.dataset.expanded='';
+            line.append(expanded);
+          }
+          for(const message of row.notes) line.append(node('p',message));
+          if(row.short) {
+            const offer=node('div','','offer');
+            const variant=node('b',row.short);
+            variant.dataset.saved=String(row.saved);
+            offer.append(node('small','Как сказать короче'),variant,node('small','−'+row.saved));
+            line.append(offer);
+          }
+          block.append(line);
+        }
+        box.append(block);
+      }
+    }
+    return {read:(text,speech)=>mode.value==='plain'?undefined:parser.read(text,mode.value==='two',speech),show};
+  }
+  return {prepare,labels,view};
+})();

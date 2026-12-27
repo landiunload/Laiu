@@ -60,7 +60,7 @@ window.inputSyntax = (() => {
     const end = tokens.length - Number(tokens.at(-1)?.raw === '.');
     const owner = tokens[end-1];
     if (owner?.word !== 'сул' || end < 4 || end > 8) return;
-    if (tokens.slice(0,end-1).some(t => t.error || t.source !== 'Атлас')) return;
+    if (tokens.slice(0,end-1).some(t => t.error || t.source !== 'Атлас' || stock[t.word]?.lexicalOnly)) return;
     let i = 0;
     const take = word => tokens[i]?.word === word ? tokens[i++] : null;
     const who = tokens[i++];

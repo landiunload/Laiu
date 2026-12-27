@@ -1,0 +1,661 @@
+<!doctype html>
+<html lang="ru" data-reader="standard" data-home="index.html"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; media-src data:; style-src 'unsafe-inline'; font-src 'self'; connect-src 'none'; base-uri 'none'">
+<title>Сказать короче · Laiu</title>
+<style>
+@font-face{font-family:BloomNarrow;src:url("Письмо/LaiuBloomNarrow-Regular.ttf") format("truetype");unicode-range:U+0020-0021,U+002C-002E,U+003A,U+003F,U+0410-044F}
+@font-face{font-family:FlowNarrow;src:url("Письмо/LaiuFlowNarrow-Regular.ttf") format("truetype");unicode-range:U+0020-0021,U+002C-002E,U+003A,U+003F,U+0410-044F}
+@font-face{font-family:MonoNarrow;src:url("Письмо/LaiuMonoNarrow-Regular.ttf") format("truetype");unicode-range:U+0020-0021,U+002C-002E,U+003A,U+003F,U+0410-044F}
+:root{--writing:BloomNarrow}
+:root:has(#scriptFace option[value="BloomNarrow"]:checked){--writing:BloomNarrow}
+:root:has(#scriptFace option[value="FlowNarrow"]:checked){--writing:FlowNarrow}
+:root:has(#scriptFace option[value="MonoNarrow"]:checked){--writing:MonoNarrow}
+*{box-sizing:border-box}
+body{max-width:57rem;margin:auto;padding:1.2rem 5% 4rem;font:1.06rem/1.6 system-ui}
+h1,h2{font:normal clamp(2rem,4vw,3rem)/1.15 var(--display);margin-bottom:.55em}
+h2{font-size:clamp(1.7rem,3vw,2.4rem);margin-top:1.6em}
+h3{font-weight:550;line-height:1.4;margin:.8rem 0 1rem}
+nav,.cap,.presets{display:flex;flex-wrap:wrap;gap:.45rem 1rem;align-items:center}
+nav{justify-content:space-between}
+article,.pad{background:var(--card);border:1px solid var(--line);border-radius:1.25rem;padding:clamp(.85rem,3vw,1.5rem);margin:1rem 0}
+.cap,small,label{color:var(--gray);font-size:.87rem;font-weight:600}
+.cap b{background:var(--mint);border-radius:.7rem;padding:.1rem .7rem;margin-left:auto;color:var(--pine)}
+.pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem}
+.pair>div{padding:.75rem;min-width:0;overflow-wrap:anywhere}
+.short{background:var(--mint);border-radius:.85rem}
+.talk,.native,output{display:block;margin-top:.45rem}
+.native{font:1.65rem/1.6 var(--writing);color:var(--pine)}
+.form,output{font-size:1.2rem;font-weight:550}
+button,select,textarea{padding:.55rem .75rem;max-width:100%;font:inherit;border:1px solid var(--line);color:var(--pine);background:var(--card)}
+button,select{cursor:pointer;font-size:.95rem}
+textarea{display:block;width:100%;margin:.5rem 0 1rem;resize:vertical}
+.presets button:hover{background:var(--mint)}
+#bad{color:var(--copper)}
+[hidden]{display:none!important}
+@media(max-width:650px){.pair{grid-template-columns:1fr}.cap{gap:.4rem}nav{align-items:flex-start}}
+
+/* Shared screen and print theme for the offline reader and the Atlas. */
+:root, :root.network {
+  color-scheme:light;
+  --paper:#faf8f2; --card:#fffefa; --pine:#145b49; --copper:#a34829;
+  --ink:#163c34; --gray:#536c63; --line:#cddad1; --mint:#e1efe6;
+  --blue:var(--pine); --green:var(--pine); --teal:var(--pine); --sea:var(--pine);
+  --muted:var(--gray); --rust:var(--copper); --amber:#89500f; --pink:#a14357;
+  --slate:var(--card); --base:var(--paper); --lilac:var(--pine); --border:var(--line);
+  --display:Georgia,"Times New Roman",serif;
+  --sans:"Segoe UI",system-ui,sans-serif;
+  background:var(--paper); color:var(--ink); font-family:var(--sans);
+  accent-color:var(--pine);
+}
+html body {background:var(--paper);color:var(--ink);font-family:var(--sans)}
+html h1 {font-family:var(--display);font-weight:400;color:var(--ink);text-wrap:balance}
+html :is(button,input,textarea,select){border-radius:10px}
+html :is(select,input:not([type=button],[type=range],[type=checkbox],[type=radio]),textarea){
+  border-color:#a9beb2;background-color:var(--card);color:var(--ink)
+}
+html select {max-width:100%;text-overflow:ellipsis}
+html :focus-visible {outline:3px solid var(--copper);outline-offset:3px}
+html ::selection {background:#f3d9bc;color:#173b32}
+html .laiu-bar {
+  font:15px/1.35 var(--sans); display:flex; flex-wrap:wrap; gap:.6rem 1rem;
+  align-items:center; box-sizing:border-box; margin:0 auto 1.1rem;
+  max-width:76rem; padding:.7rem 0 .85rem; border-bottom:1px solid var(--line)
+}
+.laiu-bar .wordmark,header .brand,.network header .brand{
+  font:normal bold 25px/1.2 var(--display);letter-spacing:-.03em;color:var(--ink)
+}
+.laiu-bar .wordmark::after,header .brand::after{content:"";display:inline-block;
+  width:6px;height:6px;border-radius:50%;background:var(--copper);margin-left:3px}
+header .brand::after{align-self:flex-end;margin:0 0 7px -7px}
+.laiu-bar .trail{display:flex;align-items:center;gap:.65rem;color:var(--gray);min-width:0}
+.laiu-bar a,header #kitHome{
+  text-decoration:none; white-space:nowrap; color:var(--pine); font:600 14px/1.4 var(--sans)
+}
+.laiu-bar a:hover,header #kitHome:hover{text-decoration:underline;text-underline-offset:.25em}
+.laiu-bar .trail::before{content:"/";color:#83968d}
+.laiu-bar button#lang,header button#lang {
+  margin-left:auto;display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  min-width:54px;padding:8px 11px;background:var(--card);color:var(--pine);
+  border:1px solid #99b4a7;cursor:pointer;font:600 14px/1.4 var(--sans);border-radius:24px
+}
+.laiu-bar button#lang:hover,header button#lang:hover{color:white;background:var(--pine)}
+#lang::before {content:"";width:14px;height:14px;border:1.5px solid;border-radius:50%;
+  background:linear-gradient(transparent 46%,currentColor 46% 54%,transparent 54%),
+    radial-gradient(ellipse 4px 8px,transparent 71%,currentColor 73% 93%,transparent 95%)}
+@media (max-width:600px){
+  html .laiu-bar{gap:9px;margin-bottom:.6rem}
+  .laiu-bar .wordmark{font-size:22px}
+  .laiu-bar .trail{gap:7px}
+  .laiu-bar a,header #kitHome{font-size:13px}
+}
+@media screen {
+  .laiu-bar ~ header.mast .brand,.laiu-bar ~ header>b:first-child{display:none}
+  .laiu-bar ~ header.mast{padding-top:.6rem}
+  :is([data-reader="Мысль"],[data-reader="Имена"]) .laiu-bar{
+    width:calc(100% - clamp(2rem,7vw,5rem));max-width:65rem;margin-bottom:0
+  }
+  [data-reader="Проба"] .laiu-bar{max-width:660px}
+  [data-reader="Выразительность"] .laiu-bar{max-width:700px}
+  :is([data-reader="Проба"],[data-reader="Выразительность"]) body{padding-top:1rem}
+  :is([data-reader="Проба"],[data-reader="Выразительность"]) main{background:var(--card)}
+  :is([data-reader="Проба"],[data-reader="Выразительность"]) header small{color:var(--pine)}
+  [data-reader="home"] .sample section>div{padding-inline:.25rem}
+  [data-reader="home"] .sample section b{white-space:nowrap}
+  @media(max-width:420px) {
+    [data-reader="home"] .sample section b{display:block}
+    [data-reader="home"] header{gap:.15rem}
+    [data-reader="home"] .intro{margin-top:.9rem}
+  }
+}
+html body button.listen,html #atlas button.listen{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;vertical-align:middle;
+  margin:2px 6px;padding:6px 9px;min-height:34px;width:auto;border:1px solid #abd0bd;border-radius:20px;
+  background:#ebf5ed;color:var(--pine);cursor:pointer;font:600 13px/1.2 var(--sans)
+}
+html body button.listen:is(:hover,[aria-pressed=true]),html #atlas button.listen:is(:hover,[aria-pressed=true]){
+  color:white;background:var(--pine);border-color:var(--pine)
+}
+button.listen i{position:relative;display:inline-block;width:16px;height:16px}
+button.listen i::before,button.listen i::after{content:"";position:absolute}
+button.listen i::before{inset:1px 6px 1px 0;background:currentColor;clip-path:polygon(0 29%,37% 29%,100% 0,100% 100%,37% 71%,0 71%)}
+button.listen i::after{inset:1px 0 1px 6px;border-right:2px solid;border-radius:50%}
+button.listen[aria-pressed=true] i::before{clip-path:none;inset:3px;border-radius:1px}
+button.listen[aria-pressed=true] i::after{content:none}
+button.listen[data-state=failed] i::before{content:"!";clip-path:none;inset:0;background:none;color:var(--copper)}
+button.listen[data-state=failed] i::after{content:none}
+html body :is(.core,.head,.sample,#detail,.talk,.turn) button.listen::after,
+html body button.listen[data-state=failed]::after{content:attr(data-caption)}
+html body :is(.core,.head) button.listen{margin:6px 0 0}
+html body .sample button.listen{display:flex;margin:.45rem auto 0}
+@media(max-width:760px){html body #inspector .head button.listen::after{content:none}}
+@media print{.laiu-bar,button.listen{display:none!important}html body{background:white}}
+</style>
+<script>window.laiuEnglish={"«Ила пи ло там на пи тив» означает, что дом мы видели раньше, а сад видим сейчас. Убери второе «пи», и оба события окажутся в прошлом.":"“Ila pi lo tam na pi tiv” means we saw the house earlier and see the garden now. Drop the second “pi” and both events move into the past.","Введи полную фразу с двумя, тремя или четырьмя разными прямыми дополнениями. Для ограничения «бу» оставь явную рамку. Если для ясности понадобится другая форма местоимения, проверь её в развёрнутой фразе.":"Write a full sentence with two, three or four different direct objects. Keep an explicit frame when using “bu” to limit the list. If the short form uses a clearer pronoun, check it in the expanded sentence.","Введи целое число или строку на Laiu. Слова остаются, когда они короче цифр или равны им по длине. При чтении вслух всегда возвращай слова.":"Enter a whole number or a line of Laiu. Keep words when they take as few characters as the digits or fewer. Read every number aloud in words.","Вслух":"Read aloud","Вы доверяете нам и им. К собеседнику обращаются вежливо, вторая группа состоит из женщин.":"You trust us and them. The address is polite and the second group consists of women.","Глаголы — мил, рэл, мэло, тим, ро, нэм, пи. После глагола ставь личное местоимение или одно из слов там, тив, ти, ар, ну, мон, ир, ари. Время ставь сразу после глагола.":"Use mil, rel, melo, tim, ro, nem or pi. Follow the verb with a personal pronoun or tam, tiv, ti, ar, nu, mon, ir or ari. If you mark time, put it directly after the verb.","Гласные доли":"Vowel beats","Десять миллионов":"Ten million","До семи цифр в группе. Каждые следующие семь разрядов отделяй словом «па». Здесь проверяются только числа и границы записи.":"Use up to seven digits per block. Separate successive blocks of seven places with “pa”. Only numbers and spelling boundaries are checked here.","Знаки без пробелов":"Characters excluding spaces","Когда лучше повторить":"When repetition helps","Короче на письме":"Shorter on the page","Кратко":"Short form","Местоимения":"Pronouns","Миллион":"One million","Можно ли убрать повтор?":"Can you drop the repetition?","Мы будем скучать по дому, саду и дереву.":"We will miss the house, the garden and the tree.","Мы с тобой видим солнце и луну.":"You and I see the sun and the moon.","Мы с тобой любим дом и сад.":"You and I love the house and the garden.","Мы, без тебя, будем помнить сад и дом.":"We, excluding you, will remember the garden and the house.","На письме":"In writing","Обратный разбор":"Expanded again","Оставь полную фразу. Не удалось подтвердить, что короткая форма экономит доли и даёт одно чтение в пределах этой схемы.":"Keep the full sentence. The checker could not confirm a shorter reading with only one interpretation in this pattern.","Открыть карту мысли →":"Explore the thought map →","Перейти к числам ↓":"Skip to numbers ↓","Полная фраза":"Full sentence","Полностью":"In full","При смене участника назови его. Отрицания вырази по отдельности. Если важна пара как целое, назови пару. Простой перечень не задаёт точной одновременности.":"Name a new subject when it changes. Express negatives separately. If two things matter only as a pair, name the pair. A list alone leaves exact simultaneity open.","Проверить свою фразу ↓":"Try a phrase ↓","Проверь алфавит и пробелы. Внутри группы используй либо цифры без начальных нулей, либо слова по убыванию разрядов. Для восьми цифр раздели число справа после седьмой цифры.":"Check spelling and spaces. In each block use either digits with no leading zeroes or words in descending place order. For eight digits, split after the seventh digit from the right.","Программа проверяет, что получится, если стереть пробелы и долготу. Она не оценивает правдоподобие мысли или реакцию слушателя.":"The checker tests what happens if spacing and sound length disappear. It cannot judge plausibility or predict what a listener will understand.","Сказать короче":"Say it in fewer words","Сказать короче · Laiu":"Say it in fewer words · Laiu","Слова или цифры":"Words or digits","Смена времени":"Change of time","Сравни две фразы на слух. После «на» можно назвать следующий предмет, если о каждом верно одно и то же. Каждая гласная буква даёт одну долю.":"Listen to both versions. After “na”, give just the next object when the same claim holds for each one. Count one beat per vowel letter.","Три предмета":"Three objects","Числа в текстах →":"Numbers in context →","Число и слово":"Number and noun"};
+// Text-only localisation. The learner's answers and Laiu examples are never rewritten.
+(() => {
+  'use strict';
+  const root = document.documentElement;
+  // A reversible keyboard spelling. Fold neither repeated vowels nor boundaries.
+  const cyrillic = 'аэиоупбтквсмнрл', latin = 'aeioupbtkvsmnrl';
+  function transcribe(text, from, to) {
+    return text.replace(/‹[^›]*(?:›|$)|[\p{L}\p{M}]+/gu, word => {
+      if (word.startsWith('‹')) return word;
+      const lower = word.toLowerCase();
+      const plain = from===latin ? lower.replaceAll('ɛ','e').replaceAll('ɾ','r') : lower;
+      if (plain.length!==word.length || ![...plain].every(c => from.includes(c))) return word;
+      return [...plain].map((c,i) => {
+        const mapped = to[from.indexOf(c)];
+        return word[i]===lower[i] ? mapped : mapped.toUpperCase();
+      }).join('');
+    });
+  }
+  window.laiuRoman = text => transcribe(text,cyrillic,latin);
+  window.laiuInput = text => transcribe(text,latin,cyrillic);
+  const atlas = window.LAIU;
+  const words = Object.create(null);
+  if (atlas) for (const [word, item] of Object.entries(atlas.words)) {
+    if (atlas.en[word]) words[item.d] = atlas.en[word];
+    if (item.detailEn) words[item.detail] = item.detailEn;
+    if (atlas.en[item.group]) words[item.group] = atlas.en[item.group];
+  }
+  const dict = Object.assign(words, window.laiuEnglish, {
+    'Все разделы':'All sections', 'Начертание Laiu':'Laiu typeface',
+    'Печатный · Bloom Narrow':'Print · Bloom Narrow',
+    'Рукописный сжатый · Flow Narrow':'Narrow handwriting · Flow Narrow',
+    'Табличный · Mono Narrow':'Tabular · Mono Narrow', 'Письмо Laiu':'Laiu script'
+  });
+  const clean = s => s.trim().replace(/\s+/g,' ');
+  // Delimited slots are literal text, not regular expressions or HTML.
+  const patterns = Object.keys(dict).filter(k => /\{\d+\}/.test(k))
+    .sort((a,b) => b.length-a.length).map(k => [k.split(/(\{\d+\})/),dict[k]]);
+  function translate(source) {
+    const key = clean(source);
+    if (!key) return source;
+    let value = dict[key];
+    if (!value && key.endsWith(' · Атлас') && dict[key.slice(0,-8)]) {
+      value = dict[key.slice(0,-8)]+' · Atlas';
+    }
+    if (!value && root.dataset.reader==='trial_lexicon' && /[·→]/.test(key) && !key.startsWith('Пробных форм ')) {
+      value = key.split(/([·→])/).map(s => /^[·→]$/.test(s)?s:translate(s)).join('');
+    }
+    if (!value) {
+      outer: for (const [parts, target] of patterns) {
+        if (!key.startsWith(parts[0]) || !key.endsWith(parts.at(-1))) continue;
+        const captures = {};
+        let from = parts[0].length;
+        for (let i=1;i<parts.length;i+=2) {
+          const until = i+2===parts.length ? key.length-parts[i+1].length : key.indexOf(parts[i+1],from);
+          if (until<from) continue outer;
+          captures[parts[i]] = key.slice(from,until);
+          from = until+parts[i+1].length;
+        }
+        value = target.replace(/\{\d+\}/g,s => captures[s] ?? s);
+        break;
+      }
+    }
+    return value ? source.replace(source.trim(), () => value) : source;
+  }
+  window.laiuTranslate = s => window.laiuRoman(translate(s));
+  window.laiuLocal = s => root.lang==='en' ? window.laiuTranslate(s) : s;
+  const original = new WeakMap();
+  const attributes = ['placeholder','title','aria-label','alt','label'];
+  function localize(node, field, raw) {
+    let saved = original.get(node);
+    if (!saved) original.set(node,saved = new Map());
+    const previous = saved.get(field);
+    const input = previous?.shown===raw ? previous.source : raw;
+    const shown = window.laiuLocal(input);
+    saved.set(field,{source:input,shown});
+    if (shown===raw) return;
+    if (field) node.setAttribute(field,shown);
+    else node.data = shown;
+  }
+  const skip = 'script,style,code,kbd,samp,[translate=no],[contenteditable=true],.glyph,.native,.ref,[lang=und],[data-reader=grammar_reference] :is(.form,dt,q,mark)';
+  function visit(node) {
+    if (node.nodeType===3) {
+      if (node.data.trim() && node.parentElement?.tagName!=='TEXTAREA') localize(node,'',node.data);
+    } else if (node.nodeType===1 && !node.matches(skip)) {
+      if (node.matches('option:not([value])')) node.value=node.text;
+      for (const attr of attributes) if (node.hasAttribute(attr)) localize(node,attr,node.getAttribute(attr));
+      if (!node.matches('textarea')) for (const child of node.childNodes) visit(child);
+    }
+  }
+  let explicit = new URLSearchParams(location.search).has('lang');
+  function links() {
+    for (const a of document.querySelectorAll('a[href]')) {
+      const href = a.getAttribute('href');
+      if (!href.startsWith('?') && !/^(?![a-z]+:|\/\/)[^?#]+\.html(?:[?#]|$)/i.test(href)) continue;
+      const [path,fragment] = href.split('#');
+      const [name,query] = path.split('?'), args = new URLSearchParams(query);
+      if (root.lang==='en'||explicit) args.set('lang',root.lang);
+      else args.delete('lang');
+      const next = name+(args.size?'?'+args:'')+(fragment?'#'+fragment:'');
+      if (href!==next) a.setAttribute('href',next);
+    }
+  }
+  function start() {
+    const bar = document.createElement('div');
+    bar.className = 'laiu-bar';
+    const logo = document.createElement('span');
+    logo.className = 'wordmark';
+    logo.textContent = 'Laiu';
+    bar.append(logo);
+    if (root.dataset.home) {
+      const where = document.createElement('span'), a = document.createElement('a');
+      where.className = 'trail';
+      a.href = root.dataset.home;
+      a.textContent = 'Все разделы';
+      where.append(a);
+      bar.append(where);
+    }
+    const toggle = document.createElement('button');
+    toggle.type='button';
+    toggle.id='lang';
+    toggle.translate=false;
+    bar.append(toggle);
+    document.body.prepend(bar);
+    function apply(lang) {
+      root.lang = lang==='en' ? 'en':'ru';
+      toggle.textContent = root.lang==='en'?'RU':'EN';
+      toggle.title = root.lang==='en'?'Switch to Russian':'Переключить на английский';
+      toggle.setAttribute('aria-label',toggle.title);
+      visit(document.querySelector('title'));
+      visit(document.body);
+      for (const img of document.querySelectorAll('[data-reader=study] img[src^="data:image/svg+xml"]')) {
+        const source = img.getAttribute('src').split('#')[0];
+        img.src = source + (root.lang==='en'?'#en':'');
+      }
+      links();
+      window.dispatchEvent(new CustomEvent('laiu-language',{detail:root.lang}));
+    }
+    function remember(lang) {
+      try { localStorage.setItem('laiu.language',lang); } catch {}
+    }
+    toggle.onclick=()=>{
+      explicit = true;
+      apply(root.lang==='ru'?'en':'ru');
+      remember(root.lang);
+      const args = new URLSearchParams(location.search);
+      args.set('lang',root.lang);
+      try { history.replaceState(history.state,'','?'+args+location.hash); } catch {}
+    };
+    let lang = new URLSearchParams(location.search).get('lang');
+    if (lang==='en'||lang==='ru') remember(lang);
+    else try { lang=localStorage.getItem('laiu.language'); } catch {}
+    apply(lang);
+    new MutationObserver(records=>{
+      let addedLinks = false;
+      for (const r of records) {
+        const owner = r.target.nodeType===1?r.target:r.target.parentElement;
+        if (!owner || owner.closest(skip)) continue;
+        if (r.type==='attributes') {
+          if (r.attributeName==='href') addedLinks=true;
+          else if (owner.hasAttribute(r.attributeName)) localize(owner,r.attributeName,owner.getAttribute(r.attributeName));
+        } else if (r.type==='characterData') visit(r.target);
+        else for (const node of r.addedNodes) {
+          if (!node.isConnected) continue;
+          visit(node);
+          if (node.nodeType===1 && (node.matches('a')||node.querySelector('a'))) addedLinks=true;
+        }
+      }
+      if (addedLinks) links();
+    }).observe(document.body,{subtree:true,childList:true,characterData:true,attributeFilter:[...attributes,'href']});
+  }
+  if (document.readyState==='loading') document.addEventListener('DOMContentLoaded',start,{once:true});
+  else start();
+})();
+</script><script defer src="Звучание/words.js"></script><script defer src="Звучание/course.js"></script><script defer src="voice.js"></script></head>
+<body><main>
+<h1>Сказать короче</h1>
+<p>Сравни две фразы на слух. После «на» можно назвать следующий предмет, если о каждом верно одно и то же. Каждая гласная буква даёт одну долю.</p>
+<nav><a href="#speech">Проверить свою фразу ↓</a><a href="#numbers">Перейти к числам ↓</a><select id="scriptFace" aria-label="Начертание Laiu"><option value="BloomNarrow">Печатный · Bloom Narrow</option><option value="FlowNarrow" selected>Рукописный сжатый · Flow Narrow</option><option value="MonoNarrow">Табличный · Mono Narrow</option></select></nav>
+<article>
+<div class="cap">01 <span>Гласные доли</span> <b>9 → 6</b></div>
+<h3>Мы с тобой видим солнце и луну.</h3>
+<div class="pair"><div><small>Полностью</small><span class="talk"><span class="form" data-utterance="ила пи ар на ила пи ну.">ила пи ар на ила пи ну.</span></span></div>
+<div class="short"><small>Кратко</small><span class="talk"><span class="form" data-utterance="ила пи ар на ну.">ила пи ар на ну.</span></span>
+<div class="native" aria-hidden="true">ила пи ар на ну.</div></div></div></article>
+<article>
+<div class="cap">02 <span>Гласные доли</span> <b>20 → 10</b></div>
+<h3>Мы будем скучать по дому, саду и дереву.</h3>
+<div class="pair"><div><small>Полностью</small><span class="talk"><span class="form" data-utterance="имэ мэло лу там на имэ мэло лу тив на имэ мэло лу ти.">имэ мэло лу там на имэ мэло лу тив на имэ мэло лу ти.</span></span></div>
+<div class="short"><small>Кратко</small><span class="talk"><span class="form" data-utterance="имэ мэло лу там на тив на ти.">имэ мэло лу там на тив на ти.</span></span>
+<div class="native" aria-hidden="true">имэ мэло лу там на тив на ти.</div></div></div></article>
+<article>
+<div class="cap">03 <span>Гласные доли</span> <b>11 → 7</b></div>
+<h3>Мы, без тебя, будем помнить сад и дом.</h3>
+<div class="pair"><div><small>Полностью</small><span class="talk"><span class="form" data-utterance="инэ ро лу тив на инэ ро лу там.">инэ ро лу тив на инэ ро лу там.</span></span></div>
+<div class="short"><small>Кратко</small><span class="talk"><span class="form" data-utterance="инэ ро лу тив на там.">инэ ро лу тив на там.</span></span>
+<div class="native" aria-hidden="true">инэ ро лу тив на там.</div></div></div></article>
+<article>
+<div class="cap">04 <span>Гласные доли</span> <b>11 → 8</b></div>
+<h3>Вы доверяете нам и им. К собеседнику обращаются вежливо, вторая группа состоит из женщин.</h3>
+<div class="pair"><div><small>Полностью</small><span class="talk"><span class="form" data-utterance="авэ рэл имэ на авэ рэл омэ.">авэ рэл имэ на авэ рэл омэ.</span></span></div>
+<div class="short"><small>Кратко</small><span class="talk"><span class="form" data-utterance="авэ рэл имэ на омэ.">авэ рэл имэ на омэ.</span></span>
+<div class="native" aria-hidden="true">авэ рэл имэ на омэ.</div></div></div></article>
+<article>
+<div class="cap">05 <span>Гласные доли</span> <b>9 → 6</b></div>
+<h3>Мы с тобой любим дом и сад.</h3>
+<div class="pair"><div><small>Полностью</small><span class="talk"><span class="form" data-utterance="ила мил там на ила мил тив.">ила мил там на ила мил тив.</span></span></div>
+<div class="short"><small>Кратко</small><span class="talk"><span class="form" data-utterance="ила мил там на тив.">ила мил там на тив.</span></span>
+<div class="native" aria-hidden="true">ила мил там на тив.</div></div></div></article>
+<h2>Когда лучше повторить</h2>
+<p>«Ила пи ло там на пи тив» означает, что дом мы видели раньше, а сад видим сейчас. Убери второе «пи», и оба события окажутся в прошлом.</p>
+<p>При смене участника назови его. Отрицания вырази по отдельности. Если важна пара как целое, назови пару. Простой перечень не задаёт точной одновременности.</p>
+<h2 id="speech">Можно ли убрать повтор?</h2>
+<p>Введи полную фразу с двумя, тремя или четырьмя разными прямыми дополнениями. Для ограничения «бу» оставь явную рамку. Если для ясности понадобится другая форма местоимения, проверь её в развёрнутой фразе.</p>
+<section class="pad">
+<label for="source">Полная фраза</label>
+<textarea spellcheck="false" autocapitalize="off" id="source" maxlength="160" rows="2"></textarea>
+<div class="presets">
+<button type="button" data-phrase="имэ мэло лу там на имэ мэло лу тив на имэ мэло лу ти.">Три предмета</button>
+<button type="button" data-phrase="ила пи ло там на пи тив.">Смена времени</button>
+<button type="button" data-phrase="ии пи уу на пи оо.">Местоимения</button>
+</div>
+<p>Глаголы — мил, рэл, мэло, тим, ро, нэм, пи. После глагола ставь личное местоимение или одно из слов там, тив, ти, ар, ну, мон, ир, ари. Время ставь сразу после глагола.</p>
+<div aria-live="polite">
+<p id="declined" hidden>Оставь полную фразу. Не удалось подтвердить, что короткая форма экономит доли и даёт одно чтение в пределах этой схемы.</p>
+<div id="suggestion">
+<div class="cap"><span>Гласные доли</span><b id="beats"></b></div>
+<div class="pair"><div class="short"><small>Кратко</small><output translate="no" id="compressed" for="source"></output></div>
+<div><small>Обратный разбор</small><output translate="no" id="expanded" for="source"></output></div></div>
+</div></div>
+<small>Программа проверяет, что получится, если стереть пробелы и долготу. Она не оценивает правдоподобие мысли или реакцию слушателя.</small>
+</section>
+<h2 id="numbers">Короче на письме</h2>
+<p>Введи целое число или строку на Laiu. Слова остаются, когда они короче цифр или равны им по длине. При чтении вслух всегда возвращай слова.</p>
+<section class="pad">
+<label for="entry">Слова или цифры</label>
+<textarea spellcheck="false" autocapitalize="off" id="entry" maxlength="4096" rows="2"></textarea>
+<div class="presets">
+<button type="button" data-value="китик китим ото тумо">Число и слово</button>
+<button type="button" data-value="катили">Миллион</button>
+<button type="button" data-value="1 па 0">Десять миллионов</button>
+</div>
+<p>До семи цифр в группе. Каждые следующие семь разрядов отделяй словом «па». Здесь проверяются только числа и границы записи.</p>
+<div aria-live="polite">
+<p id="bad" hidden>Проверь алфавит и пробелы. Внутри группы используй либо цифры без начальных нулей, либо слова по убыванию разрядов. Для восьми цифр раздели число справа после седьмой цифры.</p>
+<div id="result">
+<div class="cap"><span>Знаки без пробелов</span><b id="totals"></b></div>
+<div class="pair"><div><small>Вслух</small><output translate="no" id="oral" for="entry"></output></div>
+<div class="short"><small>На письме</small><output translate="no" id="written" for="entry"></output></div></div>
+</div></div>
+</section>
+<nav><a href="Пересказ.html#phrases">Числа в текстах →</a>
+<a href="Письмо/Мысль.html">Открыть карту мысли →</a></nav>
+</main>
+<script>
+// Compare independent clauses with a distributive list of direct objects.
+window.speechCodec = function speechCodec({clear, verbs, nouns, times}) {
+  const forms = new Map(Object.entries(clear));
+  const ordinary = new Map([...forms].map(([key, value]) => [value, key]));
+  const normalize = word => ordinary.get(word) ?? word;
+  const spell = word => forms.get(word) ?? word;
+  const persons = [...new Set([...forms.keys(), ...forms.values()])];
+  const objects = new Set([...forms.keys(), ...nouns]);
+  const limit = 4;
+  const beats = text => text.replace(/[^аэиоу]/g, '').length;
+  const collapse = text => text.replace(/(.)\1+/gu, '$1');
+
+  function same(a, b) {
+    return a.length === b.length && a.every((c, i) => c.who === b[i].who &&
+      c.verb === b[i].verb && c.time === b[i].time && c.obj === b[i].obj && !c.negative);
+  }
+
+  // Read each predicate afresh. Only the subject can survive the conjunction.
+  function readClauses(words) {
+    const row = [];
+    let who;
+    for (const part of words.split(' на ')) {
+      const group = part.split(' ').map(normalize);
+      if (forms.has(group[0])) who = group.shift();
+      if (!who || row.length >= limit || group.length < 2 || group.length > 3) return null;
+      const obj = group.pop();
+      const [verb, time = ''] = group;
+      if (!verbs.includes(verb) || !times.includes(time) || !objects.has(obj)) return null;
+      row.push({who, verb, time, obj});
+    }
+    return row.length >= 2 ? row : null;
+  }
+
+  // Parse the proposed string without access to the original clauses.
+  function readList(words) {
+    const [who, verb, ...parts] = words.map(normalize);
+    if (!forms.has(who) || !verbs.includes(verb)) return null;
+    const time = times.includes(parts[0]) ? parts.shift() : '';
+    if (parts.length < 3 || parts.length > 2 * limit - 1 || parts.length % 2 === 0) return null;
+    const row = [];
+    const seen = new Set([who]);
+    for (let i = 0; i < parts.length; i += 2) {
+      const obj = parts[i];
+      if ((i && parts[i-1] !== 'на') || !objects.has(obj) || seen.has(obj)) return null;
+      seen.add(obj);
+      row.push({who, verb, time, obj});
+    }
+    return row;
+  }
+
+  function render(row, shared) {
+    return row.map(({who, verb, time, obj}, i) =>
+      [shared && i ? '' : spell(who), verb, time, spell(obj)].filter(Boolean).join(' ')
+    ).join(' на ');
+  }
+
+  // Compile lexical choices, never complete answers. Blank subject and missing
+  // time are separate transitions. No word boundaries reach this decoder.
+  const lexicon = words => words.map(word => [normalize(word), collapse(word)]);
+  const subjects = lexicon(persons);
+  const optionalSubjects = lexicon([...persons, '']);
+  const polarity = lexicon(['', 'ли']);
+  const predicates = lexicon(verbs);
+  const tenses = lexicon(times);
+  const targets = lexicon([...persons, ...nouns]);
+  const conjunction = lexicon(['на']);
+
+  function* readings(signal) {
+    function* take(pos, choices) {
+      for (const [word, sound] of choices) {
+        // A whole one-vowel word can merge with the previous sound.
+        const key = pos && sound[0] === signal[pos-1] ? sound.slice(1) : sound;
+        if (signal.startsWith(key, pos)) yield [word, pos + key.length];
+      }
+    }
+
+    function* clauses(pos, previous) {
+      for (const [actor, a] of take(pos, previous ? optionalSubjects : subjects)) {
+        const who = actor || previous;
+        for (const [negative, b] of take(a, polarity))
+          for (const [verb, c] of take(b, predicates))
+            for (const [time, d] of take(c, tenses))
+              for (const [obj, end] of take(d, targets)) {
+                if (obj === who && (who === 'и' || who === 'а')) continue;
+                yield [{who, verb, time, obj, negative}, end];
+              }
+      }
+    }
+
+    function* more(row, pos, list) {
+      if (pos === signal.length && row.length >= 2) yield row;
+      if (row.length === limit) return;
+      for (const [, start] of take(pos, conjunction)) {
+        if (list) {
+          for (const [obj, end] of take(start, targets)) {
+            if (obj !== row[0].who && !row.some(c => c.obj === obj))
+              yield* more([...row, {...row[0], obj}], end, true);
+          }
+        } else {
+          for (const [clause, end] of clauses(start, row[row.length-1].who))
+            yield* more([...row, clause], end, false);
+        }
+      }
+    }
+
+    for (const [first, pos] of clauses(0)) {
+      yield* more([first], pos, false);
+      if (!first.negative && first.who !== first.obj) yield* more([first], pos, true);
+    }
+  }
+
+  return function shorten(full) {
+    if (typeof full !== 'string' || full.length > 160) return null;
+    const text = full.toLowerCase().replace(/[\p{White_Space}\u001c-\u001f]+/gu, ' ').replace(/^ | $/g, '');
+    const period = text.endsWith('.') ? '.' : '';
+    const original = readClauses(text.replace(/ ?\.$/, ''));
+    if (!original) return null;
+    const {who, verb, time} = original[0];
+    const words = [spell(who), verb, time, spell(original[0].obj)].filter(Boolean);
+    for (const c of original.slice(1)) words.push('на', spell(c.obj));
+    const row = readList(words);
+    if (!row || !same(original, row)) return null;
+    if (words.some((w, i) => i && words[i-1].endsWith(w[0]))) return null;
+    const short = words.join(' ');
+    if (beats(short) >= Math.min(beats(text), beats(render(original, true)))) return null;
+    let found = false;
+    for (const alternative of readings(collapse(words.join('')))) {
+      if (!same(alternative, row)) return null;
+      found = true;
+    }
+    return found ? {short: short + period, expanded: render(row, false) + period} : null;
+  };
+};
+
+// Optional written display. Never convert a whole multi-block number to a JS Number.
+window.numberCodec = function numberCodec(places) {
+  const invalid = message => { throw new RangeError(message); };
+  const decimal = Object.create(null);
+  const word = Object.create(null);
+  for (const [label, value] of Object.entries(places)) {
+    if (!/^[аэиоупбтквсмнрл]+$/.test(label) || label === 'па' ||
+        !Number.isInteger(value) || !/^(?:0|[1-9]0{0,6})$/.test(String(value)) || word[value]) {
+      invalid('Invalid place vocabulary');
+    }
+    decimal[label] = String(value);
+    word[value] = label;
+  }
+  if (Object.keys(word).length !== 64) invalid('Incomplete place vocabulary');
+
+  function spell(digits) {
+    if (!/^(?:0|[1-9][0-9]{0,6})$/.test(digits)) invalid('Invalid decimal block');
+    if (digits === '0') return word[0];
+    const terms = [];
+    for (let i = 0; i < digits.length; i++) {
+      if (digits[i] !== '0') terms.push(word[digits[i].padEnd(digits.length - i, '0')]);
+    }
+    return terms.join(' ');
+  }
+
+  function block(terms, encode) {
+    if (!terms.length || terms.length > 7) invalid('Invalid number of places');
+    if (!encode && terms.length === 1 && /^[0-9]/.test(terms[0])) return spell(terms[0]);
+    // Fill each place once, leaving the skipped digits at zero.
+    const digits = Array(7).fill('0');
+    let previous = -1;
+    for (const label of terms) {
+      const place = decimal[label];
+      if (!place || (place === '0' && terms.length !== 1)) invalid('Expected place words');
+      const index = 7 - place.length;
+      if (index <= previous) invalid('Places must descend');
+      digits[index] = place[0];
+      previous = index;
+    }
+    const short = digits.join('').replace(/^0+(?=[0-9])/, '');
+    return encode && short.length < terms.join('').length ? short : terms.join(' ');
+  }
+
+  function convert(text, encode) {
+    if (typeof text !== 'string' || !text.trim() || text.includes('  ')) invalid('Invalid Laiu text');
+    const tokens = text.match(/‹[A-Z][A-Za-z0-9]*(?:[-' ][A-Za-z0-9]+)*›|[аэиоупбтквсмнрл]+|[0-9]+|[ «».,()!?—]/g);
+    if (!tokens || tokens.join('') !== text) invalid('Unsupported character or malformed name');
+    const output = [];
+    let terms = [];
+    let afterSeparator = false;
+    let previous = '';
+    const lexical = t => /^[аэиоупбтквсмнрл0-9‹]/.test(t);
+    function finish() {
+      output.push(block(terms, encode));
+      terms = [];
+    }
+    // Defer spaces inside numbers so a block may shrink to one token.
+    for (const token of tokens) {
+      if (lexical(previous) && lexical(token)) invalid('Missing space between tokens');
+      if (token === 'па') {
+        if (!afterSeparator && (terms[0] === '0' || terms[0] === word[0])) invalid('Zero leading block');
+        finish();
+        output.push(' па ');
+        afterSeparator = true;
+      } else if (decimal[token] || /^[0-9]/.test(token)) {
+        terms.push(token);
+      } else if (token !== ' ' || !(terms.length || afterSeparator)) {
+        if (terms.length || afterSeparator) {
+          finish();
+          if (previous === ' ') output.push(' ');
+          afterSeparator = false;
+        }
+        output.push(token);
+      }
+      previous = token;
+    }
+    if (terms.length || afterSeparator) {
+      finish();
+      if (previous === ' ') output.push(' ');
+    }
+    const result = output.join('');
+    if (/[0-9][.,][0-9]/.test(encode ? result : text)) invalid('Ambiguous numeric punctuation');
+    return result;
+  }
+  return {compact: text => convert(text, true), expand: text => convert(text, false)};
+};
+
+(() => {
+  const codec = window.numberCodec({"нэ": 0, "кати": 1, "кити": 2, "коти": 3, "оти": 4, "ото": 5, "уки": 6, "ики": 7, "оки": 8, "ати": 9, "катим": 10, "китим": 20, "котим": 30, "отим": 40, "отом": 50, "уким": 60, "иким": 70, "оким": 80, "атим": 90, "катими": 100, "китими": 200, "котими": 300, "отими": 400, "отоми": 500, "укими": 600, "икими": 700, "окими": 800, "атими": 900, "катик": 1000, "китик": 2000, "котик": 3000, "отик": 4000, "оток": 5000, "укик": 6000, "икик": 7000, "окик": 8000, "атик": 9000, "катики": 10000, "китики": 20000, "котики": 30000, "отики": 40000, "отоки": 50000, "укики": 60000, "икики": 70000, "окики": 80000, "атики": 90000, "катил": 100000, "китил": 200000, "котил": 300000, "отил": 400000, "отол": 500000, "укил": 600000, "икил": 700000, "окил": 800000, "атил": 900000, "катили": 1000000, "китили": 2000000, "котили": 3000000, "отили": 4000000, "отоли": 5000000, "укили": 6000000, "икили": 7000000, "окили": 8000000, "атили": 9000000});
+  const get = id => document.getElementById(id);
+  const input = get('entry');
+  const controls = document.querySelectorAll('[data-value]');
+  const display = text => document.documentElement.lang === 'en' ? window.laiuRoman(text) : text;
+  const shorten = window.speechCodec({"clear": {"и": "и", "а": "а", "у": "у", "о": "о", "э": "э", "ии": "имэ", "ила": "ила", "инэ": "инэ", "аа": "амэ", "ааа": "авэ", "уу": "умэ", "оо": "омэ", "ээ": "эмэ"}, "verbs": ["мил", "рэл", "мэло", "тим", "ро", "нэм", "пи"], "nouns": ["там", "тив", "ти", "ар", "ну", "мон", "ир", "ари"], "times": ["", "ло", "лэ", "лу"]});
+  const source = get('source');
+  const phrases = document.querySelectorAll('[data-phrase]');
+  const beats = s => (s.toLowerCase().match(/[аэиоу]/g) || []).length;
+  let sample = phrases[0].dataset.phrase;
+  function suggest() {
+    if (sample) source.value = display(sample);
+    const full = window.laiuInput(source.value);
+    const answer = shorten(full);
+    get('declined').hidden = !!answer;
+    get('suggestion').hidden = !answer;
+    get('expanded').textContent = answer ? display(answer.expanded) : '';
+    get('compressed').textContent = answer ? display(answer.short) : '';
+    get('beats').textContent = answer ? beats(full) + ' → ' + beats(answer.short) : '';
+  }
+  source.addEventListener('input', () => {sample = null; suggest()});
+  phrases.forEach(button => button.addEventListener('click', () => {sample = button.dataset.phrase; suggest()}));
+  window.addEventListener('laiu-language',suggest);
+  suggest();
+  const count = text => [...text.replace(/\s/g,'')].length;
+  let preset = controls[0].dataset.value;
+  function show() {
+    if (preset) input.value = display(preset);
+    try {
+      const oral = codec.expand(window.laiuInput(input.value.trim()));
+      const written = codec.compact(oral);
+      if (codec.expand(written) !== oral) throw new RangeError();
+      get('oral').textContent = display(oral);
+      get('written').textContent = display(written);
+      get('totals').textContent = count(oral) + ' → ' + count(written);
+      get('result').hidden = false;
+      get('bad').hidden = true;
+    } catch (error) {
+      if (!(error instanceof RangeError)) throw error;
+      for (const id of ['oral','written','totals']) get(id).textContent = '';
+      get('result').hidden = true;
+      get('bad').hidden = false;
+    }
+  }
+  input.addEventListener('input', () => {preset = null; show()});
+  controls.forEach(button => button.addEventListener('click', () => {preset = button.dataset.value; show()}));
+  window.addEventListener('laiu-language',show);
+  show();
+})();
+</script></body></html>

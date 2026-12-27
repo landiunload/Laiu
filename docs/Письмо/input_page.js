@@ -393,6 +393,12 @@
     $('totals').textContent = !text.trim() ? 'Начните писать или выберите пример.'
       : 'Слов из Атласа ' + known + (grammar ? ' · По правилу ' + grammar : '') +
         ' · Без разбора ' + errors + ' · Долей ' + beats;
+    if (tokens.some(t => stock[t.word]?.lexicalOnly)) {
+      $('syntaxTitle').dataset.state = 'outside';
+      $('syntaxTitle').textContent = 'За границей разбора';
+      $('syntax').append(node('p', 'Здесь доступны словарные значения. Для всей фразы пока нет проверенной схемы.'));
+      return;
+    }
     showSyntax(tokens, false, expanded);
     if (!expanded) showExtra(tokens);
     if (!expanded && ['outside','check'].includes($('syntaxTitle').dataset.state)) {

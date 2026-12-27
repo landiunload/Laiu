@@ -13,7 +13,9 @@ window.inputShort = (() => {
     const person = w => stock[w]?.theme === 'Местоимения' &&
       ['Местоимения','Ясные формы'].includes(stock[w]?.group);
     const clear = w => person(w) && w === s.reduced(w);
-    const adjective = w => stock[w]?.group === 'Прилагательные';
+    // HighDegree uses precisely the roots with a recorded length degree.
+    const graded = new Set(Object.values(stock).filter(d => d.op === 'долгота').map(d => d.base));
+    const adjective = w => graded.has(w) && stock[w]?.group === 'Прилагательные';
     const noun = w => roots.has(w) || nominal.has(stock[w]?.op);
     const baseNoun = w => roots.has(w) || (stock[w]?.op === '-ам' && roots.has(stock[w].base));
 
@@ -72,7 +74,7 @@ window.inputShort = (() => {
       if (tokens.length < 2 || tokens.length > 10) return;
       const punctuation = ['.','?'].includes(tokens.at(-1).raw) ? tokens.at(-1).raw : '';
       const body = punctuation ? tokens.slice(0,-1) : tokens;
-      if (body.some(t => !t.word)) return;
+      if (body.some(t => !t.word || stock[t.word]?.lexicalOnly)) return;
       const ws = body.map(t => t.word);
       const marker = question.has(ws.at(-1)) ? ws.at(-1) : null;
       if ((punctuation && !!marker !== (punctuation === '?')) || !s.safe(ws)) return;

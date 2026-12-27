@@ -167,9 +167,9 @@ py -3 checks/report_pud_baseline.py PATH/TO/PUD
 
 | Набор · Set | Текст · Body | Пояснения оборотов RU / EN · Phrase notes | Всего с общим словником RU / EN · Shared | Всего с отдельными словниками RU / EN · Separate |
 | --- | ---: | ---: | ---: | ---: |
-| 20 | 1 809 | 155 / 157 | 3 672 / 3 493 | 3 672 / 3 493 |
-| 413 | 41 902 | 17 069 / 16 200 | 73 728 / 71 049 | 87 367 / 84 057 |
-| 1 000 | 95 350 | 17 069 / 16 200 | 135 482 / 131 697 | 171 392 / 165 362 |
+| 20 | 1 809 | 155 / 157 | 3 604 / 3 456 | 3 604 / 3 456 |
+| 413 | 41 902 | 17 069 / 16 200 | 72 068 / 69 653 | 84 567 / 81 752 |
+| 1 000 | 95 350 | 17 069 / 16 200 | 132 806 / 129 479 | 165 993 / 160 928 |
 
 В самих 413 фразах 16 442 гласные доли без внешних имён. Местный словарь и разъяснения требуют времени. Из счёта знаков не следует скорость понимания. Для проверки `python checks/reading_cost.py --reader`. При сдаче работы отмечай подсказки и переспросы отдельно.
 
@@ -177,7 +177,7 @@ py -3 checks/report_pud_baseline.py PATH/TO/PUD
 
 ### Какие слова знает читатель
 
-К 859 основным формам курс добавляет восемь подборок. В одном сообщении могут встретиться слова из разных подборок.
+К 859 основным формам курс добавляет девять подборок. В одном сообщении могут встретиться слова из разных подборок.
 
 | Подборка | Форм | Сообщений с этими словами |
 | --- | ---: | ---: |
@@ -189,6 +189,7 @@ py -3 checks/report_pud_baseline.py PATH/TO/PUD
 | [Поездки, дела и игры](living.tsv) | 90 | 333 |
 | [Близкие, чувства и повседневные занятия](daily.tsv) | 81 | 259 |
 | [Поездки, учёба, работа и новости](scenes.tsv) | 97 | 298 |
+| [Общие впечатления, рассказы и занятия](together.tsv) | 100 | 167 |
 
 В следующей таблице читатель осваивает подборки в этом порядке. Пояснение к слову передаётся один раз на сообщение.
 
@@ -203,14 +204,15 @@ py -3 checks/report_pud_baseline.py PATH/TO/PUD
 | 1 344 | 2 974 | 166 | 115 |
 | 1 425 | 2 656 | 171 | 117 |
 | 1 522 | 2 286 | 195 | 135 |
+| 1 622 | 2 095 | 205 | 141 |
 
-Все 97 форм для поездок, учёбы, работы и новостей встречаются в корпусе. На 415 употреблений приходится 370 отдельных пояснений. В сообщении 913 слово `линапо` («монастырь») встречается дважды, `савоку` («развалины сооружения») один раз. Для трёх употреблений достаточно двух пояснений. Знание подборки позволяет прочесть ещё 24 сообщения без словника. В 18 из них нет и фразовой подсказки. Время учёбы в расчёт не входит.
+В корпусе встречаются все 100 форм для разговоров об общих впечатлениях и занятиях. На 205 употреблений приходится 191 отдельное пояснение. В сообщении 775 слово `вэпико` («поколение») встречается дважды, `мэбиру` («заслуживать своими действиями») один раз. Для трёх употреблений достаточно двух пояснений. Знание подборки позволяет прочесть ещё 10 сообщений без словника. В шести из них нет и фразовой подсказки. Время учёбы в расчёт не входит.
 
-В [короткой записи целых](Сравнение%20длины.md) тексты занимают 92 065 знаков. Если читатель знает все 1 522 формы, один общий словник и пояснения к оборотам доводят сумму до **132 197** знаков на русском или **128 412** на английском. При отдельных словниках для каждого сообщения получится 168 107 или 162 077 знаков соответственно.
+В [короткой записи целых](Сравнение%20длины.md) тексты занимают 92 065 знаков. Если читатель знает все 1 622 формы, один общий словник и пояснения к оборотам доводят сумму до **129 521** знака на русском или **126 194** на английском. При отдельных словниках для каждого сообщения получится 162 708 или 157 643 знака соответственно.
 
-**English** · All [97 forms for travel, school, work and news](scenes.tsv) occur in the corpus. Across 298 messages, 415 occurrences require 370 glosses. Message 913 uses `linapo` (monastery) twice and `savoku` (ruins of a structure) once. Two glosses cover all three occurrences. Knowing all 1,522 course forms leaves 2,286 glosses to send. Of the 195 messages that need no vocabulary sheet, 135 also need no phrase notes.
+**English** · All [100 forms for shared experiences, storytelling and work](together.tsv) occur in the corpus. Across 167 messages, 205 occurrences require 191 glosses. Message 775 uses `vepiko` (generation) twice and `mebiru` (to earn through one’s actions) once. Two glosses cover all three occurrences. Knowing all 1,622 course forms leaves 2,095 glosses to send. Of the 205 messages that need no vocabulary sheet, 141 also need no phrase notes.
 
-With compact numbers, one shared glossary and all phrase notes, the total is **132,197** non-space code points in Russian or **128,412** in English. Separate glossaries bring those totals to 168,107 and 162,077. These counts exclude the time spent learning the vocabulary.
+With compact numbers, one shared glossary and all phrase notes, the total is **129,521** non-space code points in Russian or **126,194** in English. Separate glossaries bring those totals to 162,708 and 157,643. These counts exclude the time spent learning the vocabulary.
 
 ### Корпус с модельной оценкой
 

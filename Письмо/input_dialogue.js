@@ -1,4 +1,4 @@
-// Optional, explicitly requested readings. Keep the vocabulary and the base grammar unchanged.
+// Dialogue patterns on top of the single-utterance reader.
 window.inputDialogue = (() => {
   'use strict';
   function hint(r, stock) {
@@ -16,7 +16,10 @@ window.inputDialogue = (() => {
         ? 'У группы «' + words + '» назван владелец. Действие или вопрос, к которому она относится, не указаны.'
         : '«' + words + '» называет предмет или человека. Без предыдущего вопроса неизвестна его роль в ответе.',
     }[r.fragment];
+    // @study
     return {...r, text:(r.address ? 'Этикет или обращение отделены. ' : '') + text};
+    // @end
+    // @core return {...r, text};
   }
 
   function prepare(stock, base) {
@@ -38,7 +41,10 @@ window.inputDialogue = (() => {
       const who = person(second[0]) ? second.shift() : single ? listener : null;
       const [verb,object,question] = second;
       if (!who || second.length !== 3 || verb.word !== 'пи' || !pointing(object) || question.word !== 'эм') return;
+      // @study
       return {kind:'pair', trial:'Две фразы', main:first.main, child:{who,verb,object,question},
+      // @end
+      // @core return {kind:'pair', main:first.main, child:{who,verb,object,question},
         note:'Сначала сообщение, затем отдельный вопрос. Для указательных слов нужен общий ориентир. Совпадение предметов не установлено.'};
     }
 
@@ -56,7 +62,10 @@ window.inputDialogue = (() => {
         !r.main.mark && !r.main.phase && !r.main.again && !r.main.continuing && !r.main.result;
       if (!simple(first) || !simple(second) || !['би','бис','пи'].includes(first.main.verb.word) ||
           !['тим','рэл','нэм','мил'].includes(second.main.verb.word)) return;
+      // @study
       return {kind:'contrast', trial:'Союз эна', main:first.main, joint:list[split],
+      // @end
+      // @core return {kind:'contrast', main:first.main, joint:list[split],
         child:{...second.main, restored:shared},
         note:shared ? 'После «эна» восстановлено подлежащее «' + first.main.who.word +
           '». Время и отрицание каждой части самостоятельны.' : 'У каждой части собственное подлежащее.'};
@@ -69,7 +78,7 @@ window.inputDialogue = (() => {
       return {verb,object,role:role('recipient',to,recipient),extra:marker ? role('topic',marker,topic) : null};
     }
 
-    function talk(list, single) {
+    function utterance(list, single) {
       const items = [...list];
       let preface, address, polite;
       if (['ла','ли'].includes(items[0]?.word) && [',','.'].includes(items[1]?.raw)) {
@@ -92,7 +101,10 @@ window.inputDialogue = (() => {
       const question = items.at(-1).word === 'эм' ? items.pop() : null;
       const [a,b,c,d,e] = items;
       const n = items.length;
+      // @study
       const result = (main, note, child) => ({trial:'TALK', preface, address, polite,
+      // @end
+      // @core const result = (main, note, child) => ({preface, address, polite,
         kind:question ? 'question' : main.directive ? 'directive' : main.verb ? 'statement' : 'wish',
         main:{...main, question}, child, note});
       if (polite && !closing) {
@@ -114,7 +126,10 @@ window.inputDialogue = (() => {
           return result({...action.main, day:a}, 'День отсчитывается от общей даты разговора.');
       }
       if (question && n === 3 && person(a) && b.word === 'ри' && c.word === 'вэн')
+        // @study
         return result({who:a,verb:b,property:c}, 'Пробный признак усталости.');
+        // @end
+        // @core return result({who:a,verb:b,property:c}, 'Вопрос о том, устал ли собеседник или другой участник.');
       if (!question && d && ['лав','нэн'].includes(items.at(-2).word) && noun(items.at(-1)) &&
           items.at(-3).word === 'ри' && ((n === 4 && person(a)) || (n === 5 && noun(a) && owner(b)))) {
         const marker = items.at(-2);
@@ -155,22 +170,39 @@ window.inputDialogue = (() => {
         return action({verb,role:role('companion',x,y),extra:role('until',z,t)}, 'Конечная граница — начало утра.');
       const telling = !modal && story(tail);
       if (telling) return action(telling,question
+        // @study
         ? 'Вопрос о самом рассказе. Чтобы спросить о желании, используйте «а ми тэ … эт эм?».'
         : t ? 'Порядок темы после получателя экспериментальный.' : 'Получатель сказки назван явно.');
+        // @end
+        // @core ? t ? 'После просьбы о сказке этот вопрос уточняет тему. Ответ собеседника ещё неизвестен.'
+        // @core   : 'Вопрос о самом рассказе. Чтобы спросить о желании, используйте «а ми тэ … эт эм?».'
+        // @core : t ? 'После получателя названа тема сказки.' : 'Получатель сказки назван явно.');
     }
 
+    // @study
     return (tokens, single = false, enabled = false) => {
+    // @end
+    // @core return (tokens, single = false) => {
       const prior = base(tokens,single);
       if (prior.fragment) return hint(prior,stock);
+      // @study
       if (enabled !== true || prior.status === 'ok' || !tokens.length || tokens.some(t =>
           t.error || (t.word && !['Атлас','TALK'].includes(t.source)))) return prior;
+      // @end
+      // @core if (prior.status === 'ok' || !tokens.length || tokens.some(t =>
+      // @core     t.error || (t.word && t.source !== 'Атлас'))) return prior;
       const list = [...tokens];
       const ending = ['.','!','?'].includes(list.at(-1).raw) ? list.pop().raw : '';
+      // @study
       const trial = list.some(t => t.source === 'TALK');
-      const result = trial ? talk(list,single === true) :
+      const result = trial ? utterance(list,single === true) :
         list.some(t => t.raw === '.') ? pair(list,single === true) : contrast(list);
       if (!result || (ending === '?' && !['question','pair'].includes(result.kind)))
         return trial ? {...prior, text:'Встречается слово TALK, но целая реплика не подходит ни под одну проверяемую рамку диалога.'} : prior;
+      // @end
+      // @core const result = utterance(list,single === true) ||
+      // @core   (list.some(t => t.raw === '.') ? pair(list,single === true) : contrast(list));
+      // @core if (!result || (ending === '?' && !['question','pair'].includes(result.kind))) return prior;
       return {status:'ok',...result};
     };
   }

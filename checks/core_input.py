@@ -1,0 +1,175 @@
+"""Offline phrase checker built from the same readers as the development page.
+
+The normal source page runs unchanged. In a release, @study sections are
+absent from the delivered bytes and // @core lines replace optional hooks.
+There is no run-time switch or file import. Atlas data belongs to the package.
+"""
+import json
+import re
+
+import expr_graph
+import standard
+from offline import ROOT
+
+
+SOURCE = ROOT / "Письмо"
+READERS = ("short_seams", "input_check", "input_short", "input_syntax", "input_dialogue",
+           "input_numbers", "input_relations", "input_roles", "input_links", "input_turns", "input_page")
+
+LABELS = {
+    "Имена и цитаты": "Names and quotations",
+    "Разбор простых фраз": "Simple phrases",
+    "В этом образце время стоит сразу после глагола.":
+        "In this pattern, time comes immediately after the verb.",
+    "Вопрос о том, устал ли собеседник или другой участник.":
+        "The question asks whether the person is tired.",
+    "После получателя названа тема сказки.": "The topic of the story follows the recipient.",
+    "После просьбы о сказке этот вопрос уточняет тему. Ответ собеседника ещё неизвестен.":
+        "After a request for a story, this question checks the topic. The listener’s answer is still unknown.",
+    "Эта фраза есть на карте мысли. Здесь проверены только слова и границы рамок.":
+        "This phrase is on the thought map. Only the words and frame boundaries were checked here.",
+    "Здесь проверены только слова и границы рамок. На карте мысли есть пример с таким словом.":
+        "Only words and frame boundaries were checked here. The thought map shows an example with this word.",
+    "Открыть карту мысли ↗": "Open thought map ↗",
+    "Эта конструкция не входит в основной разбор.": "This pattern is outside the basic parser.",
+    "Этого слова нет в словаре. Проверьте написание и границы слов.":
+        "This word is missing from the dictionary. Check the spelling and word boundaries.",
+    "Слов из Атласа {0} · По правилу {1} · Без разбора {2} · Долей {3}":
+        "Atlas words {0} · By rule {1} · Unparsed {2} · Beats {3}",
+    "Слов из Атласа {0} · Без разбора {1} · Долей {2}":
+        "Atlas words {0} · Unparsed {1} · Beats {2}",
+}
+ISSUE = "Сначала проверьте выделенное место. "
+UNKNOWN = "Этого слова нет в словаре. Проверьте написание и границы слов."
+LABELS[ISSUE + UNKNOWN] = "Check the highlighted part first. " + LABELS[UNKNOWN]
+
+
+def project(source):
+    """Handle only whole marked lines. Fail on missing or nested boundaries."""
+    result = []
+    study = False
+    for line in source.splitlines(keepends=True):
+        token = line.strip()
+        if token in {"// @study", "<!-- @study -->"} and not study:
+            study = True
+        elif token in {"// @end", "<!-- @end -->"} and study:
+            study = False
+        elif token.startswith("// @core ") and not study:
+            result.append(line.replace("// @core ", "", 1))
+        elif re.search(r"@(study|core|end)\b", token):
+            raise ValueError(f"Граница режима ввода: {token}")
+        elif not study:
+            result.append(line)
+    if study:
+        raise ValueError("Незакрытая граница режима ввода")
+    return "".join(result)
+
+
+def _page():
+    page = project((SOURCE / "Проверка.html").read_text(encoding="utf-8"))
+    for old, new in (
+        ('data-reader="Проверка"', 'data-reader="Проверка" data-home="../index.html"'),
+        ('<script defer src="input_dialogue.js"></script>',
+         '<script defer src="input_dialogue.js"></script>\n<script defer src="input_turns.js"></script>'),
+        ("#loadState,", ""), ("input[type=file]{font-size:.88rem;width:100%}\n", ""),
+        (":is([data-state=outside],[data-state=trial])", "[data-state=outside]"),
+        (",.trial", ""), (".trial{color:#775012;font-weight:600}\n", ""),
+        ("<small>Эксперимент</small>", ""),
+        ("Вставки и дополнительные слова", "Имена и цитаты"),
+        ("Пробный разбор", "Разбор простых фраз"),
+    ):
+        if page.count(old) != 1:
+            raise ValueError(f"Изменилась страница ввода: {old}")
+        page = page.replace(old, new)
+    return page
+
+
+def _english():
+    raw = (SOURCE / "en.js").read_text(encoding="utf-8")
+    labels = json.loads(raw.strip().removeprefix("window.laiuEnglish = ").removesuffix(";"))
+    # Select the named groups for the two pages sharing this dictionary.
+    # This includes dynamically composed messages and excludes unrelated pages.
+    keys = list(labels)
+    result = {}
+    for first, last in (
+        ("Имена в Laiu", "Для набора и копирования включи"),
+        ("Проверка фразы · Laiu", "Атлас"),
+        ("Проверка фразы", "Из справочника"),
+        ("Например, и та тэ а ки эт эм?", "Одна дуга означает"),
+        ("Проверять речь на Laiu в «…»", "По умолчанию «…»"),
+        ("Результаты проверки", "По фразе"),
+        ("Нажмите на роль,", "Для проверки в этой вкладке"),
+        ("Округли губы как для «у»", "Вставка выделена для копирования."),
+        ("Вставить {0}", "Вставить {0}"),
+        ("Атлас ↗", "Обращаюсь на «ты»"),
+        ("Показать место", "Есть несколько разборов."),
+        ("Чтобы понять роль этой группы", "Пробел"),
+        ("Сообщение · краткая запись", "Атлас · {0}"),
+        ("Полная запись — {0}", "В подключённом наборе есть"),
+        ("· на {0} долю короче", "{0} форм Атласа"),
+        ("Здесь число.", "Допустима одна согласная по краям"),
+        ("Проверяйте фрагменты", "День отсчитывается"),
+        ("Рядом с ориентиром,", "Вопрос о самом рассказе."),
+        ("Получатель сказки назван явно.", "Получатель сказки назван явно."),
+        ("Возможность", "Возможность"),
+        ("Невозможность", "Часть после «каи»"),
+        ("«Па» разделяет блоки", "Здесь для разбора нужен глагол."),
+        ("Здесь проверяются бытовые действия", "Для «сул» нужна"),
+        ("Проверьте одну фразу", "Проверяется один короткий ответ"),
+        ("При потере долготы совпадает с {0}.", "Стык с «{0}». Две"),
+        ("Вопрос внутри рамки.", "После «эт» снова"),
+        ("Числитель · {0}", "«Тэр» отсылает к «{0}». Его роль внутри описания — «где»."),
+        ("Все в группе спали.", "Никто в группе не будет спать."),
+        ("Владелец обозначен местоимением «и»", ISSUE + "Допустима одна согласная по краям"),
+        (ISSUE + "После «тэ»", "{0} + долгота"),
+    ):
+        def index(label):
+            if label in labels:
+                return keys.index(label)
+            match, = (i for i, key in enumerate(keys) if key.startswith(label))
+            return match
+
+        left, right = index(first), index(last)
+        if left > right:
+            raise ValueError(f"Изменились группы перевода: {first}")
+        result.update((key, labels[key]) for key in keys[left:right + 1])
+    result.update(LABELS)
+    return "window.laiuEnglish = " + json.dumps(result, ensure_ascii=False, indent=2) + ";\n"
+
+
+def _map_links(source):
+    """Only links. The gallery cannot change a parse or validate a sentence."""
+    examples, related = {}, {}
+    precise = standard.additions(precise=True)
+    for number, pair in enumerate(expr_graph.CARDS, 1):
+        for side, text in zip("ab", pair, strict=True):
+            root = expr_graph.parse(text)
+            for compact in (True, False):
+                phrase = expr_graph.say(root, compact)
+                query = f"?card={number}&side={side}" + ("" if compact else "&full=1")
+                examples.setdefault(phrase, query)
+                for word in phrase.split():
+                    if word in precise:
+                        related.setdefault(word, query)
+    if related.keys() != precise.keys():
+        raise ValueError("Для каждого слова точного описания нужен пример на карте мысли")
+    for name, entries in (("examples", examples), ("related", related)):
+        placeholder = f"/* {name} */ []"
+        if source.count(placeholder) != 1:
+            raise ValueError(placeholder)
+        source = source.replace(placeholder, json.dumps(list(entries.items()), ensure_ascii=False))
+    return source
+
+
+def files() -> dict[str, bytes]:
+    sources = {"Проверка.html": _page(), "en.js": _english()}
+    for name in READERS:
+        file = name + ".js"
+        sources[file] = project((SOURCE / file).read_text(encoding="utf-8"))
+    sources["input_turns.js"] = _map_links(sources["input_turns.js"])
+    for file, text in sources.items():
+        bad = re.search(r"(?i)\b(?:PUD|EXPR|TALK|trial|trials|experiment\w*)\b|эксперим\w*|"
+                        r"inputTrials|prepareMay|prepareNominalDegree|readTerms|вэну|сулсии", text)
+        if bad:
+            raise ValueError(f"{file}: {bad.group()}")
+    return {"Письмо/" + name: text.encode() for name, text in sources.items()}

@@ -86,7 +86,9 @@ input[type=checkbox]{accent-color:var(--teal);width:18px;height:18px;vertical-al
 @media(max-width:420px){.editor,.page{padding-inline:8px}#font{font-size:.875rem;padding-inline:.4rem}}
 </style>
 <script defer src="../Атлас/data.js"></script>
+<!-- @study -->
 <script defer src="input_trials.js"></script>
+<!-- @end -->
 <script defer src="short_seams.js"></script>
 <script defer src="input_check.js"></script>
 <script defer src="input_short.js"></script>
@@ -96,8 +98,10 @@ input[type=checkbox]{accent-color:var(--teal);width:18px;height:18px;vertical-al
 <script defer src="input_relations.js"></script>
 <script defer src="input_roles.js"></script>
 <script defer src="input_links.js"></script>
+<!-- @study -->
 <script defer src="input_restrict.js"></script>
 <script defer src="input_feelings.js"></script>
+<!-- @end -->
 <link rel="stylesheet" href="../laiu.css">
 <script defer src="en.js"></script>
 <script defer src="../laiu.js"></script>
@@ -118,8 +122,10 @@ input[type=checkbox]{accent-color:var(--teal);width:18px;height:18px;vertical-al
 <option>ии та тэ а ки эм.</option>
 <option>и та тэ у ки эт эм?</option>
 <option>мали, ‹Дана [ˈdana]›.</option>
+<!-- @study -->
 <option>и мэло тэ то лури ри лэ ри эт.</option>
 <option>вэну. и та тэ эт.</option>
+<!-- @end -->
 <option>а ли роки лу эм? ла.</option>
 <option>о му ло ил куа а.</option>
 <option>и ли та ло тэ а ли роки лу эт эм?</option>
@@ -144,10 +150,12 @@ input[type=checkbox]{accent-color:var(--teal);width:18px;height:18px;vertical-al
 <option>и сэ пи рэн у</option>
 <option>куа тив эла куа там</option>
 </optgroup>
+<!-- @study -->
 <optgroup label="Эксперимент · два события">
 <option>эли тэ а ки лу на о ки лу эт</option>
 <option>эли а ки лу на эли о ки лу</option>
 </optgroup>
+<!-- @end -->
 </select></div>
 <textarea id="phrase" rows="3" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" placeholder="Например, и та тэ а ки эт эм?">ии та тэ а ки эм.</textarea>
 <div role="group" id="keys" aria-label="Буквы Laiu и пробел"></div>
@@ -172,17 +180,21 @@ input[type=checkbox]{accent-color:var(--teal);width:18px;height:18px;vertical-al
 <summary>Вставки и дополнительные слова</summary>
 <label><input type="checkbox" id="speech"> Проверять речь на Laiu в «…»</label>
 <p>По умолчанию «…» и ‹…› сохраняют имена и чужую речь без проверки. Панель имён откроется в новой вкладке.</p>
+<!-- @study -->
 <label for="terms">Открыть местный файл Корпус/pud-terms.tsv с пробами PUD</label>
 <input id="terms" type="file" accept=".tsv,text/tab-separated-values">
 <p id="loadState" role="status">Файл и текст остаются в этой вкладке.</p>
 <button id="detach" hidden>Отключить PUD</button>
+<!-- @end -->
 </details>
 </section>
 <section aria-label="Результаты проверки">
 <div id="syntaxPanel">
 <div class="row"><h2>По фразе</h2><small>Пробный разбор</small></div>
+<!-- @study -->
 <label id="dialogueMode" hidden><input type="checkbox" id="dialogue" autocomplete="off"> Подключить экспериментальные разборы диалогов</label>
 <label id="experimentMode" hidden><input type="checkbox" id="experiments" autocomplete="off"> Показать эксперименты справочника</label>
+<!-- @end -->
 <p id="syntaxTitle" role="status"></p>
 <div id="syntax"></div>
 <small>Нажмите на роль, чтобы выделить слова. Подсказка об адресате действует до следующей правки или смены режима.</small>

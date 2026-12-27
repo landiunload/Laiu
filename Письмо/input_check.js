@@ -5,7 +5,9 @@ window.inputCheck = (() => {
   const valid = /^[аиоуэпбтквсмнрл]+$/u;
   const unsafe = /[\p{Cf}\p{Cs}\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/u;
   const maxInput = 4096;
+  // @study
   const maxFile = 1024 * 1024;
+  // @end
   const reduce = s => s.replace(/(.)\1+/gu, '$1');
 
   function refusal(s) {
@@ -22,6 +24,7 @@ window.inputCheck = (() => {
     return '';
   }
 
+  // @study
   function readTerms(raw) {
     const lines = raw.replace(/^\uFEFF/u, '').replace(/\r\n/g, '\n').split('\n');
     if (lines.at(-1) === '') lines.pop();
@@ -41,10 +44,16 @@ window.inputCheck = (() => {
     return {words, archived};
   }
 
+  // @end
+  // @study
   function prepare(stock, trials = {}, pud = new Map()) {
+  // @end
+  // @core function prepare(stock) {
     const clear = new Map();
     const profiles = new Map();
+    // @study
     const joint = new Set(window.inputJoint);
+    // @end
     for (const [w, d] of Object.entries(stock)) if (d.alias) clear.set(d.alias, w);
     for (const [w, d] of Object.entries(stock)) {
       if (d.op === 'сул-' && clear.has(d.base)) {
@@ -52,7 +61,10 @@ window.inputCheck = (() => {
         if (stock[alias]?.base === clear.get(d.base)) clear.set(w, alias);
       }
     }
+    // @study
     for (const w of new Set([...Object.keys(stock), ...Object.keys(trials), ...pud.keys()])) {
+    // @end
+    // @core for (const w of Object.keys(stock)) {
       const key = reduce(w);
       if (!profiles.has(key)) profiles.set(key, []);
       profiles.get(key).push(w);
@@ -63,15 +75,20 @@ window.inputCheck = (() => {
       const error = refusal(w);
       if (error) return Object.assign(t, {error});
       const canonical = stock[w];
+      // @study
       const trial = trials[w];
       const extra = pud.get(w);
+      // @end
       if (canonical) Object.assign(t, {source:'Атлас', gloss:canonical.d, parts:canonical.parts});
+      // @study
       else if (trial) Object.assign(t, {source:trial[0], gloss:trial[1]});
       else if (extra) Object.assign(t, {source:'PUD', gloss:extra});
       else t.error = w === 'бэло' ? 'Архивная форма. Для звука в Атласе есть «бэ».'
         : 'Такого слова нет в подключённых наборах. Проверьте написание, границу или словарь пробы.';
       if (extra && (canonical || trial)) t.notes.push('В PUD та же запись. Сверьте смысл «' + extra + '».');
       if (w === 'вэну') t.notes.push('Архивное значение PUD «возраст» снято.');
+      // @end
+      // @core else t.error = 'Этого слова нет в словаре. Проверьте написание и границы слов.';
       const peers = (profiles.get(reduce(w)) || []).filter(x => x !== w);
       if (peers.length) {
         const hint = clear.get(w);
@@ -135,6 +152,7 @@ window.inputCheck = (() => {
           }
           if (w === 'тэ') {
             stack.push(t);
+            // @study
             const verb = ['ло','лэ','лу'].includes(prev?.word) ? before?.word : prev?.word;
             if (['мэло','рис'].includes(verb))
               t.notes.push('Проба EXPR, если содержание мысли служит дополнением к «' + verb + '».');
@@ -145,6 +163,7 @@ window.inputCheck = (() => {
                 ? 'Проба EXPR. Раннее «' + marker + '» связывает две одновременные позиции с одним содержанием.'
                 : 'Союз «на» сам по себе не задаёт одновременность и общее содержание.');
             }
+            // @end
           } else if (w === 'эт') {
             if (!stack.pop()) t.error = 'Для «эт» нет открытой рамки «тэ».';
             else if (prev?.word === 'тэ') t.error = 'Между «тэ» и «эт» нет содержания.';
@@ -159,11 +178,15 @@ window.inputCheck = (() => {
       }
       finish();
       for (const t of quotes) t.error = 'Не хватает закрывающей кавычки «' + t.close + '».';
+      // @study
       // Only a complete reading can disambiguate this token from the OWN trial.
+      // @end
       // Leave both the dictionary and the original spelling untouched.
       const last = tokens.at(tokens.at(-1)?.raw === '.' ? -2 : -1);
       if (last?.word === 'сул' && window.inputSyntax?.readBoundOwner?.(stock, tokens)) {
+        // @study
         if (last.source === 'PUD') last.notes.push('В PUD та же запись. Сверьте смысл «' + last.gloss + '».');
+        // @end
         delete last.error;
         last.source = 'Грамматика';
         last.gloss = 'свой · владелец совпадает с подлежащим';
@@ -172,5 +195,8 @@ window.inputCheck = (() => {
     }
     return check;
   }
+  // @study
   return {alphabet, prepare, readTerms, maxFile, refusal};
+  // @end
+  // @core return {alphabet, prepare, refusal};
 })();

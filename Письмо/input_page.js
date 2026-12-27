@@ -3,7 +3,9 @@
   const $ = id => document.getElementById(id);
   const api = window.inputCheck;
   const stock = window.LAIU?.words;
+  // @study
   const trials = window.inputTrials;
+  // @end
   const phrase = $('phrase');
   let example = phrase.value === phrase.defaultValue ? phrase.defaultValue : undefined;
   const display = text => window.laiuLocal?.(text) ?? text;
@@ -15,7 +17,10 @@
     return text.replace(/‹[^›]*(?:›|$)|«[^»]*(?:»|$)|[^‹«]+/gu,
       part => /^[‹«]/u.test(part) ? part : window.laiuInput(part));
   }
+  // @study
   let check, syntax, dialogue, compact, backup, fileRequest = 0;
+  // @end
+  // @core let check, syntax, dialogue, compact, backup;
   let readers = [];
   const node = (tag, text, cls = '') => {
     const n = document.createElement(tag);
@@ -46,7 +51,9 @@
       link.setAttribute('aria-label', 'Атлас · ' + t.word);
       head.append(link);
     } else if (t.source === 'Грамматика') head.append(node('span', t.source));
+    // @study
     else if (t.source) head.append(node('span', 'Проба · ' + t.source, 'trial'));
+    // @end
     li.append(head);
     if (t.gloss) li.append(node('p', t.gloss));
     if (t.parts) li.append(node('small', t.parts.join(' + ')));
@@ -176,11 +183,16 @@
       if (!syntax) throw Error();
       function read(one) {
         if (dialogue) {
+          // @study
           try { return dialogue(tokens,one,$('dialogue').checked); }
+          // @end
+          // @core try { return dialogue(tokens,one); }
           catch {
             dialogue = undefined;
+            // @study
             $('dialogueMode').hidden = true;
             $('dialogue').checked = false;
+            // @end
           }
         }
         return syntax(tokens,one);
@@ -214,9 +226,11 @@
         if (result.status === 'outside' && read(true).status === 'ok') {
           box.append(node('p', 'Если говорите одному человеку на «ты», укажите это для текущей реплики.'));
           switchMode('Обращаюсь на «ты»', true);
+        // @study
         } else if (!$('dialogue').checked && !$('dialogueMode').hidden &&
             tokens.some((t,i) => t.source === 'TALK' || t.word === 'эна' || (t.raw === '.' && i+1 < tokens.length))) {
           box.append(node('p', 'Для проб TALK, сочетания фраз и союза «эна» можно подключить экспериментальный режим выше.'));
+        // @end
         } else if (result.token) {
           const {start, end} = result.token;
           const spot = node('button', 'Показать место', 'where');
@@ -230,18 +244,23 @@
         pair:'Сообщение и вопрос', contrast:'Противопоставление', wish:'Пожелание',
         directive:'Побуждение', open:'Открытый вопрос',
         answer:'Короткий ответ', courtesy:courtesy?.word === 'мали' ? 'Приветствие' : 'Благодарность'}[kind];
+      // @study
       // These constructions use only Atlas words. Their status belongs to
       // the parsed question, independently of the optional dialogue module.
-      const questionTrial = kind === 'open' && {
+      // @end
+      const questionHint = kind === 'open' && {
         choice:'Выберите один из двух признаков. Какой предмет имеется в виду, должно быть ясно из разговора.',
         selection:'Назовите один предмет из названной группы. Для ответа «во» собеседники должны понимать, на что указывают.',
         pair:'Открыты две роли. Сначала назовите того, кто действует, затем того, на кого направлено действие. Вопрос не предполагает взаимности.',
       }[result.gap];
-      if (result.trial || questionTrial) {
+      // @study
+      if (result.trial || questionHint) {
         title.dataset.state = 'trial';
         box.append(node('p', 'Эксперимент · ' + (result.trial || 'TALK'), 'trial'),
-          node('p', result.note || questionTrial));
+          node('p', result.note || questionHint));
       }
+      // @end
+      // @core if (result.note || questionHint) box.append(node('p', result.note || questionHint));
       if (result.polite) {
         const row = node('div', '', 'roles');
         part(row, 'Вежливость', result.polite);
@@ -319,10 +338,16 @@
     const title = $('syntaxTitle'), box = $('syntax');
     if (!['outside','group'].includes(title.dataset.state) || !tokens.length) return;
     const matches = [];
+    // @study
     for (const {read, trial} of readers) {
+    // @end
+    // @core for (const read of readers) {
       try {
         const found = read(tokens);
+        // @study
         if (found) matches.push({...found,trial});
+        // @end
+        // @core if (found) matches.push(found);
       } catch {
         // An optional reader must not interrupt typing or hide the dictionary.
       }
@@ -332,11 +357,14 @@
       box.append(node('p', 'Есть несколько разборов. Уточните фразу или добавьте контекст.'));
       return;
     }
+    // @study
     const {parts,notes,kind,trial} = matches[0];
     if (trial && !$('experiments').checked) {
       box.append(node('p', 'Для этой записи есть пробное правило. Включите эксперименты справочника.'));
       return;
     }
+    // @end
+    // @core const {parts,notes,kind} = matches[0];
     const group = kind === 'group';
     const existing = group && title.dataset.state === 'group';
     const row = roleRow(tokens, parts);
@@ -350,9 +378,14 @@
       if (old) old.replaceWith(row);
       else box.prepend(row);
     }
+    // @study
     title.dataset.state = trial ? 'trial' : group ? 'group' : 'ok';
       title.textContent = trial ? (kind === 'question' ? 'Эксперимент · вопрос' : 'Эксперимент · сообщение')
         : group ? 'Группа без контекста' : 'Сообщение';
+    // @end
+    // @core title.dataset.state = group ? 'group' : 'ok';
+    // @core title.textContent = {group:'Группа без контекста', open:'Открытый вопрос', answer:'Короткий ответ',
+    // @core   pair:'Сообщение и вопрос', sequence:'Две фразы'}[kind] || 'Сообщение';
     for (const note of notes) box.append(node('p',note));
     if (group && !existing) box.append(node('p','Чтобы понять роль этой группы в разговоре, нужен контекст.'));
   }
@@ -391,14 +424,19 @@
     }
     const preview = document.createDocumentFragment();
     const rows = document.createDocumentFragment();
+    // @study
     let end = 0, beats = 0, known = 0, grammar = 0, samples = 0, errors = 0;
+    // @end
+    // @core let end = 0, beats = 0, known = 0, grammar = 0, errors = 0;
     for (const t of tokens) {
       if (t.source || t.error || t.notes.length) rows.append(item(t));
       if (t.error) errors++;
       if (!t.source) continue;
       if (t.source === 'Атлас') known++;
       else if (t.source === 'Грамматика') grammar++;
+      // @study
       else samples++;
+      // @end
       beats += (t.word.match(/[аиоуэ]/gu) || []).length;
       const span = node('span', t.raw, 'glyph');
       span.translate = false;
@@ -410,9 +448,27 @@
     $('items').append(rows);
     $('totals').textContent = !text.trim() ? 'Начните писать или выберите пример.'
       : 'Слов из Атласа ' + known + (grammar ? ' · По правилу ' + grammar : '') +
+        // @study
         ' · Проб ' + samples + ' · Отказов ' + errors + ' · Долей ' + beats;
+        // @end
+        // @core ' · Без разбора ' + errors + ' · Долей ' + beats;
     showSyntax(tokens, false, expanded);
     if (!expanded) showExtra(tokens);
+    // @core if (!expanded && ['outside','check'].includes($('syntaxTitle').dataset.state)) {
+    // @core   const map = window.inputTurns?.mapLink?.(tokens);
+    // @core   if (map) {
+    // @core     const link = node('a','Открыть карту мысли ↗');
+    // @core     link.href = map.href;
+    // @core     link.target = '_blank';
+    // @core     link.rel = 'noopener';
+    // @core     $('syntaxTitle').dataset.state = 'outside';
+    // @core     $('syntaxTitle').textContent = 'За границей разбора';
+    // @core     $('syntax').replaceChildren(node('p', map.exact
+    // @core       ? 'Эта фраза есть на карте мысли. Здесь проверены только слова и границы рамок.'
+    // @core       : 'Здесь проверены только слова и границы рамок. На карте мысли есть пример с таким словом.'), link);
+    // @core     return;
+    // @core   }
+    // @core }
     if (!expanded && compact) {
       let options;
       try { options = compact.suggestions(tokens); }
@@ -452,17 +508,27 @@
     render();
     reveal(phrase.value.length, phrase.value.length);
   }
+  // @study
   function configure(pud) {
     check = api.prepare(stock, trials, pud);
+  // @end
+  // @core function configure() {
+  // @core   check = api.prepare(stock);
     try { compact = window.inputShort?.prepare(stock); }
     catch { compact = undefined; }
     try { syntax = window.inputSyntax?.prepare(stock); }
     catch { syntax = undefined; }
+    // @study
     try { dialogue = syntax && trials && window.inputDialogue?.prepare(stock,syntax); }
+    // @end
+    // @core try { dialogue = syntax && window.inputDialogue?.prepare(stock,syntax); }
     catch { dialogue = undefined; }
+    // @study
     $('dialogueMode').hidden = !dialogue;
     if (!dialogue) $('dialogue').checked = false;
+    // @end
     readers = [];
+    // @study
     for (const [name,trial,method = 'prepare'] of [
         ['Numbers'],['Relations'],['Roles'],['Links'],['Restrict',true],['Feelings',true],['Links',true,'prepareMay'],
         ['Syntax',true,'prepareNominalDegree']
@@ -470,12 +536,21 @@
       try {
         const read = window['input' + name]?.[method]?.(stock);
         if (read) readers.push({read,trial});
+    // @end
+    // @core for (const name of ['Numbers','Relations','Roles','Links','Turns']) {
+    // @core   try {
+    // @core     const read = window['input' + name]?.prepare?.(stock);
+    // @core     if (read) readers.push(read);
       } catch { /* Other independent constructions are still available. */ }
     }
+    // @study
     $('experimentMode').hidden = !readers.some(r => r.trial);
     if ($('experimentMode').hidden) $('experiments').checked = false;
+    // @end
     $('count').textContent = Object.keys(stock).length + ' форм Атласа';
+    // @study
     $('detach').hidden = !pud;
+    // @end
     render();
   }
   async function font() {
@@ -545,6 +620,7 @@
     if (check) render();
   }
   window.addEventListener('laiu-language', updateLanguage);
+  // @study
   $('terms').onchange = async e => {
     const file = e.target.files[0];
     if (!file) return;
@@ -569,9 +645,12 @@
     configure();
     $('loadState').textContent = 'PUD отключён.';
   };
+  // @end
   $('speech').onchange = render;
+  // @study
   $('dialogue').onchange = render;
   $('experiments').onchange = render;
+  // @end
   $('font').onchange = font;
   phrase.oninput = () => {
     example = undefined;
@@ -579,9 +658,11 @@
     $('restore').hidden = true;
     render();
   };
+  // @study
   if (!trials) $('loadState').textContent = 'Проверка проб недоступна. Подключён только Атлас.';
+  // @end
   // Only prefill an untouched editor on opening a link. Never react to
-  // hash changes while editing or enable experimental rules from a URL.
+  // hash changes while editing or switch modes from a URL.
   if (phrase.value === phrase.defaultValue && location.hash.startsWith('#example=') && location.hash.length <= 2048) {
     try {
       const text = forParser(decodeURIComponent(location.hash.slice('#example='.length)), false);

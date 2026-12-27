@@ -1,4 +1,4 @@
-// Optional experiment. One clause, optionally one content frame or modal action.
+// One clause, optionally one content frame or modal action.
 // Input tokens belong to input_check; keep original offsets and stock glosses.
 window.inputSyntax = (() => {
   'use strict';
@@ -74,8 +74,10 @@ window.inputSyntax = (() => {
     if (i !== end-2) return;
     const object = tokens[i];
     if (!isNoun(stock, object) && !registerNouns.has(object.word)) return;
+    // @study
     // Both seams are required by BoundOwner.read. Without the optional sound
     // checker the lexical trial remains visible, never promoted by shape alone.
+    // @end
     try {
       const sound = window.shortSeams?.prepare(stock);
       if (!sound || sound.reduced(object.word) !== object.word ||
@@ -113,7 +115,10 @@ window.inputSyntax = (() => {
       const verb = tokens[i++];
       if (!verb) outside('Здесь для разбора нужен глагол. Краткий ответ одним местоимением требует контекста.', negative || who);
       const v = verb.word;
+      // @study
       if (times.has(v)) outside('В этом образце время стоит сразу после глагола. Раннее «лэ» в EXPR разбирается отдельно.', verb);
+      // @end
+      // @core if (times.has(v)) outside('В этом образце время стоит сразу после глагола.', verb);
       const modal = modals.has(v);
       if (!verbs.has(v) && (!modal || dependent || directive))
         outside('Здесь проверяются бытовые действия и чувства с одним уровнем вложения.', verb);
@@ -475,7 +480,10 @@ window.inputSyntax = (() => {
           if (main) return {status:'ok', kind:'statement', main};
           outside('Для «сул» нужна отдельная фраза с личным местоимением и ясными границами дополнения. При сомнении назовите владельца явно.', unknown);
         }
+        // @study
         if (unknown) outside('Слово из пробы. Его значение доступно ниже. Эта конструкция не входит в основной разбор.', unknown);
+        // @end
+        // @core if (unknown) outside('Эта конструкция не входит в основной разбор.', unknown);
         const list = tokens.slice();
         const ending = ['.', '!', '?'].includes(list.at(-1).raw) ? list.pop() : null;
         // A separated leading answer has no visible antecedent here.
@@ -522,6 +530,7 @@ window.inputSyntax = (() => {
       }
     };
   }
+  // @study
   // Optional nominal subject trial. Restrict both noun slots to the same 33
   // roots and their plurals as Morphology.nounForms, retaining the written
   // pronoun for highlighting and the canonical person for comparison.
@@ -570,4 +579,6 @@ window.inputSyntax = (() => {
     };
   }
   return {prepare, readBoundOwner, prepareNominalDegree};
+  // @end
+  // @core return {prepare, readBoundOwner};
 })();

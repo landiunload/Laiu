@@ -30,6 +30,7 @@ h1{font:normal clamp(1.7rem,3vw,2.4rem)/1.08 Georgia,serif}
 .mast>a{margin-left:auto;font-size:.95rem}
 #tools{display:grid;grid-template-columns:1fr auto auto;gap:1rem;align-items:center;
   padding:.65rem 0;background:var(--paper);border-block:1px solid var(--line);position:sticky;top:0;z-index:3}
+#tools:not(:has(#mode)){grid-template-columns:minmax(0,1fr) auto}
 .search{display:flex;align-items:center;gap:.45rem;padding:0 .45rem 0 .95rem;border-radius:.72rem;
   background:var(--cream);border:1px solid #779588}
 .search:focus-within{box-shadow:0 0 0 2px var(--green)}
@@ -120,6 +121,7 @@ article footer a{color:var(--muted)}
   .mast p{font-size:.83rem}
   #tools{grid-template-columns:1fr auto;gap:.3rem}
   .search{grid-column:1/-1}
+  #tools:not(:has(#mode)) .search{grid-column:1}
   #mode{max-width:100%;justify-self:start;border:none;padding:.3rem .1rem}
   .reading{display:block}
   .form,.translation{display:block}
@@ -144,7 +146,7 @@ article footer a{color:var(--muted)}
 <a class="skip" href="#results">Перейти к правилам</a>
 <header class="mast">
   <span class="brand">Laiu</span>
-  <div><h1>Грамматический справочник</h1><p>После девяти уроков · @@TOTAL@@ тем · @@EXAMPLES@@ примеров</p></div>
+  <div><h1>Грамматический справочник</h1><p>@@SUMMARY@@</p></div>
   <a href="#sources">Источники</a>
 </header>
 <div class="writing"><label><input id="script" type="checkbox" checked> Письмо Laiu</label>@@FACES@@</div>
@@ -156,11 +158,7 @@ article footer a{color:var(--muted)}
     <input id="query" type="search" aria-label="Найти правило, слово или фразу" title="Поиск по смыслу, кириллице, латинице или МФА" placeholder="Правило, слово или фраза" autocomplete="off" maxlength="160" spellcheck="false">
     <button id="clear" type="button" aria-label="Очистить поиск" hidden>×</button>
   </div>
-  <select id="mode" aria-label="Какие темы показать">
-    <option value="all">Все темы</option>
-    <option value="rule">Только правила</option>
-    <option value="trial">Эксперименты</option>
-  </select>
+  @@FILTER@@
   <output id="count" aria-live="polite"></output>
 </div>
 <noscript>Поиск доступен через Ctrl+F. Выбери тему в оглавлении. Для разбора отметь «Разбор по словам».</noscript>
@@ -179,7 +177,7 @@ article footer a{color:var(--muted)}
     <p>Ниже приведены фрагменты заметок Laiu. Для каждой цитаты указаны раздел и строка исходного файла.
     Разбор по словам взят из Атласа. Краткие записи отмечены отдельно по примерам учебника.
     Дословное значение слова может отличаться от перевода всей фразы.
-    Эксперименты оставлены для обсуждения. Понимание этих примеров слушателями ещё предстоит проверить.</p>
+    @@AUDIENCE@@</p>
     @@QUOTES@@
   </section>
 </main>
@@ -264,7 +262,7 @@ function filter() {
     const match = !phrase || exact ||
       (spelling === 'тэ эт' && forms.some(form => /(?:^| )тэ .+ эт(?: |$)/.test(form))) ||
       (!laiu && terms.every(term => (' ' + text).includes(' ' + term)));
-    const show = match && (mode.value === 'all' || mode.value === article.dataset.status);
+    const show = match && (!mode || mode.value === 'all' || mode.value === article.dataset.status);
     article.hidden = excerpt.hidden = link.hidden = !show;
     if (show) hits++;
   }
@@ -289,7 +287,7 @@ function clearSearch() {
   query.focus();
 }
 byId('clear').addEventListener('click',clearSearch);
-byId('reset').addEventListener('click',() => {mode.value = 'all'; clearSearch()});
+byId('reset').addEventListener('click',() => {if (mode) mode.value = 'all'; clearSearch()});
 query.addEventListener('input',refresh);
 query.addEventListener('keydown',e => {
   if (e.key === 'Enter') {
@@ -298,7 +296,7 @@ query.addEventListener('keydown',e => {
     if (first) first.click();
   }
 });
-mode.addEventListener('change',refresh);
+mode?.addEventListener('change',refresh);
 document.addEventListener('keydown',e => {
   if (e.key === '/' && !e.ctrlKey && !e.altKey && !e.metaKey && e.target !== query) {
     e.preventDefault();
@@ -311,7 +309,7 @@ toc.addEventListener('click',e => {
 function navigate() {
   const target = byId(location.hash.slice(1));
   if (target && target.closest('[hidden]')) {
-    mode.value = 'all';
+    if (mode) mode.value = 'all';
     query.value = '';
     filter();
   }

@@ -1,7 +1,7 @@
 """Автономный справочник Laiu. Сверяем каждую цитату с заметкой и Атласом."""
 import argparse
-from dataclasses import dataclass
-from html import escape
+from dataclasses import dataclass, replace
+from html import escape, unescape
 from pathlib import Path
 import re
 from urllib.parse import quote as encode
@@ -474,6 +474,46 @@ CHAPTERS = (
 )
 
 TEMPLATE = Path(__file__).with_suffix(".html")
+FILTER = """<select id="mode" aria-label="Какие темы показать">
+    <option value="all">Все темы</option>
+    <option value="rule">Только правила</option>
+    <option value="trial">Эксперименты</option>
+  </select>"""
+AUDIENCE = ("Эксперименты оставлены для обсуждения. "
+            "Понимание этих примеров слушателями ещё предстоит проверить.")
+
+# Adding a research example must not silently expand the study edition.
+CORE_KEYS = frozenset("""
+    ability chance modal quantity only choice tense past timing frame-time state again
+    phase attempt roles return reciprocal cause owner transfer witness reply where fear
+    nested relative source if reason noun degree family event-count numbers beats border
+    hear digits short-goal short-phase short-owner short-degree short-inside
+""".split())
+CORE_TEXT = {
+    # The extra perfective contrast in Модальность is still under discussion.
+    "ability": dict(answer="Вторую. Первая говорит, что я не могу идти. "
+                           "Вторая оставляет мне возможность не идти. Пойду ли я, пока неизвестно."),
+    # The time clause in the third example comes first.
+    "reason": dict(rule="«Риа» вводит причину, «каи» цель, «луа» время. "
+                        "Посмотри, на какой вопрос отвечает часть фразы после союза."),
+    "short-owner": dict(rule="В простом утверждении проверь подлежащее и прямое дополнение. "
+                             "Если подлежащее — личное местоимение и предмет принадлежит тому же лицу, "
+                             "можно закончить фразу словом «сул». В вопросе сохрани личную форму владельца."),
+}
+
+
+def chapters(*, core=False):
+    if not core:
+        return CHAPTERS
+    result = tuple((name, tuple(replace(t, **CORE_TEXT[t.key]) if t.key in CORE_TEXT else t
+                                for t in topics))
+                   for name, topics in CHAPTERS if name != EXPERIMENTS)
+    keys = {topic.key for _, topics in result for topic in topics}
+    if keys != CORE_KEYS:
+        raise ValueError(f"Проверьте состав учебного справочника: {sorted(keys ^ CORE_KEYS)}")
+    return result
+
+
 WORD = re.compile(r"[аэиоупбтквсмнрл]+")
 PHRASE = re.compile(rf"{WORD.pattern}(?:,? {WORD.pattern})*[.?!]?")
 
@@ -498,11 +538,11 @@ def quotations(text):
     return records
 
 
-def collect():
+def collect(*, core=False):
     stock = inventory()
     notes = {}
     result = {}
-    for _, topics in CHAPTERS:
+    for _, topics in chapters(core=core):
         for topic in topics:
             if topic.key in result or not re.fullmatch("[a-z-]+", topic.key):
                 raise ValueError(f"Повторный или неверный раздел {topic.key}")
@@ -548,11 +588,25 @@ def example(quote, translation, gloss, focus, kit=False):
             f'<dl class="words">{pairs}</dl>{link}</div>')
 
 
-def render(*, kit=False):
-    data = collect()
+def core_english(page, summary, *, kit):
+    # Match the rendered labels, including data-tags and the indexed source
+    # headings. The result count and ARIA text are filled at run time.
+    labels = interface.english("grammar_reference")
+    body = page.partition("<body>")[2].partition("<script>")[0]
+    text = " ".join(unescape(body).split())
+    numbered = re.sub(r"(?<=строка )\d+|\d+(?= · )", "{0}", text)
+    required = {"Справочник Laiu", "{0} из {1}", summary}
+    if kit:
+        required.add("Разобрать в новой вкладке «{0}»")
+    return {key: value for key, value in labels.items()
+            if key in required or key in text or ("{0}" in key and key in numbered)}
+
+
+def render(*, kit=False, core=False):
+    data = collect(core=core)
     navigation, articles, sources = [], [], []
     number = 0
-    for chapter, topics in CHAPTERS:
+    for chapter, topics in chapters(core=core):
         trial = chapter == EXPERIMENTS
         navigation.append(f"<section><h3>{escape(chapter)}</h3>")
         for topic in topics:
@@ -589,14 +643,20 @@ def render(*, kit=False):
 </section>""")
         navigation.append("</section>")
     template = TEMPLATE.read_text(encoding="utf-8-sig")
+    summary = ("После девяти уроков · {0} темы · {1} примера" if core else
+               "После девяти уроков · {0} тем · {1} примеров")
     slots = {
         "FONTS": lettering.css(), "FACES": lettering.selector(),
         "CONTENTS": "".join(navigation), "ARTICLES": "".join(articles), "QUOTES": "".join(sources),
-        "TOTAL": str(len(data)), "EXAMPLES": str(sum(map(len, data.values()))),
+        "SUMMARY": summary.format(len(data), sum(map(len, data.values()))),
+        "FILTER": "" if core else FILTER, "AUDIENCE": "" if core else AUDIENCE,
     }
     if set(re.findall(r"@@([A-Z]+)@@", template)) != slots.keys():
         raise ValueError("Проверьте поля шаблона справочника")
     page = re.sub(r"@@([A-Z]+)@@", lambda m: slots[m[1]], template)
+    if core:
+        return interface.screen(page, "grammar_reference", kit=kit, core=True,
+                                english_override=core_english(page, summary, kit=kit))
     return interface.screen(page, "grammar_reference", kit=kit)
 
 

@@ -10,7 +10,10 @@ window.inputLinks = (() => {
   const directions = new Set(['куа','ин','эн']);
   const otherNouns = new Set(['савак','тусар','пэкат']); // Morphology.nouns, grouped by register
 
+  // @study
   function prepare(stock, pairOnly = false) {
+  // @end
+  // @core function prepare(stock) {
     const person = w => stock[w]?.theme === 'Местоимения' &&
       ['Местоимения','Ясные формы'].includes(stock[w].group);
     const noun = w => stock[w]?.group === 'Существительные' || otherNouns.has(w);
@@ -40,6 +43,7 @@ window.inputLinks = (() => {
         i + 1 === ws.length && noun(ws[i]));
     }
 
+    // @study
     // MAY. The explicit frame quantifies over a single possible course
     // of events. Repeating эли gives the two events separate scopes.
     if (pairOnly) return tokens => {
@@ -67,6 +71,7 @@ window.inputLinks = (() => {
       return {kind:'statement',parts,notes};
     };
 
+    // @end
     function sky(ws) {
       const i = times.has(ws[2]) ? 3 : 2;
       return ['ар','ну'].includes(ws[0]) && ws[1] === 'ри' &&
@@ -163,5 +168,8 @@ window.inputLinks = (() => {
       return result;
     };
   }
+  // @study
   return {prepare, prepareMay:stock => prepare(stock,true)};
+  // @end
+  // @core return {prepare};
 })();

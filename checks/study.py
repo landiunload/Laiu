@@ -128,7 +128,7 @@ def review(pairs, path=REVIEW):
     return checked
 
 
-def build(lean=False):
+def build(lean=False, *, core=False):
     source = course.BOOK.read_text(encoding="utf-8-sig")
     book = course.read_course(source)
     if lean:
@@ -144,12 +144,24 @@ def build(lean=False):
         if w in stock or w in practice.TRIALS:
             raise ValueError("Проверьте статус краткой записи " + w)
         words[w] = [meaning, "Краткая запись", "", "Зависит от соседних слов. Сверься с примером урока."]
-    for w, meaning in practice.TRIALS.items():
-        if w in stock:
-            raise ValueError("Обновите статус пробы " + w)
-        words[w] = [meaning, "Проба", "", ""]
+    if core:
+        import standard
+        additions = standard.additions() | standard.additions(precise=True)
+        for group, forms in (*standard.GROUPS.items(), *standard.PRECISE.items()):
+            for word in forms.split():
+                ru, _, base = additions[word]
+                if word in words or practice.TRIALS.get(word, ru) != ru:
+                    raise ValueError(word)
+                words[word] = [ru, group, base, ""]
+    else:
+        for w, meaning in practice.TRIALS.items():
+            if w in stock:
+                raise ValueError("Обновите статус пробы " + w)
+            words[w] = [meaning, "Проба", "", ""]
     table = practice.edits()
     pairs = practice.build(practice.base.build(), table)
+    if core:
+        standard.check_dialogues(pairs)
     scenes, questions = [], []
     for p, (a, b, lesson) in zip(pairs, review(pairs), strict=True):
         turns = []
@@ -160,22 +172,61 @@ def build(lean=False):
             update = table.get(f"{p.number:03d}{side}")
             # Never show a note for the shorter version that requires a visible choice.
             note = update.note if update and update.condition not in ("вода", "звёзды") else ""
-            turns.append([text, ru, flag != "—", note])
+            turns.append([text, ru, not core and flag != "—", "" if core else note])
         scenes.append(turns)
         questions.append(lesson)
+    if core:
+        import core_dialogues
+        extra_scenes, extra_questions, _ = core_dialogues.build()
+        for n in core_dialogues.NUMBERS:
+            scenes.append(extra_scenes[n - 1])
+            questions.append(extra_questions[n - 1])
     return lessons(source, book.exercises), dict(keys=keys, scenes=scenes, words=words, questions=questions)
 
 
-def render(content, data, *, kit=False):
+def core_english(data):
+    """Keep translated teaching cues only for the turns actually included."""
+    import core_dialogues
+    import standard
+    _, _, extra = core_dialogues.build()
+    scenes, questions = data["scenes"], data["questions"]
+    needed = {t[1] for pair in scenes for t in pair} | {s for q in questions for s in q}
+    old = build()[1]
+    remove = {s for pair in old["scenes"] for turn in pair for s in (turn[1], turn[3])}
+    remove.update(s for q in old["questions"] for s in q)
+
+    remove.update(("Проба", "Проба · требуется решение", "К следующей пробе", "Пробы диалогов"))
+    result = {k: v for k, v in interface.english("study").items()
+              if (k not in remove or k in needed) and not k.startswith("Пробная тетрадь")}
+    result.update({ru: en for ru, en, _ in (standard.additions() | standard.additions(precise=True)).values()})
+    result.update({"100 разговоров": "100 conversations", "17 дополнительных сцен": "17 more scenes",
+                   "Укажи целое число от 1 до 117.": "Enter a whole number from 1 to 117."})
+    for key in needed:
+        if key in extra:
+            result[key] = extra[key]
+        if not result.get(key):
+            raise ValueError(f"Нет перевода — {key}")
+    return result
+
+
+def render(content, data, *, kit=False, core=False):
     raw = json.dumps(data, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     template = TEMPLATE.read_text(encoding="utf-8-sig")
     parts = {"LESSONS": content, "DATA": raw.replace("<", r"\u003c"),
-             "FONT": lettering.css(), "FACES": lettering.selector()}
+             "FONT": lettering.css(), "FACES": lettering.selector(),
+             "FOOTER": ("Тетрадь Laiu · 100 разговоров. Работает без сети." if core else
+                        "Пробная тетрадь · Учебник Laiu, Атлас и «Практика ста разговоров». "
+                        "Переводы учитывают обе реплики. Открытые решения отмечены отдельно. Работает без сети.")}
+    template = re.sub(r"<!--research-->(.*?)<!--/research-->", "" if core else r"\1", template, flags=re.S)
+    template = re.sub(r"<!--core-->(.*?)<!--/core-->", r"\1" if core else "", template, flags=re.S)
+    if core:
+        template = template.replace('max="100"', 'max="117"').replace("от 1 до 100.", "от 1 до 117.")
     for label in parts:
         if template.count(f"__{label}__") != 1:
             raise ValueError("Изменился шаблон тетради")
-    page = re.sub(r"__(LESSONS|DATA|FONT|FACES)__", lambda m: parts[m[1]], template)
-    return interface.screen(page, "study", kit=kit, vocabulary=interface.atlas())
+    page = re.sub(r"__(LESSONS|DATA|FONT|FACES|FOOTER)__", lambda m: parts[m[1]], template)
+    return interface.screen(page, "study", kit=kit, vocabulary=interface.atlas(), core=core,
+                            english_override=core_english(data) if core else None)
 
 
 def main():

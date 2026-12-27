@@ -83,8 +83,8 @@ __FACES__
 </div>
 <details>
 <summary>Как заниматься</summary>
-<p>Прочти реплики по очереди вслух. Попробуй ответить без ключа. Вводи слова кириллицей, сохраняя долготу, порядок и знаки конца фразы. Сравнение учитывает именно запись из учебника. Возможны и другие осмысленные фразы.</p>
-<p>После переключения письма меняется начертание. Ввод по-прежнему кириллицей. Дуги повтора видны в таблице первого урока. Кнопка «Ключ» показывает решение и пояснение. Счётчик учитывает каждое задание один раз, в том числе после просмотра ключа. Если изменишь ответ, нажми «Сверить» снова. Введённые ответы живут до перезагрузки страницы.</p>
+<p>Прочти реплики по очереди вслух. Попробуй ответить без ключа. Вводи слова кириллицей или латиницей, сохраняя долготу, порядок и знаки конца фразы. Сравнение учитывает именно запись из учебника. Возможны и другие осмысленные фразы.</p>
+<p>После переключения письма меняется начертание. В латинице пиши e для /ɛ/ и r для /ɾ/. Удваивай или утраивай гласную для двух или трёх долей. Дуги повтора видны в таблице первого урока. Кнопка «Ключ» показывает решение и пояснение. Счётчик учитывает каждое задание один раз, в том числе после просмотра ключа. Если изменишь ответ, нажми «Сверить» снова. Введённые ответы живут до перезагрузки страницы.</p>
 </details>
 __LESSONS__
 <div class="bar"><button type="button" id="continue">Продолжить</button></div>
@@ -93,6 +93,7 @@ __LESSONS__
 <h2>Сыграем вдвоём</h2>
 <p>Два близких человека, один адресат. Каждая пара начинает новую сцену. Скажи свою реплику по смыслу, сравни с образцом и поменяйся ролями. Для самостоятельного занятия выбери «Проверяю понимание».</p>
 <div class="actions">
+<!--core--><a href="#dialogues">100 разговоров</a><a href="#extra">17 дополнительных сцен</a><!--/core-->
 <label for="scene">Сцена</label><input id="scene" type="number" min="1" max="100" step="1" value="1">
 <button type="button" id="before" aria-label="Предыдущая сцена">←</button>
 <button type="button" id="after" aria-label="Следующая сцена">→</button>
@@ -108,7 +109,7 @@ __LESSONS__
 <div id="debrief" role="status" tabindex="-1"></div>
 <div class="actions">
 <button id="unanswered" type="button">Следующая без ответа</button>
-<button id="trialScene" type="button">К следующей пробе</button>
+<!--research--><button id="trialScene" type="button">К следующей пробе</button><!--/research-->
 </div>
 <p id="progress" class="hint"></p>
 <small>Считается первый выбор в каждой сцене. После перезагрузки результаты исчезнут.</small>
@@ -118,12 +119,12 @@ __LESSONS__
 <h2>Слово и смысл</h2>
 <label for="meaning">Введи слово на Laiu или часть значения на русском или английском</label>
 <div class="actions"><input id="meaning" type="search" maxlength="70" spellcheck="false" placeholder="Например, слышать">
-<select id="scope" aria-label="Набор слов"><option>Атлас</option><option>Пробы диалогов</option><option>Все записи</option><option>Краткие записи</option></select></div>
+<select id="scope" aria-label="Набор слов"><option value="0">Атлас</option><!--research--><option value="1">Пробы диалогов</option><!--/research--><option value="2">Все записи</option><option value="3">Краткие записи</option></select></div>
 <p class="hint" id="found" role="status"></p><div id="results"></div>
 <button type="button" id="more">Ещё слова</button>
 </section>
 </main>
-<footer>Пробная тетрадь · Учебник Laiu, Атлас и «Практика ста разговоров». Переводы учитывают обе реплики. Открытые решения отмечены отдельно. Работает без сети.</footer>
+<footer>__FOOTER__</footer>
 <script type="application/json" id="data">__DATA__</script>
 <script>
 'use strict';
@@ -277,7 +278,7 @@ function goToNext(test) {
 }
 $('task').tabIndex = -1;
 $('unanswered').onclick = () => goToNext(i=>!responses.has(i));
-$('trialScene').onclick = () => goToNext(i=>scenes[i].some(turn=>turn[2]));
+<!--research-->if ($('trialScene')) $('trialScene').onclick = () => goToNext(i=>scenes[i].some(turn=>turn[2]));<!--/research-->
 function scene() {
   const field = $('scene'), current = field.valueAsNumber, valid = field.validity.valid && Number.isInteger(current);
   const test = $('role').value === '3';
@@ -291,7 +292,7 @@ function scene() {
   scenes[current-1].forEach(([text,ru,pending,note],i) => {
     const turn = node('div','','turn'), own = $('role').selectedIndex === i;
     turn.append(node('b', i ? 'Б.' : 'А.','role'));
-    if (pending) turn.append(node('span','Проба · требуется решение','tag'));
+<!--research-->    if (pending) turn.append(node('span','Проба · требуется решение','tag'));<!--/research-->
     if (test) {
       turn.append(node('code',text));
       $('turns').append(turn);
@@ -327,11 +328,11 @@ function more() {
   $('more').hidden = seen === hits.length;
 }
 const dictionary = Object.entries(words).map(([w,[meaning,group,base]]) => ({
-  w,base,category:group==='Проба'?1:group==='Краткая запись'?3:0,
+  w,base,category:<!--research-->group==='Проба'?1:<!--/research-->group==='Краткая запись'?3:0,
   ru:norm(meaning),en:norm(window.laiuTranslate(meaning)),
 }));
 function lookup() {
-  const q = norm($('meaning').value), set = $('scope').selectedIndex;
+  const q = norm($('meaning').value), set = Number($('scope').value);
   const form = window.laiuInput(q);
   hits = dictionary.filter(({w,base,category,ru,en}) =>
     (set===2 || set===category) &&
@@ -343,8 +344,11 @@ function lookup() {
 $('scope').onchange = $('meaning').oninput = lookup;
 $('more').onclick = more;
 function start() {
-  const practice = location.hash === '#dialogues';
-  tab(practice ? 'play' : 'book');
+  const extra = location.hash === '#extra' && scenes.length > 100;
+  const practice = location.hash === '#dialogues' || extra;
+  if (practice) $('scene').value = extra ? 101 : 1;
+  tab(practice ? 'play' : location.hash==='#dictionary' ? 'dict' : 'book');
+  if (/^#l[1-9]$/.test(location.hash)) show(+location.hash.slice(2)-1);
   if (practice) $('role').value = '3';
   scene();
 }

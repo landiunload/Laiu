@@ -91,8 +91,8 @@ window.inputShort = (() => {
       const words = body.map(t => t.word);
       const choices = [];
       function tryWords(short) {
-        const trial = short.map(word => ({word, raw:word, source:stock[word] ? 'Атлас' : undefined}));
-        const restored = parse(trial.concat(end));
+        const candidate = short.map(word => ({word, raw:word, source:stock[word] ? 'Атлас' : undefined}));
+        const restored = parse(candidate.concat(end));
         if (restored && restored.full.join(' ') === words.join(' ')) {
           const beats = ws => ws.join('').match(/[аиоуэ]/gu).length;
           const saved = beats(words) - beats(short);

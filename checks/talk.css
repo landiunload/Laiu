@@ -28,6 +28,8 @@
 .turn:focus{outline:2px solid #c78446;outline-offset:3px;border-radius:8px}
 .names{grid-column:2;display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-height:28px;overflow-wrap:anywhere}
 .names b{color:#075449}
+#syntax .turn .part-link{margin-left:8px;font-size:.8rem;padding:3px 8px;color:#075449}
+#syntax .line:focus{outline:2px solid #197463;outline-offset:3px;border-radius:6px}
 #syntax .turn-link{margin-left:auto;font-size:.8rem;padding:3px 8px;color:#075449}
 .quoted{border-left:3px solid #88b7aa;padding:5px 0 5px 12px;margin:9px 0;overflow-wrap:anywhere}
 .quoted .turn{margin-top:4px;padding-top:6px}

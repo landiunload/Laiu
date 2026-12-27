@@ -180,6 +180,8 @@ import Laiu.Moments
 import Laiu.TopicReturn
 import Laiu.Living
 import Laiu.ImplicitTurn
+import Laiu.Daily
+import Laiu.ImplicitClause
 import Laiu.ConversationRoute
 import Laiu.ShortReply
 import Laiu.CompactSpeech

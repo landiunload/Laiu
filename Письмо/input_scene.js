@@ -2,6 +2,8 @@
 window.inputScene = (() => {
   'use strict';
   const labels = {
+    "К вопросу":"Go to question",
+    "На этот вопрос уже ответили. Уточни, какой ответ ты хочешь изменить.":"That question has already been answered. Say which answer you want to change.",
     "Подходят разные вопросы. Назови тему или повтори фразу целиком.":"More than one question fits. Name the topic or repeat the full sentence.",
     "Форма ответа подходит к одному открытому вопросу этой пары.":"The reply fits one unanswered question between these speakers.",
     "Вопрос возвращает названное действие. Роли даны со стороны спрашивающего.":"The question revisits that action from the new speaker’s point of view.",
@@ -117,24 +119,35 @@ window.inputScene = (() => {
     }
     return index;
   }
-  // A role marker can complete just one open question of the same pair.
-  // Count occurrences, not turns. A damaged candidate still blocks a guess.
+  // Legacy turn numbers close every clause of the referenced turn.
   function implicit(history,speaker,listener,slot) {
-    if(!speaker || !listener || !['place','goal','source','when','times'].includes(slot)) return 0;
+    if(!['place','goal','source','when','times'].includes(slot)) return 0;
+    const turns=history.map(t=>({...t,answers:
+      (history[t.answerTo-1]?.slots||[]).map((_,j)=>[t.answerTo,j+1])}));
+    return implicitClause(turns,speaker,listener,slot)[0];
+  }
+  // Match a role in a single clause of an earlier turn. Only an answer
+  // from that pair can close that particular question. Scan backwards so
+  // that invalid forward references never consume a later question.
+  function implicitClause(history,speaker,listener,slot) {
+    const none=[0,0];
+    if(!speaker || !listener || !slot) return none;
     const me=id(speaker),other=id(listener);
-    if(me===other) return 0;
+    if(me===other) return none;
     const closed=new Set();
-    let match=0;
+    let match;
     for(let i=history.length-1;i>=0;i--) {
       const t=history[i],from=id(t.speaker),to=id(t.listener);
-      if(from===me && to===other && t.ok && t.answerTo) closed.add(t.answerTo);
-      if(from!==other || to!==me || closed.has(i+1)) continue;
-      for(const gap of t.slots) if(gap===slot) {
-        if(match || !t.ok) return 0;
-        match=i+1;
+      if(from===me && to===other && t.ok)
+        for(const [turn,part] of t.answers) closed.add(turn+':'+part);
+      if(from!==other || to!==me) continue;
+      for(let j=0;j<t.slots.length;j++) {
+        if(t.slots[j]!==slot || closed.has((i+1)+':'+(j+1))) continue;
+        if(match || !t.ok) return none;
+        match=[i+1,j+1];
       }
     }
-    return match;
+    return match || none;
   }
   // One live partner per participant. Recording both endpoints is also
   // what invalidates a stale link when either speaker changes partners.
@@ -223,5 +236,5 @@ window.inputScene = (() => {
     }
     return out;
   }
-  return {labels,header,pointer,directed,recall,implicit,routing,innerMode,lines,lex,dashLength};
+  return {labels,header,pointer,directed,recall,implicit,implicitClause,routing,innerMode,lines,lex,dashLength};
 })();

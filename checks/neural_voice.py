@@ -21,7 +21,7 @@ FILES = {
 }
 VOWELS = "аэиоу"
 IPA = str.maketrans("аэиоупбтквсмнрл", "aɛioupbtkvsmnɾl")
-DURATIONS = dict(zip("pbtkvsmnɾl ,.?!ˈ", (3, 4, 3, 4, 4, 4, 3, 3, 2, 3, 2, 8, 12, 10, 10, 1), strict=True))
+DURATIONS = dict(zip("pbtkvsmnɾl ,.?!ˈ", (3, 4, 3, 4, 3, 4, 3, 3, 2, 3, 2, 8, 12, 10, 10, 1), strict=True))
 FRAME = 600  # 25 ms at 24 kHz
 BEAT = 5
 

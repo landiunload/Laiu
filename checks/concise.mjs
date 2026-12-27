@@ -19,7 +19,7 @@ print(json.dumps({"pairs":[[c.form, compact(c.form)] for c in prepare()[0]], "ch
 const {pairs,chats} = JSON.parse(fixture);
 assert.equal(pairs.length, 1000);
 assert.equal(pairs.filter(([a,b]) => a !== b).length, 369);
-assert.equal(chats.length, 4);
+assert.equal(chats.length, 8);
 
 async function checkConversation(page, lang) {
   const cards = page.locator('#conversation article');
@@ -131,7 +131,7 @@ try {
     assert.equal(await page.innerText('#oral'), lang === 'ru' ? '‹Ada-12› katim kiti' : '‹Ada-12› катим кити');
     assert.deepEqual(errors, []);
     await page.close();
-    console.log(lang, width, '· 9 spoken pairs · 4 conversations · 1000 exact conversions · invalid inputs rejected');
+    console.log(lang, width, '· 9 spoken pairs · 8 conversations · 1000 exact conversions · invalid inputs rejected');
   }
 } finally {
   await browser.close();

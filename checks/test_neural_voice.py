@@ -20,6 +20,8 @@ class NeuralSpeech(unittest.TestCase):
             self.assertEqual(len(frames), len(phones) + 2)
             bounds = [voice.schedule(v * n + " ки.")[2:] for n in (1, 2, 3)]
             self.assertEqual([b - a for (_, a), (_, b) in zip(bounds, bounds[1:])], [3000, 3000])
+        phones, frames, *_ = voice.schedule("ви вэви.")
+        self.assertEqual([frames[j + 1] for j, c in enumerate(phones) if c == "v"], [3, 3, 3])
         self.assertEqual(voice.phonemes("боа"), "bˈoˈa")
         self.assertEqual(voice.phonemes("рэ"), "ɾˈɛ")
         for text in ("", "word", "А", "а/и", " и", "а" * 151):
@@ -62,6 +64,6 @@ class NeuralSpeech(unittest.TestCase):
                 expected = (end - start) / 24000 + 3100 / 22050
                 # 48 kbps mono. The MP3 encoder adds delay and whole-frame padding.
                 self.assertTrue(expected < len(sample) / 6000 < expected + .09, form)
-        self.assertEqual(total, 3150)
+        self.assertEqual(total, 3160)
         self.assertFalse(pins)
-        self.assertEqual(sum(map(len, release.materials().values())), 1615)
+        self.assertEqual(sum(map(len, release.materials().values())), 1682)

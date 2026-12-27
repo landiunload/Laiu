@@ -22,14 +22,20 @@ class Publication(unittest.TestCase):
         release.kit.verify_folder(root, self.files)
         self.assertEqual(self.files.keys(), {p.relative_to(root).as_posix()
                          for p in root.rglob('*') if p.is_file()})
-        self.assertEqual(len(self.files), 45)
+        self.assertEqual(len(self.files), 46)
         self.assertEqual(json.loads(self.files['manifest.json'])['version'], '1.0.0')
         self.assertEqual({name for name in self.files if name.endswith('.html')},
                          {x.split('#')[0] for x in release.REQUIRED} | {'index.html'})
         self.assertEqual(sum(name.endswith('.ttf') for name in self.files), 3)
         for name, payload in self.files.items():
             if name.endswith('.html'):
-                self.assertNotRegex(payload.decode(), r'(?i)эксперимент|experimental|awaiting review|__FOOTER__|в этой пробе')
+                text = payload.decode()
+                if name == 'Пересказ.html':
+                    # The corpus itself mentions a laboratory and a scientific experiment.
+                    for meaning in ("лаборатория, место экспериментов (турус + ив)", "эксперимент (турус + ри)",
+                                    "experimental results (турус + ум + ам)"):
+                        text = text.replace(meaning, '')
+                self.assertNotRegex(text, r'(?i)эксперимент|experimental|awaiting review|__FOOTER__|в этой пробе')
         self.assertNotIn(b'checks/expression.py', self.files['Письмо/Мысль.html'])
 
     def test_original_dialogues_and_map_words(self):

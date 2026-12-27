@@ -76,6 +76,9 @@ SECTIONS = (
     ("Письмо/Мысль.html", "Открыть карту мысли", "Open the thought map",
      "Раскрой общую часть, послушай обе формы и прочти граф самостоятельно.",
      "Expand a shared branch, listen to both forms and read the map yourself."),
+    ("Пересказ.html", "Независимый пересказ", "Independent retelling",
+     "Проверь понятность 20 сообщений. Дополнительные значения действуют только в этих текстах.",
+     "Test your understanding of 20 messages. Extra meanings apply only to these texts."),
 )
 REQUIRED = ("Тетрадь.html", "Тетрадь.html#dialogues", "Справочник.html", "Письмо/Проверка.html",
             "Атлас/index.html", *(row[0] for row in SECTIONS))
@@ -196,6 +199,8 @@ def build():
     files["Справочник.html"] = grammar_reference.render(kit=True, core=True).encode()
     files["Смысл.html"] = core_guide.render().encode()
     files["Слух.html"] = core_ear.render().encode()
+    reader = kit.pud_handout
+    files["Пересказ.html"] = reader.render(reader.current(), kit=True, core=True).encode()
     files["index.html"] = home(content, data)
     for path in files:
         if path.endswith('.html'):

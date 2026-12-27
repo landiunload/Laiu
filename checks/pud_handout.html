@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="ru">
 <meta charset="utf-8">
+@@core@@<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src data:; connect-src 'none'; form-action 'none'; base-uri 'none'">@@/core@@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>@@TITLE@@ · Laiu</title>
 <style>
@@ -38,15 +39,59 @@ footer{padding-top:1.2rem}footer p{margin:.6rem 0}a{color:var(--ink)}
 input[type=file]{font-size:.85rem;width:100%}
 #answerLabel{font-weight:620}
 @media(max-width:480px){body{padding:1rem .7rem}#sample{font-size:1.31rem}.row{gap:.42rem}button,select{padding:.5rem .62rem}}
+@@core@@
+[hidden]{display:none!important}
+header div{margin-bottom:.55rem}
+header .context{color:var(--gray);font-size:.92em;margin:0 0 1.25rem}
+.tools label{display:flex;align-items:center;gap:.45rem;flex-wrap:wrap}
+.tools .source{color:var(--pine)}
+button,select{min-height:44px}
+#sample button{min-height:0}
+#sample{line-height:1.75}
+#scopeHint{font-size:.88rem;color:var(--copper);font-weight:600;display:block;margin:.5rem 0 0}
+.tools .quiet{color:var(--pine);text-decoration:underline;text-underline-offset:.2em;border:0;background:transparent;padding:.1rem}
+#resume{margin-top:1rem;border-top:1px solid var(--line);padding-top:.75rem}
+#load{font-size:1rem}
+#pilotCount{font-variant-numeric:tabular-nums}
+#notice:empty{display:none}
+footer .actions{margin:.75rem 0}
+footer .actions button{font-weight:550}
+#credit summary{font-weight:600}
+@media(max-width:520px){
+  #range{display:grid;grid-template-columns:1fr 1fr}
+  #range select,.actions button{width:100%}
+  #sample{line-height:1.65}
+  #count{flex:1}
+  #pilotCount{grid-column:span 2}
+}
+@@/core@@
 </style>
 <header>
+@@legacy@@
 <p>Laiu · Письменная проба</p>
 <h1>@@TITLE@@</h1>
 <div>Прочитай сообщение и перескажи его по-русски. Если связь непонятна, отметь, какую часть пришлось бы переспросить. Начни с пяти сообщений.</div>
+@@/legacy@@
+@@core@@
+<h1>@@TITLE@@</h1>
+<div>Прочитай сообщение и перескажи его по-русски. Что пришлось бы переспросить? Начни с четырёх пятёрок, затем переходи к остальным текстам.</div>
+<div class="context">Это тексты для независимого пересказа. Возможны разные толкования. Подсказки действуют только для этого чтения и не расширяют стандарт Laiu.</div>
+@@/core@@
 </header>
 <main>
+@@core@@
+<div id="range" class="row between tools">
+<label>Набор <select id="rangeSelect"><option value="pilot">Первые 20</option><option value="all">Все 1 000</option></select></label>
+<label>Пятёрка <select id="group"></select></label>
+<span id="pilotCount"></span>
+</div>
+<div class="row between tools">
+<button id="gap" class="quiet">К следующему без ответа</button>
+@@/core@@
+@@legacy@@
 <div class="row between tools">
 <label>Пятёрка <select id="group"></select></label>
+@@/legacy@@
 <span id="count" aria-live="polite"></span>
 </div>
 <progress id="progress" value="0" max="5" aria-label="Заполнено в пятёрке"></progress>
@@ -55,6 +100,7 @@ input[type=file]{font-size:.85rem;width:100%}
 <div class="row"><label><input id="native" type="checkbox" checked> Письмо Laiu</label>@@FACES@@</div></div>
 <div id="sample" aria-live="polite"></div>
 <p id="gloss" aria-live="polite">Нажми на слово, чтобы увидеть его значение.</p>
+@@core@@<small id="scopeHint" aria-live="polite" hidden></small>@@/core@@
 <details><summary>Краткая памятка</summary><p>@@GUIDE@@</p></details>
 <label id="answerLabel" for="answer">Твой пересказ</label>
 <textarea id="answer" rows="3" maxlength="4096" autocomplete="off" placeholder="Кто что сделал? Что осталось неясным?"></textarea>
@@ -65,25 +111,49 @@ input[type=file]{font-size:.85rem;width:100%}
 </div>
 </article>
 <footer>
+@@legacy@@
 <div class="row"><button id="save" disabled>Скачать ответы TSV</button><span id="saved"></span></div>
+@@/legacy@@
+@@core@@
+<p id="saved"></p>
+<div class="row actions">
+<button id="save" disabled>Скачать все ответы TSV</button>
+<button id="savePilot" disabled>Скачать первые 20</button>
+</div>
+@@/core@@
 <p id="notice" role="status"></p>
 <p>Скачай ответы до перезагрузки, перехода на другую страницу или закрытия вкладки. Не указывай личные данные. Файл остаётся на устройстве.</p>
+@@core@@<p>Смена языка меняет подсказки. Введённые ответы сохраняют свой язык. Оценивай русские и английские пересказы отдельно.</p>
+<div id="resume">
+<div class="row"><button id="load">Продолжить по файлу ответов</button>
+<input id="file" type="file" accept=".tsv,text/tab-separated-values" hidden></div>
+<p>Открой TSV от той же версии. Противоречащие друг другу ответы не перезаписываются.</p>
+@@/core@@
+@@legacy@@
 <details><summary>Продолжить по файлу ответов</summary>
+@@/legacy@@
 <label id="resumeOld" hidden><input type="checkbox" id="allowOld"> Перенести ответы из предыдущей редакции.
 Изменённые задания нужно пройти заново. Прежние ответы останутся в исходном файле.</label>
+@@legacy@@
 <p><label>Открой TSV от той же версии. Противоречащие друг другу ответы не перезаписываются.
 <input id="file" type="file" accept=".tsv,text/tab-separated-values"></label></p>
 </details>
 <p>Вишно · Laiu. Экспериментальные переводы и значения слов могут требовать уточнения.
-@@CREDIT@@ <a target="_blank" rel="noopener noreferrer" href="https://github.com/UniversalDependencies/UD_English-PUD/blob/b476442618b0bd52c973bbc0235205397f765f03/en_pud-ud-test.conllu">Google · UD English PUD r2.19</a>
+@@/legacy@@@@core@@</div>
+<details id="credit" hidden>
+<summary>Источник и лицензия</summary>
+<p>В источнике есть и следующие тексты. Открывай его, когда закончишь пересказ.</p>
+</details>
+<template id="attribution"><p>Вишно · Laiu. @@/core@@@@CREDIT@@ <a target="_blank" rel="noopener noreferrer" href="https://github.com/UniversalDependencies/UD_English-PUD/blob/b476442618b0bd52c973bbc0235205397f765f03/en_pud-ud-test.conllu">Google · UD English PUD r2.19</a>
 по <a target="_blank" rel="noopener noreferrer" href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</a>. Изменены язык, формулировки и разбиение. Открывай источник после пересказа.</p>
+@@core@@</template>@@/core@@
 </footer>
 </main>
 <script id="data" type="application/json">@@DATA@@</script>
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
-const {items,words} = JSON.parse($('data').textContent);
+const {items,words,pilot,scope} = JSON.parse($('data').textContent);
 const earlier = new Map(@@OLDER@@.map(([code,form,current]) => [code,{form,current}]));
 $('resumeOld').hidden = !earlier.size;
 const live = new Map(), index = new Map(items.map(([code],i)=>[code,i]));
@@ -93,7 +163,54 @@ const group = () => Math.floor(at/5);
 const clean = s => s.replace(/[\p{C}\p{Z}\s]+/gu,' ').trim();
 const badStart = value => /^[=+@-]/.test(value);
 const text = i => live.get(i) || '';
-for (let i=0;i<items.length;i+=5) $('group').add(new Option((i+1)+'–'+Math.min(i+5,items.length),i/5));
+let limit = pilot || items.length;
+function groups(end) {
+  limit = end;
+  $('group').replaceChildren();
+  for (let i=0;i<limit;i+=5) $('group').add(new Option((i+1)+'–'+Math.min(i+5,limit),i/5));
+  if (pilot) $('rangeSelect').value = end===pilot?'pilot':'all';
+}
+groups(limit);
+@@core@@
+// Keep all responses indexed by the same 1,000 prompts, even in the short view.
+function gap() {
+  for (let offset=1;offset<limit;offset++) {
+    const i = (at+offset)%limit;
+    if (!live.has(i)) return i;
+  }
+  return -1;
+}
+$('gap').onclick=()=>{
+  const i=gap();
+  if (i>=0) display(i);
+};
+$('rangeSelect').onchange=()=>{
+  const first=$('rangeSelect').value==='pilot';
+  groups(first ? pilot : items.length);
+  const start=first ? 0 : pilot;
+  const next=items.findIndex((_,i)=>i>=start && i<limit && !live.has(i));
+  display(next<0 ? start : next);
+};
+$('load').onclick=()=>$('file').click();
+const credit=$('credit');
+credit.ontoggle=()=>{
+  if (!credit.hidden && credit.open && !credit.querySelector('a'))
+    credit.append($('attribution').content.cloneNode(true));
+};
+function updateScope() {
+  const initial=items.slice(0,pilot).filter((_,i)=>live.has(i)).length;
+  $('pilotCount').textContent='Первые 20 · '+initial+' / '+pilot;
+  $('savePilot').disabled=initial!==pilot;
+  $('gap').disabled=gap()<0;
+  $('next').textContent=at+1===limit && limit===pilot ? 'К остальным 980 →' : 'Дальше →';
+  const answered=limit===pilot ? initial : live.size;
+  credit.hidden=answered!==limit || items.slice(0,limit).some((_,i)=>badStart(clean(text(i))));
+  if (credit.hidden) {
+    credit.open=false;
+    credit.querySelector('a')?.parentElement.remove();
+  }
+}
+@@/core@@
 function update() {
   const offset = group()*5;
   const rows = items.slice(offset,offset+5);
@@ -104,6 +221,7 @@ function update() {
   $('answered').textContent = clean(text(at)) ? 'Заполнено' : 'Без ответа';
   $('saved').textContent = 'Всего заполнено ' + live.size + ' из ' + items.length;
   $('save').disabled = !live.size;
+  @@core@@updateScope();@@/core@@
 }
 // The stored item and its TSV key always use the source form. The typeface
 // also needs that form, even when the accessible label is in Latin script.
@@ -117,8 +235,22 @@ function updateWriting() {
   }
 }
 $('native').addEventListener('change', updateWriting);
+@@core@@
+let explicitWriting=false;
+$('native').addEventListener('change',()=>{explicitWriting=true;});
+$('scriptFace').addEventListener('change',()=>{
+  explicitWriting=true;
+  $('native').checked=true;
+  updateWriting();
+});
+window.addEventListener('laiu-language',()=>{
+  if (!explicitWriting) $('native').checked=document.documentElement.lang!=='en';
+});
+@@/core@@
 window.addEventListener('laiu-language', updateWriting);
 function display(i) {
+  if (i<0 || i>=items.length) return;
+  if (i>=limit) groups(items.length);
   at = i;
   $('group').value = String(group());
   $('step').textContent = 'Сообщение ' + (at+1);
@@ -127,6 +259,7 @@ function display(i) {
   $('prev').disabled = at === 0;
   $('sample').replaceChildren();
   $('gloss').textContent = 'Нажми на слово, чтобы увидеть его значение.';
+  @@core@@$('scopeHint').hidden=true;@@/core@@
   for (const token of items[at][1].split(/([иуаоэлртксбпнвм]+)/u)) {
     if (!Object.hasOwn(words,token)) { $('sample').append(token); continue; }
     const el = document.createElement('button');
@@ -140,6 +273,11 @@ function display(i) {
       for (const other of $('sample').querySelectorAll('button')) other.setAttribute('aria-pressed','false');
       el.setAttribute('aria-pressed','true');
       $('gloss').replaceChildren(token + ' — ', words[token]);
+      @@core@@
+      $('scopeHint').textContent=scope[token]==='local'?'Слово этого текста':
+        scope[token]==='context'?'Значение в этом тексте':'Слово из Атласа';
+      $('scopeHint').hidden=false;
+      @@/core@@
     };
     $('sample').append(el);
   }
@@ -155,9 +293,10 @@ $('answer').oninput = () => {
   $('notice').textContent = '';
   update();
 };
-$('save').onclick = () => {
+function save(end) {
   const lines = [head];
   for (const i of [...live.keys()].sort((a,b)=>a-b)) {
+    if (i>=end) continue;
     const value = clean(text(i));
     if (badStart(value)) {
       display(i);
@@ -168,11 +307,13 @@ $('save').onclick = () => {
   }
   const link = document.createElement('a');
   link.href = URL.createObjectURL(new Blob(['\ufeff',lines.join('\n'),'\n'],{type:'text/tab-separated-values;charset=utf-8'}));
-  link.download = 'Laiu-@@NAME@@-'+(document.documentElement.lang==='en'?'EN-':'')+live.size+'.tsv';
+  link.download = 'Laiu-@@NAME@@-'+(document.documentElement.lang==='en'?'EN-':'')+(lines.length-1)+'.tsv';
   link.click();
   setTimeout(()=>URL.revokeObjectURL(link.href),30000);
   $('notice').textContent = 'Проверь загрузку перед закрытием. В файле ответы записаны по одной строке.';
-};
+}
+$('save').onclick = () => save(items.length);
+@@core@@$('savePilot').onclick = () => save(pilot);@@/core@@
 $('file').onchange = async () => {
   const id = ++request, file = $('file').files[0];
   const transfer = $('allowOld').checked;
@@ -181,7 +322,9 @@ $('file').onchange = async () => {
   const fail = msg => {throw Error(msg);};
   try {
     if (file.size > 20*1024*1024) fail('Файл больше 20 МиБ.');
-    const content = new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer());
+    let content;
+    try { content = new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer()); }
+    catch { fail('Не удалось прочитать файл как UTF-8.'); }
     if (request !== id) return;
     const lines = content.replace(/\r?\n$/,'').split(/\r?\n/);
     if (lines.shift()!==head || !lines.length || lines.length>items.length) fail('Ожидается TSV с ответами.');
@@ -200,6 +343,7 @@ $('file').onchange = async () => {
       proposed.set(i,value);
     }
     for (const [i,value] of proposed) if (!live.has(i)) live.set(i,value);
+    @@core@@if ([...seen].some(i=>i>=pilot) && limit===pilot) groups(items.length);@@/core@@
     const next = changed.find(i=>!live.has(i)) ?? items.findIndex((_,i)=>!live.has(i));
     display(next===-1 ? at : next);
     $('notice').textContent = 'Прочитано ответов из файла — '+proposed.size+'.' +

@@ -158,4 +158,133 @@ theorem one_question {history : History} {now : Turn} {w : Words}
   obtain ⟨earlier, h⟩ := WarmTurns.single_roles single
   exact ⟨earlier, ws, h⟩
 
+/-! A fragment may also supply a whole clause or an explicit complement.
+    The frame retains the spoken punctuation of the first answer. -/
+inductive Link where
+  | owner | content | location | wish | path | repeat | follow
+  deriving DecidableEq, Repr
+
+structure Continuation where
+  link : Link
+  cue : Words
+  supplied : Words
+  ending : Words
+  deriving DecidableEq, Repr
+
+def Continuation.render (c : Continuation) (payload : Words) : Words :=
+  c.cue ++ c.supplied ++ payload ++ c.ending
+
+/-- Neither a change of embedded polarity nor a change of owner can vanish
+    when expanding a fragment in the same frame. -/
+theorem continuation_injective (c : Continuation) (s t : Words) :
+    c.render s = c.render t ↔ s = t := by simp [Continuation.render]
+
+private def holder (w : String) : Bool :=
+  (Possessives.parse [w]).any fun p => [Person.speaker,.listener,.inclusive].contains p
+
+private def action (w : String) : Bool := movement w || everyday w
+
+private def path (r p : String) : Bool :=
+  ["ин","куа","эн"].contains r && (readPlace p).isSome
+
+private def wishTail (v : String) : Words → Bool
+  | [] => true
+  | [r,p] => movement v && path r p
+  | [r,p,w] => movement v && path r p && holder w
+  | _ => false
+
+private def inner (ws : Words) : Bool := Id.run do
+  let "тэ" :: who :: rest := ws | return false
+  if !((readClearPerson who).bind PolarityAnswers.replyPerson).isSome then return false
+  let v :: tail := (if rest.head? == some "ли" then rest.tail else rest) | return false
+  let (_,closing) := splitTime tail
+  return action v && (closing.isEmpty || closing == ["эт"])
+
+private def cueAndBody : Words → Words × Words
+  | a :: sep :: rest =>
+    if (PolarityAnswers.readAnswer [a]).isSome && [",","."].contains sep
+      then ([a,sep],rest) else ([],a :: sep :: rest)
+  | ws => ([],ws)
+
+private def continuation (q spoken : Words) (shared : Bool) : Option Continuation := do
+  let (cue,body) := cueAndBody spoken
+  let confirmed := cue.head? == some "ла"
+  let second := cue == ["ла","."]
+  let subject := if q.head? == some "а" then q.tail else q
+  match subject, body with
+  | ["эмси",topic,"ри",item], [owner] =>
+    if q == subject && cue.isEmpty && shared && ["во","то"].contains topic &&
+        noun item && holder owner then
+      return ⟨.owner,[],[topic,"ри",item],[]⟩
+    else none
+  | ["эмас",who,v], _ =>
+    let p ← readClearPerson who
+    let a ← PolarityAnswers.replyPerson p
+    if q == subject && cue.isEmpty && ["нэм","ро"].contains v && inner body then
+      return ⟨.content,[],[a.clearWord,v],[]⟩
+    else none
+  | ["та","тэ","эмбо",who,"ри","эт","эм"], ["ин",there] =>
+    if cue.isEmpty && ["о","у","э"].contains who && (readPlace there).isSome then
+      return ⟨.location,[],[who,"ри"],[]⟩
+    else none
+  | ["му",t,item,"куа","и","эм"], ["эмбо",w] =>
+    if second && item == w && ["ил","вус"].contains item && (splitTime [t]).2.isEmpty then
+      return ⟨.follow,cue,[],["ри"]⟩
+    else none
+  | ["ми",v,"эм"], "ми" :: w :: extra =>
+    if (cue.isEmpty || second) && action v && action w && v != w && wishTail w extra then
+      return ⟨.wish,cue,["и"],[]⟩
+    else none
+  | ["ми",v,"эм"], [r,p] =>
+    if confirmed && movement v && path r p then return ⟨.path,cue,["и","ми",v],[]⟩ else none
+  | "ри" :: "ин" :: item :: tail, [r,p] =>
+    if q.head? == some "а" && cue.head? == some "ли" && ["ин","лав","бо"].contains r &&
+        noun item && noun p && p != item &&
+        (tail == ["эм"] || (tail.length == 2 && tail.getLast? == some "эм" &&
+          tail.head?.any holder)) then
+      return ⟨.location,cue,["и","ри"],[]⟩
+    else none
+  | ["ри",t,p,"эм"], ["ри",u,x] =>
+    if q.head? == some "а" && second && shared && t == u && p == x &&
+        (splitTime [t]).2.isEmpty && ["тоу","воу"].contains p then
+      return ⟨.repeat,cue,["и"],[]⟩
+    else none
+  | ["и","тал",v,"куа","а","эм"], ["тал",w,"куа","и"] =>
+    if q == subject && second && movement v && w == v then
+      return ⟨.repeat,cue,["а"],[]⟩
+    else none
+  | _, _ => none
+
+private def occupied : List String := Lexicon.entries.map (fun x => Phonology.withoutSoundLength x.1)
+
+/-- Reject both repeated boundary sounds and an adjacent pair which becomes
+    a core word after length loss. The browser also screens Atlas extensions. -/
+def audible : Words → Bool
+  | x :: y :: rest =>
+      x.toList.getLast? != y.toList.head? &&
+      !occupied.contains (Phonology.withoutSoundLength (x ++ y)) && audible (y :: rest)
+  | _ => true
+
+example : audible ["ли","ин"] = false ∧ audible ["а","ру"] = false := by decide
+
+def extend (previous : History) (now : Turn) (spoken : Words) (shared : Bool) :
+    Option Words := do
+  let question ← WarmTurns.single previous now
+  let c ← continuation question spoken shared
+  if !audible (spoken.filter fun w => w != "," && w != ".") then none
+  return c.render (cueAndBody spoken).2
+
+theorem content_intact (who v : String) (payload : Words) :
+    Continuation.render ⟨.content,[],[who,v],[]⟩ payload = [who,v] ++ payload := by
+  simp [Continuation.render]
+
+theorem continuation_bound {history : History} {now : Turn} {w full : Words}
+    {shared : Bool} (ok : extend history now w shared = some full) :
+    ∃ earlier ws, history = [(earlier, ws)] ∧ earlier.speaker ≠ earlier.listener ∧
+      now.speaker = earlier.listener ∧ now.listener = earlier.speaker ∧
+      now.referenceTime = earlier.referenceTime := by
+  obtain ⟨ws, single, _⟩ := Option.bind_eq_some_iff.mp ok
+  obtain ⟨earlier, h⟩ := WarmTurns.single_roles single
+  exact ⟨earlier, ws, h⟩
+
 end Laiu.ShortReply

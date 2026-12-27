@@ -6,8 +6,11 @@ def earlier : EmotionalReplies.Turn := ⟨0, 1, 0⟩
 def later : EmotionalReplies.Turn := ⟨1, 0, 0⟩
 
 def expand (question spoken : List String) (shared : Bool) : Option (List String) := do
-  let e ← ShortReply.read [(earlier,question)] later spoken shared
-  return spoken.take 2 ++ e.statement
+  let history := [(earlier,question)]
+  match ShortReply.read history later spoken shared, ShortReply.extend history later spoken shared with
+  | some e, none => return spoken.take 2 ++ e.statement
+  | none, some full => return full
+  | _, _ => none
 
 def main : IO Unit := do
   let input ← IO.getStdin

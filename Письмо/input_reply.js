@@ -3,6 +3,14 @@
 window.inputReply = (() => {
   'use strict';
   const labels = {
+    "Предмет назван в вопросе. Владелец указан в ответе.": "The question names the object. The reply identifies its owner.",
+    "Ответ раскрывает содержание чувства или воспоминания. Внутреннее отрицание остаётся на месте.": "The reply gives the content of a feeling or memory. Any inner negation stays in place.",
+    "Ответ указывает место из вложенного вопроса. Он не утверждает, кто что знает.": "The reply gives the location requested by the embedded question. It makes no claim about who knows what.",
+    "В ответе названо другое желание того же человека.": "The reply names another wish of the same person.",
+    "«Ла» подтверждает желание. Предлог уточняет место или направление движения.": "“La” confirms the wish. The preposition specifies the location or direction of movement.",
+    "«Ли» опровергает прежнее место. Новое место названо со своим предлогом.": "“Li” rejects the original location. The reply names the new location with its own preposition.",
+    "Подтверждение повторено с теми же ролями.": "The confirmation is repeated with the same roles.",
+    "После ответа собеседник спрашивает о месте названного предмета.": "After answering, the speaker asks where the named object is.",
     "«Ли» опровергает весь вопрос. После паузы звучит поправка без отрицания.": "“Li” rejects the whole question. A positive correction follows the pause.",
     "«Ла» подтверждает весь вопрос. После паузы названо ещё одно действие.": "“La” confirms the whole question. A second action follows the pause.",
     "Название предмета меняется. Действие, его время и участник прежние.": "The object changes. The action, its time and the participant stay the same.",
@@ -32,6 +40,14 @@ window.inputReply = (() => {
   const beats = s => (s.match(/[аиоуэ]/giu)||[]).length;
   const profile = s => s.replace(/(.)\1+/gu,'$1');
   const note = {
+    owner:'Предмет назван в вопросе. Владелец указан в ответе.',
+    content:'Ответ раскрывает содержание чувства или воспоминания. Внутреннее отрицание остаётся на месте.',
+    embedded:'Ответ указывает место из вложенного вопроса. Он не утверждает, кто что знает.',
+    wish:'В ответе названо другое желание того же человека.',
+    path:'«Ла» подтверждает желание. Предлог уточняет место или направление движения.',
+    place:'«Ли» опровергает прежнее место. Новое место названо со своим предлогом.',
+    confirm:'Подтверждение повторено с теми же ролями.',
+    follow:'После ответа собеседник спрашивает о месте названного предмета.',
     object:'Название предмета меняется. Действие, его время и участник прежние.',
     actor:'Меняется только участник действия.',
     action:'Действие названо в ответе. Участник и время известны из вопроса.',
@@ -47,6 +63,7 @@ window.inputReply = (() => {
     const seams = window.shortSeams?.prepare(stock);
     const noun = w => stock[w]?.group==='Существительные' || stock[w]?.op==='-ам';
     const quality = w => stock[w]?.group==='Прилагательные';
+    const owner = w => stock[w]?.op==='сул-' && ['и','а','ила'].includes(stock[w].base);
     const nickname = token => stock[token?.word]?.op==='-ун';
     const pair = (a,b) => a.at(-1)!==b[0] && !pool.has(profile(a+b));
     function audible(words) {
@@ -84,7 +101,9 @@ window.inputReply = (() => {
         body.splice(-2);
         named=true;
       }
-      if (!body.length || body.some(t=>!t.word) || (end==='?')!==(body.at(-1).word==='эм')) return;
+      if (!body.length || body.some(t=>!t.word)) return;
+      const open=['эмас','эмси','эмбо'].includes(body[0].word);
+      if ((end==='?')!==(open || body.at(-1).word==='эм')) return;
       const words=body.map(t=>t.word);
       return {cue,stop,named,words,question:end==='?',say:w=>before+w.join(' ')+after+end};
     }
@@ -128,11 +147,68 @@ window.inputReply = (() => {
       }
     }
 
+    // A reply may fill an open slot, or add a new clause after an audible
+    // answer. These have different scopes. Do not treat either as a bare yes.
+    function detail(old,reply,short) {
+      const {cue,stop,question}=reply;
+      const [x,y,z]=short;
+      const q=old.words;
+      const result=(kind,full)=>({kind,full,detail:true});
+      if (!old.question) return;
+      if (!cue && !question && q[0]==='эмси' && q.length===4 && ['то','во'].includes(q[1]) &&
+          sharedPlace() && q[2]==='ри' && noun(q[3]) && short.length===1 && owner(x))
+        return result('owner',[...q.slice(1),x]);
+      if (!cue && !question && q[0]==='эмас' && q.length===3 && person.has(q[1]) &&
+          ['нэм','ро'].includes(q[2]) && x==='тэ' && person.has(y)) {
+        let i=z==='ли' ? 3 : 2;
+        if (!motion.has(short[i]) && !simple.has(short[i])) return;
+        i++;
+        if (times.has(short[i])) i++;
+        if (short[i]==='эт') i++;
+        if (i===short.length) return result('content',[swap(q[1]),q[2],...short]);
+        return;
+      }
+      if (q.at(-1)!=='эм') return;
+      const [v,a,b,c,d,e,...rest]=q.slice(q[0]==='а' ? 1 : 0,-1);
+      if (rest.length) return;
+      if (!cue && !question && v==='та' && a==='тэ' && b==='эмбо' && ['о','у','э'].includes(c) &&
+          d==='ри' && e==='эт' && x==='ин' && short.length===2 && ['тив','там','ти'].includes(y))
+        return result('embedded',[c,'ри',x,y]);
+      if (cue==='ла' && stop==='.' && question && v==='му' && times.has(a) &&
+          ['ил','вус'].includes(b) && c==='куа' && d==='и' && !e &&
+          x==='эмбо' && y===b && short.length===2)
+        return result('follow',[x,y,'ри']);
+      if (question) return;
+      if (v==='ми' && !b && (motion.has(a) || simple.has(a))) {
+        if (cue==='ла' && motion.has(a) && ['ин','куа','эн'].includes(x) &&
+            short.length===2 && ['тив','там','ти'].includes(y))
+          return result('path',['и','ми',a,x,y]);
+        if ((!cue || cue==='ла' && stop==='.') && x==='ми' && y!==a &&
+            (motion.has(y) || simple.has(y)) && (short.length===2 ||
+              (motion.has(y) && ['ин','куа','эн'].includes(z) && ['тив','там','ти'].includes(short[3]) &&
+                (short.length===4 || short.length===5 && owner(short[4])))))
+          return result('wish',['и',...short]);
+      }
+      if (v==='ри' && q[0]==='а') {
+        if (cue==='ли' && a==='ин' && noun(b) && (!c || owner(c)) && !d && short.length===2 &&
+            ['лав','бо','ин'].includes(x) && noun(y) && y!==b)
+          return result('place',['и','ри',x,y]);
+        if (cue==='ла' && stop==='.' && sharedPlace() && times.has(a) && ['тоу','воу'].includes(b) &&
+            !c && short.length===3 && x===v && y===a && z===b)
+          return result('confirm',['и',...short]);
+      }
+      if (cue==='ла' && stop==='.' && q[0]==='и' && a==='тал' && motion.has(b) &&
+          c==='куа' && d==='а' && !e && short.length===4 && x===a && y===b && z===c && short[3]==='и')
+        return result('confirm',['а',...short]);
+    }
+
     function recover(frame,old,reply,short) {
+      if (!audible(reply.cue ? [reply.cue,...short] : short)) return;
+      const extra=detail(old,reply,short);
+      if (extra || !frame) return extra;
       const {who,actor,verb,time,core,initial,at,tail,topic}=frame;
       const {cue,stop,question}=reply;
       const [x,y]=short, one=short.length===1;
-      if (!audible(cue ? [cue,...short] : short)) return;
       const result=(kind,full)=>({kind,full});
       if (topic) {
         if (cue==='ли' && !question && one && frame.accept(x) && x!==frame.value)
@@ -183,17 +259,22 @@ window.inputReply = (() => {
       const old=line(previous,false), reply=line(current,true);
       if (!old || !reply) return null;
       const frame=context(old);
-      if (!frame) return null;
+      if (!frame && !old.question) return null;
       const w=reply.words;
       if (offer) {
         // The inverse only proposes fragments. The decoder must reconstruct
         // every word, including explicit tense, focus and both personal roles.
         const candidates=[[w.at(-1)],[w[0]],w.slice(-2),[w[0],w.at(-1)],['на','и'],['на','эм']];
+        if (w.length>2 && w.length<=8) candidates.push(w.slice(1),w.slice(2));
+        if (reply.question && w.at(-1)==='ри') candidates.push(w.slice(0,-1));
         if (w.length===4 && times.has(w[2])) candidates.push([w[1],w[3]]);
         const accepted=new Set();
         for (const short of candidates) {
           const value=recover(frame,old,reply,short);
-          if (value && value.full.join(' ')===w.join(' ')) accepted.add(reply.say(short));
+          // A noun and its owner may already be a partial answer.
+          if (value && (value.full.join(' ')===w.join(' ') ||
+              value.kind==='owner' && w.length===2 && value.full.slice(-2).join(' ')===w.join(' ')))
+            accepted.add(reply.say(short));
         }
         if (accepted.size!==1) return null;
         const [short]=accepted;
@@ -203,7 +284,7 @@ window.inputReply = (() => {
       const answer=recover(frame,old,reply,w);
       if (!answer) return null;
       const notes=[note[answer.kind]];
-      if (reply.cue && !reply.question) notes.unshift(reply.cue==='ли' ?
+      if (reply.cue && !reply.question && !answer.detail) notes.unshift(reply.cue==='ли' ?
         '«Ли» опровергает весь вопрос. После паузы звучит поправка без отрицания.' :
         '«Ла» подтверждает весь вопрос. После паузы названо ещё одно действие.');
       if (w.at(-1)==='бу') notes.push('«Бу» относится к названному предмету.');

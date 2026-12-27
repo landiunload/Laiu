@@ -183,6 +183,8 @@ import Laiu.ImplicitTurn
 import Laiu.Daily
 import Laiu.Scenes
 import Laiu.ReportedPlace
+import Laiu.SharedExperience
+import Laiu.Together
 import Laiu.ImplicitClause
 import Laiu.ConversationRoute
 import Laiu.ShortReply

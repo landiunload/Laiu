@@ -172,6 +172,23 @@ window.inputScene = (() => {
     }
     return 0;
   }
+  // Both partners may recall the same episode. The sign tells the reader
+  // whether to exchange first and second person. Count records, not cues.
+  function sharedEpisode(episodes,speaker,listener,topic) {
+    if(!speaker || !listener) return 0;
+    const me=id(speaker),other=id(listener);
+    if(me===other) return 0;
+    let index=0;
+    for(const [i,t] of episodes.entries()) {
+      const from=id(t.speaker),to=id(t.listener);
+      const same=from===me && to===other;
+      if(!same && !(from===other && to===me)) continue;
+      if(topic && !t.topics.includes(topic)) continue;
+      if(index || !t.ok) return 0;
+      index=same ? i+1 : -(i+1);
+    }
+    return index;
+  }
   // One live partner per participant. Recording both endpoints is also
   // what invalidates a stale link when either speaker changes partners.
   function routing() {
@@ -259,5 +276,5 @@ window.inputScene = (() => {
     }
     return out;
   }
-  return {labels,header,pointer,directed,recall,implicit,implicitClause,reportedPlace,routing,innerMode,lines,lex,dashLength};
+  return {labels,header,pointer,directed,recall,implicit,implicitClause,reportedPlace,sharedEpisode,routing,innerMode,lines,lex,dashLength};
 })();

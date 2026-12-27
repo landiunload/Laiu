@@ -20,7 +20,7 @@ READERS = ("short_seams", "input_check", "input_short", "input_syntax", "input_d
            "input_numbers", "input_relations", "input_roles", "input_links", "input_turns", "input_page")
 
 MODULES = ("input_nominal", "input_scope", "input_meaning", "input_composition", "input_brief", "input_condition", "input_complete",
-           "input_spoken", "input_echo", "input_reply", "input_scene", "input_talk")
+           "input_spoken", "input_echo", "input_reply", "input_scene", "input_experience", "input_talk")
 
 LABELS = {
     "Здесь доступны словарные значения. Для всей фразы пока нет проверенной схемы.":
@@ -100,7 +100,7 @@ def _page():
     marker = '<textarea id="phrase"'
     if page.count(marker) != 1:
         raise ValueError('Missing input editor')
-    page = page.replace(marker, """<div id="talkControls" hidden><span id="speakers"></span><span id="topics"></span><span id="implicit"></span><span id="threads"></span><span id="setting"></span>
+    page = page.replace(marker, """<div id="talkControls" hidden><span id="speakers"></span><span id="topics"></span><span id="implicit"></span><span id="threads"></span><span id="setting"></span><span id="memory"></span>
 <div class="row"><label for="talkMode">Как читать</label>
 <select id="talkMode" autocomplete="off">
 <option value="plain">Фраза</option>
@@ -119,6 +119,15 @@ def _page():
 <label><input type="checkbox" id="fixedSites" autocomplete="off">Каждый остаётся в названном им месте</label>
 <label><input type="checkbox" id="fixedFocus" autocomplete="off">Виден жест на тот же предмет</label>
 <small>Место или предмет надо сначала назвать этому собеседнику. При смене сцены оставь пустую строку.</small>
+</details>
+<details id="experiencePanel" hidden>
+<summary>Что оба помнят</summary>
+<label for="past">Общие события до начала разговора</label>
+<small id="pastHelp">В группе подпиши обоих, например Mia → Lia. Вдвоём пиши от лица первого говорящего. По одному событию в прошедшем времени на строку.</small>
+<textarea id="past" maxlength="2048" rows="2" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" aria-describedby="pastHelp" translate="no"></textarea>
+<small>Только для первой сцены. Эти строки остаются в открытой вкладке.</small>
+<button type="button" id="memoryExample">Пример с общим прошлым</button>
+<button type="button" id="memoryClear">Очистить события</button>
 </details>
 </div>
 """ + marker)

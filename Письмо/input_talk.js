@@ -84,7 +84,7 @@ window.inputTalk = (() => {
   const spell = ws=>ws.join(' ').replace(/ ([,.?!])/gu,'$1');
   const beats = text=>(text.match(/[аиоуэ]/gu)||[]).length;
   function prepare(stock,{check,syntax,readers,complete,compact,sharedPlace=()=>false,sameReferent=()=>false,
-                         fixedSites=()=>false,fixedFocus=()=>false,decode=s=>s}) {
+                         fixedSites=()=>false,fixedFocus=()=>false,experiences=()=>'',decode=s=>s}) {
     const optional = fn=>{try { return fn(); } catch {return undefined;}};
     const echo=optional(()=>window.inputEcho.prepare(stock));
     const spoken=optional(()=>window.inputSpoken.prepare(stock));
@@ -960,11 +960,15 @@ window.inputTalk = (() => {
     const countBeats=tokens=>tokens.reduce((n,t)=>n+beats(/^\d+$/u.test(t.word) && t.source==='Грамматика' ?
       t.gloss:t.word||''),0);
     const sameTarget=(a,b)=>a?.[0]===b?.[0] && a?.[1]===b?.[1];
+    const experience=optional(()=>window.inputExperience.prepare(stock,
+      {layout,check,analyse,decode,flip,topics,verb,spell,beats,boundary}));
     let innerReader;
     function read(text,mode=false,speech=false,offer=true,budget={left:64}) {
       if(typeof text!=='string' || text.length>4096) return;
       const group=mode==='group', routes=layout.routing();
       const turns=[],all=[],history=[];
+      const background=experience?.load(group || mode===true ? experiences():'',group) || {events:[],cost:0};
+      let events=background.events.slice(), experienceIssue=background.unbound && background.issue;
       const ground=(group || mode===true) && (fixedSites() || fixedFocus());
       function infer(pair,previous,row,explicit) {
         if(explicit && !previous) return;
@@ -977,7 +981,9 @@ window.inputTalk = (() => {
       let previous=null,number=0;
       for(const block of layout.lines(text)) {
         const {line,start}=block;
-        if(!line.trim()) {previous=null;number=0;history.length=0;routes.clear();continue;}
+        if(!line.trim()) {
+          if(turns.length) {events=[];experienceIssue='';}
+          previous=null;number=0;history.length=0;routes.clear();continue;}
         const dash=layout.dashLength(line);
         const head=group ? layout.header(line.slice(dash)) : {speaker:'',listener:'',skip:0};
         const offset=dash+head.skip;
@@ -1064,11 +1070,21 @@ window.inputTalk = (() => {
         continueStory(rows,offer && mode===false);
         const first=rows[0];
         const response=openingRow(rows);
-        const inferred=one && response && history.length && infer(pair,previous,response,reference);
+        const canRecall=experience && one && !pointer.number && !quoted && !reference?.bad &&
+          rows.length===1 && (experienceIssue || experience.active(events,pair,topical?.topic));
+        const episode=canRecall && (experience.recover(events,pair,first,topical,experienceIssue) ||
+          (!reference && !experienceIssue && experience.shorten(events,pair,first)));
+        if(episode) {
+          if(!offer) delete episode.short;
+          Object.assign(first,episode);
+          previous=null;
+          reference=undefined;
+        }
+        const inferred=!episode && one && response && history.length && infer(pair,previous,response,reference);
         if(inferred && !reference) previous=inferred.prior;
-        const used=one && !inferred && previous && !quoted && !previous.named && previous.rows.length===1 &&
+        const used=one && !inferred && previous && !previous.rows[0].memory && !quoted && !previous.named && previous.rows.length===1 &&
           previous.rows[0].reading==='ok' && !rows.some(r=>r.tokens.some(t=>t.error));
-        let linked=false, echoShort;
+        let linked=!!episode, echoShort;
         if(used) {
           const repeated=rows.length===1 && optional(()=>repeatQuestion(previous.rows[0],tokens,!!reference));
           // A personal reaction such as “I don't know” never selects a
@@ -1150,6 +1166,11 @@ window.inputTalk = (() => {
             row.short ||= suggest(row,prior,one);
           }
         }
+        if(experience && one && !quoted && !reference && rows.length===1 && first.reading==='outside') {
+          // A well-formed "again?" with no antecedent calls for a repair.
+          const missing=experience.recover([],pair,first);
+          if(missing) Object.assign(first,missing);
+        }
         if(conflict) {
           for(const row of rows) {
             if(row.reading==='ok') row.reading='context';
@@ -1175,6 +1196,7 @@ window.inputTalk = (() => {
         const valid=rows.every(r=>r.reading==='ok');
         if(valid && pointer.number && previous) reference.spoken=spokenCue(history,pair,previous);
         if(valid && linked && response) response.target=answeredPart(history,previous,response);
+        if(one) experience?.record(events,history,turn,pair,valid);
         history.push({...pair,ok:valid,topics:[...new Set(rows.flatMap(topics))],turn,
           observed:ground?observation(rows):undefined,slots:rows.map(openRole),answers:rows.map(row=>row.target).filter(Boolean)});
         if(group) routes.record(turn,valid);
@@ -1202,7 +1224,7 @@ window.inputTalk = (() => {
             b.speaker===t.speaker && b.listener===t.listener &&
             b.rows.length===t.rows.length && t.rows.every((r,j)=>{
             const other=b.rows[j];
-            return sameTarget(r.target,other.target) && r.anchor===other.anchor && r.reading===other.reading &&
+            return sameTarget(r.target,other.target) && r.anchor===other.anchor && r.memory===other.memory && r.reading===other.reading &&
               (r.expanded||r.text)===(other.expanded||other.text);
           });
         });
@@ -1213,12 +1235,13 @@ window.inputTalk = (() => {
         }
       }
       const total=countBeats(all);
-      return {turns,tokens:all,shorter,saved,beats:total,duo:mode===true};
+      return {turns,tokens:all,shorter,saved,beats:total,duo:mode===true,contextCost:background.cost,experienceIssue:background.issue};
     }
     return {read};
   }
   function view({stock,check,syntax,readers,complete,compact,render,replace,roleRow,node,forParser}) {
     const parser=prepare(stock,{check,syntax,readers,complete,compact,decode:t=>forParser(t,false),
+      experiences:()=>$('past').value,
       fixedSites:()=>$('fixedSites').checked,fixedFocus:()=>$('fixedFocus').checked,
       sharedPlace:()=>$('samePlace').checked,sameReferent:()=>$('sameReferent').checked});
     const $=id=>document.getElementById(id), mode=$('talkMode'), field=$('phrase');
@@ -1247,7 +1270,7 @@ window.inputTalk = (() => {
         active?'Ведите рассказ от одного лица. Пишите кириллицей или латиницей, по одному отрывку в строке.':hint;
       $('readingKind').previousElementSibling.textContent=active?'Разбор':'По фразе';
       $('readingKind').textContent=group?'Разговор в группе':duo?'Разговор':active?'Рассказ':'Разбор простых фраз';
-      $('sceneFacts').hidden=$('samePlaceOption').hidden=!duo && !group;
+      $('experiencePanel').hidden=$('sceneFacts').hidden=$('samePlaceOption').hidden=!duo && !group;
       $('sameHeroOption').hidden=mode.value!=='story';
       $('talkHelp').textContent=group?'До стрелки укажи говорящего, после неё — собеседника. Без стрелки реплику услышат все. Можно набрать ->. Пустая строка начинает новую сцену.':
         duo?'Каждая строка — ответ другого собеседника на «ты». Пустая строка начинает новую сцену.':
@@ -1267,7 +1290,8 @@ window.inputTalk = (() => {
     mode.onchange=()=>{
       if(!chosenSpeech) speech.checked=mode.value!=='plain';
       $('fixedSites').checked=$('fixedFocus').checked=$('samePlace').checked=false;
-      $('sceneFacts').open=false;
+      $('sceneFacts').open=$('experiencePanel').open=false;
+      $('past').value='';
       $('sameReferent').checked=false;
       controls();render();
     };
@@ -1278,18 +1302,34 @@ window.inputTalk = (() => {
     };
     $('returnSample').onclick=()=>replace(mode.value==='group'?topicsSample.replace('лэм вэви,','#1'):
       'эмбо а пи ло ви вэви?\nми мэлут эм?\nла.\nлэм вэви, и пи ло ви вэви ин тив.');
+    const memory=location.hash==='#memory';
+    const past=$('past');
+    past.oninput=()=>render();
+    $('memoryClear').onclick=()=>{past.value='';render();past.focus();};
+    for(const id of ['talkSample','returnSample','quoteSample'])
+      $(id).addEventListener('click',()=>{past.value='';},{capture:true});
+    function memoryExample() {
+      const group=mode.value==='group';
+      const a=group?'Mia → Lia: ':'', b=group?'Lia → Mia: ':'';
+      const sample=a+'ила нум ло нэпу ин тив.\n'+a+'ила нум ло нэпу ин мэпон.';
+      past.value=window.laiuLocal?.(sample) || sample;
+      $('experiencePanel').open=true;
+      replace((group?b:'')+'ила ролу нум лу нэпу ин тив эм?\n'+a+'ла.');
+    }
+    $('memoryExample').onclick=memoryExample;
     const setting=location.hash==='#setting';
     const settingSample='Mia → Lia: и ри ин мэпон.\nMia → Lia: то ри мулом пува.\nLia → Mia: эмбо а нум нэпу? эмас а ми?\nMia → Lia: то. тоу.';
     const threads=location.hash==='#threads';
     const implicit=location.hash==='#implicit';
     const topics=threads || implicit || location.hash==='#topics';
-    const speakers=setting || topics || link.get('conversation')==='group' || location.hash==='#speakers';
+    const speakers=memory || setting || topics || link.get('conversation')==='group' || location.hash==='#speakers';
     if(speakers || link.get('conversation')==='1' || location.hash==='#conversation') {
       mode.value=speakers?'group':'two';
       speech.checked=true;
       const untouched=field.value===field.defaultValue || field.value===window.laiuLocal?.(field.defaultValue);
       if(untouched && setting) $('sceneFacts').open=$('fixedSites').checked=$('fixedFocus').checked=true;
-      if(untouched && !location.hash.startsWith('#example=')) replace(
+      if(untouched && memory) memoryExample();
+      else if(untouched && !location.hash.startsWith('#example=')) replace(
         setting?settingSample:
         threads?topicsSample.replace('эмбо а пи ло ви вэви?','эмбо а ри? эмлу а ки?').replace('лэм вэви, тив.','тумлу. ин там.'):
         implicit?topicsSample.replace('лэм вэви, тив.','ин тив.'):topics?topicsSample:speakers?groupSample:examples.two);
@@ -1385,6 +1425,24 @@ window.inputTalk = (() => {
               line.append(jump);
             }
           }
+          if(row.memory) {
+            const n=Number(row.memory.slice(1)), fromPast=row.memory.startsWith('m');
+            const sourceBlock=fromPast?past:blocks.get(n);
+            const jump=node('button','','cue-link memory-link');
+            jump.append(node('span',fromPast?'Ранее вдвоём':'Подтверждение в реплике'),
+              document.createTextNode(' '+n));
+            jump.onclick=()=>{
+              if(fromPast) {
+                $('experiencePanel').open=true;
+                const lines=past.value.split('\n');
+                const start=lines.slice(0,n-1).reduce((a,s)=>a+s.length+1,0);
+                past.setSelectionRange(start,start+lines[n-1].length);
+              }
+              sourceBlock.focus({preventScroll:true});
+              sourceBlock.scrollIntoView({block:'center'});
+            };
+            line.append(jump);
+          }
           if(row.anchor && blocks.has(row.anchor)) {
             const sourceBlock=blocks.get(row.anchor);
             const jump=node('button','','cue-link');
@@ -1464,6 +1522,12 @@ window.inputTalk = (() => {
         scene.beats+' → '+(scene.beats-scene.saved) : String(scene.beats)));
       if(mode.value==='group') totals.append(node('small','Голоса в цитате учитываются. Подписи и переспросы не входят в подсчёт.'));
       else if(one) totals.append(node('small','Включая оба голоса. Переспросы в расчёт не входят.'));
+      if(scene.experienceIssue) totals.append(node('small',scene.experienceIssue,'past-warning'));
+      else if(scene.contextCost) {
+        const cost=node('small','','past-cost');
+        cost.append(node('span','Сначала передать предысторию, гласных долей'),document.createTextNode(' +'+scene.contextCost));
+        totals.append(cost);
+      }
       box.append(totals);
       if(scene.saved && ok) {
         const use=node('button','Сохранить в поле короткую запись','use-short');

@@ -28,11 +28,11 @@
 .turn:focus{outline:2px solid #c78446;outline-offset:3px;border-radius:8px}
 .names{grid-column:2;display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-height:28px;overflow-wrap:anywhere}
 .names b{color:#075449}
-#sceneFacts{margin-top:8px;color:#075449;font-size:.92rem}
-#sceneFacts summary{cursor:pointer}
-#sceneFacts[open]{background:#f6f2e8;border-radius:12px;padding:10px 12px}
-#sceneFacts label{display:flex;align-items:baseline;gap:7px;margin:6px 0}
-#sceneFacts small{display:block;color:var(--ink);line-height:1.45}
+:is(#sceneFacts,#experiencePanel){margin-top:8px;color:#075449;font-size:.92rem}
+:is(#sceneFacts,#experiencePanel) summary{cursor:pointer}
+:is(#sceneFacts,#experiencePanel)[open]{background:#f6f2e8;border-radius:12px;padding:10px 12px}
+:is(#sceneFacts,#experiencePanel) label{display:flex;align-items:baseline;gap:7px;margin:6px 0}
+:is(#sceneFacts,#experiencePanel) small{display:block;color:var(--ink);line-height:1.45}
 #syntax .turn :is(.part-link,.cue-link){margin-left:8px;font-size:.8rem;padding:3px 8px;color:#075449}
 #syntax .line:focus{outline:2px solid #197463;outline-offset:3px;border-radius:6px}
 #syntax .turn-link{margin-left:auto;font-size:.8rem;padding:3px 8px;color:#075449}
@@ -57,3 +57,8 @@
 #syntax .anchor{grid-column:2;display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap;background:#f6f2e8;padding:8px 10px;border-radius:12px}
 #syntax .anchor .roles{margin:0}
 #syntax .anchor small:last-child{flex-basis:100%}
+
+#experiencePanel #past{font:inherit;font-size:1rem;line-height:1.55;min-height:7.8rem;margin:10px 0}
+#experiencePanel button{margin:8px 6px 0 0;font-size:.88rem}
+.scene-total .past-warning{color:#943f24}
+.scene-total .past-cost{color:#075449}

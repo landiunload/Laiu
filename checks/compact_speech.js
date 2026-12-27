@@ -54,6 +54,28 @@ window.speechCodec = function speechCodec({clear, verbs, nouns, times}) {
     ).join(' на ');
   }
 
+  function readActions(words) {
+    const [who, start, ...body] = words.map(normalize);
+    if (!forms.has(who) || start !== 'тэ' || body.pop() !== 'эт') return null;
+    const seen = new Set([who]);
+    const row = [];
+    let verb, time = '', heads = 0;
+    for (let i = 0; i < body.length;) {
+      if (row.length && body[i++] !== 'на') return null;
+      if (verbs.includes(body[i])) {
+        if (verb === body[i]) return null;
+        verb = body[i++];
+        heads++;
+        if (!row.length && times.includes(body[i])) time = body[i++];
+      }
+      const obj = body[i++];
+      if (!verb || !objects.has(obj) || seen.has(obj)) return null;
+      seen.add(obj);
+      row.push({who, verb, time, obj});
+    }
+    return heads >= 2 && heads < row.length && row.length <= limit ? row : null;
+  }
+
   // Compile lexical choices, never complete answers. Blank subject and missing
   // time are separate transitions. No word boundaries reach this decoder.
   const lexicon = words => words.map(word => [normalize(word), collapse(word)]);
@@ -64,6 +86,8 @@ window.speechCodec = function speechCodec({clear, verbs, nouns, times}) {
   const tenses = lexicon(times);
   const targets = lexicon([...persons, ...nouns]);
   const conjunction = lexicon(['на']);
+  const opening = lexicon(['тэ']);
+  const closing = lexicon(['эт']);
 
   function* readings(signal) {
     function* take(pos, choices) {
@@ -74,16 +98,35 @@ window.speechCodec = function speechCodec({clear, verbs, nouns, times}) {
       }
     }
 
+    function* actions(pos, who, priorTime = '') {
+      for (const [negative, b] of take(pos, polarity))
+        for (const [verb, c] of take(b, predicates))
+          for (const [time, d] of take(c, tenses))
+            for (const [obj, end] of take(d, targets)) {
+              if (obj === who && (who === 'и' || who === 'а')) continue;
+              yield [{who, verb, time: time || priorTime, obj, negative}, end];
+            }
+    }
+
     function* clauses(pos, previous) {
-      for (const [actor, a] of take(pos, previous ? optionalSubjects : subjects)) {
-        const who = actor || previous;
-        for (const [negative, b] of take(a, polarity))
-          for (const [verb, c] of take(b, predicates))
-            for (const [time, d] of take(c, tenses))
-              for (const [obj, end] of take(d, targets)) {
-                if (obj === who && (who === 'и' || who === 'а')) continue;
-                yield [{who, verb, time, obj, negative}, end];
-              }
+      for (const [actor, a] of take(pos, previous ? optionalSubjects : subjects))
+        yield* actions(a, actor || previous);
+    }
+
+    function* framed(row, pos) {
+      if (row.length >= 2) {
+        for (const [, end] of take(pos, closing)) if (end === signal.length) yield row;
+      }
+      if (row.length === limit) return;
+      const prior = row[row.length-1];
+      for (const [, start] of take(pos, conjunction)) {
+        for (const [clause, end] of actions(start, prior.who, prior.time))
+          yield* framed([...row, clause], end);
+        if (!prior.negative) {
+          for (const [obj, end] of take(start, targets))
+            if (obj !== prior.who && obj !== prior.obj)
+              yield* framed([...row, {...prior, obj}], end);
+        }
       }
     }
 
@@ -107,18 +150,32 @@ window.speechCodec = function speechCodec({clear, verbs, nouns, times}) {
       yield* more([first], pos, false);
       if (!first.negative && first.who !== first.obj) yield* more([first], pos, true);
     }
+    for (const [who, pos] of take(0, subjects))
+      for (const [, start] of take(pos, opening))
+        for (const [first, end] of actions(start, who)) yield* framed([first], end);
   }
 
-  return function shorten(full) {
-    if (typeof full !== 'string' || full.length > 160) return null;
-    const text = full.toLowerCase().replace(/[\p{White_Space}\u001c-\u001f]+/gu, ' ').replace(/^ | $/g, '');
-    const period = text.endsWith('.') ? '.' : '';
-    const original = readClauses(text.replace(/ ?\.$/, ''));
+  function sentence(input) {
+    if (typeof input !== 'string' || input.length > 160) return null;
+    const text = input.toLowerCase().replace(/[\p{White_Space}\u001c-\u001f]+/gu, ' ').replace(/^ | $/g, '');
+    return {text: text.replace(/ ?\.$/, ''), period: text.endsWith('.') ? '.' : ''};
+  }
+
+  function convert(full, framed) {
+    const source = sentence(full);
+    if (!source) return null;
+    const {text, period} = source;
+    const original = readClauses(text);
     if (!original) return null;
     const {who, verb, time} = original[0];
-    const words = [spell(who), verb, time, spell(original[0].obj)].filter(Boolean);
-    for (const c of original.slice(1)) words.push('на', spell(c.obj));
-    const row = readList(words);
+    const words = [spell(who), framed && 'тэ', verb, time, spell(original[0].obj)].filter(Boolean);
+    for (let i = 1; i < original.length; i++) {
+      words.push('на');
+      if (framed && original[i].verb !== original[i-1].verb) words.push(original[i].verb);
+      words.push(spell(original[i].obj));
+    }
+    if (framed) words.push('эт');
+    const row = framed ? readActions(words) : readList(words);
     if (!row || !same(original, row)) return null;
     if (words.some((w, i) => i && words[i-1].endsWith(w[0]))) return null;
     const short = words.join(' ');
@@ -129,5 +186,17 @@ window.speechCodec = function speechCodec({clear, verbs, nouns, times}) {
       found = true;
     }
     return found ? {short: short + period, expanded: render(row, false) + period} : null;
+  }
+  const shorten = full => convert(full, false);
+  shorten.actions = full => convert(full, true);
+  // Written interpretation only. Returning a reading is not a recommendation
+  // to say it aloud. The forward conversions also test the lossy channel.
+  shorten.expand = input => {
+    const source = sentence(input);
+    if (!source) return null;
+    const words = source.text.split(' ');
+    const row = readList(words) ?? readActions(words);
+    return row ? render(row, false) + source.period : null;
   };
+  return shorten;
 };

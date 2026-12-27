@@ -18,7 +18,18 @@ def examples():
     for full, short, *_ in rows:
         if compact_speech.shorten(full) != short or compact_speech.expand(short) != full:
             raise ValueError(short)
-    return rows
+    actions = re.findall(r"^\| \d+ \| `([^`]+\.)` \| `([^`]+\.)` \| ([^|]+) \| ([^|]+) \|$", source, re.M)
+    if len(actions) != 4:
+        raise ValueError("Check the shared action examples")
+    for full, short, *_ in actions:
+        if compact_speech.shorten_actions(full) != short or compact_speech.expand_actions(short) != full:
+            raise ValueError(short)
+    return rows + actions
+
+
+def speech_rules():
+    return json.dumps(dict(clear=compact_speech.CLEAR, verbs=compact_speech.VERBS,
+                           nouns=compact_speech.NOUNS, times=compact_speech.TIMES), ensure_ascii=False)
 
 
 def render():
@@ -35,6 +46,10 @@ def render():
         def spoken(s):
             return f'<span class="talk"><span class="form" data-utterance="{escape(s)}">{escape(s)}</span></span>'
 
+        if index == 6:
+            rows.append('<h2>' + local('Несколько действий, общее время', 'Several actions in one tense') + '</h2>')
+            rows.append('<p>' + local('Назови участника один раз перед «тэ». Время первого действия относится ко всей рамке. После «на» глагол начинает новое действие, а дополнение продолжает предыдущий ряд. Закрой рамку словом «эт».',
+                                      'Name the subject once before “te”. The first verb sets the tense throughout the frame. After “na”, a verb starts a new action and an object continues the current list. Close the frame with “et”.') + '</p>')
         rows.append(f"""<article>
 <div class="cap">0{index} <span>{local('Гласные доли', 'Vowel beats')}</span> <b>{a} → {b}</b></div>
 <h3>{local(ru, en)}</h3>
@@ -45,8 +60,7 @@ def render():
     page = re.sub(r"\{\{([^{}|]+)\|([^{}|]+)\}\}", lambda m: local(*m.groups()), template)
     fields = {
         'SPEECH': interface.read('checks/compact_speech.js'),
-        'RULES': json.dumps(dict(clear=compact_speech.CLEAR, verbs=compact_speech.VERBS,
-                                 nouns=compact_speech.NOUNS, times=compact_speech.TIMES), ensure_ascii=False),
+        'RULES': speech_rules(),
         'ROWS': '\n'.join(rows), 'FONT': lettering.css(folder="Письмо/"),
         'SELECT': lettering.selector().replace('value="FlowNarrow"', 'value="FlowNarrow" selected'),
         'PLACES': json.dumps(length_comparison.places(), ensure_ascii=False),

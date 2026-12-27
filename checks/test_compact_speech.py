@@ -120,9 +120,83 @@ class CompactSpeech(unittest.TestCase):
             self.assertRegex(ru, "[а-я]")
             self.assertRegex(en, "[a-z]")
 
+    def test_action_groups(self):
+        source = "ила пи лу ар на ила пи лу ну на ила ро лу там на ила ро лу тив."
+        short = "ила тэ пи лу ар на ну на ро там на тив эт."
+        claims = tuple(cs.Clause("ила", verb, "лу", obj)
+                       for verb, obj in (("пи", "ар"), ("пи", "ну"), ("ро", "там"), ("ро", "тив")))
+        self.assertEqual(cs.parse_full(source), claims)
+        self.assertEqual(cs.parse_actions(short), claims)
+        self.assertEqual(cs.shorten_actions(source), short)
+        self.assertEqual(cs.expand_actions(short), source)
+        self.assertEqual(cs.readings(_profile(short[:-1])), {claims})
+        self.assertIsNone(cs.shorten(source))
+        self.assertIsNone(cs.parse_short(short))
+        self.assertIsNone(cs.parse_full(short))
+        self.assertEqual(cs.shorten_actions("ила пи лу ар на пи лу ну на ро лу там на ро лу тив."),
+                         short)
+
+    def test_examples_with_multiple_verbs(self):
+        path = Path(__file__).resolve().parents[1] / "Корпус" / "Краткая речь.md"
+        rows = re.findall(r"^\| \d+ \| `([^`]+\.)` \| `([^`]+\.)` \| [^|]+ \| [^|]+ \|$",
+                          path.read_text(encoding="utf-8"), flags=re.M)
+        costs = []
+        for full, short in rows:
+            self.assertEqual(cs.shorten_actions(full), short)
+            self.assertEqual(cs.expand_actions(short), full)
+            row = cs.parse_full(full)
+            self.assertEqual(cs.parse_actions(short), row)
+            shared = cs._render(row, shared=True)
+            costs.append(tuple(profile(text).beats for text in (full, shared, short)))
+        self.assertEqual(costs, [(23, 17, 14), (19, 15, 13), (22, 16, 14), (24, 18, 16)])
+
+    def test_narrow_scope(self):
+        for source in (
+            "ила пи лу ар на пи лу ну на ро там",
+            "ила пи лу ар на пи лу ну на инэ ро лу там",
+            "ила пи лу ар на пи лу ну на ли ро лу там",
+            "ила пи лу ар на пи лу ну на ро лу там бу",
+            "ила пи лу ар на пи лу ну на ро лу ар",
+            "ила пи лу ар на пи лу ну на пи лу там",
+            "ила пи лу ар на ро лу ну на тим лу там",
+            "ила пи ар на пи ну на ро там",  # No gain over subject sharing.
+            "и пи лу ар на пи лу ну на ро лу там",
+            "ила пи лу ар на пи лу ну на ро лу омэ",  # омэ эт
+            "ила пи лу ар на пи лу ну на ро лу там на ро лу тив на ро лу ти",
+        ):
+            self.assertIsNone(cs.shorten_actions(source), source)
+        for form in (
+            "ила тэ пи лу ар на ну на ро там", "ила пи лу ар на ну на ро там эт",
+            "ила тэ пи лу ар на ну на ро там эт тив", "ила тэ пи на ро эт там",
+            "ила тэ пи лу ар на ну на ро ло там эт", "ила тэ пи лу ар на ну на инэ ро там эт",
+            "ила тэ пи лу ар на ну на ли ро там эт", "ила тэ пи лу ар на ну на ро там бу эт",
+            "ила тэ пи лу ар на ну на ро там эт эт", "ила тэ пи лу ар на ну на ро там эт эм?",
+        ):
+            self.assertIsNone(cs.parse_actions(form), form)
+            self.assertIsNone(cs.expand_actions(form), form)
+
+    def test_action_hearing(self):
+        # A second time marker can hide after the repeated л.
+        early = "ила тэ пи лу ар на ну на рэл омэ на ир эт"
+        changed = "ила тэ пи лу ар на ну на рэл ло омэ на ир эт"
+        self.assertEqual(_profile(early), _profile(changed))
+        alternatives = cs.readings(_profile(early))
+        self.assertEqual({row[2].time for row in alternatives}, {"ло", "лу"})
+        self.assertIn(cs.parse_actions(early), alternatives)
+        self.assertIsNone(cs.shorten_actions(cs.expand_actions(early)))
+        # With умэ the masked marker is лу, exactly the inherited future.
+        same = "ила тэ пи лу ар на ну на рэл умэ на ир эт"
+        self.assertEqual(_profile(same), _profile(same.replace("рэл умэ", "рэл лу умэ")))
+        self.assertEqual(cs.readings(_profile(same)), {cs.parse_actions(same)})
+        self.assertEqual(cs.shorten_actions(cs.expand_actions(same)), same)
+
     def test_audit(self):
         self.assertEqual(cs.compare(), (20384, 6472, 70552, 57608, 45512))
         self.assertEqual(cs.compare(clear_only=True), (20384, 10517, 106557, 89568, 69912))
+
+    def test_action_audit(self):
+        self.assertEqual(cs.compare_actions(), (13104, 2599, 52600, 39886, 34646))
+        self.assertEqual(cs.compare_three(), (10920, 3600, 85200, 63600, 62880, 55680))
 
 
 if __name__ == "__main__":

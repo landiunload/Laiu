@@ -31,7 +31,7 @@ try {
     await page.evaluate(() => document.fonts.ready);
     assert.equal(await page.inputValue('#scriptFace'), 'FlowNarrow');
     assert.equal(await page.innerText('#written'), lang === 'en' ? '2025 tumo' : '2025 тумо');
-    assert.equal(await page.locator('.listen').count(), 10);
+    assert.equal(await page.locator('.listen').count(), 18);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     if (lang === 'en') {
       const shown = await page.evaluate(() => {
@@ -50,6 +50,12 @@ try {
     assert.equal(await page.innerText('#beats'), '20 → 10');
     assert.equal(await page.innerText('#expanded'), await page.inputValue('#source'));
     await page.locator('[data-phrase]').nth(1).click();
+    assert.equal(await page.innerText('#beats'), '23 → 14');
+    assert.equal(await page.innerText('#expanded'), await page.inputValue('#source'));
+    await page.locator('[data-phrase]').nth(2).click();
+    assert.equal(await page.innerText('#beats'), '24 → 16');
+    assert.equal(await page.innerText('#expanded'), await page.inputValue('#source'));
+    await page.locator('[data-phrase]').nth(3).click();
     assert.ok(await page.isVisible('#declined'));
     assert.equal(await page.textContent('#compressed'), '');
     await page.locator('[data-phrase]').last().click();
@@ -91,7 +97,7 @@ try {
     assert.equal(await page.innerText('#oral'), lang === 'ru' ? '‹Ada-12› katim kiti' : '‹Ada-12› катим кити');
     assert.deepEqual(errors, []);
     await page.close();
-    console.log(lang, width, '· 5 spoken pairs · 1000 exact conversions · invalid inputs rejected');
+    console.log(lang, width, '· 9 spoken pairs · 1000 exact conversions · invalid inputs rejected');
   }
 } finally {
   await browser.close();

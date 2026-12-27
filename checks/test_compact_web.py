@@ -9,32 +9,37 @@ import compact_speech as speech
 from expression_persons import CLEAR, PEOPLE
 
 
-def javascript(texts):
+def javascript(texts, *, actions=False, expand=False):
     # Load the same unmodified script as the page, in a single process per batch.
     program = """
         globalThis.window = {};
         require('./compact_speech.js');
-        const [grammar, texts] = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
-        const convert = window.speechCodec(grammar);
+        const [grammar, texts, actions, expand] = JSON.parse(require('node:fs').readFileSync(0, 'utf8'));
+        const codec = window.speechCodec(grammar);
+        const convert = expand ? codec.expand : actions ? codec.actions : codec;
         const rows = texts.map(text => {
             const result = convert(text);
             if (result === undefined) throw new Error('Expected explicit null on refusal');
+            if (!expand && result && codec.expand(result.short) !== result.expanded)
+                throw new Error('Mismatched expansion for ' + text);
             return result;
         });
         process.stdout.write(JSON.stringify(rows));
     """
     grammar = dict(clear=CLEAR, verbs=speech.VERBS, nouns=speech.NOUNS, times=speech.TIMES)
     result = subprocess.run(["node", "-e", program], cwd=Path(__file__).parent, check=True,
-                            timeout=30, input=json.dumps([grammar, texts], ensure_ascii=False),
+                            timeout=30, input=json.dumps([grammar, texts, actions, expand], ensure_ascii=False),
                             encoding="utf-8", stdout=subprocess.PIPE)
     return json.loads(result.stdout)
 
 
 class CompactWeb(unittest.TestCase):
-    def compare(self, texts):
-        for text, actual in zip(texts, javascript(texts), strict=True):
-            short = speech.shorten(text)
-            expected = None if short is None else dict(short=short, expanded=speech.expand(short))
+    def compare(self, texts, *, actions=False):
+        shorten = speech.shorten_actions if actions else speech.shorten
+        expand = speech.expand_actions if actions else speech.expand
+        for text, actual in zip(texts, javascript(texts, actions=actions), strict=True):
+            short = shorten(text)
+            expected = None if short is None else dict(short=short, expanded=expand(short))
             self.assertEqual(actual, expected, text)
 
     def test_all_noun_pairs(self):
@@ -62,6 +67,39 @@ class CompactWeb(unittest.TestCase):
         for first, last in permutations(dict.fromkeys((*PEOPLE, *CLEAR.values())), 2):
             texts.append(f"инэ мил {first} на мил {last}")
         self.compare(texts)
+
+    def test_action_lists(self):
+        cases = [
+            "ила пи лу ар на ила пи лу ну на ила ро лу там на ила ро лу тив.",
+            "имэ мэло лу там на имэ мэло лу тив на имэ ро лу мон.",
+            "ИИ\tмэло там на мэло тив на ии мэло ти на ро мон.",
+            "ила пи лу ар на пи лу ну на рэл лу омэ на рэл лу ир",
+            "ила пи лу ар на пи лу ну на рэл лу умэ на рэл лу ир",
+            "ила пи лу ар на пи лу ну на ро лу омэ", "ила пи лу ар на пи лу ну на ро лу ар",
+            "ила пи лу ар на пи лу ну на ро ло там", "ила пи лу ар на пи лу ну на ро там",
+            "ила пи лу ар на пи лу ну на инэ ро лу там", "ила пи лу ар на пи лу ну на ли ро лу там",
+            "ила пи лу ар на пи лу ну на ро лу там бу", "ила пи лу ар на пи лу ну на ро лу там?",
+            "ила пи лу ар на пи лу ну на пи лу там", "ила пи ар на пи ну на ро там",
+            None, 12, "", "на",
+        ]
+        for sample in (speech.action_samples, speech.three_predicates):
+            cases.extend(speech._render(row) for row in sample())
+        self.compare(cases, actions=True)
+
+    def test_written_expansion_without_source(self):
+        examples = [
+            "ИЛА пи ар на ну.", " ила тэ пи лу ар на ну на ро там на тив эт . ",
+            "имэ тэ мэло там на тив на ти на ро мон эт.", "ии пи уу на оо",
+            "имэ тэ пи лу ар на ну на ро тив на мэло там эт.",
+            "ила тэ пи лу ар на ну на рэл омэ на ир эт",  # clear only in writing
+            "ила тэ пи лу ар на ну на ро тив", "ила тэ пи лу ар на ну на ро тив эт ну",
+            "ила тэ пи лу ар на ну на ро ло тив эт", "ила тэ пи лу ар на ну на ли ро тив эт",
+            "ила тэ пи лу ар на ну на ро тив эт эм?", "ила пи ар на ила пи ну",
+            "ила тэ пи на ро эт там", "ила мил там на там", "ила пи ар на ну бу",
+            "ила пи ар на ну.".ljust(161), "", None, 2, {},
+        ]
+        for text, actual in zip(examples, javascript(examples, expand=True), strict=True):
+            self.assertEqual(actual, speech.expand(text) or speech.expand_actions(text), text)
 
 
 if __name__ == "__main__":

@@ -2,6 +2,8 @@
 window.inputScene = (() => {
   'use strict';
   const labels = {
+    "Подходят разные вопросы. Назови тему или повтори фразу целиком.":"More than one question fits. Name the topic or repeat the full sentence.",
+    "Форма ответа подходит к одному открытому вопросу этой пары.":"The reply fits one unanswered question between these speakers.",
     "Вопрос возвращает названное действие. Роли даны со стороны спрашивающего.":"The question revisits that action from the new speaker’s point of view.",
     "Ответ сохраняет порядок групп и область отрицания.":"The reply keeps the order of the groups and the scope of negation.",
     "Форм в Атласе · {0}":"Atlas forms · {0}",
@@ -115,6 +117,25 @@ window.inputScene = (() => {
     }
     return index;
   }
+  // A role marker can complete just one open question of the same pair.
+  // Count occurrences, not turns. A damaged candidate still blocks a guess.
+  function implicit(history,speaker,listener,slot) {
+    if(!speaker || !listener || !['place','goal','source','when','times'].includes(slot)) return 0;
+    const me=id(speaker),other=id(listener);
+    if(me===other) return 0;
+    const closed=new Set();
+    let match=0;
+    for(let i=history.length-1;i>=0;i--) {
+      const t=history[i],from=id(t.speaker),to=id(t.listener);
+      if(from===me && to===other && t.ok && t.answerTo) closed.add(t.answerTo);
+      if(from!==other || to!==me || closed.has(i+1)) continue;
+      for(const gap of t.slots) if(gap===slot) {
+        if(match || !t.ok) return 0;
+        match=i+1;
+      }
+    }
+    return match;
+  }
   // One live partner per participant. Recording both endpoints is also
   // what invalidates a stale link when either speaker changes partners.
   function routing() {
@@ -202,5 +223,5 @@ window.inputScene = (() => {
     }
     return out;
   }
-  return {labels,header,pointer,directed,recall,routing,innerMode,lines,lex,dashLength};
+  return {labels,header,pointer,directed,recall,implicit,routing,innerMode,lines,lex,dashLength};
 })();

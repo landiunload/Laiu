@@ -19,7 +19,7 @@ print(json.dumps({"pairs":[[c.form, compact(c.form)] for c in prepare()[0]], "ch
 const {pairs,chats} = JSON.parse(fixture);
 assert.equal(pairs.length, 1000);
 assert.equal(pairs.filter(([a,b]) => a !== b).length, 369);
-assert.equal(chats.length, 8);
+assert.equal(chats.length, 12);
 
 async function checkConversation(page, lang) {
   const cards = page.locator('#conversation article');
@@ -58,7 +58,7 @@ try {
     await page.evaluate(() => document.fonts.ready);
     assert.equal(await page.inputValue('#scriptFace'), 'FlowNarrow');
     assert.equal(await page.innerText('#written'), lang === 'en' ? '2025 tumo' : '2025 тумо');
-    assert.equal(await page.locator('.listen').count(), 18+3*chats.length);
+    assert.equal(await page.locator('.listen').count(), 18+3*chats.length+5);
     await checkConversation(page,lang);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     if (lang === 'en') {
@@ -131,7 +131,7 @@ try {
     assert.equal(await page.innerText('#oral'), lang === 'ru' ? '‹Ada-12› katim kiti' : '‹Ada-12› катим кити');
     assert.deepEqual(errors, []);
     await page.close();
-    console.log(lang, width, '· 9 spoken pairs · 8 conversations · 1000 exact conversions · invalid inputs rejected');
+    console.log(lang, width, '· 9 spoken pairs · 12 conversations + a return to a topic · 1000 exact conversions · invalid inputs rejected');
   }
 } finally {
   await browser.close();

@@ -23,6 +23,10 @@ article,.pad{background:var(--card);border:1px solid var(--line);border-radius:1
 .talk,.native,output{display:block;margin-top:.45rem}
 .native{font:1.65rem/1.6 var(--writing);color:var(--pine)}
 .form,output{font-size:1.2rem;font-weight:550}
+#topics .turn{border-bottom:1px solid var(--line);display:flex;align-items:baseline;gap:6px 14px;flex-wrap:wrap;padding:.8rem 0}
+#topics .turn b{color:var(--pine)}
+#topics .turn .talk{flex-basis:100%}
+#topics .pair{margin-top:1rem}
 .exchange .prompt{border-bottom:1px solid var(--line);padding-bottom:1rem}
 .exchange h3{display:flex;align-items:center;gap:.65rem;margin:1rem 0 .4rem}
 .exchange .prompt h3{margin-top:0}
@@ -42,7 +46,7 @@ textarea{display:block;width:100%;margin:.5rem 0 1rem;resize:vertical}
 <body><main>
 <h1>{{Сказать короче|Say it in fewer words}}</h1>
 <p>{{Сравни две фразы на слух. После «на» можно назвать следующий предмет, если о каждом верно одно и то же. Каждая гласная буква даёт одну долю.|Listen to both versions. After “na”, give just the next object when the same claim holds for each one. Count one beat per vowel letter.}}</p>
-<nav><a href="#speech">{{Проверить свою фразу ↓|Try a phrase ↓}}</a><a href="#conversation">{{Вдвоём ↓|Two speakers ↓}}</a><a href="#numbers">{{Перейти к числам ↓|Skip to numbers ↓}}</a>__SELECT__</nav>
+<nav><a href="#speech">{{Проверить свою фразу ↓|Try a phrase ↓}}</a><a href="#conversation">{{Вдвоём ↓|Two speakers ↓}}</a><a href="#topics">{{Вернуться к теме ↓|Return to a topic ↓}}</a><a href="#numbers">{{Перейти к числам ↓|Skip to numbers ↓}}</a>__SELECT__</nav>
 __ROWS__
 <h2>{{Когда лучше повторить|When repetition helps}}</h2>
 <p>{{«Ила пи ло там на пи тив» означает, что дом мы видели раньше, а сад видим сейчас. Убери второе «пи», и оба события окажутся в прошлом.|“Ila pi lo tam na pi tiv” means we saw the house earlier and see the garden now. Drop the second “pi” and both events move into the past.}}</p>
@@ -74,6 +78,12 @@ __ROWS__
 <p>{{Послушай реплику A и ответь за B. Сначала произнеси ответ полностью, потом коротко. Здесь считаются только гласные доли ответа.|Listen to A and reply as B. Say the full reply first, then try the short version. Only the vowel beats in the reply count here.}}</p>
 __CHATS__
 <p>{{В «вимун, на мил» оставь паузу после ласкового обращения. «На мил» возвращает чувство собеседнику. Одно «на и» меняет только того, кто любит. Если важно само признание, скажи «вимун, и мил а».|Pause after the term of endearment in “vimun, na mil”. “Na mil” returns the feeling. “Na i” alone changes only who loves. If you want to say the words in full, say “vimun, i mil a”.}}</p>
+</section>
+<section id="topics" aria-labelledby="topics-title">
+<h2 id="topics-title">{{Как вернуться к вопросу|Returning to an earlier question}}</h2>
+<p>{{Лия отвечает Рину, затем вспоминает вопрос Мии. Послушай, как «лэм вэви» возвращает разговор к зверьку. После темы сделай паузу.|Lia answers Rin, then comes back to Mia’s question. Listen for “lem vevi” to bring the little animal back into focus. Pause after the topic.}}</p>
+<article class="exchange topic">__SCENE__</article>
+<p>{{Сравниваем с полным ответом без подсказки. В коротком ответе считаем и «лэм вэви». Если о зверьке спрашивали дважды, повтори вопрос или уточни, к какой реплике возвращаешься.|The full reply stands on its own. The short reply includes the cost of saying “lem vevi”. If the animal came up twice, repeat the question or point to the exact turn.}}</p>
 </section>
 <h2 id="numbers">{{Короче на письме|Shorter on the page}}</h2>
 <p>{{Введи целое число или строку на Laiu. Слова остаются, когда они короче цифр или равны им по длине. При чтении вслух всегда возвращай слова.|Enter a whole number or a line of Laiu. Keep words when they take as few characters as the digits or fewer. Read every number aloud in words.}}</p>

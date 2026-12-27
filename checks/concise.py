@@ -36,7 +36,26 @@ CHATS = [
     ("пи ло ар эм?", "ли, и пи ло ну.", "ли, ну.",
      "Ты видел солнце? — Нет, луну.",
      "Did you see the sun? — No, the moon."),
+    ("эмбо а пи ло биван?", "и пи ло биван ин там.", "там.",
+     "Где ты видел гитару? — В доме.",
+     "Where did you see the guitar? — In the house."),
+    ("эмас а ми?", "и ми мэлут.", "мэлут.",
+     "Чего тебе хочется? — Утешения.",
+     "What would you like? — A little comfort."),
+    ("эмкуа ки лу?", "и ки лу куа супо.", "супо.",
+     "Куда ты отправишься? — На остров.",
+     "Where will you go? — To the island."),
+    ("ми ки эм?", "ла, и ми ки ин тив.", "ла, ин тив.",
+     "Хочешь погулять? — Да, в саду.",
+     "Would you like to go for a walk? — Yes, in the garden."),
 ]
+
+TOPIC = [
+    ("Mia → Lia", "эмбо а пи ло ви вэви?", "Где ты видела зверька?", "Where did you see the little animal?"),
+    ("Rin → Lia", "эмас а ми?", "Чего тебе хочется?", "What would you like?"),
+    ("Lia → Rin", "мэлут.", "Утешения.", "A little comfort."),
+]
+RETURN = ("и пи ло ви вэви ин тив.", "лэм вэви, тив.")
 
 
 def examples():
@@ -102,11 +121,21 @@ def render():
 <footer><div class="cap"><span>{local('Гласные доли в ответе', 'Vowel beats in the reply')}</span><b>{a} → {b}</b></div>
 <a href="Письмо/Проверка.html?conversation=1#example={example}">{local('Открыть в режиме «Вдвоём» →', 'Open in Two speakers →')}</a>
 </footer></article>""")
+    scene = []
+    for name, line, ru, en in TOPIC:
+        scene.append(f'<div class="turn"><b>{name}</b><span>{local(ru, en)}</span>{spoken(line)}</div>')
+    full, short = RETURN
+    a, b = (compact_speech.profile(s).beats for s in RETURN)
+    scene.append(f"""<div class="turn"><b>Lia → Mia</b><span>{local('Я видела зверька в саду.', 'I saw the little animal in the garden.')}</span></div>
+{alternatives(full, short)}
+<footer><div class="cap"><span>{local('С учётом темы', 'Including the topic')}</span><b>{a} → {b}</b></div>
+<a href="Письмо/Проверка.html#topics">{local('Разобрать разговор →', 'Parse this conversation →')}</a></footer>""")
     template = interface.read("checks/concise.html")
     page = re.sub(r"\{\{([^{}|]+)\|([^{}|]+)\}\}", lambda m: local(*m.groups()), template)
     fields = {
         'SPEECH': interface.read('checks/compact_speech.js'),
         'RULES': speech_rules(),
+        'SCENE': '\n'.join(scene),
         'ROWS': '\n'.join(rows), 'CHATS': '\n'.join(chats), 'FONT': lettering.css(folder="Письмо/"),
         'SELECT': lettering.selector().replace('value="FlowNarrow"', 'value="FlowNarrow" selected'),
         'PLACES': json.dumps(length_comparison.places(), ensure_ascii=False),

@@ -114,11 +114,11 @@ input[type=checkbox]{accent-color:var(--teal);width:18px;height:18px;vertical-al
 .turn:focus{outline:2px solid #c78446;outline-offset:3px;border-radius:8px}
 .names{grid-column:2;display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-height:28px;overflow-wrap:anywhere}
 .names b{color:#075449}
-#sceneFacts{margin-top:8px;color:#075449;font-size:.92rem}
-#sceneFacts summary{cursor:pointer}
-#sceneFacts[open]{background:#f6f2e8;border-radius:12px;padding:10px 12px}
-#sceneFacts label{display:flex;align-items:baseline;gap:7px;margin:6px 0}
-#sceneFacts small{display:block;color:var(--ink);line-height:1.45}
+:is(#sceneFacts,#experiencePanel){margin-top:8px;color:#075449;font-size:.92rem}
+:is(#sceneFacts,#experiencePanel) summary{cursor:pointer}
+:is(#sceneFacts,#experiencePanel)[open]{background:#f6f2e8;border-radius:12px;padding:10px 12px}
+:is(#sceneFacts,#experiencePanel) label{display:flex;align-items:baseline;gap:7px;margin:6px 0}
+:is(#sceneFacts,#experiencePanel) small{display:block;color:var(--ink);line-height:1.45}
 #syntax .turn :is(.part-link,.cue-link){margin-left:8px;font-size:.8rem;padding:3px 8px;color:#075449}
 #syntax .line:focus{outline:2px solid #197463;outline-offset:3px;border-radius:6px}
 #syntax .turn-link{margin-left:auto;font-size:.8rem;padding:3px 8px;color:#075449}
@@ -143,6 +143,11 @@ input[type=checkbox]{accent-color:var(--teal);width:18px;height:18px;vertical-al
 #syntax .anchor{grid-column:2;display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap;background:#f6f2e8;padding:8px 10px;border-radius:12px}
 #syntax .anchor .roles{margin:0}
 #syntax .anchor small:last-child{flex-basis:100%}
+
+#experiencePanel #past{font:inherit;font-size:1rem;line-height:1.55;min-height:7.8rem;margin:10px 0}
+#experiencePanel button{margin:8px 6px 0 0;font-size:.88rem}
+.scene-total .past-warning{color:#943f24}
+.scene-total .past-cost{color:#075449}
 
 </style>
 <script defer src="../Атлас/data.js"></script>
@@ -170,6 +175,7 @@ input[type=checkbox]{accent-color:var(--teal);width:18px;height:18px;vertical-al
 <script defer src="input_echo.js"></script>
 <script defer src="input_reply.js"></script>
 <script defer src="input_scene.js"></script>
+<script defer src="input_experience.js"></script>
 <script defer src="input_talk.js"></script>
 <script defer src="input_page.js"></script>
 </head>
@@ -213,7 +219,7 @@ input[type=checkbox]{accent-color:var(--teal);width:18px;height:18px;vertical-al
 <option>куа тив эла куа там</option>
 </optgroup>
 </select></div>
-<div id="talkControls" hidden><span id="speakers"></span><span id="topics"></span><span id="implicit"></span><span id="threads"></span><span id="setting"></span>
+<div id="talkControls" hidden><span id="speakers"></span><span id="topics"></span><span id="implicit"></span><span id="threads"></span><span id="setting"></span><span id="memory"></span>
 <div class="row"><label for="talkMode">Как читать</label>
 <select id="talkMode" autocomplete="off">
 <option value="plain">Фраза</option>
@@ -232,6 +238,15 @@ input[type=checkbox]{accent-color:var(--teal);width:18px;height:18px;vertical-al
 <label><input type="checkbox" id="fixedSites" autocomplete="off">Каждый остаётся в названном им месте</label>
 <label><input type="checkbox" id="fixedFocus" autocomplete="off">Виден жест на тот же предмет</label>
 <small>Место или предмет надо сначала назвать этому собеседнику. При смене сцены оставь пустую строку.</small>
+</details>
+<details id="experiencePanel" hidden>
+<summary>Что оба помнят</summary>
+<label for="past">Общие события до начала разговора</label>
+<small id="pastHelp">В группе подпиши обоих, например Mia → Lia. Вдвоём пиши от лица первого говорящего. По одному событию в прошедшем времени на строку.</small>
+<textarea id="past" maxlength="2048" rows="2" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" aria-describedby="pastHelp" translate="no"></textarea>
+<small>Только для первой сцены. Эти строки остаются в открытой вкладке.</small>
+<button type="button" id="memoryExample">Пример с общим прошлым</button>
+<button type="button" id="memoryClear">Очистить события</button>
 </details>
 </div>
 <textarea id="phrase" rows="3" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" placeholder="Например, и та тэ а ки эт эм?">ии та тэ а ки эм.</textarea>

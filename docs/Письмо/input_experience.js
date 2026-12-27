@@ -1,0 +1,169 @@
+// An episode is one explicitly shared past event, not a belief about a
+// person. This reader is local to one scene. No profile or browser storage.
+window.inputExperience = (() => {
+  'use strict';
+  const labels = {
+    "Что оба помнят":"What both remember",
+    "Общие события до начала разговора":"Shared events before the conversation",
+    "В группе подпиши обоих, например Mia → Lia. Вдвоём пиши от лица первого говорящего. По одному событию в прошедшем времени на строку.":"In a group, name both people, for example Mia → Lia. In a pair, write from the first speaker’s perspective. Use one past event per line.",
+    "Только для первой сцены. Эти строки остаются в открытой вкладке.":"First scene only. These lines stay in the open tab.",
+    "Пример с общим прошлым":"Shared memory example",
+    "Очистить события":"Clear events",
+    "Ранее вдвоём":"Shared event",
+    "Подтверждение в реплике":"Confirmed in turn",
+    "Сначала передать предысторию, гласных долей":"Vowel beats to state the background first",
+    "Проверь предысторию. Укажи обоих собеседников и по одному прошедшему действию на строку.":"Check the background. Specify both speakers and one past action per line.",
+    "Не больше 16 общих событий и 2 048 знаков.":"Use at most 16 shared events and 2,048 characters.",
+    "Уточни, какое действие повторить. Назови предмет, место или всю фразу.":"Which action should happen again? Name an object, a place or the whole action.",
+    "Сохраняются участники и детали события. Время задано в вопросе.":"The question keeps the participants and details of the event and supplies its own time.",
+    "Роли «я» и «ты» даны со стороны того, кто сейчас спрашивает.":"The current speaker sets the meaning of “I” and “you”.",
+    "Время нового действия":"Time of the new action",
+    "Подсказка к событию":"Event clue"
+  };
+  const time=new Set(['ло','лэ','лу']);
+  const actors=new Set(['и','а','ила']);
+  const error='Проверь предысторию. Укажи обоих собеседников и по одному прошедшему действию на строку.';
+  const clarify='Уточни, какое действие повторить. Назови предмет, место или всю фразу.';
+  function prepare(stock,{layout,check,analyse,decode,flip,topics,verb,spell,beats,boundary}) {
+    // Limit recall to literal, affirmative events whose roles can all
+    // be reconstructed. Treat a malformed candidate as a competing one.
+    function past(row) {
+      const w=row.body;
+      if(row.reading!=='ok' || row.question || row.kind!=='statement' || !w ||
+          row.end!=='.' || row.named || row.quotes || row.expanded || row.text!==spell(w)+'.' ||
+          !actors.has(w[0]) || !verb(w[1]) || w[2]!=='ло') return false;
+      return w.slice(3).every(x=>actors.has(x) ||
+        ['Существительные','Прилагательные','Предлоги'].includes(stock[x]?.group));
+    }
+    function load(text,group) {
+      const events=[];
+      let cost=0, issue='', unbound=false;
+      if(!text) return {events,cost};
+      if(typeof text!=='string' || text.length>2048 || text.split('\n').filter(line=>line.trim()).length>16)
+        return {events,cost,unbound:true,issue:'Не больше 16 общих событий и 2 048 знаков.'};
+      for(const [i,line] of text.split('\n').entries()) {
+        if(!line.trim()) continue;
+        const h=group?layout.header(line):{speaker:'A',listener:'B',skip:0};
+        if(!h.listener) {issue=error;unbound=true;continue;}
+        const entry={speaker:h.speaker,listener:h.listener,key:'m'+(i+1)};
+        const tokens=h.error || /[«»“”„"‹›]/u.test(line)?[]:check(decode(line.slice(h.skip)));
+        const row=tokens.length && tokens.length<=64 && analyse(tokens,false);
+        if(!row || !past(row)) {
+          issue=error;
+          events.push({...entry,ok:false,topics:[]});
+          continue;
+        }
+        cost+=beats(row.text);
+        events.push({...entry,ok:true,topics:topics(row),body:row.body});
+      }
+      return {events,cost,issue,unbound};
+    }
+    function samePair(event,pair) {
+      return !!layout.sharedEpisode([{...event,ok:true}],pair.speaker,pair.listener);
+    }
+    function active(events,pair,topic) {
+      // Preserve the existing return to a named turn when the clue
+      // does not refer to any background event at all.
+      return events.some(e=>e.key && (!topic || !e.ok || e.topics.includes(topic)) && samePair(e,pair));
+    }
+    function record(events,history,turn,pair,valid) {
+      if(!pair.speaker || !pair.listener) return;
+      const row=turn.rows[0];
+      // The question blocks older guesses immediately, even if an answer
+      // is distant, negative, polite, or embedded in a longer turn.
+      if(turn.source) {
+        const prior=history[turn.source-1]?.turn;
+        const pending=events.find(e=>e.question===prior && e.body);
+        if(pending && samePair(pending,pair)) {
+          const denied=turn.rows.some(r=>r.kind==='reply' && r.body?.[0]==='ли' && r.expanded);
+          const words=flip(pending.body);
+          if(denied) {
+            pending.ok=false;
+            pending.revoked=true;
+          } else if(valid && turn.rows.length===1 && row.text==='ла.' && !pending.revoked && !pending.key &&
+                    words && spell(words)+'.'===row.expanded) {
+            pending.ok=true;
+            pending.key='t'+turn.number;
+          }
+        }
+      }
+      for(const r of turn.rows) {
+        if(r.quotes || r.memory || r.kind==='reply') continue;
+        // An ordinary action can compete with the same "again?" even
+        // without a past marker. It never authenticates an episode.
+        const action=r.kind==='statement' || r.gap==='polar';
+        if(!(action && r.body?.some(verb)) && !r.tokens.some(t=>['ло','тумло','лоло'].includes(t.word))) continue;
+        const event={...pair,topics:topics(r),ok:false};
+        events.push(event);
+        const w=r.body;
+        if(!valid || turn.rows.length!==1 || turn.reference || r.named || r.expanded ||
+           r.gap!=='polar' || w?.[2]!=='ло' || w.at(-1)!=='эм' || r.text!==spell(w)+'?') continue;
+        const claim=analyse(check(spell(w.slice(0,-1))+'.'),false);
+        if(past(claim)) Object.assign(event,{question:turn,body:claim.body});
+      }
+    }
+    function request(row) {
+      const w=row.tokens.map(t=>t.word || t.raw);
+      if(w.at(-1)!=='?' || w.at(-2)!=='эм' || w.at(-3)!=='ролу' || !time.has(w[0]) ||
+          !(w.length===4 || w.length===5 && w[1]==='ли') || row.tokens.some(t=>t.error)) return;
+      return {time:w[0],negative:w.length===5};
+    }
+    function whole(event,reverse,when,negative) {
+      const words=reverse?flip(event.body):event.body;
+      if(!words) return;
+      const [actor,action,,...rest]=words;
+      const body=[actor,...(negative?['ли']:[]),'ролу',action,when,...rest,'эм'];
+      const expanded=spell(body)+'?';
+      const parsed=analyse(check(expanded),false);
+      if(parsed.reading==='ok' && parsed.gap==='polar' && parsed.question && !parsed.expanded &&
+          spell(parsed.body)===spell(body)) return {body,expanded};
+    }
+    function choose(events,pair,topic) {
+      if(events.some(e=>!e.ok && e.key && samePair(e,pair))) return;
+      const n=layout.sharedEpisode(events,pair.speaker,pair.listener,topic);
+      if(n) return {event:events[Math.abs(n)-1],reverse:n<0};
+    }
+    function recover(events,pair,row,marker,issue) {
+      const wanted=request(row);
+      if(!wanted || marker?.at) return;
+      const picked=!issue && choose(events,pair,marker?.topic);
+      if(!picked) return {reading:'context',notes:[issue || clarify],kind:'group',parts:[]};
+      const {event,reverse}=picked;
+      const answer=whole(event,reverse,wanted.time,wanted.negative);
+      if(!answer) return {reading:'context',notes:[clarify],kind:'group',parts:[]};
+      const lead=marker?.marker || [], offset=lead.length;
+      const parts=offset?[['Подсказка к событию',0,offset-2]]:[];
+      parts.push(['Время нового действия',offset,offset]);
+      if(wanted.negative) parts.push(['Отрицание',offset+1,offset+1]);
+      const last=offset+row.tokens.length-1;
+      parts.push(['Повтор',last-2,last-2],['Вопрос',last-1,last]);
+      const notes=['Сохраняются участники и детали события. Время задано в вопросе.'];
+      if(reverse && event.body.some(x=>x==='и' || x==='а')) notes.push('Роли «я» и «ты» даны со стороны того, кто сейчас спрашивает.');
+      return {...answer,memory:event.key,reading:'ok',kind:'question',question:true,gap:'polar',
+        tokens:[...lead,...row.tokens],parts,notes};
+    }
+    function shorten(events,pair,row) {
+      const w=row.body;
+      if(row.reading!=='ok' || !row.question || row.expanded || row.gap!=='polar' ||
+          !w || !actors.has(w[0]) || row.text!==spell(w)+'?') return;
+      const negative=w[1]==='ли', i=negative?2:1;
+      if(w[i]!=='ролу' || !time.has(w[i+2])) return;
+      const tail=[w[i+2],...(negative?['ли']:[]),'ролу','эм'];
+      if(!boundary.safe(tail)) return;
+      // Try the empty cue and every spoken topic, charging the marker
+      // and the whole cue. Exact wording must survive the reconstruction.
+      const cues=['',...topics(row)].sort((a,b)=>beats(a)-beats(b)||a.length-b.length);
+      for(const cue of cues) {
+        const picked=choose(events,pair,cue);
+        if(!picked || cue && !boundary.safe(['лэм',...cue.split(' ')])) continue;
+        const {event,reverse}=picked;
+        const answer=whole(event,reverse,w[i+2],negative);
+        if(answer?.expanded!==row.text) continue;
+        const short=(cue?'лэм '+cue+', ':'')+spell(tail)+'?';
+        if(beats(short)<beats(row.text)) return {memory:event.key,short};
+      }
+    }
+    return {load,record,active,recover,shorten};
+  }
+  return {labels,prepare};
+})();

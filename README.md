@@ -15,9 +15,11 @@
 
 Сравни **и ки.** и **ии ки.** на первой странице. Нажми «Слушать» у обеих фраз и попробуй повторить их без ударения. Выбери **Рукописный сжатый · Flow Narrow**, чтобы увидеть дугу над первой гласной.
 
-**[Start learning in English](https://landiunload.github.io/Laiu/?lang=en)** · To study offline, open **`docs/index.html`** in a browser and select **EN**. The entire folder works offline. Start with the two recordings and switch to **Narrow handwriting · Flow Narrow**. The [standard](Стандарт%20Laiu.md) covers 1,522 forms, 100 conversations and 17 extra scenes. Audio is synthetic. Listening tests with people are still needed.
+**[Start learning in English](https://landiunload.github.io/Laiu/?lang=en)** · To study offline, open **`docs/index.html`** in a browser and select **EN**. The entire folder works offline. Start with the two recordings and switch to **Narrow handwriting · Flow Narrow**. The [standard](Стандарт%20Laiu.md) covers 1,622 forms, 100 conversations and 17 extra scenes. Audio is synthetic. Listening tests with people are still needed.
 
 [Сказать короче](https://landiunload.github.io/Laiu/Краткость.html?lang=ru) · [Say it in fewer words](https://landiunload.github.io/Laiu/Краткость.html?lang=en) · [Сравнение на тысяче текстов / 1,000 parallel texts](Корпус/Сравнение%20длины.md)
+
+[Чай в саду или на рынке?](docs/Краткость.html?lang=ru#memory) · [Tea in the garden or at the market?](docs/Краткость.html?lang=en#memory)
 
 ## Принцип
 

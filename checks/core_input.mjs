@@ -84,7 +84,23 @@ async function audit(lang) {
     return [Object.keys(stock).length, Object.keys(inputCheck).sort(), Object.keys(inputLinks),
       Object.keys(inputSyntax).sort(), parser('вэну.')[0].source ?? null,
       Object.keys(stock).filter(w => parser(w)[0].source !== 'Атлас')];
-  }),[859,['alphabet','prepare','refusal'],['prepare'],['prepare','readBoundOwner'],null,[]]);
+  }),[959,['alphabet','prepare','refusal'],['prepare'],['prepare','readBoundOwner'],null,[]]);
+
+  // A dictionary match alone cannot license a shortcut or disambiguate сул.
+  assert.deepEqual(await page.evaluate(() => {
+    const stock = LAIU.words, check = inputCheck.prepare(stock), compact = inputShort.prepare(stock);
+    return [!!compact(check('и ал мав')), !!compact(check('ва мав ну')),
+      !!compact(check('и кавэ мав')), !!compact(check('а току мав')),
+      compact.suggestions(check('и ри ааму кавэ')).length,
+      check('и пи тэпоум сул').at(-1).source === 'Грамматика'];
+  }), [true,true,false,false,0,false]);
+  for (const sample of ['и кавэ мав', 'и ри ааму кавэ', 'туми сэ пи', 'и пи ам туми',
+                        'и ри нал кавэ а', 'ир тэ тэр пи тумо эт', 'и пи кити киранри',
+                        'кавэ мэмиам куа а', 'им и пи тумо, и ки', 'и пи тумо сул']) {
+    await input(sample);
+    assert.equal(await status(), 'outside', sample);
+    if (en) assert.doesNotMatch(await page.innerText('#syntaxPanel'), /[а-яё]/iu);
+  }
 
   const result = await page.evaluate(async ({dialogues,extra,cards,newWords,precise}) => {
     const el = document.getElementById('phrase'), title = document.getElementById('syntaxTitle');
@@ -188,7 +204,7 @@ async function audit(lang) {
     assert.equal(await page.getAttribute('#narration [data-utterance]','data-utterance'),text);
   }
   await page.close();
-  console.log(lang+' · 134 reference links, 234 turns, 20 map links, 859 forms');
+  console.log(lang+' · 134 reference links, 234 turns, 20 map links, 959 forms');
 }
 
 try {

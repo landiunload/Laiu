@@ -46,7 +46,7 @@ def assess(source=None, *, reader=False):
         rows = {c.position: c for c in current}
     glossary = pud_handout.meanings(rows.values())
     translated = interface.hints(glossary)
-    scope = standard.reading_scope(glossary)
+    scope = standard.reading_scope(glossary, extended=reader)
     report = {}
     for group, cards in (
         ("pilot", [rows[p] for p in pud.PILOT_POSITIONS]),

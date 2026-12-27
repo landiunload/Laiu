@@ -25,6 +25,16 @@ class Reader(unittest.TestCase):
         cls.page = handout.render(cls.cards, kit=True, core=True)
         cls.data = payload(cls.page)
 
+    def test_same_messages_with_and_without_the_everyday_list(self):
+        glossary = handout.meanings(self.reader)
+        for extended, expected in [(False, (6931, 3, 3)), (True, (4883, 62, 45))]:
+            scope = standard.reading_scope(glossary, extended=extended)
+            needs = {c.digest[:16]: {w for w in c.words if scope[w] != "standard"}
+                     for c in self.reader}
+            direct = {key for key, words in needs.items() if not words}
+            self.assertEqual((sum(map(len, needs.values())), len(direct),
+                              len(direct - self.hints.keys())), expected)
+
     def test_exact_pilot_and_remainder(self):
         items = self.data["items"]
         self.assertEqual(self.data["pilot"], 20)
@@ -49,8 +59,9 @@ class Reader(unittest.TestCase):
         self.assertEqual(self.data["hints"], self.hints)
         scope = self.data["scope"]
         self.assertEqual(scope, standard.reading_scope(self.data["words"]))
-        original = standard.reading_scope(handout.meanings(self.cards))
+        original = standard.reading_scope(handout.meanings(self.cards), extended=False)
         self.assertEqual(Counter(original.values()), {"standard": 303, "context": 10, "local": 1453})
+        self.assertEqual(Counter(scope.values()), {"standard": 411, "context": 10, "local": 1352})
         self.assertEqual(set(scope), {word for c in self.reader for word in c.words})
         self.assertEqual((scope["мури"], scope["коасам"]), ("context", "context"))
         self.assertIn("слово этого текста", self.page.lower())

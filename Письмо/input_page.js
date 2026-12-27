@@ -452,6 +452,12 @@
         ' · Проб ' + samples + ' · Отказов ' + errors + ' · Долей ' + beats;
         // @end
         // @core ' · Без разбора ' + errors + ' · Долей ' + beats;
+    if (tokens.some(t => stock[t.word]?.lexicalOnly)) {
+      $('syntaxTitle').dataset.state = 'outside';
+      $('syntaxTitle').textContent = 'За границей разбора';
+      $('syntax').append(node('p', 'Здесь доступны словарные значения. Для всей фразы пока нет проверенной схемы.'));
+      return;
+    }
     showSyntax(tokens, false, expanded);
     if (!expanded) showExtra(tokens);
     // @core if (!expanded && ['outside','check'].includes($('syntaxTitle').dataset.state)) {

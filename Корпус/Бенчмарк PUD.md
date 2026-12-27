@@ -167,13 +167,17 @@ py -3 checks/report_pud_baseline.py PATH/TO/PUD
 
 | Набор · Set | Текст · Body | Пояснения оборотов RU / EN · Phrase notes | Всего с общим словником RU / EN · Shared | Всего с отдельными словниками RU / EN · Separate |
 | --- | ---: | ---: | ---: | ---: |
-| 20 | 1 809 | 155 / 157 | 4 617 / 4 379 | 4 691 / 4 465 |
-| 413 | 41 902 | 17 069 / 16 200 | 85 035 / 80 837 | 132 121 / 123 078 |
-| 1 000 | 95 350 | 17 069 / 16 200 | 149 985 / 144 335 | 269 687 / 251 680 |
+| 20 | 1 809 | 155 / 157 | 4 269 / 4 032 | 4 269 / 4 032 |
+| 413 | 41 902 | 17 069 / 16 200 | 83 188 / 79 216 | 114 756 / 107 901 |
+| 1 000 | 95 350 | 17 069 / 16 200 | 147 972 / 142 580 | 230 819 / 217 316 |
 
 В самих 413 фразах 16 442 гласные доли без внешних имён. Местный словарь и разъяснения требуют времени. Из счёта знаков не следует скорость понимания. Для проверки `python checks/reading_cost.py --reader`. При сдаче работы отмечай подсказки и переспросы отдельно.
 
 **English** · Phrase notes cost their full length each time, including the anchor and the explanation. The shared column assumes a single additional glossary for the set. Separate glossaries travel with each message. These are non-space character counts, not measured comprehension times. The independent reader covers all 1,000 texts. The underlying model scores apply only to the versions it read.
+
+В этих же 1 000 текстах [100 слов из словаря](everyday.tsv) встречаются в 846 сообщениях. Если эти значения уже известны, отдельная передача слов к каждому тексту требует 4 883 пояснений вместо 6 931. Без словарного листа остаются 62 текста вместо трёх. У 17 из этих 62 есть пояснение к фразе. Для остальных 45 словник и пояснения к фразам пусты. На изучение общего словаря нужно время. В [короткой записи целых](Сравнение%20длины.md) текст занимает 92 065 знаков. Вместе с одним общим словником и всеми пояснениями это 144 687 знаков на русском или 139 295 на английском.
+
+**English** · The 100 everyday entries occur in 846 messages. Assuming the reader knows them reduces per-message gloss deliveries from 6,931 to 4,883 on identical texts. Of 62 messages with no vocabulary sheet, 45 have no phrase notes either. Learning these words takes time. Compact numbers plus one shared glossary and all phrase notes cost 144,687 non-space code points in Russian or 139,295 in English.
 
 ### Корпус с модельной оценкой
 
@@ -185,7 +189,7 @@ py -3 checks/report_pud_baseline.py PATH/TO/PUD
 | Все 1 000 | 94 429 | 132 037 / 127 273 | 250 381 / 233 448 |
 | В том числе 413 с риском | 40 981 | 67 026 / 63 734 | 112 815 / 104 846 |
 
-Для той же тысячи сообщений без словника получено 92 706 знаков в английском, 101 101 в русском, 35 480 в китайском, 105 520 в итальянском, 107 037 во французском и 48 260 в японском. Разные системы письма кодируют разные единицы. В Laiu встретились 1 453 формы вне стандартного реестра, а у десяти знакомых форм подсказка записана иначе. Только три сообщения обходятся без обоих видов подсказок. Длина самого текста не даёт основания заявлять об экономии времени общения.
+Для той же тысячи сообщений без словника получено 92 706 знаков в английском, 101 101 в русском, 35 480 в китайском, 105 520 в итальянском, 107 037 во французском и 48 260 в японском. Разные системы письма кодируют разные единицы. В исходной выборке со словарём из 859 записей встретились 1 453 формы вне того реестра, а у десяти знакомых форм подсказка записана иначе. Только три сообщения обходятся без обоих видов подсказок. Длина самого текста не даёт основания заявлять об экономии времени общения.
 
 **English** · Across 1,000 aligned messages, Laiu uses 94,429 non-space code points. A shared English glossary brings the total to 127,273. Sending a fresh glossary with each message brings it to 233,448. Only three messages need no extra or changed gloss. These are written costs. Reading time, pronunciation, comprehension and requests for clarification are separate measures.
 

@@ -17,6 +17,8 @@ READERS = ("short_seams", "input_check", "input_short", "input_syntax", "input_d
            "input_numbers", "input_relations", "input_roles", "input_links", "input_turns", "input_page")
 
 LABELS = {
+    "Здесь доступны словарные значения. Для всей фразы пока нет проверенной схемы.":
+        "You can look up the words here. No verified pattern covers this whole phrase.",
     "Имена и цитаты": "Names and quotations",
     "Разбор простых фраз": "Simple phrases",
     "В этом образце время стоит сразу после глагола.":

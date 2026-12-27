@@ -122,8 +122,8 @@ def render():
         mode = "" if pair[1] == expression.say(foil, True) else "&amp;full=1"
         content.append(f'<a href="Письмо/Мысль.html?card={i}&amp;side=b{mode}">{local("Сравнить на карте →", "Compare on the map →")}</a></details></article>')
     content.append(f'<h2 id="precision">{local("Точность речи", "Speaking precisely")}</h2>')
-    explain("В этих примерах есть три слова из текстов для пересказа. «Киран» значит работать, «тумо» — год, «тэпоум» — предварительная оценка.",
-            "These examples use three words from the reading texts. Kiran means to work, tumo means year and tepoum means a preliminary assessment.")
+    explain("«Киран» значит работать, «тумо» — год, «тэпоум» — предварительная оценка.",
+            "Kiran means to work, tumo means year and tepoum means a preliminary assessment.")
     for i, (line, ru, en) in enumerate(precision_examples()):
         if i in (0, 5, 8, 12):
             if i:

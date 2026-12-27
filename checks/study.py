@@ -151,13 +151,10 @@ def build(lean=False, *, core=False):
         words[w] = [meaning, "Краткая запись", "", "Зависит от соседних слов. Сверься с примером урока."]
     if core:
         import standard
-        additions = standard.additions() | standard.additions(precise=True)
-        for group, forms in (*standard.GROUPS.items(), *standard.PRECISE.items()):
-            for word in forms.split():
-                ru, _, base = additions[word]
-                if word in words or practice.TRIALS.get(word, ru) != ru:
-                    raise ValueError(word)
-                words[word] = [ru, group, base, ""]
+        for word, (group, ru, _, base) in standard.vocabulary().items():
+            if word in words or practice.TRIALS.get(word, ru) != ru:
+                raise ValueError(word)
+            words[word] = [ru, group, base, ""]
     else:
         for w, meaning in practice.TRIALS.items():
             if w in stock:
@@ -203,7 +200,7 @@ def core_english(data):
     remove.update(("Проба", "Проба · требуется решение", "К следующей пробе", "Пробы диалогов"))
     result = {classroom(k): classroom(v) for k, v in interface.english("study").items()
               if (k not in remove or classroom(k) in needed) and not k.startswith("Пробная тетрадь")}
-    result.update({ru: en for ru, en, _ in (standard.additions() | standard.additions(precise=True)).values()})
+    result.update({ru: en for _, ru, en, _ in standard.vocabulary().values()})
     result.update({"100 разговоров": "100 conversations", "17 дополнительных сцен": "17 more scenes",
                    "Укажи целое число от 1 до 117.": "Enter a whole number from 1 to 117."})
     for key in needed:

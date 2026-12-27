@@ -72,8 +72,8 @@ SECTIONS = (
      "Сравни долготу на письме в трёх начертаниях Narrow.",
      "Recognise long vowels in all three Narrow typefaces."),
     ("Тетрадь.html#dictionary", "Открыть словарь", "Browse the dictionary",
-     "959 форм и пять сокращений с озвучкой. Ищи по слову или по смыслу.",
-     "959 forms and five short spellings with audio. Look up a word or a meaning."),
+     "{count} форм и пять сокращений с озвучкой. Ищи по слову или по смыслу.",
+     "{count} forms and five short spellings with audio. Look up a word or a meaning."),
     ("Письмо/Имена.html", "Записать имя", "Write a name",
      "Подбери звуки для имени и скопируй готовую запись.",
      "Choose sounds for a name and copy the result."),
@@ -84,8 +84,8 @@ SECTIONS = (
      "Раскрой общую часть, послушай обе формы и прочти граф самостоятельно.",
      "Expand a shared branch, listen to both forms and read the map yourself."),
     ("Краткость.html", "Сказать короче", "Say it in fewer words",
-     "Сравни две записи на слух. Попробуй короткую запись чисел и верни слова.",
-     "Hear each thought twice. Try a shorter way to write numbers and recover the words."),
+     "Убери повторы в своей фразе, послушай девять пар и попробуй запись цифрами.",
+     "Shorten a sentence, hear nine pairs and try writing numbers in digits."),
     ("Пересказ.html", "Независимый пересказ", "Independent retelling",
      "Начни с 20 сообщений. Доступны ещё 980 и подсказки к трудным оборотам.",
      "Start with 20 texts, then try 980 more. Reveal a tricky phrase when you need help."),
@@ -98,7 +98,10 @@ FOOTER = "Laiu · Вишно. Все уроки работают без сети
 def home(content, data):
     labels = {FOOTER: "Laiu by Vishno. All lessons work offline. Pronunciation examples use Kokoro neural speech. Laiu has no word stress."}
     links = []
+    count = sum(row[1] != "Краткая запись" for row in data["words"].values())
     for path, title, en, description, english in SECTIONS:
+        description = description.format(count=f"{count:,}".replace(",", " "))
+        english = english.format(count=f"{count:,}")
         labels[title] = en
         labels[description] = english
         links.append(f'<a href="{path}"><strong>{title}</strong>{description}</a>')

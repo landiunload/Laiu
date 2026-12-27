@@ -31,6 +31,8 @@ try{
     for(const file of Object.keys(manifest.sha256).filter(p=>p.endsWith('.html'))) await open(file);
     await open('index.html');
     assert.equal(await page.innerText('#edition'),manifest.edition);
+    const dictionary = page.locator('a[href$="#dictionary"]');
+    assert.match(await dictionary.innerText(),lang==='en' ? /1,059 forms/ : /1 059 форм/);
     await page.click('#tryFlow');
     assert.equal(await page.inputValue('#scriptFace'),'FlowNarrow');
     assert.equal(await page.locator('.listen').count(),2);

@@ -71,7 +71,11 @@ Set the time of the event, viewpoint and feeling in their own clauses. `лэми
 
 ## Краткая речь и запись · Short forms
 
-В утвердительной фразе можно назвать глагол один раз перед разными прямыми дополнениями. Для ряда с ограничителем `бу` сохрани явную рамку. Проверенная схема охватывает от двух до четырёх однословных дополнений. `ила пи ар на ну.` разворачивается в `ила пи ар на ила пи ну.` Мы с тобой видим солнце и луну. Такое чтение верно для каждого предмета по отдельности. Повтори глагол при смене времени, назови нового участника при смене деятеля. При отрицании или отношении к паре как целому сохрани полные фразы. [Послушать пять пар](docs/Краткость.html) · [Границы правила](Корпус/Краткая%20речь.md)
+В утвердительной фразе можно назвать глагол один раз перед разными прямыми дополнениями. Для ряда с ограничителем `бу` сохрани явную рамку. Проверенная схема охватывает от двух до четырёх однословных дополнений. `ила пи ар на ну.` разворачивается в `ила пи ар на ила пи ну.` Мы с тобой видим солнце и луну. Такое чтение верно для каждого предмета по отдельности. Повтори глагол при смене времени, назови нового участника при смене деятеля. При отрицании или отношении к паре как целому сохрани полные фразы. [Послушать девять пар](docs/Краткость.html) · [Границы правила](Корпус/Краткая%20речь.md)
+
+В одной реплике о нескольких действиях можно зафиксировать участника перед `тэ` и время при первом глаголе. Сравни `имэ тэ пи лу ар на ну на ро тив на мэло там эт.` и `имэ пи лу ар на имэ пи лу ну на имэ ро лу тив на имэ мэло лу там.` Вместе мы увидим солнце и луну, вспомним сад и будем скучать по дому. Здесь 16 гласных долей вместо 24. Общий план на будущее допускает разные моменты. Если меняется участник, время, отрицание или граница между действиями неясна, сохрани отдельные фразы.
+
+For a series of actions by one person or group, put the subject before `te` and the shared tense after the first verb. Close the series with `et`. In the example above, we will see the sun and the moon, remember the garden and miss home. The actions need not occur at the same instant. State the clauses separately if the subject, tense or polarity changes, or the boundaries are hard to hear.
 
 In an affirmative sentence, share one verb across distinct direct objects when the claim holds for each separately. Keep the explicit scope of `bu` when restricting a list. The checker covers two to four single-word objects. `ila pi ar na nu.` expands to `ila pi ar na ila pi nu.` You and I see the sun and the moon. Repeat the verb if time changes, and name a new subject when it changes. Keep full clauses for negatives and collective readings. [Listen to five pairs](docs/Краткость.html?lang=en).
 
@@ -81,9 +85,9 @@ Each block of a whole number can use digits when they save space. A block holds 
 
 ## Границы словаря · Dictionary scope
 
-В 959 форм входят 830 базовых записей, 29 форм на этой странице и [100 слов для жизни и чтения](Корпус/everyday.tsv). Словарь охватывает учебные ситуации. Он не перечисляет все возможные производные. Нормативную форму сначала ищи в этом разделе и в [Атласе](docs/Атлас/index.html). При расхождении с исследовательской разметкой исходных текстов действует стандарт. Согласованные примеры, написание, долгота и значения доступны на русском и английском в [комплекте](Комплект.md).
+В 1 059 форм входят 830 базовых записей, 29 форм на этой странице, [100 слов для жизни и чтения](Корпус/everyday.tsv) и [100 слов для повседневных задач](Корпус/practical.tsv). Словарь охватывает учебные ситуации. Он не перечисляет все возможные производные. Нормативную форму сначала ищи в этом разделе и в [Атласе](docs/Атлас/index.html). При расхождении с исследовательской разметкой исходных текстов действует стандарт. Согласованные примеры, написание, долгота и значения доступны на русском и английском в [комплекте](Комплект.md).
 
-The 959 forms comprise 830 base entries, 29 forms on this page and [100 everyday and reading words](Корпус/everyday.tsv). The dictionary covers the course. Regular derivation can produce further words. Use this standard and the Atlas when research annotations differ from classroom usage.
+The 1,059 forms comprise 830 base entries, 29 forms on this page, [100 everyday and reading words](Корпус/everyday.tsv) and [100 practical words](Корпус/practical.tsv). The dictionary covers the course. Regular derivation can produce further words. Use this standard and the Atlas when research annotations differ from classroom usage.
 
 **С чего начать.** В [словаре](docs/Тетрадь.html#dictionary) послушай `моту` (семья), `вэвар` (друг или подруга), `тумэр` (неделя), `нулэс` (месяц), `тумо` (год), `тули` (писать). Сравни `киран` (работать) и `киранри` (работа как процесс). В слове `тумо` гласная `о` идёт слитно. На границе `тум о` при необходимости сделай короткую паузу.
 

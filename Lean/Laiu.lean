@@ -130,6 +130,7 @@ import Laiu.OwnObject
 import Laiu.OwnedAction
 import Laiu.Possessives
 import Laiu.PolarityAnswers
+import Laiu.Precision
 import Laiu.Preference
 import Laiu.Pronunciation
 import Laiu.Pronouns

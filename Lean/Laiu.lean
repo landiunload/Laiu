@@ -171,6 +171,9 @@ import Laiu.Voice
 import Laiu.WarmTurns
 import Laiu.WitnessComposition
 import Laiu.WorldSemantics
+import Laiu.WrittenNumbers
+import Laiu.Everyday
+import Laiu.CompactSpeech
 import Laiu.YesNoQuestions
 
 import Laiu.OriginOuterContext

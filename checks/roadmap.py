@@ -7,6 +7,8 @@ import dialogue_practice as practice
 import grammar_reference
 import pud_laiu as pud
 import trial_lexicon
+import standard
+import core_dialogues
 
 
 TITLE = "### Готовность к первой версии"
@@ -27,8 +29,9 @@ def corpus_counts(reviews):
 
 def overview():
     book = course.read_course(course.BOOK.read_text(encoding="utf-8-sig"))
-    topics = grammar_reference.collect()
+    topics = grammar_reference.collect(core=True)
     pairs = practice.build(practice.base.build(), practice.edits())
+    standard.check_dialogues(pairs)
     pending = unsettled(pairs)
     turns = sum(len(p.pending) for p in pairs)
     dictionary = trial_lexicon.build()
@@ -47,15 +50,15 @@ def overview():
         f"В курсе {len(book.forms)} разных записей. Заданий с ключами — {len(book.exercises)}. "
         f"Справочник охватывает {len(topics)} тем и {sum(map(len, topics.values()))} примеров. "
         "| Проверить обучение с нуля и пересказы без подсказок. |",
-        f"| [Словарь](Корпус/Словарь%20проб.md) | В Атласе {len(pud.inventory())} форм. "
+        f"| [Словарь](Корпус/Словарь%20проб.md) | В Атласе {len(pud.inventory()) + len(standard.additions()) + len(standard.additions(precise=True))} форм. "
         f"В указателе проб {len(entries)} форм, у {flags['example']} есть пример в основных материалах. "
-        f"| Разобрать [расхождения толкований](Корпус/Расхождения%20глосс.md) у {flags['compare']} форм. "
+        f"| Границы значений определены в [стандарте](Стандарт%20Laiu.md). Вне словаря проверить [расхождения толкований](Корпус/Расхождения%20глосс.md) у {flags['compare']} форм. "
         f"Отдельный пересказ отложен для {flags['held']} форм. "
         f"Из них {held_in_pairs} доступны для учебного сравнения на слух. |",
         f"| [Диалоги](Корпус/Практика%20разговоров.md) | В практике {len(pairs)} пар. "
-        f"Без пробных пометок — {len(pairs) - len(pending)}. | "
-        f"В {len(pending)} парах есть пробные формы. Реплик для ревью Лайи — {turns}. "
-        f"{', '.join(pending) or '—'}. |",
+        f"Приняты все {len(pairs)}. Включено ещё {len(core_dialogues.NUMBERS)} независимых упражнений. | "
+        f"В исходной разметке {turns} реплика в {len(pending)} парах требовала решения. "
+        f"Проверить с людьми перенос на новые сцены. |",
         f"| [Переводы PUD](Корпус/Продолжение%20PUD.md) | Переводов и модельных пересказов — {len(reviews)}. "
         f"При первом чтении потерь — {initial['потеря']}. После повторных проверок — {totals['ядро']} с основным прочтением, "
         f"{totals['риск']} с риском, {totals['потеря']} с потерей. | "

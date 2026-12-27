@@ -346,4 +346,125 @@ theorem continuation_bound {history : History} {now : Turn} {w full : Words}
   obtain ⟨earlier, h⟩ := WarmTurns.single_roles single
   exact ⟨earlier, ws, h⟩
 
+/-! A qualified object and its owner. The owner is represented as a
+    participant, so equal spellings in successive turns need not designate
+    the same person. Only a speaker, listener or inclusive pair is stable. -/
+structure Mention where
+  verb : String
+  time : Time
+  property : Option String
+  item : String
+  owner : Option Person
+  deriving DecidableEq, Repr
+
+private def shortOwner (w : String) : Option Person := do
+  let p ← Possessives.parse [w]
+  if [Person.speaker,.listener,.inclusive].contains p && Possessives.renderShort p == [w] then
+    some p
+  else none
+
+private def mention : Words → Option Mention
+  | [] => none
+  | v :: tail => do
+    if !(sense v || ["ми","ву","нум","ро"].contains v) then none
+    let (t,rest) := splitTime tail
+    let prop := rest.head?.filter Morphology.adjectives.contains
+    let item :: possessive := rest.drop prop.toList.length | none
+    if !(noun item) then none
+    match possessive with
+    | [] => if prop.isSome then return ⟨v,t,prop,item,none⟩ else none
+    | [w] => return ⟨v,t,prop,item,some (← shortOwner w)⟩
+    | _ => none
+
+def Mention.words (m : Mention) :=
+  [m.verb] ++ m.time.words ++ m.property.toList ++ [m.item] ++
+    m.owner.toList.flatMap Possessives.renderShort
+
+def Mention.turn (m : Mention) : Option Mention := do
+  match m.owner with
+  | none => return m
+  | some p => return { m with owner := some (← PolarityAnswers.replyPerson p) }
+
+theorem turn_back {m n : Mention} (h : m.turn = some n) : n.turn = some m := by
+  cases own : m.owner with
+  | none => simp [Mention.turn, own] at h; subst n; simp [Mention.turn, own]
+  | some p =>
+    cases hp : PolarityAnswers.replyPerson p with
+    | none => simp [Mention.turn, own, hp] at h
+    | some q =>
+      simp [Mention.turn, own, hp] at h
+      subst n
+      simp [Mention.turn, TurnReplies.shift_twice hp]
+      rw [← own]
+
+def Mention.correct (m : Mention) (word : String) : Option Mention := do
+  if m.property.isSome && Morphology.adjectives.contains word && some word != m.property then
+    return {m with property := some word}
+  let p ← shortOwner word
+  if m.owner.isSome && some p != m.owner then return {m with owner := some p}
+  none
+
+theorem single_detail {m n : Mention} {w : String} (ok : m.correct w = some n) :
+    n.verb = m.verb ∧ n.time = m.time ∧ n.item = m.item ∧
+      ((n.property ≠ m.property ∧ n.owner = m.owner) ∨
+       (n.property = m.property ∧ n.owner ≠ m.owner)) := by
+  unfold Mention.correct at ok
+  split at ok
+  · rename_i valid
+    obtain rfl := Option.some.inj ok
+    simp only [Bool.and_eq_true, bne_iff_ne] at valid
+    exact ⟨rfl,rfl,rfl,Or.inl ⟨valid.2,rfl⟩⟩
+  · obtain ⟨p, _, ok⟩ := Option.bind_eq_some_iff.mp ok
+    split at ok
+    · rename_i valid
+      obtain rfl := Option.some.inj ok
+      simp only [Bool.and_eq_true, bne_iff_ne] at valid
+      exact ⟨rfl,rfl,rfl,Or.inr ⟨rfl,valid.2⟩⟩
+    · contradiction
+
+private def aboutItem (q spoken : Words) (shared : Bool) : Option Words := do
+  let addressed := if q.head? == some "а" then q.tail else q
+  match addressed, spoken with
+  | ["мо","му",item,"куа","и","."], _ =>
+    let ["ми",a,"эм"] := (if spoken.head? == some "а" then spoken.tail else spoken) | none
+    if ["ил","вус"].contains item && Morphology.adjectives.contains a then
+      return ["а","ми",a,item,"эм"]
+    else none
+  | [topic,"ри",item,w,"эм"], ["ли",",",x,"ри",place] =>
+    let p ← shortOwner w
+    let respondent ← PolarityAnswers.replyPerson p
+    if shared && addressed == q && noun item && shortOwner x == some respondent &&
+        ((topic == "то" && place == "воу") || (topic == "во" && place == "тоу")) then
+      return ["ли",",",item,x,"ри",place]
+    else none
+  | _, ["на","и"] =>
+    if q.head? != some "и" || q.getLast? != some "." then none
+    let m ← mention q.tail.dropLast
+    if m.owner.isNone then return ["на","и"] ++ m.words else none
+  | _, _ =>
+    if q.getLast? != some "эм" then none
+    let m ← mention addressed.dropLast
+    let n ← m.turn
+    let (cue,body) := cueAndBody spoken
+    match body with
+    | ["на","эм"] =>
+      if m.owner.isNone && cue.getLast? == some "." then return cue ++ ["а"] ++ n.words ++ ["эм"]
+      else none
+    | [x,"ри",quality] =>
+      if cue == ["ла","."] && n.property.isNone && n.owner.isSome &&
+          n.owner == shortOwner x && Morphology.adjectives.contains quality then
+        return cue ++ [n.item] ++ body
+      else none
+    | [word] =>
+      if cue.head? != some "ли" then none
+      let updated ← n.correct word
+      return cue ++ ["и"] ++ updated.words
+    | _ => none
+
+def reference (previous : History) (now : Turn) (spoken : Words) (shared : Bool) :
+    Option Words := do
+  let prior ← WarmTurns.single previous now
+  let full ← aboutItem prior spoken shared
+  if audible (spoken.filter fun w => w != "," && w != ".") then some full else none
+
 end Laiu.ShortReply

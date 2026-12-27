@@ -3,6 +3,11 @@
 window.inputReply = (() => {
   'use strict';
   const labels = {
+    "Уточняют свойство того, что собеседник попросил передать.": "The speaker asks about a property of the item requested.",
+    "«Ли» опровергает вопрос. Меняется только признак предмета.": "«Ли» rejects the question. Only the property of the object changes.",
+    "«Ли» опровергает вопрос. В ответе указан другой владелец.": "«Ли» rejects the question. The reply identifies a different owner.",
+    "Название предмета известно из вопроса. Владелец остался тем же при смене говорящего.": "The question supplies the object. Its owner stays the same when the speakers switch.",
+    "Отвечающий называет место того же предмета. Оба собеседника различают «здесь» и «там» одинаково.": "The reply locates the same object. Both speakers share a reference for “here” and “there”.",
     "Собеседника просят взять тот предмет, о котором он спросил.": "The other speaker is asked to take the item they asked about.",
     "Говорящий согласен выполнить просьбу. Будущее и повтор действия произнесены явно.": "The speaker agrees to carry out the request. Both future tense and repetition are explicit.",
     "На надежду собеседника отвечает тот, чьего действия ждут. Время названо в ответе.": "The person expected to act responds to the other speaker’s hope. The reply states when.",
@@ -46,6 +51,11 @@ window.inputReply = (() => {
   const beats = s => (s.match(/[аиоуэ]/giu)||[]).length;
   const profile = s => s.replace(/(.)\1+/gu,'$1');
   const note = {
+    offered:'Уточняют свойство того, что собеседник попросил передать.',
+    property:'«Ли» опровергает вопрос. Меняется только признак предмета.',
+    holder:'«Ли» опровергает вопрос. В ответе указан другой владелец.',
+    owned:'Название предмета известно из вопроса. Владелец остался тем же при смене говорящего.',
+    locate:'Отвечающий называет место того же предмета. Оба собеседника различают «здесь» и «там» одинаково.',
     take:'Собеседника просят взять тот предмет, о котором он спросил.',
     request:'Говорящий согласен выполнить просьбу. Будущее и повтор действия произнесены явно.',
     soon:'На надежду собеседника отвечает тот, чьего действия ждут. Время названо в ответе.',
@@ -76,6 +86,7 @@ window.inputReply = (() => {
     const noun = w => stock[w]?.group==='Существительные' || stock[w]?.op==='-ам';
     const quality = w => stock[w]?.group==='Прилагательные';
     const owner = w => stock[w]?.op==='сул-' && ['и','а','ила'].includes(stock[w].base);
+    const sameOwner = w => owner(w) ? 'сул'+swap(stock[w].base) : '';
     const nickname = token => stock[token?.word]?.op==='-ун';
     const pair = (a,b) => a.at(-1)!==b[0] && !pool.has(profile(a+b));
     function audible(words) {
@@ -170,6 +181,65 @@ window.inputReply = (() => {
       }
     }
 
+    // Keep a single noun phrase in focus. A speaker switch changes the
+    // spelling of «my» and «your», even when the owner stays the same.
+    function itemFrame(old) {
+      const ws=old.words;
+      if (old.question && ws.at(-1)!=='эм') return;
+      const prompt=ws.slice(ws[0]==='а' ? 1 : 0,old.question ? -1 : undefined);
+      if (!old.question && prompt[0]==='мо' && prompt[1]==='му' && prompt.length===5 &&
+          ['ил','вус'].includes(prompt[2]) && prompt[3]==='куа' && prompt[4]==='и')
+        return {offer:prompt[2]};
+      if (old.question && ['то','во'].includes(ws[0]) && ws.length===5 &&
+          ws[1]==='ри' && noun(ws[2]) && owner(ws[3]) && sharedPlace())
+        return {item:ws[2],whose:sameOwner(ws[3]),there:ws[0]==='то'?'воу':'тоу'};
+      if (!old.question && ws[0]!=='и') return;
+      const body=old.question ? prompt : ws.slice(1);
+      const verb=body[0];
+      if (!senses.has(verb) && !['ми','ву','нум','ро'].includes(verb)) return;
+      let i=times.has(body[1]) ? 2 : 1;
+      const head=body.slice(0,i);
+      const attribute=quality(body[i]) ? body[i++] : '';
+      const item=body[i++];
+      const whose=sameOwner(body[i]);
+      if (!noun(item) || (!attribute && !whose) || i+Number(!!whose)!==body.length) return;
+      return {head,attribute,item,whose,body};
+    }
+
+    function refer(f,old,reply,short) {
+      const {cue,stop,question}=reply;
+      const [x,y,z]=short;
+      const result=(kind,full)=>({kind,full,detail:true});
+      if (f.offer) {
+        const prompt=x==='а' ? short.slice(1) : short;
+        if (!cue && question && prompt.length===3 && prompt[0]==='ми' &&
+            quality(prompt[1]) && prompt[2]==='эм')
+          return result('offered',['а','ми',prompt[1],f.offer,'эм']);
+        return;
+      }
+      if (f.there) {
+        if (cue==='ли' && stop===',' && !question && short.length===3 &&
+            x===f.whose && y==='ри' && z===f.there)
+          return result('locate',[f.item,...short]);
+        return;
+      }
+      if (!f.whose && x==='на' && short.length===2) {
+        if (old.question && question && cue && stop==='.' && y==='эм')
+          return result('ask',['а',...f.body,'эм']);
+        if (!old.question && !question && !cue && y==='и')
+          return result('also',['на','и',...f.body]);
+      }
+      if (!old.question || question) return;
+      if (cue==='ла' && stop==='.' && f.whose && !f.attribute && short.length===3 &&
+          x===f.whose && y==='ри' && quality(z))
+        return result('owned',[f.item,...short]);
+      if (cue!=='ли' || short.length!==1) return;
+      if (f.attribute && quality(x) && x!==f.attribute)
+        return result('property',['и',...f.head,x,f.item,...(f.whose?[f.whose]:[])]);
+      if (f.whose && owner(x) && x!==f.whose)
+        return result('holder',['и',...f.head,...(f.attribute?[f.attribute]:[]),f.item,x]);
+    }
+
     // A reply may fill an open slot, or add a new clause after an audible
     // answer. These have different scopes. Do not treat either as a bare yes.
     function detail(old,reply,short) {
@@ -257,6 +327,7 @@ window.inputReply = (() => {
 
     function recover(frame,old,reply,short) {
       if (!audible(reply.cue ? [reply.cue,...short] : short)) return;
+      if (old.item && !reply.setting) return refer(old.item,old,reply,short);
       const extra=detail(old,reply,short);
       if (extra || reply.setting || !frame) return extra;
       const {who,actor,verb,time,core,initial,at,tail,topic}=frame;
@@ -312,12 +383,17 @@ window.inputReply = (() => {
       const old=line(previous,false), reply=line(current,true);
       if (!old || !reply) return null;
       const frame=context(old);
+      old.item=itemFrame(old);
       if (!frame && !old.question && !['а','и','мо'].includes(old.words[0])) return null;
       const w=reply.words;
       if (offer) {
         // The inverse only proposes fragments. The decoder must reconstruct
         // every word, including explicit tense, focus and both personal roles.
         const candidates=[[w.at(-1)],[w[0]],w.slice(-2),[w[0],w.at(-1)],['на','и'],['на','эм']];
+        if (old.item?.offer && reply.question && (w.length===4 || w.length===5))
+          candidates.push([w.at(-4),w.at(-3),w.at(-1)]);
+        if (old.item?.attribute && reply.cue==='ли' && w.length>=4)
+          candidates.push([w[1+old.item.head.length]]);
         if (w.length>2 && w.length<=8) candidates.push(w.slice(1),w.slice(2));
         if (reply.question && w.at(-1)==='ри') candidates.push(w.slice(0,-1));
         if (reply.cue==='ла' && w.at(-3)==='мо') candidates.push(w.slice(-3,-1));
@@ -329,7 +405,7 @@ window.inputReply = (() => {
           // already be understood as a full clause by the conversation reader.
           if (value && (value.full.join(' ')===w.join(' ') ||
               value.kind==='owner' && w.length===2 && value.full.slice(-2).join(' ')===w.join(' ') ||
-              value.kind==='take' && value.full.slice(1).join(' ')===w.join(' ')))
+              ['take','offered'].includes(value.kind) && value.full.slice(1).join(' ')===w.join(' ')))
             accepted.add(reply.say(short));
         }
         if (accepted.size!==1) return null;

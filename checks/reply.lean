@@ -7,10 +7,11 @@ def later : EmotionalReplies.Turn := ⟨1, 0, 0⟩
 
 def expand (question spoken : List String) (shared : Bool) : Option (List String) := do
   let history := [(earlier,question)]
-  match ShortReply.read history later spoken shared, ShortReply.extend history later spoken shared with
-  | some e, none => return spoken.take 2 ++ e.statement
-  | none, some full => return full
-  | _, _ => none
+  let initial := (ShortReply.read history later spoken shared).map fun e => spoken.take 2 ++ e.statement
+  let candidates := [initial, ShortReply.extend history later spoken shared,
+    ShortReply.reference history later spoken shared]
+  let [full] := candidates.filterMap id | none
+  return full
 
 def main : IO Unit := do
   let input ← IO.getStdin

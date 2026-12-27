@@ -137,6 +137,45 @@ def anchors():
         yield phrase(actor, "ри", adj, "эм?"), f"ла. ми {v} куа там {own}.", False
 
 
+def mentions():
+    for who, kind, value in product(["", "а", "о"], ["ил", "вус"], ["нар", "пар", "ви"]):
+        yield phrase(who, "мо му", kind, "куа и."), f"ми {value} эм?", False
+    for verb, time, owner, answer in product(["пи", "би", "ро", "ми", "нум", "ву"],
+                                             ["", "ло", "лэ", "лу"],
+                                             ["", "сули", "сула", "сулила"],
+                                             ["пар", "нар", "сули", "сула", "сулила", "ил"]):
+        yield phrase("а", verb, time, "нар ил", owner, "эм?"), f"ли, {answer}.", False
+    for verb, whose, said in product(["пи", "би", "ро", "ми"], ["сули", "сула", "сулила"],
+                                    ["сули", "сула", "сулила"]):
+        yield f"{verb} мон {whose} эм?", f"ла. {said} ри сим.", False
+    for topic, owner, said, where, shared in product(["то", "во"], ["сули", "сула", "сулила"],
+                                                    ["сули", "сула", "сулила"], ["тоу", "воу"], [False, True]):
+        yield f"{topic} ри там {owner} эм?", f"ли, {said} ри {where}.", shared
+    for verb, t, owner in product(["пи", "ми", "нум", "ро"], ["", "ло", "лу"], ["", "сули"]):
+        body = phrase(verb, t, "нар ил", owner)
+        yield f"и {body}.", "на и.", False
+        for sign in ["ла", "ли"]:
+            yield f"а {body} эм?", f"{sign}. на эм?", False
+
+
+def everyday():
+    # Atlas entries outside the small formal noun inventory. Preserve each
+    # lexical item even if only its property is audible in the reply.
+    for verb, item, first, other in [
+        ("нум", "нэпу", "пар", "нар"),
+        ("ми", "нэпу", "нар", "пар"),
+        ("ву", "пува", "пар", "мулом"),
+        ("пи", "рутис", "ви", "ва"),
+        ("пи", "нупо", "ол", "ул"),
+        ("ми", "пува", "мулом", "пар"),
+    ]:
+        body = phrase(verb, first, item)
+        yield f"а {body} эм?", f"ли, {other}.", f"ли, и {verb} {other} {item}."
+        yield f"и {body}.", "на и.", f"на и {body}."
+        yield f"а {body} эм?", "ла. на эм?", f"ла. а {body} эм?"
+        yield f"а {body} эм?", "ли. на эм?", f"ли. а {body} эм?"
+
+
 class TestInputReply(unittest.TestCase):
     @unittest.skipUnless(BUILT.is_file(), "Requires lake build Laiu.ShortReply")
     def test_formal_matrix(self):
@@ -149,6 +188,31 @@ class TestInputReply(unittest.TestCase):
     @unittest.skipUnless(BUILT.is_file(), "Requires lake build Laiu.ShortReply")
     def test_adjacent_turns(self):
         self.matrix(list(anchors()), 666, 219)
+
+    @unittest.skipUnless(BUILT.is_file(), "Requires lake build Laiu.ShortReply")
+    def test_qualified_objects(self):
+        self.matrix(list(mentions()), 774, 306)
+
+    def test_everyday(self):
+        cases = list(everyday())
+        actual = surface([(q, fragment) for q, fragment, _ in cases])
+        replay = conversation([[q + "\n" + full, True, True] for q, _, full in cases])
+        for (q, fragment, full), read, row in zip(cases, actual, replay, strict=True):
+            self.assertEqual(read, [full, None, 0], (q, fragment))
+            self.assertEqual(row, ["ok", None, fragment.split(". ")[-1], full.split(". ")[-1]], q)
+        def beats(text):
+            return len(re.findall("[аиоуэ]", text))
+
+        self.assertEqual(sum(beats(q + full) for q, _, full in cases), 302)
+        self.assertEqual(sum(beats(q + short) for q, short, _ in cases), 203)
+
+    def test_partial_question(self):
+        source = "мо му вус куа и."
+        full = "а ми пар вус эм?"
+        pairs = [(source, "а ми пар эм?"), (source, "ми пар вус эм?", False, full)]
+        self.assertEqual(surface(pairs), [[full, None, 0], [None, "ми пар эм?", 1]])
+        self.assertEqual(conversation([[source + "\nми пар вус эм?", True, True]]),
+                         [["ok", full, "ми пар эм?", full]])
 
     def matrix(self, cases, count, successes):
         oracle = formal(cases)
@@ -180,10 +244,14 @@ class TestInputReply(unittest.TestCase):
             self.assertTrue(all(short for _, short, _ in baseline))
             self.assertEqual(sum(saved for _, _, saved in baseline), 18 if n == 100 else 21)
             new = {12,47,49,66,67,79} if n == 100 else {12,18,49,66,67,79,109}
-            existing = [result for i, result in enumerate(offers, 1) if i not in new and result[1]]
+            described = {13,46,73} if n == 100 else {46,73,104}
+            existing = [result for i, result in enumerate(offers, 1) if i not in (new | described) and result[1]]
             self.assertEqual(len(existing), 17 if n == 100 else 19)
             self.assertEqual(sum(saved for _, _, saved in existing), 31 if n == 100 else 36)
-            self.assertEqual(sum(saved for _, _, saved in offers), gain)
+            before = [result for i, result in enumerate(offers, 1) if i not in described and result[1]]
+            self.assertEqual(len(before), 23 if n == 100 else 26)
+            self.assertEqual(sum(saved for _, _, saved in before), gain)
+            self.assertEqual(sum(saved for _, _, saved in offers), gain + 4)
             replay = conversation([[q + "\n" + full, True, True, shared] for q, full, shared in pairs])
             comparisons = []
             for (q, raw, shared), full, (read, short, _), reply in zip(pairs, targets, offers, replay, strict=True):
@@ -194,12 +262,23 @@ class TestInputReply(unittest.TestCase):
                                          short.split(". ")[-1], full.split(". ")[-1]], q)
                 comparisons.append((q, short, shared))
             expected = [full for full, (_, short, _) in zip(targets, offers, strict=True) if short]
-            self.assertEqual(len(expected), 23 if n == 100 else 26)
+            self.assertEqual(len(expected), 26 if n == 100 else 29)
             if BUILT.is_file():
                 self.assertEqual(formal(comparisons), expected)
+            separate = surface([(q, raw, False, full) for (q, raw, _), full in zip(pairs, targets, strict=True)])
+            self.assertEqual(sum(bool(short) for _, short, _ in separate), 21 if n == 100 else 24)
+            self.assertEqual(sum(saved for _, _, saved in separate), 37 if n == 100 else 43)
+            self.assertEqual({i for i, (a, b) in enumerate(zip(offers, separate, strict=True), 1) if a != b},
+                             {9,38,73,74,79} if n == 100 else {73,74,79,103,108})
 
     def test_independent_readings(self):
         pairs = [
+            ("мо му вус куа и.", "вимун, ми пар эм?", "вимун, а ми пар вус эм?"),
+            ("нулун, ро мон сули эм?", "ла. вимун, сула ри сим!", "ла. вимун, мон сула ри сим!"),
+            ("пи ви там сули эм?", "ли, ва.", "ли, и пи ва там сула."),
+            ("пи ви там сули эм?", "ли, сули.", "ли, и пи ви там сули."),
+            ("пи ло ви там сулила эм?", "ли, ва.", "ли, и пи ло ва там сулила."),
+            ("а ми пар ил эм?", "ли, нар, вимун.", "ли, и ми нар ил, вимун."),
             ("а сум вус эм?", "ла. вимун, мо кэ!", "ла. вимун, а мо кэ вус!"),
             ("нулун, мо ролу ру!", "ла. ролу ру лу.", "ла. и ролу ру лу."),
             ("эмас а пи ло?", "луа и ри ло ин там, ну.", "луа и ри ло ин там, и пи ло ну."),
@@ -239,6 +318,28 @@ class TestInputReply(unittest.TestCase):
 
     def test_refusal(self):
         bad = [
+            ("мо му ил куа и.", "ми нар."), ("мо му ил куа и.", "а ми нар вус эм?"),
+            ("мо му ил куа о.", "ми нар эм?"), ("мо му ил на вус куа и.", "ми нар эм?"),
+            ("мо ли му ил куа и.", "ми нар эм?"), ("мо му ил бу куа и.", "ми нар эм?"),
+            ("мо му ил куа и. мо му вус куа и.", "ми нар эм?"),
+            ("ро мон сули эм?", "ла. сули ри сим."), ("ро мон сули эм?", "ла, сула ри сим."),
+            ("ро мон сули эм?", "ла. мон ри сим."), ("ро мон сули эм?", "ла. сула сим."),
+            ("ро мон сули эм?", "ла. мон сули ри сим."), ("ро мон сули эм?", "ла. мон сула ри ло сим."),
+            ("то ри там сула эм?", "ли, сули ри воу."), ("то ри там сула эм?", "ли, сули ри тоу.", True),
+            ("то ри там сула эм?", "ли, сула ри воу.", True), ("то ри там сула эм?", "ли, ри воу.", True),
+            ("а пи ви там сули эм?", "ли, и пи ва там сули."),  # both property and owner changed
+            ("а пи ви там сули эм?", "ли, сула."),  # «your» still points to the original owner
+            ("а пи ви там сули эм?", "ли, и пи ва тив сула."),
+            ("а пи ло ви там сули эм?", "ли, и пи лу ва там сула."),
+            ("а пи ви там сули эм?", "ли, и пи ва там."), ("а пи ви там сули эм?", "ли, и ли пи ва там сула."),
+            ("а пи ви там сулии эм?", "ли, ва."), ("а пи ви там сулааа эм?", "ли, ва."),
+            ("а пи ви там сули эм?", "ла. на эм?"), ("и пи ви там сули.", "на и."),
+            ("а пи ви там бу эм?", "ли, ва."), ("а ли пи ви там эм?", "ли, ва."),
+            ("а пи ви там на ви тив эм?", "ли, ва."), ("а пи ви там эм? а пи ви тив эм?", "ли, ва."),
+            ("а ми нар ил эм?", "ли, нар."), ("а ми нар ил эм?", "ли пар."),
+            ("а ми нар ил эм?", "ла. а ми пар ил эм?"), ("и нум нар ил.", "на и нум пар ил."),
+            ("а ми нар ил лам?", "ла. на эм?"), ("и ли нум нар ил.", "на и."),
+            ("му ло ил куа и эм?", "ли, а кэ ло эн и."),  # эн и → эни
             ("а сум ил эм?", "ла. мо кэ вус."), ("сум ил эм?", "ли. мо кэ."),
             ("а ли сум ил эм?", "ла. мо кэ."), ("сум ил бу эм?", "ла. мо кэ."),
             ("а сум ил на вус эм?", "ла. мо кэ."), ("сум ил эм?", "ла, мо кэ."),

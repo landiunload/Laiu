@@ -77,7 +77,8 @@ window.inputTalk = (() => {
   const greetings = new Set(['мали','малэ','малу']);
   const tense = new Set(['ло','лэ','лу']);
   const points = {лоло:'ло',лэлэ:'лэ',лулу:'лу'};
-  const times = new Set(['мэс','нуу','аруу','тумло','тумлу','тумлэ','лоло','лэлэ','лулу']);
+  const days = new Set(['тумло','тумлу','тумлэ']);
+  const times = new Set(['мэс','нуу','аруу',...days,...Object.keys(points)]);
   const endMark = new Set(['.','?','!']);
   const word = t=>t.word || t.raw;
   const spell = ws=>ws.join(' ').replace(/ ([,.?!])/gu,'$1');
@@ -211,6 +212,8 @@ window.inputTalk = (() => {
             const phrase=complete.parse(tokens.slice(0,-1))?.result;
             if(phrase?.kind==='group') found=phrase;
           }
+          if(!found && ws.length===2 && days.has(ws[0]) && ws[1]==='.')
+            found={kind:'group',parts:[['Время события',0,0]],notes:[]};
           if(!found && prior?.fragment)
             found={kind:'group',parts:legacyParts(prior,tokens),notes:[]};
         }
@@ -264,7 +267,7 @@ window.inputTalk = (() => {
       if(found.kind==='courtesy' && body[0]==='мали') row.kind='greeting';
       return row;
     }
-    const relations=new Set(['ин','ба','бо','ни','лав','нэн','бэпул']);
+    const relations=new Set(['ин','ба','бо','ни','лав','нэн','бэпул','сапэр']);
     const locative=new Set(['боу','ниу','ину','эну','тоу','воу']);
     const firstVerb=ws=>ws.findIndex(verb);
     function polar(q,answer) {
@@ -336,7 +339,8 @@ window.inputTalk = (() => {
         return [...full,...answer];
       if(gap==='when' && one && times.has(x)) {
         const explicit=full.find(w=>tense.has(w));
-        const requested=val(points,x) || ({тумло:'ло',тумлэ:'лэ',тумлу:'лу'})[x];
+        if(days.has(x)) return explicit ? undefined : [x,...full];
+        const requested=val(points,x);
         if(requested && explicit && requested!==explicit) return;
         return [...full,x];
       }
@@ -470,7 +474,7 @@ window.inputTalk = (() => {
       const match=resolve(previous,row);
       if(match) {
         row.reading=match.missing?'context':'ok';
-        row.expanded=match.expanded;
+        row.expanded=match.expanded && (row.lead||'')+match.expanded;
         row.notes=match.notes;
         if(match.expanded) row.kind='reply';
       } else if(row.body && ['ла','ли'].includes(row.body[0]) && row.body.length===1) {
@@ -484,7 +488,7 @@ window.inputTalk = (() => {
       if(row.reading==='context' && !row.notes.length)
         row.notes.push('Без предыдущего вопроса или высказывания смысл неполон.');
     }
-    function recoverShort(previous,row) {
+    function recoverShort(previous,row,markedOnly=false) {
       if(!previous || row.kind!=='statement' || !row.body || row.expanded ||
           row.end!=='.' || row.body.some(w=>['бу',',','тэ','на'].includes(w))) return;
       const {prefix,suffix}=strip(row.ws);
@@ -506,14 +510,15 @@ window.inputTalk = (() => {
           if(link===-1) continue;
           let end=tail.indexOf('куа',link+1);
           if(end<0) end=tail.length;
-          options.push(tail.slice(link+1,end),tail.slice(link,end));
+          if(!markedOnly) options.push(tail.slice(link+1,end));
+          options.push(tail.slice(link,end));
         } else if(q.gap==='object' || q.gap==='owner') {
           // The entire noun group fills one slot, including count, quality
           // and owner. Dropping an adjective can change the referent.
           if(q.gap==='object') options.push(row.body.slice(q.body.length-1));
           else options.push(tail.slice(-2));
         } else if(q.gap==='actor' || q.gap==='subject') options.push(row.body.slice(0,v));
-        else if(q.gap==='when') options.push(tail.slice(-1));
+        else if(q.gap==='when') options.push(days.has(row.body[0]) ? row.body.slice(0,1) : tail.slice(-1));
         else if(q.gap==='times') options.push(row.body.slice(1,v));
         else if(q.gap==='countObject' && tail.at(-1)===q.body[1]) options.push(tail.slice(0,-1));
         else if(q.gap==='countSubject' && row.body[v-1]===q.body[1]) options.push(row.body.slice(0,v-1));
@@ -610,10 +615,14 @@ window.inputTalk = (() => {
       const tail=tokens.slice(last+2);
       if(tail.some(t=>['‹','›'].includes(t.raw))) return;
       const clause=tail.some(t=>t.quote)?quotation(tail,text,speech):analyse(tail,one);
-      if(clause.reading!=='ok' || !['question','open','statement','directive','request'].includes(clause.kind)) return;
+      const addressedReply=clause.reading==='context' && clause.kind==='group' &&
+        (slotFor(clause.body?.[0]) || slotFor(clause.body?.at(-1))==='times');
+      if(!addressedReply && (clause.reading!=='ok' ||
+          !['question','open','statement','directive','request'].includes(clause.kind))) return;
       for(const [role,a,b] of clause.parts) parts.push([role,last+2+a,last+2+b]);
-      const expanded=clause.expanded && text.slice(tokens[0].start,tail[0].start)+clause.expanded;
-      return {...clause,expanded,parts,tokens,ws,text:raw,named:true};
+      const lead=text.slice(tokens[0].start,tail[0].start);
+      const expanded=clause.expanded && lead+clause.expanded;
+      return {...clause,expanded,parts,tokens,ws:addressedReply?clause.ws:ws,text:raw,named:true,lead};
     }
     function split(tokens) {
       const blocks=[];
@@ -704,6 +713,78 @@ window.inputTalk = (() => {
       if(words.length>1 && !nominal.group(words)) return;
       return {topic:spell(words),at:i,marker:raw.slice(0,end+1)};
     }
+    const slotFor=w=>w==='куа'?'goal':w==='эн'?'source':relations.has(w)?'place':
+      stock[w]?.op==='-вэ'?'times':times.has(w) && w!=='мэс'?'when':null;
+    const questions={эмбо:'place',эмкуа:'goal',эмэн:'source',эмлу:'when',эмкивэ:'times'};
+    const rolesByType=new Set(Object.values(questions));
+    const questionSlot=w=>val(questions,w);
+    function openRoles(row) {
+      // A broken question still competes. Words inside a quote are opaque.
+      if(row.reading!=='ok') return row.tokens.map(t=>questionSlot(t.word)).filter(Boolean);
+      return row.question && rolesByType.has(row.gap) ? [row.gap] : [];
+    }
+    // Test whether a complete answer fills this gap. Pronunciation checks
+    // govern offers, not recognition. Contrastive бу belongs to the clause.
+    function fullAnswer(q,row) {
+      if(row.kind!=='statement' || row.quotes || !q.body || !flip(q.body)) return false;
+      const full=row.expanded ? analyse(check(row.expanded),false) : row;
+      if(full.reading!=='ok' || !full.body || full.question) return false;
+      if(!sharedPlace() && q.body.some(w=>['тоу','воу'].includes(w))) return false;
+      const body=full.body;
+      const i=body.findIndex(w=>slotFor(w)===q.gap);
+      if(i<0) return false;
+      const end=body.findIndex((w,j)=>j>i && (w==='куа' || w==='бу'));
+      const answer=q.gap==='when' ? [body[i]] : q.gap==='times' ? body.slice(1,i+1) :
+        body.slice(i,end<0?body.length:end);
+      const restored=openSlot(q,answer);
+      return restored?.length===body.length && restored.every((w,j)=>w===body[j]);
+    }
+    const openingRow=rows=>rows[0].kind==='greeting'?rows[1]:rows[0];
+    function soleQuestion(turn) {
+      if(!turn) return;
+      const row=openingRow(turn.rows);
+      if(row===turn.rows.at(-1) && row?.question && !row.quotes) return row;
+    }
+    function closesQuestion(prior,rows) {
+      // A topic may narrow a turn to one clause. Never let it close other
+      // questions in that turn. Only a sole original question is consumable.
+      const q=soleQuestion(prior);
+      if(!q || !openRoles(q).length) return false;
+      const answer=openingRow(rows);
+      if(!answer || answer.question || answer.quotes) return false;
+      if(answer.kind==='reply' && answer.expanded) return true;
+      return fullAnswer(q,answer);
+    }
+    function delayed(history,pair,previous,row) {
+      if(!row.body || row.question) return;
+      const fragment=row.reading==='context' && row.kind==='group';
+      if(!fragment && (row.reading!=='ok' || row.kind!=='statement')) return;
+      const words=row.expanded ? analyse(check(row.expanded),false).body : row.body;
+      if(!words || fragment && !row.end) return;
+      const markers=fragment && slotFor(words.at(-1))==='times'?words.slice(-1):words.slice(0,1);
+      const roles=new Set((fragment?markers:words).map(slotFor).filter(Boolean));
+      // An adjacent question has priority only if it is unambiguous.
+      // Even a bare noun must not be assigned to the newer of two places.
+      const current=soleQuestion(previous);
+      if(current && rolesByType.has(current.gap) && (roles.has(current.gap) || fragment && !roles.size) &&
+         !layout.implicit(history,pair.speaker,pair.listener,current.gap)) return {competing:true};
+      if(!roles.size || previous?.rows.some(q=>q.question && roles.has(q.gap))) return;
+      let found;
+      for(const role of roles) {
+        const n=layout.implicit(history,pair.speaker,pair.listener,role);
+        if(!n) continue;
+        const prior=history[n-1].turn;
+        const question=soleQuestion(prior);
+        if(!question || question.gap!==role) continue;
+        // A full sentence is evidence only if filling the gap reconstructs
+        // every word, including its person, time and terms of affection.
+        const short=fragment || row.named ? undefined : recoverShort(prior.rows,row,true);
+        if(fragment ? !resolve(prior.rows,row)?.expanded : !short && !fullAnswer(question,row)) continue;
+        if(found) return;
+        found={prior,short,role};
+      }
+      return found;
+    }
     function addresses(group,head,number) {
       if(group) return {speaker:head.speaker||'',listener:head.listener||''};
       return number%2?{speaker:'B',listener:'A'}:{speaker:'A',listener:'B'};
@@ -758,7 +839,8 @@ window.inputTalk = (() => {
           // silent fallback to the first occurrence of its topic.
           const outer=line.slice(offset).replace(/«[^«»]*»|‹[^‹›]*›/gu,' ');
           const visible=decode(outer).toLowerCase().match(/[аэиоупбтквсмнрл]+/gu)||[];
-          history.push({...addresses(group,head,number-1),ok:false,topics:visible.filter(noun),turn});
+          history.push({...addresses(group,head,number-1),ok:false,topics:visible.filter(noun),
+            slots:visible.map(questionSlot).filter(Boolean),answerTo:0,turn});
           if(group && turn.speaker) routes.record(turn,false);
           else routes.clear();
           previous=null;
@@ -826,7 +908,11 @@ window.inputTalk = (() => {
         });
         continueStory(rows,offer && mode===false);
         const first=rows[0];
-        const used=one && previous && !quoted && !previous.named && previous.rows.length===1 &&
+        const response=openingRow(rows);
+        const inferred=one && !reference && response && !response.quotes && history.length>1 &&
+          delayed(history,pair,previous,response);
+        if(inferred) previous=inferred.prior;
+        const used=one && !inferred && previous && !quoted && !previous.named && previous.rows.length===1 &&
           previous.rows[0].reading==='ok' && !rows.some(r=>r.tokens.some(t=>t.error));
         let linked=false, echoShort;
         if(used) {
@@ -856,6 +942,13 @@ window.inputTalk = (() => {
           const opening=index===0 || index===1 && first.kind==='greeting';
           const prior=one && opening ? previous?.rows : undefined;
           if(row.reading!=='outside' && !row.quotes) explain(prior,row);
+          if(inferred && row===response) {
+            if(inferred.competing && row.reading==='context')
+              row.notes=['Подходят разные вопросы. Назови тему или повтори фразу целиком.'];
+            if(offer && inferred.short) row.short=inferred.short;
+            if(row.kind==='reply' && row.expanded) row.notes.push('Форма ответа подходит к одному открытому вопросу этой пары.');
+            continue;
+          }
           if(offer && !conflict && row.reading==='ok' && !row.named && !row.quotes && !pointer.number) {
             if(row===rows.at(-1) && echoShort) row.short=echoShort;
             if(row.expanded && prior?.length===1 && prior[0].kind==='open' && !prior[0].quotes) {
@@ -886,11 +979,14 @@ window.inputTalk = (() => {
             'Тема должна быть названа в одной реплике собеседника. Уточни номер или повтори вопрос.';
           for(const row of rows) pauseForTopic(row,message);
         }
-        const turn={number:++number,rows,tokens,named:!!quoted,speaker,listener,source:previous?.number||0,reference};
+        const turn={number:++number,rows,tokens,named:!!quoted,speaker,listener,source:previous?.number||0,implicit:inferred?.role,reference};
         turns.push(turn);
         const valid=rows.every(r=>r.reading==='ok');
         if(valid && pointer.number && previous) reference.spoken=spokenCue(history,pair,previous);
-        history.push({...pair,ok:valid,topics:[...new Set(rows.flatMap(topics))],turn});
+        const answered=valid && previous && (inferred ||
+          closesQuestion(history[previous.number-1].turn,rows));
+        history.push({...pair,ok:valid,topics:[...new Set(rows.flatMap(topics))],turn,
+          slots:rows.flatMap(openRoles),answerTo:answered?previous.number:0});
         if(group) routes.record(turn,valid);
         else previous=one && valid ? turn:null;
       }
@@ -912,7 +1008,7 @@ window.inputTalk = (() => {
         const back=read(shorter,mode,speech,false);
         const same=back?.turns?.length===turns.length && countBeats(all)-back.beats===saved && turns.every((t,i)=>{
           const b=back.turns[i];
-          return b.number===t.number && b.source===t.source && b.reference?.cue===t.reference?.cue &&
+          return b.number===t.number && b.source===t.source && b.implicit===t.implicit && b.reference?.cue===t.reference?.cue &&
             b.speaker===t.speaker && b.listener===t.listener &&
             b.rows.length===t.rows.length && t.rows.every((r,j)=>{
             const other=b.rows[j];
@@ -989,13 +1085,15 @@ window.inputTalk = (() => {
     };
     $('returnSample').onclick=()=>replace(mode.value==='group'?topicsSample.replace('лэм вэви,','#1'):
       'эмбо а пи ло ви вэви?\nми мэлут эм?\nла.\nлэм вэви, и пи ло ви вэви ин тив.');
-    const topics=location.hash==='#topics';
+    const implicit=location.hash==='#implicit';
+    const topics=implicit || location.hash==='#topics';
     const speakers=topics || link.get('conversation')==='group' || location.hash==='#speakers';
     if(speakers || link.get('conversation')==='1' || location.hash==='#conversation') {
       mode.value=speakers?'group':'two';
       speech.checked=true;
       const untouched=field.value===field.defaultValue || field.value===window.laiuLocal?.(field.defaultValue);
-      if(untouched && !location.hash.startsWith('#example=')) replace(topics?topicsSample:speakers?groupSample:examples.two);
+      if(untouched && !location.hash.startsWith('#example=')) replace(
+        implicit?topicsSample.replace('лэм вэви, тив.','ин тив.'):topics?topicsSample:speakers?groupSample:examples.two);
     }
     controls();
     function renderTurns(box,scene,one,depth=0) {
@@ -1022,7 +1120,7 @@ window.inputTalk = (() => {
             names.append(author,node('span','→'),recipient);
           } else names.append(node('b','#'+number));
           const target=blocks.get(source);
-          if(target && (reference || turn.rows.some(r=>['reply','accept','decline'].includes(r.kind)))) {
+          if(target && (reference || turn.implicit || turn.rows.some(r=>['reply','accept','decline'].includes(r.kind)))) {
             const jump=node('button','','turn-link');
             jump.append(node('span','К реплике'),document.createTextNode(' '+source));
             jump.onclick=()=>{target.focus({preventScroll:true});target.scrollIntoView({block:'center'});};

@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Чтение · Laiu</title>
 <style>
-@font-face{font-family:Bloom;src:url("LaiuBloomNarrow-Regular.ttf")}
-@font-face{font-family:Flow;src:url("LaiuFlowNarrow-Regular.ttf")}
-@font-face{font-family:Mono;src:url("LaiuMonoNarrow-Regular.ttf")}
+@font-face{font-family:Bloom;src:url("LaiuBloomNarrow-Regular.ttf");size-adjust:74%}
+@font-face{font-family:Flow;src:url("LaiuFlowNarrow-Regular.ttf");size-adjust:74%}
+@font-face{font-family:Mono;src:url("LaiuMonoNarrow-Regular.ttf");size-adjust:74%}
 
 *{box-sizing:border-box}
 body{margin:0 auto;padding:24px 5% 40px;max-width:54rem;font:1rem/1.53 system-ui,sans-serif;
@@ -25,8 +25,7 @@ button:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid #ce7
 button:disabled{opacity:.55;cursor:default}
 button:hover:enabled{box-shadow:0 2px 0 #92af9d}
 .panel{padding:1rem;border-radius:20px;background:#edf2e8;text-align:center;margin:1.3rem 0}
-#prompt,.example{font:normal 36px/1.9 Bloom;overflow-wrap:normal;word-break:normal;font-synthesis:none}
-.example{font-size:44px}
+#prompt,.example{font:normal 1.2rem/1.6 Bloom;overflow-wrap:normal;word-break:normal;font-synthesis:none}
 #prompt{min-height:4em;display:grid;place-items:center;user-select:none;line-height:1.75}
 .sub,.warm{color:var(--rust)}
 #test{margin-top:1.5rem}
@@ -41,7 +40,7 @@ table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
 th,td{text-align:right;border-bottom:1px solid #c9d6c6;padding:.55rem .28rem}
 th:first-child,td:first-child{text-align:left}
 @media(max-width:580px){#options{grid-template-columns:1fr;gap:.6rem}#options button{min-height:3.3rem}
-body{padding-top:.8rem}.panel{padding:.75rem;margin:.85rem 0}#prompt{font-size:30px}
+body{padding-top:.8rem}.panel{padding:.75rem;margin:.85rem 0}
 #test{margin-top:1rem}th,td{font-size:.83rem}#unknown{margin:.75rem auto}}
 </style>
 <script defer src="reading_trial.js"></script>

@@ -27,13 +27,14 @@ class Reader(unittest.TestCase):
 
     def test_same_messages_with_and_without_the_everyday_list(self):
         glossary = handout.meanings(self.reader)
-        for extended, practical, friendly, expected in [
-            (False, False, False, (6931, 3, 3)),
-            (True, False, False, (4883, 62, 45)),
-            (True, True, False, (4000, 89, 63)),
-            (True, True, True, (3847, 90, 63)),
+        for extended, practical, friendly, company, expected in [
+            (False, False, False, False, (6931, 3, 3)),
+            (True, False, False, False, (4883, 62, 45)),
+            (True, True, False, False, (4000, 89, 63)),
+            (True, True, True, False, (3847, 90, 63)),
+            (True, True, True, True, (3690, 91, 63)),
         ]:
-            scope = standard.reading_scope(glossary, extended=extended, practical=practical, friendly=friendly)
+            scope = standard.reading_scope(glossary, extended=extended, practical=practical, friendly=friendly, company=company)
             needs = {c.digest[:16]: {w for w in c.words if scope[w] != "standard"}
                      for c in self.reader}
             direct = {key for key, words in needs.items() if not words}
@@ -68,7 +69,9 @@ class Reader(unittest.TestCase):
         self.assertEqual(Counter(original.values()), {"standard": 303, "context": 10, "local": 1453})
         prior = standard.reading_scope(self.data["words"], friendly=False)
         self.assertEqual(Counter(prior.values()), {"standard": 511, "context": 10, "local": 1252})
-        self.assertEqual(Counter(scope.values()), {"standard": 561, "context": 10, "local": 1202})
+        with_friendly = standard.reading_scope(self.data["words"], company=False)
+        self.assertEqual(Counter(with_friendly.values()), {"standard": 561, "context": 10, "local": 1202})
+        self.assertEqual(Counter(scope.values()), {"standard": 610, "context": 10, "local": 1153})
         self.assertEqual({(prior[w], scope[w]) for w in scope if prior[w] != scope[w]},
                          {("local", "standard")})
         self.assertEqual(set(scope), {word for c in self.reader for word in c.words})

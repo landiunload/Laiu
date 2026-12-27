@@ -99,7 +99,7 @@ class FriendlyTest(unittest.TestCase):
         self.assertEqual(len(self.old["words"]), 1059)
         self.assertEqual(len(self.words), 63)
         self.assertEqual(len(glossary.keys() & self.words.keys()), 50)
-        self.assertEqual(standard.vocabulary(), standard.vocabulary(friendly=False) | self.words)
+        self.assertEqual(standard.vocabulary(company=False), standard.vocabulary(friendly=False) | self.words)
         self.assertEqual(self.new["words"], self.old["words"] |
                          {w: self.new["words"][w] for w in self.words})
         self.assertEqual(self.new["words"].keys() - self.old["words"].keys(), self.words.keys())

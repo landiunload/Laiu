@@ -167,17 +167,31 @@ py -3 checks/report_pud_baseline.py PATH/TO/PUD
 
 | Набор · Set | Текст · Body | Пояснения оборотов RU / EN · Phrase notes | Всего с общим словником RU / EN · Shared | Всего с отдельными словниками RU / EN · Separate |
 | --- | ---: | ---: | ---: | ---: |
-| 20 | 1 809 | 155 / 157 | 4 043 / 3 824 | 4 043 / 3 824 |
-| 413 | 41 902 | 17 069 / 16 200 | 80 561 / 76 927 | 104 157 / 98 494 |
-| 1 000 | 95 350 | 17 069 / 16 200 | 144 795 / 139 755 | 208 572 / 197 507 |
+| 20 | 1 809 | 155 / 157 | 4 021 / 3 800 | 4 021 / 3 800 |
+| 413 | 41 902 | 17 069 / 16 200 | 79 663 / 76 191 | 102 298 / 96 941 |
+| 1 000 | 95 350 | 17 069 / 16 200 | 143 516 / 138 734 | 204 385 / 194 056 |
 
 В самих 413 фразах 16 442 гласные доли без внешних имён. Местный словарь и разъяснения требуют времени. Из счёта знаков не следует скорость понимания. Для проверки `python checks/reading_cost.py --reader`. При сдаче работы отмечай подсказки и переспросы отдельно.
 
 **English** · Phrase notes cost their full length each time, including the anchor and the explanation. The shared column assumes a single additional glossary for the set. Separate glossaries travel with each message. These are non-space character counts, not measured comprehension times. The independent reader covers all 1,000 texts. The underlying model scores apply only to the versions it read.
 
-[Первая сотня слов](everyday.tsv) встречается в 846 из 1 000 сообщений, [вторая](practical.tsv) в 552, [63 формы для повседневного общения](friendly.tsv) в 133. Если адресат знает 859 основных форм, передача словника отдельно с каждым сообщением требует 6 931 пояснения. С первой сотней остаётся 4 883, с обеими 4 000, со всеми 1 122 формами 3 847. Без дополнительного словника читаются соответственно 3, 62, 89 и 90 сообщений. Если исключить также фразовые подсказки, остаётся 3, 45, 63 и 63. Стоимость обучения общему словарю здесь не измерена. В [короткой записи целых](Сравнение%20длины.md) тексты занимают 92 065 знаков. Вместе с одним общим словником и всеми пояснениями это 141 510 знаков на русском или 136 470 на английском.
+### Какие слова знает читатель
 
-**English** · The 63 additional forms occur in 133 messages. Assuming a vocabulary of 1,122 forms brings separate gloss deliveries down from 6,931 to 3,847. Of the 90 messages with no vocabulary sheet, 63 also need no phrase notes. Learning these forms takes time. Compact numbers plus one shared glossary and all phrase notes cost 141,510 non-space code points in Russian or 136,470 in English.
+К 859 основным формам курс добавляет четыре подборки. [Первая сотня](everyday.tsv) встречается в 846 сообщениях, [вторая](practical.tsv) в 552, [63 формы для повседневного общения](friendly.tsv) в 133, [57 форм для бесед и рассказов](company.tsv) в 136. В одном сообщении могут встретиться слова из разных подборок.
+
+| Известно форм | Пояснений слов при отдельной отправке | Сообщений без словника | Из них без пояснения оборота |
+| ---: | ---: | ---: | ---: |
+| 859 | 6 931 | 3 | 3 |
+| 959 | 4 883 | 62 | 45 |
+| 1 059 | 4 000 | 89 | 63 |
+| 1 122 | 3 847 | 90 | 63 |
+| 1 179 | 3 690 | 91 | 63 |
+
+В тысяче сообщений встретились 49 из 57 форм для бесед и рассказов. На 167 употреблений приходится 157 отдельных пояснений, поскольку внутри одного сообщения достаточно объяснить слово один раз. В позиции 35 знакомое `рэвон` («надёжный») снимает последнюю словарную подсказку. Для понимания оборота всё ещё нужно пояснение. Затраты на изучение слов в расчёт не входят.
+
+В [короткой записи целых](Сравнение%20длины.md) тексты занимают 92 065 знаков. При знании всех 1 179 форм один общий словник и пояснения к оборотам доводят сумму до **140 231** знака на русском или **135 449** на английском. При отдельных словниках для каждого сообщения получится 201 100 или 190 771 знак соответственно.
+
+**English** · The conversation and storytelling set covers 167 occurrences of 49 forms in 136 messages. With all 1,179 course forms familiar, separate vocabulary sheets require 3,690 glosses. Of the 91 messages needing no vocabulary sheet, 63 also need no phrase notes. With compact numbers, one shared glossary and all phrase notes, the total is **140,231** non-space code points in Russian or **135,449** in English. Separate glossaries bring those totals to 201,100 and 190,771. These counts exclude the time spent learning the vocabulary.
 
 ### Корпус с модельной оценкой
 

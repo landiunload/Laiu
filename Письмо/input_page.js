@@ -613,8 +613,9 @@
     // @core try {
     // @core   conversation=window.inputTalk?.view({stock,check,syntax:dialogue||syntax,readers,complete,compact,render,replace,roleRow,node,forParser});
     // @core } catch { conversation=undefined; $('talkControls').hidden=true; }
-    $('count').textContent = Object.keys(stock).length + ' форм Атласа';
+    // @core $('count').textContent = 'Форм в Атласе · ' + Object.keys(stock).length;
     // @study
+    $('count').textContent = Object.keys(stock).length + ' форм Атласа';
     $('detach').hidden = !pud;
     // @end
     render();

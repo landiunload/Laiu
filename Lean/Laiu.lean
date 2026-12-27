@@ -176,6 +176,8 @@ import Laiu.Everyday
 import Laiu.Practical
 import Laiu.Friendly
 import Laiu.Company
+import Laiu.Moments
+import Laiu.TopicReturn
 import Laiu.ConversationRoute
 import Laiu.ShortReply
 import Laiu.CompactSpeech

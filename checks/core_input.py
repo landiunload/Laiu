@@ -100,7 +100,7 @@ def _page():
     marker = '<textarea id="phrase"'
     if page.count(marker) != 1:
         raise ValueError('Missing input editor')
-    page = page.replace(marker, """<div id="talkControls" hidden><span id="speakers"></span>
+    page = page.replace(marker, """<div id="talkControls" hidden><span id="speakers"></span><span id="topics"></span>
 <div class="row"><label for="talkMode">Как читать</label>
 <select id="talkMode" autocomplete="off">
 <option value="plain">Фраза</option>
@@ -110,7 +110,8 @@ def _page():
 </select>
 <button type="button" id="talkSample" hidden>Пример разговора</button></div>
 <small id="talkHelp"></small>
-<div id="quoteOptions" class="row" hidden><button type="button" id="quoteSample">Пример с цитатой</button></div>
+<div id="quoteOptions" class="row" hidden><button type="button" id="quoteSample">Пример с цитатой</button><button type="button" id="returnSample">Вернуться к теме</button></div>
+<small id="returnHelp" hidden>Чтобы вернуться к вопросу, скажи «лэм», повтори название предмета и сделай паузу. В переписке выбери «Ответить».</small>
 <label id="sameHeroOption" hidden><input type="checkbox" id="sameReferent" autocomplete="off">Повторное местоимение называет того же героя</label>
 <label id="samePlaceOption" hidden><input type="checkbox" id="samePlace" autocomplete="off">У нас общее «здесь»</label>
 </div>

@@ -41,3 +41,12 @@
 .quoted .names{display:inline-flex;margin-left:6px}
 #syntax .turn button{max-width:100%;overflow-wrap:anywhere}
 }
+
+#returnHelp:not([hidden]){display:block;line-height:1.45;margin:6px 0}
+#returnSample{color:var(--teal);font-size:.87rem}
+#syntax .turn .reply-to,#syntax .turn .speak-topic{font-size:.82rem;padding:4px 9px;color:#075449}
+#syntax .turn .reply-to{margin-left:auto}
+#syntax .turn .turn-link+.reply-to{margin-left:0}
+#syntax .anchor{grid-column:2;display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap;background:#f6f2e8;padding:8px 10px;border-radius:12px}
+#syntax .anchor .roles{margin:0}
+#syntax .anchor small:last-child{flex-basis:100%}

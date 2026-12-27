@@ -128,6 +128,11 @@ def review(pairs, path=REVIEW):
     return checked
 
 
+def classroom(text):
+    """Preserve the exact blind assessment. Adapt its framing only in the course."""
+    return text.replace("В этой пробе «", "В этой сцене «").replace("In this trial, “", "In this scene, “")
+
+
 def build(lean=False, *, core=False):
     source = course.BOOK.read_text(encoding="utf-8-sig")
     book = course.read_course(source)
@@ -174,7 +179,7 @@ def build(lean=False, *, core=False):
             note = update.note if update and update.condition not in ("вода", "звёзды") else ""
             turns.append([text, ru, not core and flag != "—", "" if core else note])
         scenes.append(turns)
-        questions.append(lesson)
+        questions.append(list(map(classroom, lesson)) if core else lesson)
     if core:
         import core_dialogues
         extra_scenes, extra_questions, _ = core_dialogues.build()
@@ -196,8 +201,8 @@ def core_english(data):
     remove.update(s for q in old["questions"] for s in q)
 
     remove.update(("Проба", "Проба · требуется решение", "К следующей пробе", "Пробы диалогов"))
-    result = {k: v for k, v in interface.english("study").items()
-              if (k not in remove or k in needed) and not k.startswith("Пробная тетрадь")}
+    result = {classroom(k): classroom(v) for k, v in interface.english("study").items()
+              if (k not in remove or classroom(k) in needed) and not k.startswith("Пробная тетрадь")}
     result.update({ru: en for ru, en, _ in (standard.additions() | standard.additions(precise=True)).values()})
     result.update({"100 разговоров": "100 conversations", "17 дополнительных сцен": "17 more scenes",
                    "Укажи целое число от 1 до 117.": "Enter a whole number from 1 to 117."})

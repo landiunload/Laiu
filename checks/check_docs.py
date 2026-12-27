@@ -81,6 +81,8 @@ def table_errors(label, text):
         if not body.startswith("|"):
             width = None
             continue
+        if body.count("[[") != body.count("]]"):
+            yield f"{label}:{number}: незакрытая внутренняя ссылка в таблице"
         cells = re.split(r"(?<!\\)\|", body)[1:]
         if cells and not cells[-1]:
             cells.pop()

@@ -1,5 +1,6 @@
 {
 	"nodes":[
+		{"id":"standard","type":"file","file":"Стандарт Laiu.md","subpath":"#Слова разговора · Conversation words","x":-1240,"y":-720,"width":338,"height":198,"color":"6"},
 		{"id":"kit","type":"file","file":"Комплект.md","subpath":"#Где взять комплект","x":-1240,"y":0,"width":338,"height":198,"color":"6"},
 		{"id":"course","type":"file","file":"Учебник Laiu.md","subpath":"#1. Встреча у калитки","x":-1760,"y":0,"width":338,"height":198,"color":"6"},
 		{"id":"workbook","type":"file","file":"Тетрадь.md","subpath":"#Первое занятие","x":-1760,"y":360,"width":338,"height":198,"color":"6"},
@@ -31,6 +32,7 @@
 		{"id":"formal","type":"file","file":"Формальный анализ.md","x":-720,"y":430,"width":320,"height":180,"color":"6"}
 	],
 	"edges":[
+		{"id":"atlas-standard","fromNode":"atlas","fromSide":"top","toNode":"standard","toSide":"bottom","color":"6"},
 		{"id":"study-kit","fromNode":"readme","fromSide":"left","toNode":"kit","toSide":"right","color":"6","label":"занятия"},
 		{"id":"study-course","fromNode":"kit","fromSide":"left","toNode":"course","toSide":"right","color":"6","label":"первый урок"},
 		{"id":"study-workbook","fromNode":"course","fromSide":"bottom","toNode":"workbook","toSide":"top","color":"6","label":"упражнения"},

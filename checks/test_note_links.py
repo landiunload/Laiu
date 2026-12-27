@@ -52,6 +52,12 @@ class LinkTest(unittest.TestCase):
             self.assertEqual(len(errors), 1)
             self.assertIn("Корпус/Выбор.md:3", errors[0])
 
+    def test_unclosed_wiki_alias_does_not_hide_status(self):
+        text = "| Rule | Result |\n| --- | --- |\n| Degree | [[Scope\\| Accepted |\n"
+        self.source.write_text(text, encoding="utf-8")
+        _, errors = docs.check_notes()
+        self.assertTrue(any("Выбор.md:3" in e for e in errors))
+
     def test_do_not_scan_builds(self):
         folder = docs.ROOT / "Lean" / ".lake"
         folder.mkdir(parents=True)

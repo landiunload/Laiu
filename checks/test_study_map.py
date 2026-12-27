@@ -18,7 +18,7 @@ class StudyMap(unittest.TestCase):
                 if edge["fromNode"] == current and dest not in visible:
                     visible.add(dest)
                     todo.append(dest)
-        topics = {"Комплект.md", "Тетрадь.md", "Учебник Laiu.md", "Справочник Laiu.md",
+        topics = {"Стандарт Laiu.md", "Комплект.md", "Тетрадь.md", "Учебник Laiu.md", "Справочник Laiu.md",
                   "Письмо/Проверка ввода.md", "Карта смыслов.md", "Корпус/Практика разговоров.md"}
         self.assertFalse(topics - files.keys(), topics - files.keys())
         for topic in topics:

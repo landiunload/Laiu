@@ -9,11 +9,11 @@
 > **`мали, ила ки лу ин тив луви эм?`** — привет, погуляем немного по саду?  
 > **`ла, ила мо ки.`** — да, пойдём вместе.
 
-**Laiu 1.0** · [Учиться с нуля](Комплект.md#где-взять-комплект) · [Стандарт](Стандарт%20Laiu.md) · [Сводка проверок](ROADMAP.md#готовность-к-первой-версии). Для занятий открой **`docs/index.html`** в браузере. Вся папка работает без сети.
+**[Открыть Laiu 1.0](https://landiunload.github.io/Laiu/?lang=ru)** · [Учиться с нуля](Комплект.md#где-взять-комплект) · [Стандарт](Стандарт%20Laiu.md) · [Сводка проверок](ROADMAP.md#готовность-к-первой-версии). Для занятий открой **`docs/index.html`** в браузере. Вся папка работает без сети.
 
 Сравни **и ки.** и **ии ки.** на первой странице. Нажми «Слушать» у обеих фраз и попробуй повторить их без ударения. Выбери **Рукописный сжатый · Flow Narrow**, чтобы увидеть дугу над первой гласной.
 
-**English** · Open **`docs/index.html`** in a browser and select **EN**. The entire folder works offline. Start with the two recordings and switch to **Narrow handwriting · Flow Narrow**. The [standard](Стандарт%20Laiu.md) covers 859 forms, 100 conversations and 17 extra scenes. Audio is synthetic. Listening tests with people are still needed.
+**[Start learning in English](https://landiunload.github.io/Laiu/?lang=en)** · To study offline, open **`docs/index.html`** in a browser and select **EN**. The entire folder works offline. Start with the two recordings and switch to **Narrow handwriting · Flow Narrow**. The [standard](Стандарт%20Laiu.md) covers 859 forms, 100 conversations and 17 extra scenes. Audio is synthetic. Listening tests with people are still needed.
 
 ## Принцип
 

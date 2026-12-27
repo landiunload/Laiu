@@ -467,4 +467,102 @@ def reference (previous : History) (now : Turn) (spoken : Words) (shared : Bool)
   let full ← aboutItem prior spoken shared
   if audible (spoken.filter fun w => w != "," && w != ".") then some full else none
 
+/-! Immediate self-reports. The host supplies only the live, unquoted pair.
+    No fact is filled by "I do not know". The next speaker's attitude has
+    its own tense and polarity and is not an answer to a hidden question. -/
+private def openFact : Words → Bool
+  | [] => false
+  | gap :: rest => Id.run do
+    if gap == "эмбо" then
+      match rest with
+      | [thing] => if noun thing then return true
+      | thing :: "ри" :: t => if noun thing && (splitTime t).2.isEmpty then return true
+      | _ => pure ()
+    let actor := rest.head?.bind readClearPerson
+    let explicit := gap != "эмир" && (actor.bind PolarityAnswers.replyPerson).isSome
+    let tail := if explicit then rest.tail else rest
+    let together := gap == "эмлу" && actor == some .inclusive
+    let again := together && tail.head? == some "ролу"
+    let verb :: args := (if again then tail.tail else tail) | return false
+    let (_,extra) := splitTime args
+    if together && verb == "пи" then return extra == ["наа"]
+    if again || !extra.isEmpty then return false
+    if gap == "эмбо" && verb == "ри" then return true
+    if gap == "эмас" then return sense verb || ["ро","ми","ву","нум"].contains verb
+    return ["эмбо","эмкуа","эмэн","эмлу","эмир"].contains gap && movement verb
+
+private def prediction (q : Words) : Bool := Id.run do
+  let body := if q.head?.any (["и","а","ила"].contains ·) then q.tail else q
+  let (v,words) ← match body with
+    | "лип" :: "лу" :: verb :: rest => pure (verb,rest)
+    | verb :: "лу" :: rest => pure (verb,rest)
+    | _ => return false
+  return (movement v && words == ["эм"]) || ((movement v || v == "ко") && words == ["ка","эм"])
+
+private def directed (q : Words) : Bool := Id.run do
+  let "и" :: outer := q | return false
+  let v :: "тэ" :: "а" :: content := (if outer.head? == some "ли" then outer.tail else outer)
+    | return false
+  let event :: t := (if content.head? == some "ли" then content.tail else content) | return false
+  let (_,closing) := splitTime t
+  return ["ра","ро","мэу","нэм","тим"].contains v && action event &&
+    (closing == ["."] || closing == ["эт","."])
+
+private def ownReport (q spoken : Words) (shared : Bool) : Bool :=
+  let addressed := if q.head? == some "а" then q.tail else q
+  match spoken with
+  | "ли" :: v :: time =>
+    ["та","ро","тим"].contains v && (splitTime time).2.isEmpty && openFact q &&
+      q.getLast? != some "эм"
+  | [v] => ["мэу","нэм"].contains v && prediction q
+  | [v,"а"] => ["тим","рэл"].contains v && directed q
+  | ["ри","тоу"] =>
+    shared && (addressed == ["мо","ри","тоу","."] || addressed == ["мо","ри","ри","тоу","."])
+  | ["ла",",","ри","тоу"] =>
+    shared && addressed.head? == some "бис" && (addressed.tail == ["эм"] ||
+      addressed.tail == ["бис","эм"] || addressed.tail == ["и","эм"])
+  | _ => false
+
+def personal (previous : History) (now : Turn) (spoken : Words) (shared : Bool) :
+    Option Words := do
+  let q ← WarmTurns.single previous now
+  if ownReport q spoken shared && audible (spoken.filter (· != ",")) then
+    match spoken with
+    | "ла" :: "," :: details => return ["ла",",","и"] ++ details
+    | _ => return "и" :: spoken
+  else none
+
+/-- Only the speaker is supplied. Every other word, including any negative
+    marker and the explicit confirmation boundary, stays in its own clause. -/
+theorem personal_keeps_payload {previous : History} {now : Turn} {spoken full : Words}
+    {shared : Bool} (got : personal previous now spoken shared = some full) :
+    full = "и" :: spoken ∨
+      ∃ rest, spoken = ["ла",","] ++ rest ∧ full = ["ла",",","и"] ++ rest := by
+  obtain ⟨q, _, got⟩ := Option.bind_eq_some_iff.mp got
+  split at got
+  · split at got
+    · exact Or.inr ⟨_,rfl,(Option.some.inj got).symm⟩
+    · exact Or.inl (Option.some.inj got).symm
+  · contradiction
+
+theorem personal_negation {previous : History} {now : Turn} {v : String} {time full : Words}
+    {shared : Bool} (got : personal previous now ("ли" :: v :: time) shared = some full) :
+    ∃ q, WarmTurns.single previous now = some q ∧ q.getLast? ≠ some "эм" ∧
+      full = "и" :: "ли" :: v :: time := by
+  obtain ⟨q, source, got⟩ := Option.bind_eq_some_iff.mp got
+  split at got
+  · rename_i ok
+    simp only [ownReport, Bool.and_eq_true, bne_iff_ne] at ok
+    exact ⟨q,source,ok.1.2,(Option.some.inj got).symm⟩
+  · contradiction
+
+theorem personal_here {previous : History} {now : Turn} {spoken full : Words}
+    {shared : Bool} (got : personal previous now spoken shared = some full)
+    (here : spoken = ["ри","тоу"] ∨ spoken = ["ла",",","ри","тоу"]) : shared = true := by
+  obtain ⟨q, _, got⟩ := Option.bind_eq_some_iff.mp got
+  split at got
+  · rename_i ok
+    rcases here with rfl | rfl <;> cases shared <;> simp [ownReport] at ok ⊢
+  · contradiction
+
 end Laiu.ShortReply

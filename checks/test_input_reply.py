@@ -8,7 +8,7 @@ import unittest
 import core_dialogues
 import study
 from test_input_echo import ROOT, stock
-from test_input_talk import browser as conversation
+from test_input_talk import SCRIPT, browser as conversation, sources
 
 BUILT = ROOT / "Lean/.lake/build/lib/lean/Laiu/ShortReply.olean"
 NODE = r"""
@@ -29,11 +29,14 @@ const result=cases.map(([first,second,here=false,full=second])=>{
     assert.equal(b,null,second);
     assert.ok(a.notes.length && a.notes.every(t=>window.inputReply.labels[t]),second);
     assert.ok(!tokens(a.restored).some(t=>t.error),a.restored);
+    if(a.personal) assert.equal(read(before,now,false),null,second);
   }
   if(b){
     assert.equal(b.saved,beats(second)-beats(b.short),second);
     assert.ok(b.saved>0,second);
-    assert.equal(read(before,tokens(b.short))?.restored,full,first+' / '+second);
+    const restored=read(before,tokens(b.short));
+    assert.equal(restored?.restored,full,first+' / '+second);
+    if(restored.personal) assert.equal(suggest(before,now,false),null,second);
   }
   return [a?.restored??null,b?.short??null,b?.saved??0];
 });
@@ -176,6 +179,53 @@ def everyday():
         yield f"а {body} эм?", "ли. на эм?", f"ли. а {body} эм?"
 
 
+def self_reports():
+    # A time on the answer concerns knowledge or memory rather than the event.
+    for q, v, t in product([
+            "эмбо у ри?", "эмбо ри?", "эмбо тив ри?", "эмбо там?", "эмбо о ки ло?",
+            "эмкуа а ки лу?", "эмэн ру?", "эмлу а роки лу?", "эмлу ила пи лу наа?",
+            "эмлу ила ролу пи лу наа?", "эмир ру лу?", "эмас а пи ло?", "эмас а би?", "эмас а ми?",
+            "а та эм?", "а ки лу эм?", "эмбо а ли ки?", "эмас о пи ви там?",
+            "эмлу у пи лу наа?", "эмлу ила ролу пи лу?", "эмлу ила ки лу ка?"],
+            ["та", "ро", "тим"], ["", "ло", "лэ", "лу"]):
+        yield q, phrase("ли", v, t) + ".", False
+    for actor, v, t, answer in product(["", "и", "а", "ила", "о"], ["ки", "ру", "роки", "ко"],
+                                       ["ло", "лу", "лу ка"], ["мэу.", "нэм."]):
+        yield phrase(actor, v, t, "эм?"), answer, False
+    for v, t, answer in product(["ки", "ру", "роки", "ко"], ["ло", "лу"], ["мэу.", "нэм."]):
+        yield f"ила лип {t} {v} ка эм?", answer, False
+    for verb, outer, inner, person, end, response in product(
+            ["ра", "мэу", "тим", "нэм", "ро"], ["", "ли"], ["", "ли"], ["а", "и", "о"],
+            ["", "эт"], ["тим а.", "рэл а."]):
+        yield phrase("и", outer, verb, "тэ", person, inner, "роки лу", end) + ".", response, False
+    for actor, command, shared in product(["", "а", "о"], ["ри", "ри ри"], [False, True]):
+        yield phrase(actor, "мо", command, "тоу."), "ри тоу.", shared
+    for actor, verb, shared, cue in product(["", "а", "о"], ["бис", "бис бис", "бис и"],
+                                           [False, True], ["ла", "ли"]):
+        yield phrase(actor, verb, "эм?"), cue + ", ри тоу.", shared
+
+
+def speech(cases):
+    # Keep the regular reader setup, enable quotation analysis, and inspect
+    # which question each statement actually closed.
+    setup, marker, _ = SCRIPT.partition("const results = cases.map")
+    if not marker:
+        raise AssertionError("Missing conversation reader setup")
+    script = setup + """
+    const turns=cases.map(([text,mode=true,place=false])=>{
+      samePlace=place;
+      const scene=talk.read(text,mode,true,true);
+      return scene.turns.flatMap(t=>t.rows.map(r=>
+        [r.reading,r.expanded||null,r.short||null,r.kind,r.target||null]));
+    });
+    process.stdout.write(JSON.stringify(turns));
+    """
+    data = json.dumps({"sources": sources(), "cases": cases}, ensure_ascii=False)
+    output = subprocess.run(["node", "-e", script], input=data, encoding="utf-8", cwd=ROOT,
+                            check=True, timeout=60, stdout=subprocess.PIPE)
+    return json.loads(output.stdout)
+
+
 class TestInputReply(unittest.TestCase):
     @unittest.skipUnless(BUILT.is_file(), "Requires lake build Laiu.ShortReply")
     def test_formal_matrix(self):
@@ -192,6 +242,44 @@ class TestInputReply(unittest.TestCase):
     @unittest.skipUnless(BUILT.is_file(), "Requires lake build Laiu.ShortReply")
     def test_qualified_objects(self):
         self.matrix(list(mentions()), 774, 306)
+
+    @unittest.skipUnless(BUILT.is_file(), "Requires lake build Laiu.ShortReply")
+    def test_self_reports(self):
+        self.matrix(list(self_reports()), 676, 308)
+
+    def test_personal_boundaries(self):
+        blocked = [
+            ("эмбо у ри?\n\nли та.",),
+            ("а ки лу эм?\n\nмэу.",),
+            ("эмбо о ри? эмбо у ри?\nли та.",),
+            ("эмбо о ри?\nи мэу.\nэмбо у ри?\nли та.",),
+            ("эмбо у ри?\nли, та.",),
+            ("а ки лу эм?\nли та.",),
+            ("а та эм?\nли та.",),
+            ("и мит тэ «эмбо а ри?» эт.\nли та.",),
+            ("«эмбо а ри?»\nли та.",),
+            ("и мит тэ «а ки лу эм?» эт.\nмэу.",),
+            ("эмбо у ри?\n«ли та.»",),
+            ("Mia → Lia: эмбо у ри?\nLia → Rin: ли та.", "group"),
+            ("Mia → Lia: эмбо у ри?\nRin → Lia: эмбо о ри?\nLia → Mia: ли та.", "group"),
+            ("Mia → Lia: а ки лу эм?\nLia → Mia: #1 мэу.", "group"),
+        ]
+        for case, rows in zip(blocked, speech(blocked), strict=True):
+            self.assertEqual(rows[0][0], "ok", case)
+            self.assertNotEqual(rows[-1][0], "ok", case)
+            self.assertEqual(rows[-1][1:3], [None, None], case)
+        # Reporting ignorance does not fill the missing location. Both
+        # spellings leave the same role available for the eventual answer.
+        cases = [(f"эмбо у ри?\n{answer}\nи мэу.\nин тив.",) for answer in ["и ли та.", "ли та."]]
+        for rows in speech(cases):
+            self.assertEqual(rows[1][3:], ["statement", None])
+            self.assertEqual(rows[3], ["ok", "у ри ин тив.", None, "reply", [1, 1]])
+        directive, question, personal = speech([
+            ("ила ки лу эм?\nмо мэу.",), ("а ки лу эм?\nмэу эм?",),
+            ("Mia → Lia: а ки лу эм?\nLia → Mia: мэу.", "group")])
+        self.assertEqual(directive[-1], ["ok", "а мо мэу.", None, "directive", None])
+        self.assertEqual(question[-1], ["ok", "а мэу эм?", None, "question", None])
+        self.assertEqual(personal[-1], ["ok", "и мэу.", None, "statement", None])
 
     def test_everyday(self):
         cases = list(everyday())
@@ -245,13 +333,17 @@ class TestInputReply(unittest.TestCase):
             self.assertEqual(sum(saved for _, _, saved in baseline), 18 if n == 100 else 21)
             new = {12,47,49,66,67,79} if n == 100 else {12,18,49,66,67,79,109}
             described = {13,46,73} if n == 100 else {46,73,104}
-            existing = [result for i, result in enumerate(offers, 1) if i not in (new | described) and result[1]]
+            personal = {65,69,90,93,98} if n == 100 else {65,69,90,93,116}
+            existing = [result for i, result in enumerate(offers, 1) if i not in (new | described | personal) and result[1]]
             self.assertEqual(len(existing), 17 if n == 100 else 19)
             self.assertEqual(sum(saved for _, _, saved in existing), 31 if n == 100 else 36)
-            before = [result for i, result in enumerate(offers, 1) if i not in described and result[1]]
+            before = [result for i, result in enumerate(offers, 1) if i not in (described | personal) and result[1]]
             self.assertEqual(len(before), 23 if n == 100 else 26)
             self.assertEqual(sum(saved for _, _, saved in before), gain)
-            self.assertEqual(sum(saved for _, _, saved in offers), gain + 4)
+            previous = [result for i, result in enumerate(offers, 1) if i not in personal and result[1]]
+            self.assertEqual(len(previous), 26 if n == 100 else 29)
+            self.assertEqual(sum(saved for _, _, saved in previous), gain + 4)
+            self.assertEqual(sum(saved for _, _, saved in offers), gain + 9)
             replay = conversation([[q + "\n" + full, True, True, shared] for q, full, shared in pairs])
             comparisons = []
             for (q, raw, shared), full, (read, short, _), reply in zip(pairs, targets, offers, replay, strict=True):
@@ -262,14 +354,35 @@ class TestInputReply(unittest.TestCase):
                                          short.split(". ")[-1], full.split(". ")[-1]], q)
                 comparisons.append((q, short, shared))
             expected = [full for full, (_, short, _) in zip(targets, offers, strict=True) if short]
-            self.assertEqual(len(expected), 26 if n == 100 else 29)
+            self.assertEqual(len(expected), 31 if n == 100 else 34)
             if BUILT.is_file():
                 self.assertEqual(formal(comparisons), expected)
             separate = surface([(q, raw, False, full) for (q, raw, _), full in zip(pairs, targets, strict=True)])
-            self.assertEqual(sum(bool(short) for _, short, _ in separate), 21 if n == 100 else 24)
-            self.assertEqual(sum(saved for _, _, saved in separate), 37 if n == 100 else 43)
+            previous = [result for i, result in enumerate(separate, 1) if i not in personal and result[1]]
+            self.assertEqual(len(previous), 21 if n == 100 else 24)
+            self.assertEqual(sum(saved for _, _, saved in previous), 37 if n == 100 else 43)
+            self.assertEqual(sum(bool(short) for _, short, _ in separate), 24 if n == 100 else 27)
+            self.assertEqual(sum(saved for _, _, saved in separate), 40 if n == 100 else 46)
             self.assertEqual({i for i, (a, b) in enumerate(zip(offers, separate, strict=True), 1) if a != b},
-                             {9,38,73,74,79} if n == 100 else {73,74,79,103,108})
+                             {9,38,73,74,79,93,98} if n == 100 else {73,74,79,93,103,108,116})
+
+    def test_personal_cost(self):
+        pairs = [
+            ("вимун, эмкуа ки лу?", "нулун, ли та.", "нулун, и ли та."),
+            ("эмбо о ри ло?", "ли ро, вимун.", "и ли ро, вимун."),
+            ("эмас у би ло?", "ли тим.", "и ли тим."),
+            ("эмлу а ру лу?", "ли та ло.", "и ли та ло."),
+            ("ила ру лу эм?", "мэу, арилун!", "и мэу, арилун!"),
+            ("ила лип лу ко ка эм?", "вимун, нэм.", "вимун, и нэм."),
+            ("и ли ра тэ а ли роки лу эт.", "тим а.", "и тим а."),
+            ("и мэу тэ а но лу.", "вимун, рэл а.", "вимун, и рэл а."),
+        ]
+        self.check_pairs(pairs)
+        replay = conversation([[q + "\n" + full, True, True] for q, _, full in pairs])
+        for (q, short, full), row in zip(pairs, replay, strict=True):
+            self.assertEqual(row, ["ok", None, short, full], q)
+        beats = [sum(len(re.findall("[аиоуэ]", pair[i])) for pair in pairs) for i in range(3)]
+        self.assertEqual(beats, [51, 27, 35])  # opening, short reply, full reply
 
     def test_independent_readings(self):
         pairs = [
@@ -309,6 +422,9 @@ class TestInputReply(unittest.TestCase):
             ("и ки лулу.", "на и.", "на и ки лулу."),
             ("и нум ло ил.", "вимун, на и!", "вимун, на и нум ло ил!"),
         ]
+        self.check_pairs(pairs)
+
+    def check_pairs(self, pairs):
         decoded = surface([(q, short) for q, short, _ in pairs])
         encoded = surface([(q, full) for q, _, full in pairs])
         for (q, short, full), (got, _, _), (_, proposal, saved) in zip(pairs, decoded, encoded, strict=True):
@@ -318,6 +434,23 @@ class TestInputReply(unittest.TestCase):
 
     def test_refusal(self):
         bad = [
+            ("эмбо а ри?", "та."), ("эмбо а ри?", "ли, та."), ("эмбо а ри?", "ли. та."),
+            ("эмбо а ри?", "ли ли та."), ("эмбо а ри?", "ли та эм?"),
+            ("а пи ил эм?", "ли та."), ("а ли та эм?", "ли та."), ("а та эм?", "ли та."),
+            ("эмбо а ри?", "а ли та."), ("эмбо у ри?", "у ли та."),
+            ("эмбо у ри?", "ли та тэ а ки эт."), ("эмбо у ри?", "ла. ли та."),
+            ("эмлу у ролу пи лу наа?", "ли та."), ("эмбо а ри? эмбо а ки?", "ли та."),
+            ("а ки лу эм?", "мо мэу."), ("а ки лу эм?", "мэу эм?"), ("а ки лу эм?", "мэу ки."),
+            ("а ки лу эм?", "мэу лулу."), ("а ки лу эм?", "мэу тэ а ки лу эт."),
+            ("а ки лу эм?", "ла, мэу."), ("а ки лу эм?", "ли мэу."),
+            ("а ки лу эм?", "и мэу лу."), ("а ли ки лу эм?", "мэу."), ("а ки лу лим?", "мэу."),
+            ("о ки лу эм?", "мэу."), ("мо ки лу.", "мэу."), ("а мо мэу.", "мэу."),
+            ("и ра тэ а ки лу.", "тим и."), ("и ра тэ о ки лу.", "тим а."),
+            ("и ли ра тэ а ки лу.", "ли тим а."), ("и ра тэ а ки лу.", "мил а."),
+            ("и ли ра тэ а ки лу. и тим а.", "тим а."), ("и ра тэ а ки лу эт эм?", "тим а."),
+            ("а мо ри ри тоу.", "ри тоу."), ("а мо ри тоу.", "и ри тоу."),
+            ("бис бис эм?", "ла, ри тоу."), ("бис бис эм?", "ла, и ри тоу."),
+            ("бис бис эм?", "ли, ри тоу.", True), ("а мо ри воу.", "ри тоу.", True),
             ("мо му ил куа и.", "ми нар."), ("мо му ил куа и.", "а ми нар вус эм?"),
             ("мо му ил куа о.", "ми нар эм?"), ("мо му ил на вус куа и.", "ми нар эм?"),
             ("мо ли му ил куа и.", "ми нар эм?"), ("мо му ил бу куа и.", "ми нар эм?"),

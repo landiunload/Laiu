@@ -2,12 +2,29 @@
 from html import escape
 import json
 import re
+from urllib.parse import quote
 
 import compact_speech
 import interface
 import length_comparison
 import lettering
 import standard
+
+
+CHATS = [
+    ("нулун, и мил а.", "вимун, и мил а.", "вимун, на мил.",
+     "Лунушка, я люблю тебя. — И я тебя, сердечко.",
+     "Moonbeam, I love you. — I love you too, sweetheart."),
+    ("мали, эмкуа ки лу?", "и ки лу куа тив.", "тив.",
+     "Привет! Куда пойдёшь? — В сад.",
+     "Hi! Where are you going? — To the garden."),
+    ("мэло и эм?", "ла. а мэло и эм?", "ла. на эм?",
+     "Скучаешь по мне? — Да. А ты по мне?",
+     "Do you miss me? — Yes. Do you miss me too?"),
+    ("эмас а нум?", "и нум нэпу.", "нэпу.",
+     "Что пьёшь? — Чай.",
+     "What are you drinking? — Tea."),
+]
 
 
 def examples():
@@ -40,12 +57,17 @@ def render():
             raise ValueError(ru)
         return escape(ru)
 
+    def spoken(s):
+        return f'<span class="talk"><span class="form" data-utterance="{escape(s)}">{escape(s)}</span></span>'
+
+    def alternatives(full, short):
+        return f"""<div class="pair"><div><small>{local('Полностью', 'In full')}</small>{spoken(full)}</div>
+<div class="short"><small>{local('Кратко', 'Short form')}</small>{spoken(short)}
+<div class="native" aria-hidden="true">{escape(short)}</div></div></div>"""
+
     rows = []
     for index, (full, short, ru, en) in enumerate(examples(), 1):
         a, b = [compact_speech.profile(s).beats for s in (full, short)]
-        def spoken(s):
-            return f'<span class="talk"><span class="form" data-utterance="{escape(s)}">{escape(s)}</span></span>'
-
         if index == 6:
             rows.append('<h2>' + local('Несколько действий, общее время', 'Several actions in one tense') + '</h2>')
             rows.append('<p>' + local('Назови участника один раз перед «тэ». Время первого действия относится ко всей рамке. После «на» глагол начинает новое действие, а дополнение продолжает предыдущий ряд. Закрой рамку словом «эт».',
@@ -53,15 +75,27 @@ def render():
         rows.append(f"""<article>
 <div class="cap">0{index} <span>{local('Гласные доли', 'Vowel beats')}</span> <b>{a} → {b}</b></div>
 <h3>{local(ru, en)}</h3>
-<div class="pair"><div><small>{local('Полностью', 'In full')}</small>{spoken(full)}</div>
-<div class="short"><small>{local('Кратко', 'Short form')}</small>{spoken(short)}
-<div class="native" aria-hidden="true">{escape(short)}</div></div></div></article>""")
+{alternatives(full, short)}</article>""")
+
+    chats = []
+    for question, full, short, ru, en in CHATS:
+        ask_ru, reply_ru = ru.split(" — ")
+        ask_en, reply_en = en.split(" — ")
+        a, b = (compact_speech.profile(s).beats for s in (full, short))
+        example = quote(question + "\n" + full, safe="!'()*")
+        chats.append(f"""<article class="exchange">
+<div class="prompt"><h3><span class="speaker">A</span>{local(ask_ru, ask_en)}</h3>{spoken(question)}</div>
+<h3><span class="speaker">B</span>{local(reply_ru, reply_en)}</h3>
+{alternatives(full, short)}
+<footer><div class="cap"><span>{local('Гласные доли в ответе', 'Vowel beats in the reply')}</span><b>{a} → {b}</b></div>
+<a href="Письмо/Проверка.html?conversation=1#example={example}">{local('Открыть в режиме «Вдвоём» →', 'Open in Two speakers →')}</a>
+</footer></article>""")
     template = interface.read("checks/concise.html")
     page = re.sub(r"\{\{([^{}|]+)\|([^{}|]+)\}\}", lambda m: local(*m.groups()), template)
     fields = {
         'SPEECH': interface.read('checks/compact_speech.js'),
         'RULES': speech_rules(),
-        'ROWS': '\n'.join(rows), 'FONT': lettering.css(folder="Письмо/"),
+        'ROWS': '\n'.join(rows), 'CHATS': '\n'.join(chats), 'FONT': lettering.css(folder="Письмо/"),
         'SELECT': lettering.selector().replace('value="FlowNarrow"', 'value="FlowNarrow" selected'),
         'PLACES': json.dumps(length_comparison.places(), ensure_ascii=False),
         'CODEC': interface.read('checks/numerals.js'),

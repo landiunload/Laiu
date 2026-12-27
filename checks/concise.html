@@ -11,7 +11,7 @@ body{max-width:57rem;margin:auto;padding:1.2rem 5% 4rem;font:1.06rem/1.6 system-
 h1,h2{font:normal clamp(2rem,4vw,3rem)/1.15 var(--display);margin-bottom:.55em}
 h2{font-size:clamp(1.7rem,3vw,2.4rem);margin-top:1.6em}
 h3{font-weight:550;line-height:1.4;margin:.8rem 0 1rem}
-nav a{color:var(--pine);text-underline-offset:.2em}
+nav a,.exchange a{color:var(--pine);text-underline-offset:.2em}
 nav,.cap,.presets{display:flex;flex-wrap:wrap;gap:.45rem 1rem;align-items:center}
 nav{justify-content:space-between}
 article,.pad{background:var(--card);border:1px solid var(--line);border-radius:1.25rem;padding:clamp(.85rem,3vw,1.5rem);margin:1rem 0}
@@ -23,6 +23,14 @@ article,.pad{background:var(--card);border:1px solid var(--line);border-radius:1
 .talk,.native,output{display:block;margin-top:.45rem}
 .native{font:1.65rem/1.6 var(--writing);color:var(--pine)}
 .form,output{font-size:1.2rem;font-weight:550}
+.exchange .prompt{border-bottom:1px solid var(--line);padding-bottom:1rem}
+.exchange h3{display:flex;align-items:center;gap:.65rem;margin:1rem 0 .4rem}
+.exchange .prompt h3{margin-top:0}
+.speaker{display:grid;place-items:center;flex:none;width:1.8rem;height:1.8rem;border-radius:50%;font:600 .88rem var(--sans);color:var(--pine);background:var(--mint)}
+.prompt .speaker{background:#fae3d4;color:#783b1d}
+.prompt .talk{margin-left:2.45rem;overflow-wrap:anywhere}
+.exchange footer{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:.45rem 1rem;margin-top:1rem}
+.exchange a{display:inline-block;font-size:.95rem;font-weight:600;padding:.35rem 0}
 button,select,textarea{padding:.55rem .75rem;max-width:100%;font:inherit;border:1px solid var(--line);color:var(--pine);background:var(--card)}
 button,select{cursor:pointer;font-size:.95rem}
 textarea{display:block;width:100%;margin:.5rem 0 1rem;resize:vertical}
@@ -34,7 +42,7 @@ textarea{display:block;width:100%;margin:.5rem 0 1rem;resize:vertical}
 <body><main>
 <h1>{{Сказать короче|Say it in fewer words}}</h1>
 <p>{{Сравни две фразы на слух. После «на» можно назвать следующий предмет, если о каждом верно одно и то же. Каждая гласная буква даёт одну долю.|Listen to both versions. After “na”, give just the next object when the same claim holds for each one. Count one beat per vowel letter.}}</p>
-<nav><a href="#speech">{{Проверить свою фразу ↓|Try a phrase ↓}}</a><a href="#numbers">{{Перейти к числам ↓|Skip to numbers ↓}}</a>__SELECT__</nav>
+<nav><a href="#speech">{{Проверить свою фразу ↓|Try a phrase ↓}}</a><a href="#conversation">{{Вдвоём ↓|Two speakers ↓}}</a><a href="#numbers">{{Перейти к числам ↓|Skip to numbers ↓}}</a>__SELECT__</nav>
 __ROWS__
 <h2>{{Когда лучше повторить|When repetition helps}}</h2>
 <p>{{«Ила пи ло там на пи тив» означает, что дом мы видели раньше, а сад видим сейчас. Убери второе «пи», и оба события окажутся в прошлом.|“Ila pi lo tam na pi tiv” means we saw the house earlier and see the garden now. Drop the second “pi” and both events move into the past.}}</p>
@@ -60,6 +68,12 @@ __ROWS__
 <div><small>{{Обратный разбор|Expanded again}}</small><output translate="no" id="expanded" for="source"></output></div></div>
 </div></div>
 <small>{{Программа проверяет, что получится, если стереть пробелы и долготу. Она не оценивает правдоподобие мысли или реакцию слушателя.|The checker tests what happens if spacing and sound length disappear. It cannot judge plausibility or predict what a listener will understand.}}</small>
+</section>
+<section id="conversation" aria-labelledby="conversation-title">
+<h2 id="conversation-title">{{Вдвоём|Two speakers}}</h2>
+<p>{{Послушай реплику A и ответь за B. Сначала произнеси ответ полностью, потом коротко. Здесь считаются только гласные доли ответа.|Listen to A and reply as B. Say the full reply first, then try the short version. Only the vowel beats in the reply count here.}}</p>
+__CHATS__
+<p>{{В «вимун, на мил» оставь паузу после ласкового обращения. «На мил» возвращает чувство собеседнику. Одно «на и» меняет только того, кто любит. Если важно само признание, скажи «вимун, и мил а».|Pause after the term of endearment in “vimun, na mil”. “Na mil” returns the feeling. “Na i” alone changes only who loves. If you want to say the words in full, say “vimun, i mil a”.}}</p>
 </section>
 <h2 id="numbers">{{Короче на письме|Shorter on the page}}</h2>
 <p>{{Введи целое число или строку на Laiu. Слова остаются, когда они короче цифр или равны им по длине. При чтении вслух всегда возвращай слова.|Enter a whole number or a line of Laiu. Keep words when they take as few characters as the digits or fewer. Read every number aloud in words.}}</p>

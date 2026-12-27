@@ -11,13 +11,40 @@ const url = pathToFileURL(resolve(root, 'Краткость.html')).href;
 const fixture = execFileSync(process.env.PYTHON || 'python', ['-c', `
 import json, sys
 sys.path.insert(0, "checks")
+from concise import CHATS
 from length_comparison import compact
 from precision import prepare
-print(json.dumps([[c.form, compact(c.form)] for c in prepare()[0]]))
+print(json.dumps({"pairs":[[c.form, compact(c.form)] for c in prepare()[0]], "chats":CHATS}))
 `], {maxBuffer: 4 * 1024 * 1024});
-const pairs = JSON.parse(fixture);
+const {pairs,chats} = JSON.parse(fixture);
 assert.equal(pairs.length, 1000);
 assert.equal(pairs.filter(([a,b]) => a !== b).length, 369);
+assert.equal(chats.length, 4);
+
+async function checkConversation(page, lang) {
+  const cards = page.locator('#conversation article');
+  assert.equal(await cards.count(), chats.length);
+  const beats = s => s.match(/[аиоуэ]/gu).length;
+  for (const [i, [question, full, short, ru, en]] of chats.entries()) {
+    const card = cards.nth(i);
+    const forms = card.locator('[data-utterance]');
+    assert.deepEqual(await forms.evaluateAll(items=>items.map(el=>el.dataset.utterance)), [question, full, short]);
+    assert.deepEqual(await forms.allTextContents(), await page.evaluate(lines=>
+      lines.map(line=>document.documentElement.lang==='en' ? window.laiuRoman(line) : line),
+      [question, full, short]));
+    assert.deepEqual(await card.locator('h3').evaluateAll(headings=>headings.map(h=>h.lastChild.textContent)),
+      (lang==='en' ? en : ru).split(' — '));
+    assert.equal(await card.locator('.native').textContent(), short);
+    assert.equal(await card.locator('.listen').count(), 3);
+    assert.ok(beats(short)<beats(full));
+    assert.equal(await card.locator('.cap b').textContent(), beats(full)+' → '+beats(short));
+    const link = new URL(await card.locator('a').getAttribute('href'), page.url());
+    assert.ok(decodeURIComponent(link.pathname).endsWith('/Письмо/Проверка.html'));
+    assert.equal(link.searchParams.get('conversation'), '1');
+    assert.equal(link.searchParams.get('lang'), lang);
+    assert.equal(link.hash, '#example='+encodeURIComponent(question+'\n'+full));
+  }
+}
 const browser = await chromium.launch({channel: 'chrome', headless: true});
 try {
   for (const [lang, width] of [['en', 320], ['ru', 1100]]) {
@@ -31,7 +58,8 @@ try {
     await page.evaluate(() => document.fonts.ready);
     assert.equal(await page.inputValue('#scriptFace'), 'FlowNarrow');
     assert.equal(await page.innerText('#written'), lang === 'en' ? '2025 tumo' : '2025 тумо');
-    assert.equal(await page.locator('.listen').count(), 18);
+    assert.equal(await page.locator('.listen').count(), 18+3*chats.length);
+    await checkConversation(page,lang);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     if (lang === 'en') {
       const shown = await page.evaluate(() => {
@@ -47,6 +75,11 @@ try {
     await page.locator('.listen').nth(1).click();
     await page.waitForSelector('.short .listen[aria-pressed=true]');
     assert.equal(await page.locator('.listen[aria-pressed=true]').count(), 1);
+    const reply = page.locator('#conversation .short .listen').first();
+    await reply.click();
+    await page.waitForSelector('#conversation .short .listen[aria-pressed=true]');
+    assert.equal(await page.locator('.listen[aria-pressed=true]').count(), 1);
+    await reply.click();
     assert.equal(await page.innerText('#beats'), '20 → 10');
     assert.equal(await page.innerText('#expanded'), await page.inputValue('#source'));
     await page.locator('[data-phrase]').nth(1).click();
@@ -92,12 +125,13 @@ try {
     assert.equal(error, null);
     await page.fill('#entry', '‹Ada-12› 12');
     await page.click('.laiu-bar button');
+    await checkConversation(page,lang==='ru'?'en':'ru');
     assert.equal(await page.inputValue('#entry'), '‹Ada-12› 12');
     assert.equal(await page.innerText('#written'), '‹Ada-12› 12');
     assert.equal(await page.innerText('#oral'), lang === 'ru' ? '‹Ada-12› katim kiti' : '‹Ada-12› катим кити');
     assert.deepEqual(errors, []);
     await page.close();
-    console.log(lang, width, '· 9 spoken pairs · 1000 exact conversions · invalid inputs rejected');
+    console.log(lang, width, '· 9 spoken pairs · 4 conversations · 1000 exact conversions · invalid inputs rejected');
   }
 } finally {
   await browser.close();

@@ -58,6 +58,18 @@ def schedule(text):
     return phones, beats, begin * FRAME, end * FRAME
 
 
+def segments(text):
+    """Reuse the timing grid, but don't ask the voice to pronounce a pause."""
+    pieces = re.split(r"([,.?!] +)(?=[аэиоупбтквсмнрл])", text)
+    for i in range(0, len(pieces), 2):
+        part = pieces[i]
+        # schedule() retains a short lead-in and a frame after the phrase.
+        # Discard both at an internal join and leave the scheduled gap silent.
+        trim = (1 if part[0] in VOWELS else 2) * FRAME if i else 0
+        gap = pieces[i + 1] if i + 1 < len(pieces) else ""
+        yield part, trim, FRAME if gap else 0, sum(DURATIONS[c] for c in gap) * FRAME
+
+
 def head(model_dir):
     import numpy as np
     import onnx
@@ -100,8 +112,26 @@ def head(model_dir):
         samples = engine.run(None, values)[0].flatten()
         if samples.size != sum(beats) * FRAME:
             raise ValueError("Phoneme alignment changed")
-        return encode(samples[start:end].copy())
-    return synthesise
+        return samples[start:end].copy()
+
+    def phrase(text):
+        _, _, start, end = schedule(text)
+        result = np.zeros(end - start, dtype=np.float32)
+        pos = 0
+        for part, trim, release, pause in segments(text):
+            x = synthesise(part)
+            if trim:
+                x = x[trim:]
+                x[:320] *= np.linspace(0, 1, 320)
+            if release:
+                x = x[:-release]
+                x[-580:] *= np.linspace(1, 0, 580)
+            result[pos:pos + len(x)] = x
+            pos += len(x) + pause
+        if pos != len(result):
+            raise ValueError("Unexpected pause length")
+        return encode(result)
+    return phrase
 
 
 def encode(x):

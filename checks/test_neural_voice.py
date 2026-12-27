@@ -26,6 +26,21 @@ class NeuralSpeech(unittest.TestCase):
             with self.assertRaises(ValueError):
                 voice.schedule(text)
 
+    def test_natural_breaks_keep_alignment(self):
+        for text in ("ла. на эм?", "вимун, на мил.", "ла. а мэло и эм?", "иии! нэпу, и."):
+            _, _, start, end = voice.schedule(text)
+            pieces = list(voice.segments(text))
+            self.assertGreater(len(pieces), 1)
+            position = 0
+            for i, (part, trim, release, pause) in enumerate(pieces):
+                _, _, left, right = voice.schedule(part)
+                self.assertEqual(trim, (1 if part[0] in voice.VOWELS else 2) * voice.FRAME if i else 0)
+                self.assertEqual(release, voice.FRAME if i + 1 < len(pieces) else 0)
+                if i + 1 < len(pieces):
+                    self.assertGreaterEqual(pause, 10 * voice.FRAME)
+                position += right - left - trim - release + pause
+            self.assertEqual(position, end - start)
+
     def test_neural_banks(self):
         pins = {
             "сулааа": "c2097c6dbd3e72f63db9e44f0691e5ecd9c4459d40495bcc9c519cf8a95d4a24",
@@ -47,6 +62,6 @@ class NeuralSpeech(unittest.TestCase):
                 expected = (end - start) / 24000 + 3100 / 22050
                 # 48 kbps mono. The MP3 encoder adds delay and whole-frame padding.
                 self.assertTrue(expected < len(sample) / 6000 < expected + .09, form)
-        self.assertEqual(total, 3141)
+        self.assertEqual(total, 3150)
         self.assertFalse(pins)
-        self.assertEqual(sum(map(len, release.materials().values())), 1543)
+        self.assertEqual(sum(map(len, release.materials().values())), 1615)

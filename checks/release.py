@@ -26,6 +26,7 @@ def materials():
     phrases |= {row[0].text.lower() for group in grammar_reference.collect(core=True).values() for row in group}
     phrases |= {key[0] for key in data["keys"].values()}
     phrases.update(form for row in concise.examples() for form in row[:2])
+    phrases.update(line for chat in concise.CHATS for line in chat[:3])
     phrases.update(line for line, *_ in core_guide.precision_examples())
     phrases |= {"и ки.", "ии ки.", *core_guide.local_example()}
     phrases |= {expression.say(expression.parse(line), short)
@@ -59,6 +60,9 @@ def audio():
 
 
 SECTIONS = (
+    ("Письмо/Проверка.html#conversation", "Разобрать разговор", "Read a conversation",
+     "Попробуй ответить одним словом. Посмотри, что собеседник узнает из вопроса.",
+     "Try a one-word reply. See how the question fills in the rest."),
     ("Книга.html", "Читать книгу", "Read a book",
      "Открой свою книгу. Сравни краткую и полную запись Laiu с переводом.",
      "Open a book from your device. Compare the short and full forms with a translation."),
@@ -72,7 +76,7 @@ SECTIONS = (
      "Сравни долготу на письме в трёх начертаниях Narrow.",
      "Recognise long vowels in all three Narrow typefaces."),
     ("Тетрадь.html#dictionary", "Открыть словарь", "Browse the dictionary",
-     "{count} форм и пять сокращений с озвучкой. Ищи по слову или по смыслу.",
+     "{count} формы и пять сокращений с озвучкой. Ищи по слову или по смыслу.",
      "{count} forms and five short spellings with audio. Look up a word or a meaning."),
     ("Письмо/Имена.html", "Записать имя", "Write a name",
      "Подбери звуки для имени и скопируй готовую запись.",
@@ -84,8 +88,8 @@ SECTIONS = (
      "Раскрой общую часть, послушай обе формы и прочти граф самостоятельно.",
      "Expand a shared branch, listen to both forms and read the map yourself."),
     ("Краткость.html", "Сказать короче", "Say it in fewer words",
-     "Убери повторы в своей фразе, послушай девять пар и попробуй запись цифрами.",
-     "Shorten a sentence, hear nine pairs and try writing numbers in digits."),
+     "Послушай девять пар фраз и четыре разговора. Попробуй убрать повторы.",
+     "Listen to nine pairs and four conversations. Try leaving out repeated words."),
     ("Пересказ.html", "Независимый пересказ", "Independent retelling",
      "Начни с 20 сообщений. Доступны ещё 980 и подсказки к трудным оборотам.",
      "Start with 20 texts, then try 980 more. Reveal a tricky phrase when you need help."),

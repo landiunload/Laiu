@@ -181,6 +181,8 @@ import Laiu.TopicReturn
 import Laiu.Living
 import Laiu.ImplicitTurn
 import Laiu.Daily
+import Laiu.Scenes
+import Laiu.ReportedPlace
 import Laiu.ImplicitClause
 import Laiu.ConversationRoute
 import Laiu.ShortReply

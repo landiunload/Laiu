@@ -83,7 +83,8 @@ window.inputTalk = (() => {
   const word = t=>t.word || t.raw;
   const spell = ws=>ws.join(' ').replace(/ ([,.?!])/gu,'$1');
   const beats = text=>(text.match(/[аиоуэ]/gu)||[]).length;
-  function prepare(stock,{check,syntax,readers,complete,compact,sharedPlace=()=>false,sameReferent=()=>false,decode=s=>s}) {
+  function prepare(stock,{check,syntax,readers,complete,compact,sharedPlace=()=>false,sameReferent=()=>false,
+                         fixedSites=()=>false,fixedFocus=()=>false,decode=s=>s}) {
     const optional = fn=>{try { return fn(); } catch {return undefined;}};
     const echo=optional(()=>window.inputEcho.prepare(stock));
     const spoken=optional(()=>window.inputSpoken.prepare(stock));
@@ -267,7 +268,8 @@ window.inputTalk = (() => {
       if(found.kind==='courtesy' && body[0]==='мали') row.kind='greeting';
       return row;
     }
-    const relations=new Set(['ин','ба','бо','ни','лав','нэн','бэпул','сапэр']);
+    // With only the legacy readers available, keep their original prepositions.
+    const relations=new Set(window.inputComposition?.spatial || ['ин','ба','бо','ни','лав','нэн','бэпул','сапэр']);
     const locative=new Set(['боу','ниу','ину','эну','тоу','воу']);
     const firstVerb=ws=>ws.findIndex(verb);
     function polar(q,answer) {
@@ -838,6 +840,96 @@ window.inputTalk = (() => {
       }
       return found;
     }
+    // Each cue has its own lifetime. Only a speaker's explicit, current
+    // declaration can be a source. Labels, inferred words and quoted speech
+    // do not supply a place or identify an object.
+    function observation(rows) {
+      const current={};
+      for(const row of rows) {
+        if(row.question || row.quotes || !row.body) continue;
+        // A denial or a change of place may itself have been abbreviated.
+        // Consult the reconstruction for cancellation, never for a new cue.
+        const w=row.expanded ? analyse(check(row.expanded),false).body : row.body;
+        if(!w) {current.place=current.object=null;continue;}
+        const [actor,v,...rest]=w;
+        if(w.some(x=>motion.has(x) || tense.has(x) || times.has(x) || x==='вэпук')) {
+          current.place=current.object=null;
+          continue;
+        }
+        const place=actor==='и', kind=place?'place':'object';
+        if(!place && actor!=='то') continue;
+        // “I am drinking tea in the garden” can invalidate “at the
+        // market”, but it is not itself a declaration of my location.
+        if(place && !row.anchor && rest.some(x=>relations.has(x))) current.place=null;
+        if(v==='ли' && rest[0]==='ри') current[kind]=null;
+        if(v!=='ри') continue;
+        const group=place?rest.slice(1):rest;
+        const exact=rows.length===1 && !row.expanded && !row.named && row.kind==='statement' &&
+          row.end==='.' && row.text===spell(w)+'.' && (!place || relations.has(rest[0])) &&
+          (group.length===1 || group.length===2 && stock[group[0]]?.group==='Прилагательные') &&
+          noun(group.at(-1)) && stock[group.at(-1)]?.op!=='-ам' && nominal.group(group);
+        current[kind]=exact?rest:null;
+      }
+      return current;
+    }
+    function reported(history,from,to,kind) {
+      const turns=history.map(t=>{
+        const words=t.observed?.[kind];
+        return {speaker:t.speaker,listener:t.listener,ok:t.ok,reset:words===null,site:words?.join(' ')||''};
+      });
+      const n=layout.reportedPlace(turns,from,to);
+      if(n) return {n,words:history[n-1].observed[kind]};
+    }
+    // A reply containing “here” belongs to the respondent. In a yes/no
+    // question it belongs to the person who asked. Never swap that centre
+    // just because the next turn reverses the pronouns.
+    function situated(history,pair,previous,row,explicit=false) {
+      if(!row.body || row.question || row.quotes || row.named || row.expanded || row.end!=='.') return;
+      const available=kind=>kind==='place'?fixedSites():fixedFocus();
+      const {speaker,listener}=pair;
+      const current=soleQuestion(previous);
+      if(current?.gap==='polar' && (row.text==='ла.' || row.text==='ли.')) {
+        const word=current.body.at(-2);
+        const kind=word==='тоу'?'place':word==='то'?'object':null;
+        if(!kind || !available(kind)) return;
+        const ref=reported(history,listener,speaker,kind);
+        if(!ref || current.body.length!==4 || current.body[0]!=='а' ||
+           current.body[1] !== (kind==='place'?'ри':'пи')) return {missingCue:true};
+        const question={...current,body:[...current.body.slice(0,2),...ref.words,'эм']};
+        const whole=resolve([question],row)?.expanded;
+        if(!whole) return {missingCue:true};
+        return {prior:previous,role:kind,anchor:ref.n,whole,
+          target:[previous.number,previous.rows.indexOf(current)+1]};
+      }
+      const marked=row.text==='тоу.'?'place':row.text==='то.'?'object':null;
+      if(!marked && (row.kind!=='statement' || row.reading!=='ok')) return;
+      for(const [kind,form,slot] of [['place','тоу.','place'],['object','то.','nominal']]) {
+        if(!available(kind) || marked && marked!==kind) continue;
+        const ref=reported(history,speaker,listener,kind);
+        if(!ref || !marked && !row.text.endsWith(' '+spell(ref.words)+'.')) continue;
+        // A written number or a spoken topic narrows the possible
+        // questions. It cannot change who witnessed the place or gesture,
+        // nor bring an answered question back to life.
+        const pool=explicit ? history.map(t=>({...t,slots:t.slots.map((role,i)=>
+          previous.rows.includes(t.turn.rows[i])?role:'')})) : history;
+        const [n,j]=layout.implicitClause(pool,speaker,listener,slot);
+        if(!n) continue;
+        const turn=history[n-1].turn, q=turn.rows[j-1];
+        if(q.gap!==kind || q.quotes || q.body.some(w=>['тоу','воу','то','во'].includes(w))) continue;
+        const fragment=analyse(check(spell(ref.words)+'.'),false);
+        if(fragment.kind!=='group' || fragment.reading!=='context') continue;
+        const whole=resolve([q],fragment)?.expanded;
+        if(!whole || !marked && whole!==row.text) continue;
+        if(!marked) {
+          if(explicit) continue;
+          const ordinary=recoverShort([q],row,current!==q);
+          if(ordinary && beats(ordinary)<=beats(form)) continue;
+        }
+        return {prior:{...turn,rows:[q],tokens:q.tokens},role:kind,target:[n,j],anchor:ref.n,
+          whole:marked?whole:undefined,short:marked?undefined:form};
+      }
+      if(marked && available(marked)) return {missingCue:true};
+    }
     function addresses(group,head,number) {
       if(group) return {speaker:head.speaker||'',listener:head.listener||''};
       return number%2?{speaker:'B',listener:'A'}:{speaker:'A',listener:'B'};
@@ -873,6 +965,15 @@ window.inputTalk = (() => {
       if(typeof text!=='string' || text.length>4096) return;
       const group=mode==='group', routes=layout.routing();
       const turns=[],all=[],history=[];
+      const ground=(group || mode===true) && (fixedSites() || fixedFocus());
+      function infer(pair,previous,row,explicit) {
+        if(explicit && !previous) return;
+        const match=ground && situated(history,pair,previous,row,!!explicit);
+        if(explicit) return match;
+        if(match) return match;
+        if(history.length>1 || !previous || previous.rows.length>1)
+          return delayed(history,pair,previous,row);
+      }
       let previous=null,number=0;
       for(const block of layout.lines(text)) {
         const {line,start}=block;
@@ -963,17 +1064,18 @@ window.inputTalk = (() => {
         continueStory(rows,offer && mode===false);
         const first=rows[0];
         const response=openingRow(rows);
-        const inferred=one && !reference && response && history.length &&
-          (history.length>1 || previous?.rows.length>1) &&
-          delayed(history,pair,previous,response);
-        if(inferred) previous=inferred.prior;
+        const inferred=one && response && history.length && infer(pair,previous,response,reference);
+        if(inferred && !reference) previous=inferred.prior;
         const used=one && !inferred && previous && !quoted && !previous.named && previous.rows.length===1 &&
           previous.rows[0].reading==='ok' && !rows.some(r=>r.tokens.some(t=>t.error));
         let linked=false, echoShort;
         if(used) {
           const repeated=rows.length===1 && optional(()=>repeatQuestion(previous.rows[0],tokens,!!reference));
+          // A personal reaction such as “I don't know” never selects a
+          // question further back in the conversation.
+          const personal=!reference && history.length===1;
           const match=optional(()=>echo?.read(previous.tokens,tokens)) ||
-            optional(()=>reply?.read(previous.tokens,tokens));
+            optional(()=>reply?.read(previous.tokens,tokens,personal));
           if(repeated) {
             Object.assign(first,repeated);
             linked=true;
@@ -983,12 +1085,12 @@ window.inputTalk = (() => {
             const restored=analyse(check(full),true);
             if(rows.length===2) explain(previous.rows,first);
             Object.assign(last,{reading:'ok',expanded:full,notes:match.notes,
-              kind:restored.question?'question':'reply',question:restored.question,gap:restored.gap,
+              kind:restored.question?'question':match.personal?'statement':'reply',question:restored.question,gap:restored.gap,
               body:restored.body,parts:[['Ответ собеседника',0,part.length-1]]});
             linked=true;
           } else if(offer) {
             const option=optional(()=>echo?.suggest(previous.tokens,tokens)) ||
-              optional(()=>reply?.suggest(previous.tokens,tokens));
+              optional(()=>reply?.suggest(previous.tokens,tokens,personal));
             if(option) echoShort=rows.length===2 ? option.short.slice(first.text.length).trim():option.short;
           }
         }
@@ -997,12 +1099,21 @@ window.inputTalk = (() => {
           const opening=index===0 || index===1 && first.kind==='greeting';
           // Different sentences of one reply may answer different turns.
           // A single missing fact can only be supplied once within that reply.
-          let link=row===response ? inferred : !opening && one && !pointer.number && (!reference || previous) &&
-            rows.slice(0,index).every(r=>r.reading==='ok' && !r.question) && delayed(history,pair,null,row);
+          let link=row===response ? inferred : !opening && one && (!reference || previous) &&
+            rows.slice(0,index).every(r=>r.reading==='ok' && !r.question) &&
+            infer(pair,pointer.number?previous:null,row,pointer.number);
+          if(link?.anchor && index>0 && observation(rows.slice(0,index))[link.role]!==undefined)
+            link=link.whole?{missingCue:true}:undefined;
           if(link?.target && rows.some(r=>sameTarget(r.target,link.target))) link={competing:true};
           const direct=one && (opening || pointer.number && index>0) && previous;
           const prior=link ? link.prior?.rows : direct?.rows;
-          if(row.reading!=='outside' && !row.quotes) explain(prior,row);
+          if(link?.missingCue) {
+            pauseForTopic(row,'Неясно, на что указывает собеседник. Назови место или предмет.');
+            continue;
+          }
+          if(link?.whole) {
+            Object.assign(row,{reading:'ok',expanded:link.whole,kind:'reply',notes:[]});
+          } else if(row.reading!=='outside' && !row.quotes) explain(prior,row);
           if(!link && direct) {
             row.target=answeredPart(history,direct,row);
             if(row.target && rows.some(r=>r!==row && sameTarget(r.target,row.target))) {
@@ -1019,6 +1130,12 @@ window.inputTalk = (() => {
             if(link.competing && row.reading==='context')
               row.notes=['Подходят разные вопросы. Назови тему или повтори фразу целиком.'];
             if(link.target) row.target=link.target;
+            if(link.anchor) {
+              row.anchor=link.anchor;
+              row.cueKind=link.role;
+              if(row.text==='тоу.') row.parts=[['Место',0,0]];
+              row.notes.push(link.role==='place'?'Место названо раньше в этой беседе.':'Собеседник показывает на тот же предмет.');
+            }
             if(offer && link.short) row.short=link.short;
             if(row.kind==='reply' && row.expanded) row.notes.push('Форма ответа подходит к одному открытому вопросу этой пары.');
             continue;
@@ -1059,7 +1176,7 @@ window.inputTalk = (() => {
         if(valid && pointer.number && previous) reference.spoken=spokenCue(history,pair,previous);
         if(valid && linked && response) response.target=answeredPart(history,previous,response);
         history.push({...pair,ok:valid,topics:[...new Set(rows.flatMap(topics))],turn,
-          slots:rows.map(openRole),answers:rows.map(row=>row.target).filter(Boolean)});
+          observed:ground?observation(rows):undefined,slots:rows.map(openRole),answers:rows.map(row=>row.target).filter(Boolean)});
         if(group) routes.record(turn,valid);
         else previous=one && valid ? turn:null;
       }
@@ -1085,7 +1202,7 @@ window.inputTalk = (() => {
             b.speaker===t.speaker && b.listener===t.listener &&
             b.rows.length===t.rows.length && t.rows.every((r,j)=>{
             const other=b.rows[j];
-            return sameTarget(r.target,other.target) && r.reading===other.reading &&
+            return sameTarget(r.target,other.target) && r.anchor===other.anchor && r.reading===other.reading &&
               (r.expanded||r.text)===(other.expanded||other.text);
           });
         });
@@ -1102,6 +1219,7 @@ window.inputTalk = (() => {
   }
   function view({stock,check,syntax,readers,complete,compact,render,replace,roleRow,node,forParser}) {
     const parser=prepare(stock,{check,syntax,readers,complete,compact,decode:t=>forParser(t,false),
+      fixedSites:()=>$('fixedSites').checked,fixedFocus:()=>$('fixedFocus').checked,
       sharedPlace:()=>$('samePlace').checked,sameReferent:()=>$('sameReferent').checked});
     const $=id=>document.getElementById(id), mode=$('talkMode'), field=$('phrase');
     const examples={two:'мали, эмкуа а ки лу?\nи ки лу куа тив.\nа ми нэпу эм?\nла, малу.',
@@ -1129,7 +1247,7 @@ window.inputTalk = (() => {
         active?'Ведите рассказ от одного лица. Пишите кириллицей или латиницей, по одному отрывку в строке.':hint;
       $('readingKind').previousElementSibling.textContent=active?'Разбор':'По фразе';
       $('readingKind').textContent=group?'Разговор в группе':duo?'Разговор':active?'Рассказ':'Разбор простых фраз';
-      $('samePlaceOption').hidden=!duo && !group;
+      $('sceneFacts').hidden=$('samePlaceOption').hidden=!duo && !group;
       $('sameHeroOption').hidden=mode.value!=='story';
       $('talkHelp').textContent=group?'До стрелки укажи говорящего, после неё — собеседника. Без стрелки реплику услышат все. Можно набрать ->. Пустая строка начинает новую сцену.':
         duo?'Каждая строка — ответ другого собеседника на «ты». Пустая строка начинает новую сцену.':
@@ -1143,12 +1261,13 @@ window.inputTalk = (() => {
       else originalParent.insertBefore(speechLabel,originalNext);
     }
     $('talkControls').hidden=false;
-    $('sameReferent').onchange=$('samePlace').onchange=()=>render();
+    $('fixedSites').onchange=$('fixedFocus').onchange=$('sameReferent').onchange=$('samePlace').onchange=()=>render();
     let chosenSpeech=false;
     speech.addEventListener('change',()=>{chosenSpeech=true;});
     mode.onchange=()=>{
       if(!chosenSpeech) speech.checked=mode.value!=='plain';
-      $('samePlace').checked=false;
+      $('fixedSites').checked=$('fixedFocus').checked=$('samePlace').checked=false;
+      $('sceneFacts').open=false;
       $('sameReferent').checked=false;
       controls();render();
     };
@@ -1159,15 +1278,19 @@ window.inputTalk = (() => {
     };
     $('returnSample').onclick=()=>replace(mode.value==='group'?topicsSample.replace('лэм вэви,','#1'):
       'эмбо а пи ло ви вэви?\nми мэлут эм?\nла.\nлэм вэви, и пи ло ви вэви ин тив.');
+    const setting=location.hash==='#setting';
+    const settingSample='Mia → Lia: и ри ин мэпон.\nMia → Lia: то ри мулом пува.\nLia → Mia: эмбо а нум нэпу? эмас а ми?\nMia → Lia: то. тоу.';
     const threads=location.hash==='#threads';
     const implicit=location.hash==='#implicit';
     const topics=threads || implicit || location.hash==='#topics';
-    const speakers=topics || link.get('conversation')==='group' || location.hash==='#speakers';
+    const speakers=setting || topics || link.get('conversation')==='group' || location.hash==='#speakers';
     if(speakers || link.get('conversation')==='1' || location.hash==='#conversation') {
       mode.value=speakers?'group':'two';
       speech.checked=true;
       const untouched=field.value===field.defaultValue || field.value===window.laiuLocal?.(field.defaultValue);
+      if(untouched && setting) $('sceneFacts').open=$('fixedSites').checked=$('fixedFocus').checked=true;
       if(untouched && !location.hash.startsWith('#example=')) replace(
+        setting?settingSample:
         threads?topicsSample.replace('эмбо а пи ло ви вэви?','эмбо а ри? эмлу а ки?').replace('лэм вэви, тив.','тумлу. ин там.'):
         implicit?topicsSample.replace('лэм вэви, тив.','ин тив.'):topics?topicsSample:speakers?groupSample:examples.two);
     }
@@ -1261,6 +1384,17 @@ window.inputTalk = (() => {
               };
               line.append(jump);
             }
+          }
+          if(row.anchor && blocks.has(row.anchor)) {
+            const sourceBlock=blocks.get(row.anchor);
+            const jump=node('button','','cue-link');
+            jump.append(node('span',row.cueKind==='place'?'Место из реплики':'Предмет из реплики'),
+              document.createTextNode(' '+row.anchor));
+            jump.onclick=()=>{
+              sourceBlock.focus({preventScroll:true});
+              sourceBlock.scrollIntoView({block:'center'});
+            };
+            line.append(jump);
           }
           if(row.parts.length) {
             const spans=roleRow(row.tokens,row.parts);

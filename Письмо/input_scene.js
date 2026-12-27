@@ -3,6 +3,15 @@ window.inputScene = (() => {
   'use strict';
   const labels = {
     "К вопросу":"Go to question",
+    "Что известно собеседникам":"What the speakers know",
+    "Каждый остаётся в названном им месте":"Each person stays where they said they were",
+    "Виден жест на тот же предмет":"The listener sees the same object being pointed at",
+    "Место или предмет надо сначала назвать этому собеседнику. При смене сцены оставь пустую строку.":"First name the place or object for this listener. Leave a blank line when the scene changes.",
+    "Неясно, на что указывает собеседник. Назови место или предмет.":"The reference is unclear. Name the place or object.",
+    "Место названо раньше в этой беседе.":"The place was named earlier in this conversation.",
+    "Собеседник показывает на тот же предмет.":"The speaker is pointing at the same object.",
+    "Место из реплики":"Place in turn",
+    "Предмет из реплики":"Object in turn",
     "На этот вопрос уже ответили. Уточни, какой ответ ты хочешь изменить.":"That question has already been answered. Say which answer you want to change.",
     "Подходят разные вопросы. Назови тему или повтори фразу целиком.":"More than one question fits. Name the topic or repeat the full sentence.",
     "Форма ответа подходит к одному открытому вопросу этой пары.":"The reply fits one unanswered question between these speakers.",
@@ -149,6 +158,20 @@ window.inputScene = (() => {
     }
     return match || none;
   }
+  // “Here” belongs to its speaker. A new report to anyone supersedes the
+  // old one, but only its direct listener can use it in a later reply.
+  function reportedPlace(history,speaker,listener) {
+    if(!speaker || !listener) return 0;
+    const me=id(speaker),other=id(listener);
+    if(me===other) return 0;
+    for(let i=history.length-1;i>=0;i--) {
+      const t=history[i];
+      if(id(t.speaker)!==me) continue;
+      if(t.reset || !t.ok) return 0;
+      if(t.site) return id(t.listener)===other ? i+1 : 0;
+    }
+    return 0;
+  }
   // One live partner per participant. Recording both endpoints is also
   // what invalidates a stale link when either speaker changes partners.
   function routing() {
@@ -236,5 +259,5 @@ window.inputScene = (() => {
     }
     return out;
   }
-  return {labels,header,pointer,directed,recall,implicit,implicitClause,routing,innerMode,lines,lex,dashLength};
+  return {labels,header,pointer,directed,recall,implicit,implicitClause,reportedPlace,routing,innerMode,lines,lex,dashLength};
 })();

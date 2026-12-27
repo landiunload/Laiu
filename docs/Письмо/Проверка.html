@@ -82,6 +82,28 @@ input[type=checkbox]{accent-color:var(--teal);width:18px;height:18px;vertical-al
 @media(max-width:850px){main{grid-template-columns:1fr}.intro{margin:18px 0}.intro p{font-size:.94rem}}
 @media(max-width:500px){nav{gap:12px}header b{font-size:22px}#keys{grid-template-columns:repeat(5,minmax(0,1fr))}section{border-radius:14px}#sample{width:100%}}
 @media(max-width:420px){.editor,.page{padding-inline:8px}#font{font-size:.875rem;padding-inline:.4rem}}
+#talkControls{margin-top:14px}
+#talkHelp{display:block;margin-top:6px;line-height:1.45}
+#talkSample{color:var(--teal);font-size:.87rem}
+.scene-total{display:flex;align-items:center;gap:4px 12px;flex-wrap:wrap;margin:10px 0}
+.scene-total small:last-child{flex-basis:100%}
+.scene-total b{color:#075449;font-size:1.15rem;font-variant-numeric:tabular-nums}
+.turn{display:grid;grid-template-columns:28px 1fr;gap:8px;margin-top:10px;padding-top:12px;border-top:1px solid var(--line)}
+.speaker{display:grid;place-items:center;background:#d6ebe3;color:#0b554a;font-size:.95rem;min-width:28px;height:28px;border-radius:50%}
+.turn:nth-of-type(odd) .speaker{background:#fae3d4;color:#783b1d}
+.turn[data-reading=outside] .speaker,.turn[data-reading=context] .speaker{box-shadow:0 0 0 2px #c78446}
+.line{grid-column:2;min-width:0}
+.line+.line{margin-top:4px}
+#syntax .turn button{font-size:.97rem}
+#syntax .turn .roles{margin:4px 0 8px;gap:5px}
+#syntax .turn p{font-size:.88rem}
+.offer{display:flex;gap:2px 8px;flex-wrap:wrap;align-items:baseline;color:#145045;background:#f3f5e5;padding:6px 10px;border-radius:12px}
+.offer small:first-child{width:100%}
+.offer b{font-size:1.07rem;font-weight:600}
+.restored{display:block;color:#115e52;font-weight:600}
+.scene{font-weight:600}
+@media(max-width:500px){#talkControls .row{gap:6px}#talkControls label{font-size:.89rem}#talkMode,#talkSample{font-size:.85rem;padding:4px 7px}.turn{grid-template-columns:24px minmax(0,1fr)}}
+
 </style>
 <script defer src="../Атлас/data.js"></script>
 <script defer src="short_seams.js"></script>
@@ -104,13 +126,16 @@ input[type=checkbox]{accent-color:var(--teal);width:18px;height:18px;vertical-al
 <script defer src="input_brief.js"></script>
 <script defer src="input_condition.js"></script>
 <script defer src="input_complete.js"></script>
+<script defer src="input_spoken.js"></script>
+<script defer src="input_echo.js"></script>
+<script defer src="input_talk.js"></script>
 <script defer src="input_page.js"></script>
 </head>
 <body>
 <header><b>Laiu</b><nav><a href="Имена.html" target="_blank" rel="noopener">Ввод имён</a>
 <a href="../Атлас/index.html" target="_blank" rel="noopener">Атлас</a></nav></header>
 <div class="intro">
-<h1>Проверка фразы</h1>
+<h1 id="conversation">Проверка фразы</h1>
 <p>Пишите кириллицей или латиницей. Каждое слово набирайте в одном алфавите. Проверим слова, долготу и границы «тэ … эт». В простых репликах покажем, кто действует и о чём спрашивают.</p>
 </div>
 <main>
@@ -146,6 +171,17 @@ input[type=checkbox]{accent-color:var(--teal);width:18px;height:18px;vertical-al
 <option>куа тив эла куа там</option>
 </optgroup>
 </select></div>
+<div id="talkControls" hidden>
+<div class="row"><label for="talkMode">Как читать</label>
+<select id="talkMode" autocomplete="off">
+<option value="plain">Фраза</option>
+<option value="story">Рассказ</option>
+<option value="two">Вдвоём</option>
+</select>
+<button type="button" id="talkSample" hidden>Пример разговора</button></div>
+<small id="talkHelp"></small>
+<label id="samePlaceOption" hidden><input type="checkbox" id="samePlace" autocomplete="off">У нас общее «здесь»</label>
+</div>
 <textarea id="phrase" rows="3" spellcheck="false" autocapitalize="off" autocomplete="off" autocorrect="off" placeholder="Например, и та тэ а ки эт эм?">ии та тэ а ки эм.</textarea>
 <div role="group" id="keys" aria-label="Буквы Laiu и пробел"></div>
 <div class="row controls">
@@ -173,7 +209,7 @@ input[type=checkbox]{accent-color:var(--teal);width:18px;height:18px;vertical-al
 </section>
 <section aria-label="Результаты проверки">
 <div id="syntaxPanel">
-<div class="row"><h2>По фразе</h2><small>Разбор простых фраз</small></div>
+<div class="row"><h2>По фразе</h2><small id="readingKind">Разбор простых фраз</small></div>
 <p id="syntaxTitle" role="status"></p>
 <div id="syntax"></div>
 <small>Нажмите на роль, чтобы выделить слова. Подсказка об адресате действует до следующей правки или смены режима.</small>

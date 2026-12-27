@@ -17,6 +17,7 @@
   let check, syntax, dialogue, compact, backup;
   let readers = [];
   let complete;
+  let conversation;
   const node = (tag, text, cls = '') => {
     const n = document.createElement(tag);
     n.textContent = text;
@@ -395,9 +396,16 @@
     $('totals').textContent = '';
     $('fatal').textContent = '';
     let tokens;
+    let scene;
     try {
       const speech = $('speech').checked;
-      tokens = check(forParser(text, speech), speech);
+      const source = forParser(text, speech);
+      if (conversation && source.length<=4096) {
+        try { scene=conversation.read(source,speech); }
+        catch { scene={error:'Этот отрывок пока не разбирается целиком.'}; }
+        tokens=scene?.tokens;
+      }
+      tokens ||= check(source, speech);
       for (const token of tokens) {
         if (token.error === 'Вне вставки нужна кириллица. Для имени используйте ‹…›.')
           token.error = 'Для каждого слова используйте латиницу или кириллицу Laiu. Для имени используйте ‹…›.';
@@ -407,7 +415,10 @@
       return;
     }
     let expanded;
-    try { expanded = compact?.(tokens); }
+    try {
+      if (!scene)
+      expanded = compact?.(tokens);
+    }
     catch { compact = undefined; }
     if (expanded && expanded.family !== 'goal') {
       const t = tokens[expanded.index];
@@ -417,7 +428,7 @@
       t.gloss = {inside:'Множественное число и «внутри»',degree:'Очень',phase:'Показатель и глагол'}[expanded.family];
       delete t.error;
     }
-    const recognised = !expanded && complete?.recognise(tokens);
+    const recognised = !scene && !expanded && complete?.recognise(tokens);
     const preview = document.createDocumentFragment();
     const rows = document.createDocumentFragment();
     let end = 0, beats = 0, known = 0, grammar = 0, errors = 0;
@@ -439,6 +450,7 @@
     $('totals').textContent = !text.trim() ? 'Начните писать или выберите пример.'
       : 'Слов из Атласа ' + known + (grammar ? ' · По правилу ' + grammar : '') +
         ' · Без разбора ' + errors + ' · Долей ' + beats;
+    if (scene) {conversation.show(scene);return;}
     if (tokens.some(t => stock[t.word]?.lexicalOnly)) {
       $('syntaxTitle').dataset.state = 'outside';
       $('syntaxTitle').textContent = 'За границей разбора';
@@ -489,11 +501,12 @@
       }
     }
   }
-  function replace(value) {
-    if (phrase.value && backup === undefined) backup = {text:phrase.value, example};
+  function replace(value, edit=false) {
+    if (phrase.value && (edit || backup === undefined))
+      backup = {text:phrase.value, example, previous:backup};
     $('restore').hidden = backup === undefined;
-    example = value;
-    phrase.value = display(value);
+    example = edit ? undefined : value;
+    phrase.value = edit ? value : display(value);
     render();
     reveal(phrase.value.length, phrase.value.length);
   }
@@ -514,6 +527,9 @@
         if (read) readers.push(read);
       } catch { /* Other independent constructions are still available. */ }
     }
+    try {
+      conversation=window.inputTalk?.view({stock,check,syntax:dialogue||syntax,readers,complete,compact,render,replace,roleRow,node});
+    } catch { conversation=undefined; $('talkControls').hidden=true; }
     $('count').textContent = Object.keys(stock).length + ' форм Атласа';
     render();
   }
@@ -549,8 +565,8 @@
   $('restore').onclick = () => {
     example = backup.example;
     phrase.value = example === undefined ? backup.text : display(example);
-    backup = undefined;
-    $('restore').hidden = true;
+    backup = backup.previous;
+    $('restore').hidden = backup === undefined;
     render();
     reveal(phrase.value.length, phrase.value.length);
   };
@@ -597,7 +613,8 @@
   if (phrase.value === phrase.defaultValue && location.hash.startsWith('#example=') && location.hash.length <= 2048) {
     try {
       const text = forParser(decodeURIComponent(location.hash.slice('#example='.length)), false);
-      if (text.trim() && text.length <= 256 && [...text].every(c => (api.alphabet + ' ,.?!').includes(c)))
+      const breaks = new URLSearchParams(location.search).get('conversation')==='1' ? '\n' : '';
+      if (text.trim() && text.length <= 256 && [...text].every(c => (api.alphabet + ' ,.?!' + breaks).includes(c)))
         example = phrase.value = text;
     } catch { /* An incomplete link leaves the default example in place. */ }
   }

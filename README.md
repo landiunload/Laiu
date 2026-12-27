@@ -31,9 +31,9 @@
 
 [Ласковые прозвища](Грамматика.md#ласковые-прозвища) · [Что можно опустить в речи](Грамматика.md#что-можно-опустить) · [Краткость речи](<Формальный анализ.md#краткость-в-сопоставимых-фразах>) · [Компактное письмо](Письменность.md#связки)
 
-**Практика** · [Слух](docs/Слух.html) · [Карта мысли](docs/Письмо/Мысль.html) · [Смысл фразы](docs/Смысл.html) · [Справочник](docs/Справочник.html). В Атласе найди **мэли**, **meli** или **дорогой сердцу**. На карте мысли сравни, как меняется смысл, когда отрицание переходит из одной ветви в другую.
+**Практика** · [Независимый пересказ](docs/Пересказ.html) · [Слух](docs/Слух.html) · [Карта мысли](docs/Письмо/Мысль.html) · [Смысл фразы](docs/Смысл.html) · [Справочник](docs/Справочник.html). В Атласе найди **мэли**, **meli** или **дорогой сердцу**. На карте мысли сравни, как меняется смысл, когда отрицание переходит из одной ветви в другую.
 
-**English** · Find **meli** or **dear** in the Atlas. Try both readings on a thought map and listen again. The workbook offers nine lessons and 32 exercises with answers. The phrase checker covers a defined subset of the grammar.
+**English** · [Test comprehension on 20 texts](https://landiunload.github.io/Laiu/Пересказ.html?lang=en). Extra meanings apply only within the given text. Find **meli** or **dear** in the Atlas. Try both readings on a thought map and listen again. The workbook offers nine lessons and 32 exercises with answers. The phrase checker covers a defined subset of the grammar.
 
 ## Проверки
 

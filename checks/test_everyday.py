@@ -16,8 +16,8 @@ import trial_lexicon
 from test_core_standard import LOCAL, cuts, heard
 
 
-def atlas(extended):
-    data = standard.atlas(extended=extended).decode("utf-8")
+def atlas(extended, *, practical=False):
+    data = standard.atlas(extended=extended, practical=practical).decode("utf-8")
     return json.loads(data.removeprefix("window.LAIU = ").strip().removesuffix(";"))
 
 
@@ -54,7 +54,7 @@ class EverydayTest(unittest.TestCase):
         self.assertEqual(len(self.words), 100)
         self.assertEqual(len(self.new["words"]), 959)
         self.assertEqual(self.new["words"].keys() - self.old["words"].keys(), self.words.keys())
-        self.assertEqual(standard.vocabulary(), standard.vocabulary(extended=False) | self.words)
+        self.assertEqual(standard.vocabulary(practical=False), standard.vocabulary(extended=False) | self.words)
         seen = set(self.old["words"])
         for word, (group, ru, en, base) in self.words.items():
             with self.subTest(word=word):

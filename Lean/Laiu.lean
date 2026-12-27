@@ -173,6 +173,7 @@ import Laiu.WitnessComposition
 import Laiu.WorldSemantics
 import Laiu.WrittenNumbers
 import Laiu.Everyday
+import Laiu.Practical
 import Laiu.CompactSpeech
 import Laiu.YesNoQuestions
 

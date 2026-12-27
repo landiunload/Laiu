@@ -219,7 +219,7 @@ function searchKey(value){
 function search(){
   const q=searchKey($('find').value),box=$('results');
   box.hidden=!q;if(!q)return;
-  const hits=index.map(([n,terms])=>[n,Math.min(...terms.map(s=>s===q?0:s.startsWith(q)?1:s.includes(q)?2:3))]).filter(([,score])=>score<3).sort((a,b)=>a[1]-b[1]);
+  const hits=index.map(([n,terms])=>[n,words[n.id] && (norm(n.id)===q || roman(n.id)===q) ? -1 : Math.min(...terms.map(s=>s===q?0:s.startsWith(q)?1:s.includes(q)?2:3))]).filter(([,score])=>score<3).sort((a,b)=>a[1]-b[1]);
   box.innerHTML=hits.slice(0,60).map(([n])=>row(n)).join('')||t('Совпадений нет','No matches');
   if(hits.length>60)box.innerHTML+='<p class="legend">'+t('Уточните запрос','Refine your search')+' · '+hits.length+'</p>';
   box.scrollTop=0;

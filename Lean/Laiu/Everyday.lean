@@ -13,7 +13,7 @@ structure Entry where
   base : String
   deriving DecidableEq, Repr
 
-private def load (tsv : String) : Option (List Entry) := do
+def load (tsv : String) : Option (List Entry) := do
   let "form\tgroup\tru\ten\tbase" :: rows :=
     tsv.crlfToLf.trimAsciiEnd.toString.splitOn "\n" | none
   rows.mapM fun row => do
@@ -43,7 +43,7 @@ theorem read_word_sound {w : String} {e : Entry} (h : readWord w = some e) :
     simp
   simpa using List.mem_filter.mp mem
 
-private def wellFormed (w : String) : Bool :=
+def wellFormed (w : String) : Bool :=
   hasSyllableShape w && fitsRepeatMarks w && (unwantedResemblance [w]).isNone
 
 #guard entries.length == 100 && entries.all fun e =>
@@ -53,7 +53,7 @@ private def wellFormed (w : String) : Bool :=
 
 private def nounFamily (n : String) := [n, n ++ pluralSuffix, affectionateForm n]
 
-private def family (e : Entry) : List String :=
+def family (e : Entry) : List String :=
   let w := e.word
   match e.group with
   | "Существительные" => nounFamily w
@@ -80,15 +80,15 @@ private def validOrigin (e : Entry) : Bool :=
 #guard productive.length == 540 && productive.all wellFormed &&
   (Std.HashSet.ofList productive).size == productive.length
 
-private def protectedWords := Morphology.reservedForms ++ Standard.forms ++
+def protectedWords := Morphology.reservedForms ++ Standard.forms ++
   Standard.localNames ++ ["вэну","нонки","рунки","мав","ирман","сул"]
 
-private def earlierFamilies := DialogueTrial.proposed ++
+def earlierFamilies := DialogueTrial.proposed ++
   [Standard.Entry.personState, .manner, .event].flatMap (nounFamily ·.word) ++
   [Standard.Entry.danger, .live, .change, .keep, .suppose, .imagine].flatMap
     (CompoundExperiment.verbFamily ·.word)
 
-private def separate (newWords oldWords : List String) : Bool :=
+def separate (newWords oldWords : List String) : Bool :=
   let occupied := Std.HashSet.ofList (oldWords.map withoutSoundLength)
   newWords.all fun word => !occupied.contains (withoutSoundLength word)
 

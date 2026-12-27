@@ -167,15 +167,15 @@ py -3 checks/report_pud_baseline.py PATH/TO/PUD
 
 | Набор · Set | Текст · Body | Пояснения оборотов RU / EN · Phrase notes | Всего с общим словником RU / EN · Shared | Всего с отдельными словниками RU / EN · Separate |
 | --- | ---: | ---: | ---: | ---: |
-| 20 | 1 809 | 155 / 157 | 4 269 / 4 032 | 4 269 / 4 032 |
-| 413 | 41 902 | 17 069 / 16 200 | 83 188 / 79 216 | 114 756 / 107 901 |
-| 1 000 | 95 350 | 17 069 / 16 200 | 147 972 / 142 580 | 230 819 / 217 316 |
+| 20 | 1 809 | 155 / 157 | 4 066 / 3 848 | 4 066 / 3 848 |
+| 413 | 41 902 | 17 069 / 16 200 | 81 268 / 77 522 | 105 580 / 99 694 |
+| 1 000 | 95 350 | 17 069 / 16 200 | 145 838 / 140 678 | 211 801 / 200 330 |
 
 В самих 413 фразах 16 442 гласные доли без внешних имён. Местный словарь и разъяснения требуют времени. Из счёта знаков не следует скорость понимания. Для проверки `python checks/reading_cost.py --reader`. При сдаче работы отмечай подсказки и переспросы отдельно.
 
 **English** · Phrase notes cost their full length each time, including the anchor and the explanation. The shared column assumes a single additional glossary for the set. Separate glossaries travel with each message. These are non-space character counts, not measured comprehension times. The independent reader covers all 1,000 texts. The underlying model scores apply only to the versions it read.
 
-В этих же 1 000 текстах [100 слов из словаря](everyday.tsv) встречаются в 846 сообщениях. Если эти значения уже известны, отдельная передача слов к каждому тексту требует 4 883 пояснений вместо 6 931. Без словарного листа остаются 62 текста вместо трёх. У 17 из этих 62 есть пояснение к фразе. Для остальных 45 словник и пояснения к фразам пусты. На изучение общего словаря нужно время. В [короткой записи целых](Сравнение%20длины.md) текст занимает 92 065 знаков. Вместе с одним общим словником и всеми пояснениями это 144 687 знаков на русском или 139 295 на английском.
+[Первая сотня слов](everyday.tsv) встречается в 846 из 1 000 сообщений, [вторая](practical.tsv) в 552. Если адресат знает базовые 859 форм, словарные пояснения к каждому тексту по отдельности требуют 6 931 записи. Знание первой сотни снижает это число до 4 883, обеих сотен до 4 000. Без дополнительного словника читаются соответственно 3, 62 и 89 сообщений. Если исключить также фразовые подсказки, остаётся 3, 45 и 63. Стоимость обучения общему словарю здесь не измерена. В [короткой записи целых](Сравнение%20длины.md) тексты занимают 92 065 знаков. Вместе с одним общим словником и всеми пояснениями это 142 553 знака на русском или 137 393 на английском.
 
 **English** · The 100 everyday entries occur in 846 messages. Assuming the reader knows them reduces per-message gloss deliveries from 6,931 to 4,883 on identical texts. Of 62 messages with no vocabulary sheet, 45 have no phrase notes either. Learning these words takes time. Compact numbers plus one shared glossary and all phrase notes cost 144,687 non-space code points in Russian or 139,295 in English.
 

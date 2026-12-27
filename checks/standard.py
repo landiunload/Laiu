@@ -36,7 +36,15 @@ def additions(*, precise=False):
 
 
 def everyday():
-    header, *rows = (ROOT / 'Корпус/everyday.tsv').read_text(encoding='utf-8').splitlines()
+    return _entries("everyday.tsv")
+
+
+def practical():
+    return _entries("practical.tsv")
+
+
+def _entries(name):
+    header, *rows = (ROOT / 'Корпус' / name).read_text(encoding='utf-8').splitlines()
     if header.split('\t') != ['form', 'group', 'ru', 'en', 'base']:
         raise ValueError('Check everyday vocabulary columns')
     result = {}
@@ -51,23 +59,24 @@ def everyday():
     return result
 
 
-def vocabulary(*, extended=True):
+def vocabulary(*, extended=True, practical=True):
     meanings = additions() | additions(precise=True)
     words = {w: (group, *meanings[w]) for group, forms in (*GROUPS.items(), *PRECISE.items())
              for w in forms.split()}
     if extended:
-        more = everyday()
-        if more.keys() & words.keys():
-            raise ValueError('Duplicate dictionary entry')
-        words.update(more)
+        for name in ('everyday.tsv', 'practical.tsv') if practical else ('everyday.tsv',):
+            more = _entries(name)
+            if more.keys() & words.keys():
+                raise ValueError('Duplicate dictionary entry')
+            words.update(more)
     return words
 
 
-def atlas(*, extended=True):
+def atlas(*, extended=True, practical=True):
     data = (ROOT / 'Атлас/data.js').read_text(encoding='utf-8-sig')
     prefix = 'window.LAIU = '
     d = json.loads(data.removeprefix(prefix).strip().removesuffix(';'))
-    expanded = vocabulary(extended=extended)
+    expanded = vocabulary(extended=extended, practical=practical)
     lexical_only = expanded.keys() - vocabulary(extended=False).keys() if extended else set()
     for word, (group, ru, en, base) in expanded.items():
         if word in d['words'] or word in d['en']:
@@ -83,7 +92,7 @@ def atlas(*, extended=True):
                 raise ValueError(word)
             entry.update(base=base, theme=d['words'][base]['theme'], derived=True)
             suffix = word[len(base):]
-            if suffix in ('ам', 'ри', 'ум'):
+            if suffix in ('ам', 'ри', 'ум', 'ив', 'ал', 'у', 'ур', 'ас', 'эвэ'):
                 entry.update(op='-' + suffix, parts=[base, '-' + suffix])
             else:
                 entry.update(parts=[base, suffix])
@@ -92,9 +101,9 @@ def atlas(*, extended=True):
     return (prefix + json.dumps(d, ensure_ascii=False, separators=(',', ':')) + ';\n').encode()
 
 
-def reading_scope(glossary, *, extended=True):
+def reading_scope(glossary, *, extended=True, practical=True):
     """Distinguish an outside form from a different cue on a familiar spelling."""
-    words = json.loads(atlas(extended=extended).decode().removeprefix('window.LAIU = ').strip().removesuffix(';'))['words']
+    words = json.loads(atlas(extended=extended, practical=practical).decode().removeprefix('window.LAIU = ').strip().removesuffix(';'))['words']
     return {word: ('local' if word not in words else
                    'standard' if words[word]['d'] == hint else 'context')
             for word, hint in glossary.items()}

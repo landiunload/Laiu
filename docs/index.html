@@ -1,0 +1,363 @@
+<!doctype html>
+<html lang="ru" data-reader="home"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Laiu · Первое занятие</title>
+<style>
+@font-face{font-family:BloomNarrow;src:url("Письмо/LaiuBloomNarrow-Regular.ttf") format("truetype");unicode-range:U+0020-0021,U+002C-002E,U+003A,U+003F,U+0410-044F}
+@font-face{font-family:FlowNarrow;src:url("Письмо/LaiuFlowNarrow-Regular.ttf") format("truetype");unicode-range:U+0020-0021,U+002C-002E,U+003A,U+003F,U+0410-044F}
+@font-face{font-family:MonoNarrow;src:url("Письмо/LaiuMonoNarrow-Regular.ttf") format("truetype");unicode-range:U+0020-0021,U+002C-002E,U+003A,U+003F,U+0410-044F}
+:root{--writing:BloomNarrow}
+:root:has(#scriptFace option[value="BloomNarrow"]:checked){--writing:BloomNarrow}
+:root:has(#scriptFace option[value="FlowNarrow"]:checked){--writing:FlowNarrow}
+:root:has(#scriptFace option[value="MonoNarrow"]:checked){--writing:MonoNarrow}
+*{box-sizing:border-box}
+body{margin:0 auto;padding:1.6rem 5% 3rem;max-width:62rem;background:#fffaf0;color:#163f3a;
+font:1.05rem/1.53 system-ui,sans-serif}
+header,footer{font-size:.92rem}
+header{display:flex;justify-content:space-between;align-items:center;gap:.8rem;flex-wrap:wrap}
+header{font-size:.84rem;color:var(--gray)}
+header samp{font-size:1em;font-weight:600;user-select:all}
+h1{font:normal clamp(2rem,6vw,3.8rem)/1.07 Georgia,serif;margin:1.4rem 0 1rem}
+nav{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(17rem,100%),1fr));gap:.8rem}
+.intro,.primary{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,5fr);gap:2rem;align-items:center}
+.intro{margin:2rem 0}
+.intro h1{font-size:clamp(2.6rem,6.65vw,4.6rem);letter-spacing:-.04em;margin:.45rem 0 .8rem}
+.eyebrow{font-size:.75rem;text-transform:uppercase;letter-spacing:.13em;color:var(--copper);font-weight:700;margin:0}
+.sample{font-size:.94rem;background:var(--card);border-radius:1.35rem;overflow:hidden;border:1px solid var(--line);box-shadow:0 10px 24px #204a3610}
+.flow{width:100%;text-align:left;font:600 .92rem/1.45 var(--sans);color:var(--copper);
+border:none;border-top:1px solid #e6d6c6;background:#fff2e7;padding:1rem 1.45rem;cursor:pointer;
+display:grid;grid-template-columns:1fr max-content;gap:0 .55rem;align-items:center}
+html button.flow{border-radius:0}
+.flow:hover,:root:has(#scriptFace option[value="FlowNarrow"]:checked) .flow{background:#ffe5cf}
+.flow i{font:normal clamp(1.7rem,5vw,2.4rem)/1.7 FlowNarrow;grid-column:1}
+.flow b{font-size:1.4rem;grid-row:1/3;grid-column:2}
+.primary{align-items:stretch;gap:.8rem;font-size:.95rem}
+.primary a,nav a{padding:1.05rem 1.3rem;border-radius:1rem;display:block;text-decoration:none}
+.primary .map{background:var(--mint)}
+.primary strong,nav strong{margin-bottom:.28rem}
+nav a{background:var(--card);font-size:.92rem}
+main h2{font:normal 2rem var(--display);margin:2rem 0 1rem}
+@media(max-width:720px){.intro,.primary{grid-template-columns:minmax(0,1fr);gap:1rem}.intro{margin-top:1.2rem}}
+section{display:grid;grid-template-columns:1fr 1fr;padding:1rem .7rem 1.4rem;text-align:center}
+section span{display:block;font:clamp(2.5rem,7vw,3.8rem)/1.7 var(--writing),serif;color:#184d43}
+select{font:inherit;max-width:100%;padding:.46rem .65rem;background:white;color:inherit;
+border:1px solid #799d8f;border-radius:.5rem;min-height:44px}
+a{color:#125548;text-underline-offset:.2em}
+nav a,.start{display:block;border-radius:.9rem;padding:1rem;text-decoration:none}
+.start{background:#155444;color:white}
+nav a{border:1px solid var(--line)}
+a:hover,a:focus-visible{outline:3px solid #b65828;outline-offset:2px}
+strong{display:block;font-size:1.2rem}
+footer{border-top:1px solid #8da49b;margin-top:1.2rem}
+
+/* Shared screen and print theme for the offline reader and the Atlas. */
+:root, :root.network {
+  color-scheme:light;
+  --paper:#faf8f2; --card:#fffefa; --pine:#145b49; --copper:#a34829;
+  --ink:#163c34; --gray:#536c63; --line:#cddad1; --mint:#e1efe6;
+  --blue:var(--pine); --green:var(--pine); --teal:var(--pine); --sea:var(--pine);
+  --muted:var(--gray); --rust:var(--copper); --amber:#89500f; --pink:#a14357;
+  --slate:var(--card); --base:var(--paper); --lilac:var(--pine); --border:var(--line);
+  --display:Georgia,"Times New Roman",serif;
+  --sans:"Segoe UI",system-ui,sans-serif;
+  background:var(--paper); color:var(--ink); font-family:var(--sans);
+  accent-color:var(--pine);
+}
+html body {background:var(--paper);color:var(--ink);font-family:var(--sans)}
+html h1 {font-family:var(--display);font-weight:400;color:var(--ink);text-wrap:balance}
+html :is(button,input,textarea,select){border-radius:10px}
+html :is(select,input:not([type=button],[type=range],[type=checkbox],[type=radio]),textarea){
+  border-color:#a9beb2;background-color:var(--card);color:var(--ink)
+}
+html select {max-width:100%;text-overflow:ellipsis}
+html :focus-visible {outline:3px solid var(--copper);outline-offset:3px}
+html ::selection {background:#f3d9bc;color:#173b32}
+html .laiu-bar {
+  font:15px/1.35 var(--sans); display:flex; flex-wrap:wrap; gap:.6rem 1rem;
+  align-items:center; box-sizing:border-box; margin:0 auto 1.1rem;
+  max-width:76rem; padding:.7rem 0 .85rem; border-bottom:1px solid var(--line)
+}
+.laiu-bar .wordmark,header .brand,.network header .brand{
+  font:normal bold 25px/1.2 var(--display);letter-spacing:-.03em;color:var(--ink)
+}
+.laiu-bar .wordmark::after,header .brand::after{content:"";display:inline-block;
+  width:6px;height:6px;border-radius:50%;background:var(--copper);margin-left:3px}
+header .brand::after{align-self:flex-end;margin:0 0 7px -7px}
+.laiu-bar .trail{display:flex;align-items:center;gap:.65rem;color:var(--gray);min-width:0}
+.laiu-bar a,header #kitHome{
+  text-decoration:none; white-space:nowrap; color:var(--pine); font:600 14px/1.4 var(--sans)
+}
+.laiu-bar a:hover,header #kitHome:hover{text-decoration:underline;text-underline-offset:.25em}
+.laiu-bar .trail::before{content:"/";color:#83968d}
+.laiu-bar button#lang,header button#lang {
+  margin-left:auto;display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  min-width:54px;padding:8px 11px;background:var(--card);color:var(--pine);
+  border:1px solid #99b4a7;cursor:pointer;font:600 14px/1.4 var(--sans);border-radius:24px
+}
+.laiu-bar button#lang:hover,header button#lang:hover{color:white;background:var(--pine)}
+#lang::before {content:"";width:14px;height:14px;border:1.5px solid;border-radius:50%;
+  background:linear-gradient(transparent 46%,currentColor 46% 54%,transparent 54%),
+    radial-gradient(ellipse 4px 8px,transparent 71%,currentColor 73% 93%,transparent 95%)}
+@media (max-width:600px){
+  html .laiu-bar{gap:9px;margin-bottom:.6rem}
+  .laiu-bar .wordmark{font-size:22px}
+  .laiu-bar .trail{gap:7px}
+  .laiu-bar a,header #kitHome{font-size:13px}
+}
+@media screen {
+  .laiu-bar ~ header.mast .brand,.laiu-bar ~ header>b:first-child{display:none}
+  .laiu-bar ~ header.mast{padding-top:.6rem}
+  :is([data-reader="Мысль"],[data-reader="Имена"]) .laiu-bar{
+    width:calc(100% - clamp(2rem,7vw,5rem));max-width:65rem;margin-bottom:0
+  }
+  [data-reader="Проба"] .laiu-bar{max-width:660px}
+  [data-reader="Выразительность"] .laiu-bar{max-width:700px}
+  :is([data-reader="Проба"],[data-reader="Выразительность"]) body{padding-top:1rem}
+  :is([data-reader="Проба"],[data-reader="Выразительность"]) main{background:var(--card)}
+  :is([data-reader="Проба"],[data-reader="Выразительность"]) header small{color:var(--pine)}
+  [data-reader="home"] .sample section>div{padding-inline:.25rem}
+  [data-reader="home"] .sample section b{white-space:nowrap}
+  @media(max-width:420px) {
+    [data-reader="home"] .sample section b{display:block}
+    [data-reader="home"] header{gap:.15rem}
+    [data-reader="home"] .intro{margin-top:.9rem}
+  }
+}
+html body button.listen,html #atlas button.listen{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;vertical-align:middle;
+  margin:2px 6px;padding:6px 9px;min-height:34px;width:auto;border:1px solid #abd0bd;border-radius:20px;
+  background:#ebf5ed;color:var(--pine);cursor:pointer;font:600 13px/1.2 var(--sans)
+}
+html body button.listen:is(:hover,[aria-pressed=true]),html #atlas button.listen:is(:hover,[aria-pressed=true]){
+  color:white;background:var(--pine);border-color:var(--pine)
+}
+button.listen i{position:relative;display:inline-block;width:16px;height:16px}
+button.listen i::before,button.listen i::after{content:"";position:absolute}
+button.listen i::before{inset:1px 6px 1px 0;background:currentColor;clip-path:polygon(0 29%,37% 29%,100% 0,100% 100%,37% 71%,0 71%)}
+button.listen i::after{inset:1px 0 1px 6px;border-right:2px solid;border-radius:50%}
+button.listen[aria-pressed=true] i::before{clip-path:none;inset:3px;border-radius:1px}
+button.listen[aria-pressed=true] i::after{content:none}
+button.listen[data-state=failed] i::before{content:"!";clip-path:none;inset:0;background:none;color:var(--copper)}
+button.listen[data-state=failed] i::after{content:none}
+html body :is(.core,.head,.sample,#detail,.talk,.turn) button.listen::after,
+html body button.listen[data-state=failed]::after{content:attr(data-caption)}
+html body :is(.core,.head) button.listen{margin:6px 0 0}
+html body .sample button.listen{display:flex;margin:.45rem auto 0}
+@media(max-width:760px){html body #inspector .head button.listen::after{content:none}}
+@media print{.laiu-bar,button.listen{display:none!important}html body{background:white}}
+</style>
+<script>window.laiuEnglish={"01 / Письмо и звучание":"01 / Script and sound","859 форм и пять сокращений с озвучкой. Ищи по слову или по смыслу.":"859 forms and five short spellings with audio. Look up a word or a meaning.","Laiu · Вишно. Все уроки работают без сети. Образцы произношения созданы синтезатором eSpeak NG. Ударения нет.":"Laiu by Vishno. All lessons work offline. Speech samples use eSpeak NG. Laiu has no word stress.","Laiu · Первое занятие":"Laiu · First lesson","В тетради {0} уроков, {1} задания с ключами и {2} разговоров.":"The workbook has {0} lessons, {1} exercises with answers and {2} conversations.","Введи «а ки эм?» и найди знак вопроса. Проверка охватывает часть грамматики.":"Type “а ки эм?” and find the question mark. The checker covers part of the grammar.","Введи «и ли лип ки» и сравни два способа отрицания. Проверь себя, затем открой ответ.":"Enter “и ли лип ки” and compare two ways to express negation. Try it yourself before revealing the answer.","Две фразы":"Two phrases","Ещё 17 разговоров. Сначала ответь от себя, затем поменяйся ролями.":"Try 17 more conversations. Answer in your own words, then switch roles.","Записать имя":"Write a name","Как скучать по настоящему? Разбери десять мыслей и сравни близкие фразы.":"Can you miss the present? Explore ten thoughts and compare similar phrases.","Код комплекта":"Edition","Кто идёт?":"Who’s coming?","Мы идём.":"We’re coming.","Набрать фразу":"Type a sentence","Открыть Атлас →":"Open the Atlas →","Открыть карту мысли":"Open the thought map","Открыть первый урок →":"Open lesson one →","Открыть словарь":"Browse the dictionary","Подбери звуки для имени и скопируй готовую запись.":"Choose sounds for a name and copy the result.","Поищи «слышать» и «слушать». Сравни слова и их связи на карте.":"Search for “hear” and “listen”. Compare the words and their connections on the map.","Послушай слово или реплику без подсказки. Сравни свой ответ с записью.":"Listen to a word or line without a hint. Check what you heard.","Потренировать слух":"Train your ear","Проверить понимание":"Check your understanding","Прочитать дуги":"Read the arcs","Прочти обе реплики и ответь на вопрос. В ста разговорах можно поменяться ролями и увидеть перевод.":"Read both lines and answer a question. Switch roles and check the translation in 100 conversations.","Прочти обе фразы вслух. Во второй продли первый звук на одну долю. Найди в письме Laiu дугу над первым знаком.":"Read both phrases aloud. In the second one, hold the first sound for one extra beat. Find the arc above the first sign in Laiu script.","Раскрой общую часть, послушай обе формы и прочти граф самостоятельно.":"Expand a shared branch, listen to both forms and read the map yourself.","Самостоятельная практика":"Independent practice","Свериться с правилом":"Look up a rule","Сменить ситуацию":"Change the scene","Сравни долготу на письме в трёх начертаниях Narrow.":"Recognise long vowels in all three Narrow typefaces.","Уточнить смысл":"Express a precise idea","Я иду.":"I’m coming."};
+// Text-only localisation. The learner's answers and Laiu examples are never rewritten.
+(() => {
+  'use strict';
+  const root = document.documentElement;
+  // A reversible keyboard spelling. Fold neither repeated vowels nor boundaries.
+  const cyrillic = 'аэиоупбтквсмнрл', latin = 'aeioupbtkvsmnrl';
+  function transcribe(text, from, to) {
+    return text.replace(/‹[^›]*(?:›|$)|[\p{L}\p{M}]+/gu, word => {
+      if (word.startsWith('‹')) return word;
+      const lower = word.toLowerCase();
+      const plain = from===latin ? lower.replaceAll('ɛ','e').replaceAll('ɾ','r') : lower;
+      if (plain.length!==word.length || ![...plain].every(c => from.includes(c))) return word;
+      return [...plain].map((c,i) => {
+        const mapped = to[from.indexOf(c)];
+        return word[i]===lower[i] ? mapped : mapped.toUpperCase();
+      }).join('');
+    });
+  }
+  window.laiuRoman = text => transcribe(text,cyrillic,latin);
+  window.laiuInput = text => transcribe(text,latin,cyrillic);
+  const atlas = window.LAIU;
+  const words = Object.create(null);
+  if (atlas) for (const [word, item] of Object.entries(atlas.words)) {
+    if (atlas.en[word]) words[item.d] = atlas.en[word];
+    if (item.detailEn) words[item.detail] = item.detailEn;
+    if (atlas.en[item.group]) words[item.group] = atlas.en[item.group];
+  }
+  const dict = Object.assign(words, window.laiuEnglish, {
+    'Все разделы':'All sections', 'Начертание Laiu':'Laiu typeface',
+    'Печатный · Bloom Narrow':'Print · Bloom Narrow',
+    'Рукописный сжатый · Flow Narrow':'Narrow handwriting · Flow Narrow',
+    'Табличный · Mono Narrow':'Tabular · Mono Narrow', 'Письмо Laiu':'Laiu script'
+  });
+  const clean = s => s.trim().replace(/\s+/g,' ');
+  // Delimited slots are literal text, not regular expressions or HTML.
+  const patterns = Object.keys(dict).filter(k => /\{\d+\}/.test(k))
+    .sort((a,b) => b.length-a.length).map(k => [k.split(/(\{\d+\})/),dict[k]]);
+  function translate(source) {
+    const key = clean(source);
+    if (!key) return source;
+    let value = dict[key];
+    if (!value && key.endsWith(' · Атлас') && dict[key.slice(0,-8)]) {
+      value = dict[key.slice(0,-8)]+' · Atlas';
+    }
+    if (!value && root.dataset.reader==='trial_lexicon' && /[·→]/.test(key) && !key.startsWith('Пробных форм ')) {
+      value = key.split(/([·→])/).map(s => /^[·→]$/.test(s)?s:translate(s)).join('');
+    }
+    if (!value) {
+      outer: for (const [parts, target] of patterns) {
+        if (!key.startsWith(parts[0]) || !key.endsWith(parts.at(-1))) continue;
+        const captures = {};
+        let from = parts[0].length;
+        for (let i=1;i<parts.length;i+=2) {
+          const until = i+2===parts.length ? key.length-parts[i+1].length : key.indexOf(parts[i+1],from);
+          if (until<from) continue outer;
+          captures[parts[i]] = key.slice(from,until);
+          from = until+parts[i+1].length;
+        }
+        value = target.replace(/\{\d+\}/g,s => captures[s] ?? s);
+        break;
+      }
+    }
+    return value ? source.replace(source.trim(), () => value) : source;
+  }
+  window.laiuTranslate = s => window.laiuRoman(translate(s));
+  window.laiuLocal = s => root.lang==='en' ? window.laiuTranslate(s) : s;
+  const original = new WeakMap();
+  const attributes = ['placeholder','title','aria-label','alt','label'];
+  function localize(node, field, raw) {
+    let saved = original.get(node);
+    if (!saved) original.set(node,saved = new Map());
+    const previous = saved.get(field);
+    const input = previous?.shown===raw ? previous.source : raw;
+    const shown = window.laiuLocal(input);
+    saved.set(field,{source:input,shown});
+    if (shown===raw) return;
+    if (field) node.setAttribute(field,shown);
+    else node.data = shown;
+  }
+  const skip = 'script,style,code,kbd,samp,[translate=no],[contenteditable=true],.glyph,.native,.ref,[lang=und],[data-reader=grammar_reference] :is(.form,dt,q,mark)';
+  function visit(node) {
+    if (node.nodeType===3) {
+      if (node.data.trim() && node.parentElement?.tagName!=='TEXTAREA') localize(node,'',node.data);
+    } else if (node.nodeType===1 && !node.matches(skip)) {
+      if (node.matches('option:not([value])')) node.value=node.text;
+      for (const attr of attributes) if (node.hasAttribute(attr)) localize(node,attr,node.getAttribute(attr));
+      if (!node.matches('textarea')) for (const child of node.childNodes) visit(child);
+    }
+  }
+  let explicit = new URLSearchParams(location.search).has('lang');
+  function links() {
+    for (const a of document.querySelectorAll('a[href]')) {
+      const href = a.getAttribute('href');
+      if (!href.startsWith('?') && !/^(?![a-z]+:|\/\/)[^?#]+\.html(?:[?#]|$)/i.test(href)) continue;
+      const [path,fragment] = href.split('#');
+      const [name,query] = path.split('?'), args = new URLSearchParams(query);
+      if (root.lang==='en'||explicit) args.set('lang',root.lang);
+      else args.delete('lang');
+      const next = name+(args.size?'?'+args:'')+(fragment?'#'+fragment:'');
+      if (href!==next) a.setAttribute('href',next);
+    }
+  }
+  function start() {
+    const bar = document.createElement('div');
+    bar.className = 'laiu-bar';
+    const logo = document.createElement('span');
+    logo.className = 'wordmark';
+    logo.textContent = 'Laiu';
+    bar.append(logo);
+    if (root.dataset.home) {
+      const where = document.createElement('span'), a = document.createElement('a');
+      where.className = 'trail';
+      a.href = root.dataset.home;
+      a.textContent = 'Все разделы';
+      where.append(a);
+      bar.append(where);
+    }
+    const toggle = document.createElement('button');
+    toggle.type='button';
+    toggle.id='lang';
+    toggle.translate=false;
+    bar.append(toggle);
+    document.body.prepend(bar);
+    function apply(lang) {
+      root.lang = lang==='en' ? 'en':'ru';
+      toggle.textContent = root.lang==='en'?'RU':'EN';
+      toggle.title = root.lang==='en'?'Switch to Russian':'Переключить на английский';
+      toggle.setAttribute('aria-label',toggle.title);
+      visit(document.querySelector('title'));
+      visit(document.body);
+      for (const img of document.querySelectorAll('[data-reader=study] img[src^="data:image/svg+xml"]')) {
+        const source = img.getAttribute('src').split('#')[0];
+        img.src = source + (root.lang==='en'?'#en':'');
+      }
+      links();
+      window.dispatchEvent(new CustomEvent('laiu-language',{detail:root.lang}));
+    }
+    function remember(lang) {
+      try { localStorage.setItem('laiu.language',lang); } catch {}
+    }
+    toggle.onclick=()=>{
+      explicit = true;
+      apply(root.lang==='ru'?'en':'ru');
+      remember(root.lang);
+      const args = new URLSearchParams(location.search);
+      args.set('lang',root.lang);
+      try { history.replaceState(history.state,'','?'+args+location.hash); } catch {}
+    };
+    let lang = new URLSearchParams(location.search).get('lang');
+    if (lang==='en'||lang==='ru') remember(lang);
+    else try { lang=localStorage.getItem('laiu.language'); } catch {}
+    apply(lang);
+    new MutationObserver(records=>{
+      let addedLinks = false;
+      for (const r of records) {
+        const owner = r.target.nodeType===1?r.target:r.target.parentElement;
+        if (!owner || owner.closest(skip)) continue;
+        if (r.type==='attributes') {
+          if (r.attributeName==='href') addedLinks=true;
+          else if (owner.hasAttribute(r.attributeName)) localize(owner,r.attributeName,owner.getAttribute(r.attributeName));
+        } else if (r.type==='characterData') visit(r.target);
+        else for (const node of r.addedNodes) {
+          if (!node.isConnected) continue;
+          visit(node);
+          if (node.nodeType===1 && (node.matches('a')||node.querySelector('a'))) addedLinks=true;
+        }
+      }
+      if (addedLinks) links();
+    }).observe(document.body,{subtree:true,childList:true,characterData:true,attributeFilter:[...attributes,'href']});
+  }
+  if (document.readyState==='loading') document.addEventListener('DOMContentLoaded',start,{once:true});
+  else start();
+})();
+</script><script defer src="Звучание/course.js"></script><script defer src="voice.js"></script></head>
+<body><header><span>Laiu 1.0 · Studio 1.331</span>
+<span>Код комплекта <samp id="edition">db71fdaa4425</samp></span></header>
+<main>
+<div class="intro">
+<div><p class="eyebrow">01 &nbsp; / &nbsp; Письмо и звучание</p>
+<h1>Кто идёт?</h1>
+<p>Прочти обе фразы вслух. Во второй продли первый звук на одну долю.
+Найди в письме Laiu дугу над первым знаком.</p>
+<select id="scriptFace" aria-label="Начертание Laiu"><option value="BloomNarrow">Печатный · Bloom Narrow</option><option value="FlowNarrow">Рукописный сжатый · Flow Narrow</option><option value="MonoNarrow">Табличный · Mono Narrow</option></select></div>
+<div class="sample">
+<section aria-label="Две фразы">
+<div><span aria-hidden="true" translate="no">и ки.</span><b>и ки.</b> &nbsp; Я иду.<i data-utterance="и ки."></i></div>
+<div><span aria-hidden="true" translate="no">ии ки.</span><b>ии ки.</b> &nbsp; Мы идём.<i data-utterance="ии ки."></i></div>
+</section>
+<button type="button" class="flow" id="tryFlow" onclick="document.getElementById('scriptFace').value='FlowNarrow'">
+<span>Рукописный сжатый · Flow Narrow</span>
+<i aria-hidden="true" translate="no">и ки. &nbsp; ии ки.</i><b aria-hidden="true">↗</b></button>
+</div></div>
+<div class="primary">
+<a class="start" href="Тетрадь.html"><strong>Открыть первый урок →</strong>
+В тетради 9 уроков, 32 задания с ключами и 100 разговоров.</a>
+<a class="map" href="Атлас/index.html"><strong>Открыть Атлас →</strong>
+Поищи «слышать» и «слушать». Сравни слова и их связи на карте.</a></div>
+<h2>Самостоятельная практика</h2>
+<nav aria-label="Самостоятельная практика">
+<a href="Тетрадь.html#dialogues"><strong>Проверить понимание</strong>
+Прочти обе реплики и ответь на вопрос. В ста разговорах можно поменяться ролями и увидеть перевод.</a>
+<a href="Справочник.html"><strong>Свериться с правилом</strong>
+Введи «и ли лип ки» и сравни два способа отрицания. Проверь себя, затем открой ответ.</a>
+<a href="Письмо/Проверка.html"><strong>Набрать фразу</strong>
+Введи «а ки эм?» и найди знак вопроса. Проверка охватывает часть грамматики.</a>
+<a href="Тетрадь.html#extra"><strong>Сменить ситуацию</strong>Ещё 17 разговоров. Сначала ответь от себя, затем поменяйся ролями.</a>
+<a href="Слух.html"><strong>Потренировать слух</strong>Послушай слово или реплику без подсказки. Сравни свой ответ с записью.</a>
+<a href="Письмо/Чтение.html"><strong>Прочитать дуги</strong>Сравни долготу на письме в трёх начертаниях Narrow.</a>
+<a href="Тетрадь.html#dictionary"><strong>Открыть словарь</strong>859 форм и пять сокращений с озвучкой. Ищи по слову или по смыслу.</a>
+<a href="Письмо/Имена.html"><strong>Записать имя</strong>Подбери звуки для имени и скопируй готовую запись.</a>
+<a href="Смысл.html"><strong>Уточнить смысл</strong>Как скучать по настоящему? Разбери десять мыслей и сравни близкие фразы.</a>
+<a href="Письмо/Мысль.html"><strong>Открыть карту мысли</strong>Раскрой общую часть, послушай обе формы и прочти граф самостоятельно.</a>
+</nav></main><footer><p>Laiu · Вишно. Все уроки работают без сети. Образцы произношения созданы синтезатором eSpeak NG. Ударения нет.</p></footer></body></html>

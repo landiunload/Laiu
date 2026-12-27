@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Laiu · Карта смыслов</title>
+<link rel="stylesheet" href="atlas.css">
+<link rel="stylesheet" href="network.css">
+<link rel="stylesheet" href="../laiu.css">
+</head><body>
+<header>
+<div class="brand"><b class="glyph">лаиу</b> Laiu</div>
+<a href="../index.html" id="kitHome"><span id="kitTitle">Все разделы</span></a><div class="search"><input type="search" id="find" autocomplete="off" spellcheck="false"><div id="results" hidden></div></div>
+<select id="font" aria-label="Шрифт">
+  <option value="BloomNarrow" data-en="Print · Bloom Narrow">Печатный · Bloom Narrow</option>
+  <option value="FlowNarrow" data-en="Narrow handwriting · Flow Narrow">Рукописный сжатый · Flow Narrow</option>
+  <option value="MonoNarrow" data-en="Tabular · Mono Narrow">Табличный · Mono Narrow</option>
+</select>
+<button id="handwriting" type="button" aria-pressed="false"><span aria-hidden="true">мэли</span> Flow</button>
+<button id="lang" title="Русский / English"></button>
+</header>
+<nav id="nav"></nav>
+<div id="atlas" hidden>
+  <div id="toolbar"></div>
+  <div id="workbench">
+    <div id="viewport">
+      <canvas id="sky" tabindex="0"></canvas>
+      <div id="hint" hidden></div>
+      <div id="layers" hidden></div>
+      <div id="hud"></div>
+      <div id="tools"></div>
+    </div>
+    <aside id="inspector"></aside>
+  </div>
+</div>
+<main id="view"></main>
+<script defer src="../Звучание/words.js"></script><script defer src="../voice.js"></script>
+<script src="data.js"></script><script src="graph.js"></script><script src="layout.js"></script><script src="render.js"></script><script src="network.js"></script><script src="app.js"></script>
+</body></html>

@@ -1,3 +1,5 @@
 * text=auto
 *.md whitespace=-blank-at-eol
 Письмо/Связки.svg text eol=lf
+docs/** text eol=lf
+docs/**/*.ttf binary

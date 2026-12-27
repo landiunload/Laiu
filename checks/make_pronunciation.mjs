@@ -4,9 +4,10 @@ import {writeFile} from "node:fs/promises";
 import {fileURLToPath} from "node:url";
 import {makeVoice, synthesize, sampleRate} from "./speech.mjs";
 
-const source = fileURLToPath(new URL("./pronunciation.py", import.meta.url));
+const core = process.argv[2] === "--core";
+const source = fileURLToPath(new URL(core ? "./release.py" : "./pronunciation.py", import.meta.url));
 const lists = JSON.parse(execFileSync(process.env.PYTHON || "python", [source, "--list"], {windowsHide:true}));
-const groups = process.argv.slice(2);
+const groups = core ? ["extra"] : process.argv.slice(2);
 if (groups.some(group => !Object.hasOwn(lists, group))) throw Error("Unknown group");
 
 function encode(pcm) {

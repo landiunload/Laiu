@@ -20,6 +20,7 @@ jobs:
       - name: Build and verify the offline folder
         run: |
           python -m unittest discover -s checks -p test_learning_kit.py
+          python checks/release.py --check-dir docs >> "$GITHUB_STEP_SUMMARY"
           python checks/learning_kit.py --folder "$RUNNER_TEMP/Laiu"
           python checks/learning_kit.py --check-dir "$RUNNER_TEMP/Laiu" >> "$GITHUB_STEP_SUMMARY"
       - name: Check speech, English and Russian in offline Chrome
@@ -37,6 +38,10 @@ jobs:
             node "checks/$tool.mjs" "$RUNNER_TEMP/$tool.html"
           done
           node checks/atlas_server.mjs
+          node checks/release.mjs docs
+          node checks/core_input.mjs docs
+          node checks/core_ear.mjs docs
+          node checks/atlas_browser.mjs
   verify:
     name: Lean, notes and fonts
     runs-on: ubuntu-latest

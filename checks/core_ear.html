@@ -1,0 +1,369 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; media-src data:; font-src data:; form-action 'none'; base-uri 'none'">
+<title>Слух · Laiu</title>
+<style>
+__FONT__
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{max-width:52rem;margin:auto;padding:clamp(.85rem,3vw,2rem);font:17px/1.48 system-ui,sans-serif}
+main{max-width:42rem;margin:auto}
+header,.row,.actions,.script{display:flex;align-items:center;gap:.8rem;flex-wrap:wrap}
+header,.row{justify-content:space-between}
+header{margin:1.75rem 0 1rem}
+h1,h2,p{margin:0}
+h1{font-size:clamp(2rem,7vw,3rem);line-height:1.1;letter-spacing:-.03em}
+h2{font:normal 1.65rem/1.18 var(--display)}
+header svg{width:5.7rem;height:2.6rem;stroke:var(--pine);stroke-width:3;stroke-linecap:round;fill:none}
+.panel{display:grid;gap:1.1rem;background:var(--card);border:1px solid var(--line);border-radius:1.2rem;padding:clamp(.9rem,3vw,1.55rem)}
+p,summary,small{overflow-wrap:anywhere}
+small,.hint,legend,footer,.metric dt,.script{font-size:.91rem;color:var(--gray)}
+legend,label{font-weight:600}
+small,label{display:block}
+small{font-weight:400}
+button,select,input,textarea{font:inherit;min-width:0;max-width:100%;min-height:44px;color:inherit;padding:.57rem .8rem;border:1px solid var(--line);background:var(--card)}
+button,select,summary,input[type=radio],input[type=checkbox]{cursor:pointer}
+input[type=radio],input[type=checkbox]{min-height:0;width:1.1rem;height:1.1rem;flex:none;margin:.2rem 0 0}
+input[type=text],textarea,select{width:100%;margin-top:.32rem;font-weight:400}
+textarea{resize:vertical;display:block}
+button:hover:enabled{background:var(--mint)}
+button:disabled{opacity:.5;cursor:default}
+.primary{font-weight:600;background:var(--pine);border-color:var(--pine);color:white}
+.primary:hover:enabled{background:var(--ink)}
+.quiet{color:var(--pine);border:0;padding:0;background:transparent;text-decoration:underline;text-underline-offset:.25em}
+fieldset{padding:0;margin:0;border:0;min-width:0}
+.choices,.metric{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem;margin-top:.4rem}
+.choices label,.script label{display:flex;align-items:flex-start;gap:.55rem;cursor:pointer}
+.choices label{padding:.75rem;border-radius:.85rem;border:1px solid var(--line)}
+.choices label:has(:checked){background:var(--mint);border-color:var(--pine)}
+#start,#play{min-height:3.4rem}
+#play{display:flex;justify-content:center;align-items:center;gap:.55rem;font-size:1.15rem}
+#play::before{content:"";border:.44rem solid transparent;border-left:.68rem solid currentColor;border-right:none}
+#play[aria-pressed=true]::before{border:.38rem solid currentColor}
+#answer{display:grid;gap:.85rem}
+#available,#step{font-variant-numeric:tabular-nums;color:var(--pine)}
+progress{width:100%;height:.5rem;display:block}
+#status{min-height:1.4em;font-size:.95rem;text-align:center;margin-top:-.6rem}
+#warning,#status[data-error=true],.miss{color:var(--copper)}
+.hit{color:var(--pine)}
+.metric{margin:0}
+.metric div{padding:.8rem;border-radius:.8rem;background:var(--mint)}
+.metric dd{font:2rem/1.15 var(--display);margin:.3rem 0 0;font-variant-numeric:tabular-nums}
+.entry{border-top:1px solid var(--line);padding:.8rem 0;display:grid;gap:.55rem;overflow-wrap:anywhere}
+.entry p{white-space:pre-wrap}
+.entry strong{font-size:1.04rem}
+.entry code{font:600 1.14rem/1.5 var(--sans);color:var(--pine);display:block}
+.entry .glyph{font:1.48rem/1.9 var(--writing),serif}
+summary{font-weight:600;color:var(--pine);padding:.65rem 0}
+.script{padding-top:.6rem}
+.script select{width:auto;margin:0}
+#save{margin-top:1.1rem}
+footer{padding:1.2rem 0 0}
+@media(max-width:520px){
+ .choices{grid-template-columns:1fr}
+ header{margin:.8rem 0}
+ header svg{width:3.6rem}
+ .actions button,.script select{width:100%}
+ .panel{gap:.9rem}
+}
+@media(max-width:375px){header svg{display:none}.metric div{padding:.6rem}.metric dd{font-size:1.5rem}}
+</style>
+__AUDIO__
+</head>
+<body>
+<main>
+<header>
+<h1>На слух</h1>
+<svg viewBox="0 0 96 42" aria-hidden="true"><path d="M3 19v4m9-10v16m9-24v32m9-26v20m9-13v6m9-11v16m9-25v34m9-30v26m9-19v12m9-9v6m9-4v2"/></svg>
+</header>
+<form id="setup" class="panel">
+<p>Выбери запись, послушай и запиши услышанное.</p>
+<label>Материал
+<select id="group">
+<option value="words">Слова</option>
+<option value="course">Примеры курса</option>
+<option value="dialogues">Диалоги</option>
+<option value="transfer">Дополнительные сцены</option>
+</select></label>
+<div class="row"><label for="limit">Заданий в раунде</label><small><span>Доступно</span> · <span id="available"></span></small></div>
+<select id="limit">
+<option value="5">5</option><option value="10">10</option><option value="20">20</option><option value="all">Все</option>
+</select>
+<fieldset>
+<legend>Когда показывать ответы</legend>
+<div class="choices">
+<label><input type="radio" name="mode" value="practice" checked><span>Тренировка<small>После каждого ответа</small></span></label>
+<label><input type="radio" name="mode" value="test"><span>Проверка<small>В конце раунда</small></span></label>
+</div>
+</fieldset>
+<p id="warning" role="status" hidden></p>
+<button id="start" class="primary" disabled>Начать</button>
+</form>
+<section id="trial" class="panel" hidden>
+<div class="row"><strong id="step"></strong><button class="quiet" id="end">Закончить раунд</button></div>
+<progress id="progress" aria-labelledby="step"></progress>
+<button id="play" class="primary" aria-pressed="false">Слушать</button>
+<p id="status" role="status"></p>
+<form id="answer" autocomplete="off" hidden>
+<p class="hint">Можно писать латиницей или кириллицей. Сохраняй пробелы и долгие гласные.</p>
+<label><span id="prompt">Что прозвучало?</span>
+<input id="first" type="text" required maxlength="200" spellcheck="false" autocapitalize="off" autocorrect="off"></label>
+<label id="secondLabel">Реплика Б
+<input id="second" type="text" maxlength="200" spellcheck="false" autocapitalize="off" autocorrect="off"></label>
+<label>Смысл своими словами<small>Необязательно. Для разбора с человеком.</small>
+<textarea id="meaning" rows="2" maxlength="600" spellcheck="false"></textarea></label>
+<div class="actions">
+<button class="primary" id="send" disabled>Ответить</button>
+<button type="button" id="skip">Не удалось расслышать</button>
+</div>
+</form>
+<div id="feedback" aria-live="polite" translate="no"></div>
+<button id="next" class="primary" hidden>Дальше</button>
+</section>
+<section id="summary" class="panel" hidden>
+<h2 tabindex="-1" id="done">Раунд завершён</h2>
+<dl class="metric">
+<div><dt>Верно с границами слов</dt><dd id="exact"></dd></div>
+<div><dt>Совпали все буквы</dt><dd id="stream"></dd></div>
+<div><dt>Пропущено</dt><dd id="skips"></dd></div>
+<div><dt>Полных прослушиваний</dt><dd id="plays"></dd></div>
+</dl>
+<p class="hint">Весь диалог считается одним заданием. Регистр и знаки препинания не влияют на счёт.</p>
+<p class="hint">В диалоге должны совпасть обе реплики. Пересказ оценивает человек.</p>
+<details id="review"><summary>Посмотреть ответы</summary><div id="results" translate="no"></div></details>
+<button id="again" class="primary">Новый раунд</button>
+</section>
+<div class="script" id="display" hidden>
+<label><input type="checkbox" id="script">Письмо Laiu</label>
+<div id="faces" hidden>__FACES__</div>
+</div>
+<div id="save" hidden>
+<button id="download">Скачать результаты</button>
+<small>JSON за все раунды на этой странице, включая твой текст.</small>
+</div>
+<footer>Синтез речи. Микрофон не нужен. Ответы никуда не отправляются и исчезают при обновлении страницы.</footer>
+</main>
+<script id="tasks" type="application/json">__TASKS__</script>
+<script>
+'use strict';
+document.addEventListener('DOMContentLoaded', () => {
+  const $ = id => document.getElementById(id);
+  const decks = JSON.parse($('tasks').textContent);
+  const player = window.laiuVoice;
+  const rounds = [];
+  let round, queue, current, heard, playing=false, revealed=false;
+  const en = () => document.documentElement.lang === 'en';
+  const display = text => en() ? window.laiuRoman(text) : text;
+  const norm = text => window.laiuInput(text.toLowerCase())
+    .replace(/[,.!?…;:«»"“”‘’()[\]—–-]/g,' ').trim().replace(/\s+/g,' ');
+  const ready = row => row.lines.every(([line]) =>
+    typeof window.laiuClips?.[line] === 'string' && window.laiuClips[line].length > 0);
+
+  function available() {
+    const source=decks[$('group').value];
+    const items = player ? source.filter(ready) : [];
+    $('available').textContent=items.length;
+    $('start').disabled=!items.length;
+    for (const option of $('limit').options) option.disabled=Number(option.value)>items.length;
+    if (Number($('limit').value)>items.length) $('limit').value='all';
+    $('warning').hidden=items.length===source.length;
+    $('warning').textContent=items.length ? 'Не все записи доступны.' :
+      'Нет звука. Проверь файлы комплекта и открой страницу снова.';
+    return items;
+  }
+  $('group').onchange=available;
+  available();
+
+  function controls() {
+    $('play').setAttribute('aria-pressed',String(playing));
+    $('play').textContent=playing ? 'Остановить' : heard?.plays ? 'Слушать ещё раз' : 'Слушать';
+    const filled=norm($('first').value) && (!$('second').required || norm($('second').value));
+    $('send').disabled=!filled || playing || !heard?.plays || revealed;
+    $('skip').disabled=playing || !heard?.plays || revealed;
+    $('next').hidden=!revealed;
+    $('answer').hidden=!heard?.plays || revealed;
+    $('feedback').hidden=!revealed;
+    $('display').hidden=!revealed;
+  }
+  $('answer').oninput=controls;
+
+  function prompt() {
+    player.stop();
+    current=queue[round.answers.length];
+    heard={plays:0,attempts:0,stops:0,failures:0};
+    revealed=false;
+    const two=current.lines.length===2;
+    $('answer').reset();
+    $('second').required=two;
+    $('secondLabel').hidden=!two;
+    $('prompt').textContent=two?'Реплика А':'Что прозвучало?';
+    $('status').textContent='Прослушай запись до конца.';
+    $('status').dataset.error='false';
+    $('step').textContent=(round.answers.length+1)+' / '+queue.length;
+    $('progress').max=queue.length;
+    $('progress').value=round.answers.length;
+    $('next').textContent=round.answers.length+1===queue.length ? 'Результат' : 'Дальше';
+    $('feedback').replaceChildren();
+    controls();
+    $('play').focus();
+  }
+  $('setup').onsubmit=event=>{
+    event.preventDefault();
+    const pool=available();
+    if (!pool.length) return;
+    for (let i=pool.length-1;i>0;i--) {
+      const j=Math.floor(Math.random()*(i+1));
+      [pool[i],pool[j]]=[pool[j],pool[i]];
+    }
+    queue=pool.slice(0,Number($('limit').value)||pool.length);
+    round={group:$('group').value, mode:$('setup').elements.mode.value,
+           planned:queue.length, answers:[]};
+    $('setup').hidden=$('save').hidden=true;
+    $('trial').hidden=false;
+    prompt();
+  };
+
+  function play(index) {
+    $('status').textContent=current.lines.length===1 ? 'Звучит запись' : index ? 'Реплика Б' : 'Реплика А';
+    player.playBlind(current.lines[index][0], state=>{
+      if (state==='ended' && index+1<current.lines.length) {
+        play(index+1);
+        return;
+      }
+      playing=false;
+      if (!revealed) {
+        if (state==='ended') {
+          heard.plays++;
+          heard.firstEnd ??= performance.now();
+        } else if (state==='failed') heard.failures++;
+        else heard.stops++;
+      }
+      $('status').dataset.error=String(state==='failed');
+      $('status').textContent=state==='failed' ? 'Запись не воспроизвелась. Попробуй снова.' :
+        revealed ? '' : heard.plays ? 'Можно записать ответ или послушать ещё раз.' : 'Прослушай запись до конца.';
+      controls();
+    });
+  }
+  $('play').onclick=()=>{
+    if (playing) return player.stop();
+    if (!revealed) {
+      heard.started ??= performance.now();
+      heard.attempts++;
+    }
+    playing=true;
+    $('status').dataset.error='false';
+    controls();
+    play(0);
+  };
+
+  function response(skip) {
+    if (revealed || playing || !heard.plays || $('trial').hidden || (!skip && $('send').disabled)) return;
+    const typed=skip ? [] : [$('first').value,$('second').value].slice(0,current.lines.length);
+    // Compare each turn separately. The second score ignores spaces only,
+    // preserving repeated vowels even across an apparent word boundary.
+    const matches=transform=>!skip && current.lines.every(([text],i)=>
+      transform(norm(text))===transform(norm(typed[i])));
+    const now=performance.now();
+    const entry={id:current.id,language:document.documentElement.lang,expected:current.lines,
+      typed, paraphrase:$('meaning').value.trim(), skipped:skip,
+      exact:matches(x=>x), stream:matches(x=>x.replaceAll(' ','')),
+      plays:heard.plays, attempts:heard.attempts, stops:heard.stops, failures:heard.failures,
+      elapsedMs:Math.round(now-heard.started), afterFirstPlayMs:Math.round(now-heard.firstEnd)};
+    round.answers.push(entry);
+    if (round.mode==='test') return advance();
+    revealed=true;
+    $('status').textContent='';
+    $('progress').value=round.answers.length;
+    controls();
+    showResult();
+    $('next').focus();
+  }
+  $('answer').onsubmit=event=>{event.preventDefault();response(false);};
+  $('skip').onclick=()=>response(true);
+
+  function node(parent,tag,text,kind='') {
+    const el=document.createElement(tag);
+    el.className=kind;
+    el.textContent=text;
+    parent.append(el);
+  }
+  function card(entry,index) {
+    const box=document.createElement('div');
+    box.className='entry';
+    const tr=window.laiuLocal;
+    const verdict=entry.skipped?'Пропущено':entry.exact?'Верно':
+      entry.stream?'Проверь границы слов':'Сравни с записью';
+    node(box,'strong',index+' · '+tr(verdict),entry.exact?'hit':'miss');
+    for (const [i,[form,ru,english]] of entry.expected.entries()) {
+      if (entry.expected.length===2) node(box,'strong',tr(i?'Реплика Б':'Реплика А'));
+      if (!entry.skipped) node(box,'p',tr('Твой ответ')+' · '+display(entry.typed[i]));
+      node(box,'small',tr('В записи'));
+      node(box,'code',display(form));
+      if ($('script').checked) node(box,'code',form,'glyph');
+      node(box,'p',en()?english:ru);
+    }
+    if (entry.paraphrase) node(box,'p',tr('Пересказ')+' · '+entry.paraphrase);
+    return box;
+  }
+  function showResult() {
+    if (!$('summary').hidden) {
+      $('results').replaceChildren(...round.answers.map((entry,i)=>card(entry,i+1)));
+    } else if (!$('trial').hidden && revealed) {
+      $('feedback').replaceChildren(card(round.answers.at(-1),round.answers.length));
+    }
+  }
+  $('script').onchange=()=>{
+    $('faces').hidden=!$('script').checked;
+    showResult();
+  };
+  window.addEventListener('laiu-language',showResult);
+  function advance() {
+    if (round.answers.length===queue.length) finish();
+    else prompt();
+  }
+  $('next').onclick=advance;
+
+  function setup() {
+    $('summary').hidden=$('trial').hidden=$('display').hidden=true;
+    $('results').replaceChildren();
+    $('feedback').replaceChildren();
+    $('setup').hidden=false;
+    $('save').hidden=!rounds.length;
+    available();
+    $('start').focus();
+  }
+  function finish() {
+    player.stop();
+    const responses=round.answers;
+    if (!responses.length) return setup();
+    rounds.push(round);
+    $('trial').hidden=true;
+    $('summary').hidden=$('display').hidden=$('save').hidden=false;
+    $('review').open=false;
+    $('feedback').replaceChildren();
+    for (const key of ['exact','stream']) {
+      $(key).textContent=responses.filter(row=>row[key]).length+' / '+responses.length;
+    }
+    $('skips').textContent=responses.filter(row=>row.skipped).length;
+    $('plays').textContent=responses.reduce((sum,row)=>sum+row.plays,0);
+    showResult();
+    $('done').focus();
+  }
+  $('end').onclick=finish;
+  $('again').onclick=setup;
+  $('download').onclick=()=>{
+    const result={format:'laiu-listening-1',audio:'synthetic',rounds};
+    const url=URL.createObjectURL(new Blob([JSON.stringify(result,null,2)],{type:'application/json'}));
+    const a=document.createElement('a');
+    a.href=url;
+    a.download='laiu-listening.json';
+    a.click();
+    setTimeout(()=>URL.revokeObjectURL(url),2000);
+  };
+});
+</script>
+</body>
+</html>

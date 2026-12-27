@@ -1,0 +1,281 @@
+<!doctype html><html lang="ru" data-reader="standard" data-home="index.html"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Смысл фразы</title>
+<style>body{max-width:48rem;margin:auto;padding:1.2rem 5% 4rem;font:1.06rem/1.6 system-ui}
+nav{display:flex;flex-wrap:wrap;gap:1rem}h1,h2{font:normal clamp(1.9rem,5vw,3rem)/1.2 var(--display)}
+article{padding:1.3rem;margin:1rem 0;border-radius:1rem;border:1px solid var(--line);background:var(--card)}
+small{color:var(--copper);float:right;padding-left:1rem}h3{margin:0 0 .7rem;font-size:1.1rem}
+a,summary{cursor:pointer;color:var(--green);text-underline-offset:.2rem}.form{font:1.23rem/1.5 Georgia,serif}
+.talk{display:flex;gap:.5rem;align-items:center;color:var(--copper)}details{padding:.5rem 0}
+dl{display:grid;grid-template-columns: auto 1fr;gap:.5rem 1rem;align-items:center}dd{margin:0}
+/* Shared screen and print theme for the offline reader and the Atlas. */
+:root, :root.network {
+  color-scheme:light;
+  --paper:#faf8f2; --card:#fffefa; --pine:#145b49; --copper:#a34829;
+  --ink:#163c34; --gray:#536c63; --line:#cddad1; --mint:#e1efe6;
+  --blue:var(--pine); --green:var(--pine); --teal:var(--pine); --sea:var(--pine);
+  --muted:var(--gray); --rust:var(--copper); --amber:#89500f; --pink:#a14357;
+  --slate:var(--card); --base:var(--paper); --lilac:var(--pine); --border:var(--line);
+  --display:Georgia,"Times New Roman",serif;
+  --sans:"Segoe UI",system-ui,sans-serif;
+  background:var(--paper); color:var(--ink); font-family:var(--sans);
+  accent-color:var(--pine);
+}
+html body {background:var(--paper);color:var(--ink);font-family:var(--sans)}
+html h1 {font-family:var(--display);font-weight:400;color:var(--ink);text-wrap:balance}
+html :is(button,input,textarea,select){border-radius:10px}
+html :is(select,input:not([type=button],[type=range],[type=checkbox],[type=radio]),textarea){
+  border-color:#a9beb2;background-color:var(--card);color:var(--ink)
+}
+html select {max-width:100%;text-overflow:ellipsis}
+html :focus-visible {outline:3px solid var(--copper);outline-offset:3px}
+html ::selection {background:#f3d9bc;color:#173b32}
+html .laiu-bar {
+  font:15px/1.35 var(--sans); display:flex; flex-wrap:wrap; gap:.6rem 1rem;
+  align-items:center; box-sizing:border-box; margin:0 auto 1.1rem;
+  max-width:76rem; padding:.7rem 0 .85rem; border-bottom:1px solid var(--line)
+}
+.laiu-bar .wordmark,header .brand,.network header .brand{
+  font:normal bold 25px/1.2 var(--display);letter-spacing:-.03em;color:var(--ink)
+}
+.laiu-bar .wordmark::after,header .brand::after{content:"";display:inline-block;
+  width:6px;height:6px;border-radius:50%;background:var(--copper);margin-left:3px}
+header .brand::after{align-self:flex-end;margin:0 0 7px -7px}
+.laiu-bar .trail{display:flex;align-items:center;gap:.65rem;color:var(--gray);min-width:0}
+.laiu-bar a,header #kitHome{
+  text-decoration:none; white-space:nowrap; color:var(--pine); font:600 14px/1.4 var(--sans)
+}
+.laiu-bar a:hover,header #kitHome:hover{text-decoration:underline;text-underline-offset:.25em}
+.laiu-bar .trail::before{content:"/";color:#83968d}
+.laiu-bar button#lang,header button#lang {
+  margin-left:auto;display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  min-width:54px;padding:8px 11px;background:var(--card);color:var(--pine);
+  border:1px solid #99b4a7;cursor:pointer;font:600 14px/1.4 var(--sans);border-radius:24px
+}
+.laiu-bar button#lang:hover,header button#lang:hover{color:white;background:var(--pine)}
+#lang::before {content:"";width:14px;height:14px;border:1.5px solid;border-radius:50%;
+  background:linear-gradient(transparent 46%,currentColor 46% 54%,transparent 54%),
+    radial-gradient(ellipse 4px 8px,transparent 71%,currentColor 73% 93%,transparent 95%)}
+@media (max-width:600px){
+  html .laiu-bar{gap:9px;margin-bottom:.6rem}
+  .laiu-bar .wordmark{font-size:22px}
+  .laiu-bar .trail{gap:7px}
+  .laiu-bar a,header #kitHome{font-size:13px}
+}
+@media screen {
+  .laiu-bar ~ header.mast .brand,.laiu-bar ~ header>b:first-child{display:none}
+  .laiu-bar ~ header.mast{padding-top:.6rem}
+  :is([data-reader="Мысль"],[data-reader="Имена"]) .laiu-bar{
+    width:calc(100% - clamp(2rem,7vw,5rem));max-width:65rem;margin-bottom:0
+  }
+  [data-reader="Проба"] .laiu-bar{max-width:660px}
+  [data-reader="Выразительность"] .laiu-bar{max-width:700px}
+  :is([data-reader="Проба"],[data-reader="Выразительность"]) body{padding-top:1rem}
+  :is([data-reader="Проба"],[data-reader="Выразительность"]) main{background:var(--card)}
+  :is([data-reader="Проба"],[data-reader="Выразительность"]) header small{color:var(--pine)}
+  [data-reader="home"] .sample section>div{padding-inline:.25rem}
+  [data-reader="home"] .sample section b{white-space:nowrap}
+  @media(max-width:420px) {
+    [data-reader="home"] .sample section b{display:block}
+    [data-reader="home"] header{gap:.15rem}
+    [data-reader="home"] .intro{margin-top:.9rem}
+  }
+}
+html body button.listen,html #atlas button.listen{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;vertical-align:middle;
+  margin:2px 6px;padding:6px 9px;min-height:34px;width:auto;border:1px solid #abd0bd;border-radius:20px;
+  background:#ebf5ed;color:var(--pine);cursor:pointer;font:600 13px/1.2 var(--sans)
+}
+html body button.listen:is(:hover,[aria-pressed=true]),html #atlas button.listen:is(:hover,[aria-pressed=true]){
+  color:white;background:var(--pine);border-color:var(--pine)
+}
+button.listen i{position:relative;display:inline-block;width:16px;height:16px}
+button.listen i::before,button.listen i::after{content:"";position:absolute}
+button.listen i::before{inset:1px 6px 1px 0;background:currentColor;clip-path:polygon(0 29%,37% 29%,100% 0,100% 100%,37% 71%,0 71%)}
+button.listen i::after{inset:1px 0 1px 6px;border-right:2px solid;border-radius:50%}
+button.listen[aria-pressed=true] i::before{clip-path:none;inset:3px;border-radius:1px}
+button.listen[aria-pressed=true] i::after{content:none}
+button.listen[data-state=failed] i::before{content:"!";clip-path:none;inset:0;background:none;color:var(--copper)}
+button.listen[data-state=failed] i::after{content:none}
+html body :is(.core,.head,.sample,#detail,.talk,.turn) button.listen::after,
+html body button.listen[data-state=failed]::after{content:attr(data-caption)}
+html body :is(.core,.head) button.listen{margin:6px 0 0}
+html body .sample button.listen{display:flex;margin:.45rem auto 0}
+@media(max-width:760px){html body #inspector .head button.listen::after{content:none}}
+@media print{.laiu-bar,button.listen{display:none!important}html body{background:white}}
+</style>
+<script>window.laiuEnglish={"Анна":"Anna","Без подтверждения раскрой определение. Две местные метки не входят в словарь. Проверка отдельной фразы не знает их значения. Если определений два, повтори имя в вопросе.":"Without confirmation, repeat the definition. The two local labels have no dictionary entries. The standalone checker cannot know their meaning. With two definitions, repeat the name in your question.","В вопросе об объятии дождись ответа на этот вопрос. Из приглашения подойти согласие на объятие не следует.":"When asking for a hug, wait for an answer to that question. An invitation to come closer gives no permission to hug.","В другой фразе я боюсь, что ты не вернёшься. Общего содержания уже нет.":"In the other reading I fear you will not return. The two feelings now have different objects.","В саду Анна вводит имя мысли. Май проверяет его со своей точки зрения. Сравни, где теперь «я» и «ты».":"In the garden Anna gives the thought a name. Mai checks it from his point of view. Notice how “I” and “you” switch.","В слитной речи «малэ» звучит как «ма лэ», а «лэмир» как «лэм ир». Сохрани границу между отдельными словами. Если сомневаешься, переспроси полной фразой.":"Without a word boundary, “male” sounds like “ma le”, and “lemir” like “lem ir”. Keep separate words distinct. When in doubt, ask again using the full sentence.","Вложенное желание может пока не возникнуть. Соседние повторы показывают длительность одного желания.":"The inner wish might not exist yet. Adjacent repetitions express one continuing wish.","Время события, наблюдения и чувства задавай там, где они возникают. лэмир и лэрин служат временными именами мысли. Сначала произнеси определение полностью. При смене говорящего, адресата, момента или сцены назови участников и время заново. Не переносим местное имя через границу разговора.":"Set the time of the event, viewpoint and feeling in their own clauses. лэмир and лэрин are local names for thoughts. Say the complete definition first. When the speaker, listener, moment or scene changes, restate the people and time. A local name ends with its conversation.","Горячей или холодной? Выбери одно свойство воды из предложения собеседника.":"Hot or cold? Choose a property of the water mentioned by the other speaker.","Десять мыслей":"Ten thoughts","Из воображаемого будущего я скучаю по нынешнему мгновению.":"From an imagined future I miss this very moment.","Имя на один разговор":"A name for one conversation","Источник и тот, кто делает предположение, меняются местами. Уверенность не превращает догадку в знание.":"The source and the person making the inference switch places. Confidence alone cannot make a guess into knowledge.","Какую звезду ты видишь? Сначала множество, затем тот, кто видит.":"Which star do you see? The set comes first, then the observer.","Карта мысли →":"Thought map →","Кто кого любит? Первое место для того, кто любит, второе для того, кого любят. Взаимность нужно назвать отдельно.":"Who loves whom? Give the lover first and the loved one second. Say explicitly if the feeling is mutual.","Май":"Mai","Мне рассказать тебе сказку про луну? Получатель идёт перед темой.":"Shall I tell you a fairy tale about the moon? Put the recipient before the topic.","Одна деталь меняет мысль":"One detail changes the meaning","Он будет двигаться с той же скоростью, с какой она шла.":"He will move as fast as she walked.","Она очень боялась, что ты уйдёшь, а сейчас боится меньше.":"She was very afraid you would go, and now the fear is mild.","По её словам, он почти уверен, что ты спал.":"According to her, he strongly suspects that you slept.","Повтор продлевает чувство. Если отрицание стоит перед «понимаю», исчезает уверенность в отсутствии опасности.":"Repetition sustains the feeling. Negating “understand” removes the claim that I know there is no danger.","Пожелание обращено к одному человеку. Просьба разрешить объятие требует ответа именно на этот вопрос. Из приглашения подойти согласие на объятие не следует. Обещание остаться до утра требует явного согласия на срок.":"The wish addresses one person. Asking to hug someone requires an answer to that question. An invitation to come closer gives no permission to hug. A promise to stay until morning requires agreement on the time.","Полная форма":"Full form","Поменяйте внутренние местоимения, и речь пойдёт о твоём прежнем состоянии.":"Swap the inner pronouns and it is your former self that I miss.","Проверьте отдельно, откуда я смотрю, когда чувствую тоску и когда длится момент.":"Check separately where I look from, when I feel the longing and when the moment unfolds.","Равная скорость допускает разный способ движения. Во втором варианте сравнивают сам способ.":"Motion can differ even at equal speed. The second version compares how they move.","Разговор":"Conversation","Слова":"Vocabulary","Слова и границы":"Words and boundaries","Смысл фразы":"Meaning in context","Сначала прочитай фразу. На карте можно потянуть за вершину, свернуть ветвь и проверить чтение без подсказки.":"Read the sentence first. On the map, drag a node, fold a branch or practise reading without a hint.","Сначала укажите один и тот же момент. Смените время внутри рамки, и наблюдение уйдёт в прошлое.":"First agree on which moment you mean. Change the inner tense and the observation moves into the past.","Солнышко, добрых тебе снов! Обращение можно опустить. В ответе «тебе» уже указывает на первого говорящего.":"Sweet dreams, sunshine! You may omit the address. In the reply, “you” now refers to the first speaker.","Сравните, как меняется сила страха. Событие остаётся в будущем.":"Compare how the fear changes in strength. The event stays in the future.","Сравнить на карте →":"Compare on the map →","Ты одновременно надеешься и боишься, что я вернусь.":"You hope and fear at the same time that I will return.","Уточните, о каком событии идёт речь. Во втором варианте меняется событие, а память сохраняется.":"Agree on one event. The second version changes the event and keeps the memory.","Что изменилось?":"What changed?","Что сказал Май?":"What did Mai say?","Чья очередь?":"Whose turn is it?","Я одновременно надеюсь и боюсь, что ты вернёшься.":"I hope and fear at the same time that you will come back.","Я понимаю, что опасности нет, но продолжаю её ощущать.":"I understand there is no danger, yet I still feel it.","Я скучаю по моменту, который ещё не закончился.":"I miss this moment while it is still happening.","Я скучаю по тому, каким я был рядом с тобой.":"I miss who I was when I was with you.","Я хочу изменить воспоминание о событии, сохранив само событие.":"I want to change my memory of an event while keeping the event itself unchanged.","Я хочу хотеть жить так, как раньше.":"I want to want to live the way I used to.","в присутствии человека":"in someone's presence","вместе с":"together with","воображать":"imagine","вчера":"yesterday","до начала периода или события":"before a period or event begins","есть опасность":"there is danger","ждать кого-то":"wait for someone","жить":"live","за ориентиром со стороны говорящего":"beyond a landmark as seen by the speaker","завтра":"tomorrow","изменить":"change something","календарные сутки":"calendar day","лав задаёт положение, лэмэ связывает состояние человека с чьим-то присутствием. Не заменяй ими друг друга. Перед парой отношений лэ связывает их общим моментом и одним содержанием тэ … эт. Одиночный глагол получает время после себя. При шуме произнеси полную форму с начальным лэлэ. Если содержания различаются, назови оба. мэло и рис сохраняют обычное управление и допускают закрытое содержание мысли.":"лав locates something in space. лэмэ links someone's state to another person's presence. Keep the two distinct. Before a pair of attitudes, лэ marks one shared instant and a single тэ … эт clause. With a single verb the time follows the verb. In noise, use the full form beginning with лэлэ. State both clauses if their content differs. мэло and рис keep their usual complements and also take a closed clause.","на тему":"about a topic","обнимать":"hug","пожалуйста, прошу":"please","помогать кому-то":"help someone","предполагать":"suppose","рядом с":"beside","сегодня":"today","сказка":"fairy tale","сновидение":"dream during sleep","сновидения":"dreams during sleep","событие":"event","состояние человека":"state of a person","сохранить":"keep unchanged","способ действия":"way of doing something","тум привязан к дню разговора. В этой семье окончание указывает соседний или текущий день. В отдельном слове частица времени относится к событию. При пересказе на следующий день назови дату или пересчитай день. мэми относится ко сну, мири к мечте. лав оставляет тебя возле реки, ин помещает в воду. нэн требует общей точки отсчёта.":"The day of speaking anchors тум. In this family the ending selects the previous, current or next day. A separate time particle places the event in time. When retelling a day later, give the date or shift the day word. мэми means a dream in sleep, мири an aspiration. лав puts you beside the river, ин in the water. Use нэн with a shared viewpoint.","уже, к моменту отсчёта":"already by the reference time","усталый":"tired","утро":"morning"};
+// Text-only localisation. The learner's answers and Laiu examples are never rewritten.
+(() => {
+  'use strict';
+  const root = document.documentElement;
+  // A reversible keyboard spelling. Fold neither repeated vowels nor boundaries.
+  const cyrillic = 'аэиоупбтквсмнрл', latin = 'aeioupbtkvsmnrl';
+  function transcribe(text, from, to) {
+    return text.replace(/‹[^›]*(?:›|$)|[\p{L}\p{M}]+/gu, word => {
+      if (word.startsWith('‹')) return word;
+      const lower = word.toLowerCase();
+      const plain = from===latin ? lower.replaceAll('ɛ','e').replaceAll('ɾ','r') : lower;
+      if (plain.length!==word.length || ![...plain].every(c => from.includes(c))) return word;
+      return [...plain].map((c,i) => {
+        const mapped = to[from.indexOf(c)];
+        return word[i]===lower[i] ? mapped : mapped.toUpperCase();
+      }).join('');
+    });
+  }
+  window.laiuRoman = text => transcribe(text,cyrillic,latin);
+  window.laiuInput = text => transcribe(text,latin,cyrillic);
+  const atlas = window.LAIU;
+  const words = Object.create(null);
+  if (atlas) for (const [word, item] of Object.entries(atlas.words)) {
+    if (atlas.en[word]) words[item.d] = atlas.en[word];
+    if (item.detailEn) words[item.detail] = item.detailEn;
+    if (atlas.en[item.group]) words[item.group] = atlas.en[item.group];
+  }
+  const dict = Object.assign(words, window.laiuEnglish, {
+    'Все разделы':'All sections', 'Начертание Laiu':'Laiu typeface',
+    'Печатный · Bloom Narrow':'Print · Bloom Narrow',
+    'Рукописный сжатый · Flow Narrow':'Narrow handwriting · Flow Narrow',
+    'Табличный · Mono Narrow':'Tabular · Mono Narrow', 'Письмо Laiu':'Laiu script'
+  });
+  const clean = s => s.trim().replace(/\s+/g,' ');
+  // Delimited slots are literal text, not regular expressions or HTML.
+  const patterns = Object.keys(dict).filter(k => /\{\d+\}/.test(k))
+    .sort((a,b) => b.length-a.length).map(k => [k.split(/(\{\d+\})/),dict[k]]);
+  function translate(source) {
+    const key = clean(source);
+    if (!key) return source;
+    let value = dict[key];
+    if (!value && key.endsWith(' · Атлас') && dict[key.slice(0,-8)]) {
+      value = dict[key.slice(0,-8)]+' · Atlas';
+    }
+    if (!value && root.dataset.reader==='trial_lexicon' && /[·→]/.test(key) && !key.startsWith('Пробных форм ')) {
+      value = key.split(/([·→])/).map(s => /^[·→]$/.test(s)?s:translate(s)).join('');
+    }
+    if (!value) {
+      outer: for (const [parts, target] of patterns) {
+        if (!key.startsWith(parts[0]) || !key.endsWith(parts.at(-1))) continue;
+        const captures = {};
+        let from = parts[0].length;
+        for (let i=1;i<parts.length;i+=2) {
+          const until = i+2===parts.length ? key.length-parts[i+1].length : key.indexOf(parts[i+1],from);
+          if (until<from) continue outer;
+          captures[parts[i]] = key.slice(from,until);
+          from = until+parts[i+1].length;
+        }
+        value = target.replace(/\{\d+\}/g,s => captures[s] ?? s);
+        break;
+      }
+    }
+    return value ? source.replace(source.trim(), () => value) : source;
+  }
+  window.laiuTranslate = s => window.laiuRoman(translate(s));
+  window.laiuLocal = s => root.lang==='en' ? window.laiuTranslate(s) : s;
+  const original = new WeakMap();
+  const attributes = ['placeholder','title','aria-label','alt','label'];
+  function localize(node, field, raw) {
+    let saved = original.get(node);
+    if (!saved) original.set(node,saved = new Map());
+    const previous = saved.get(field);
+    const input = previous?.shown===raw ? previous.source : raw;
+    const shown = window.laiuLocal(input);
+    saved.set(field,{source:input,shown});
+    if (shown===raw) return;
+    if (field) node.setAttribute(field,shown);
+    else node.data = shown;
+  }
+  const skip = 'script,style,code,kbd,samp,[translate=no],[contenteditable=true],.glyph,.native,.ref,[lang=und],[data-reader=grammar_reference] :is(.form,dt,q,mark)';
+  function visit(node) {
+    if (node.nodeType===3) {
+      if (node.data.trim() && node.parentElement?.tagName!=='TEXTAREA') localize(node,'',node.data);
+    } else if (node.nodeType===1 && !node.matches(skip)) {
+      if (node.matches('option:not([value])')) node.value=node.text;
+      for (const attr of attributes) if (node.hasAttribute(attr)) localize(node,attr,node.getAttribute(attr));
+      if (!node.matches('textarea')) for (const child of node.childNodes) visit(child);
+    }
+  }
+  let explicit = new URLSearchParams(location.search).has('lang');
+  function links() {
+    for (const a of document.querySelectorAll('a[href]')) {
+      const href = a.getAttribute('href');
+      if (!href.startsWith('?') && !/^(?![a-z]+:|\/\/)[^?#]+\.html(?:[?#]|$)/i.test(href)) continue;
+      const [path,fragment] = href.split('#');
+      const [name,query] = path.split('?'), args = new URLSearchParams(query);
+      if (root.lang==='en'||explicit) args.set('lang',root.lang);
+      else args.delete('lang');
+      const next = name+(args.size?'?'+args:'')+(fragment?'#'+fragment:'');
+      if (href!==next) a.setAttribute('href',next);
+    }
+  }
+  function start() {
+    const bar = document.createElement('div');
+    bar.className = 'laiu-bar';
+    const logo = document.createElement('span');
+    logo.className = 'wordmark';
+    logo.textContent = 'Laiu';
+    bar.append(logo);
+    if (root.dataset.home) {
+      const where = document.createElement('span'), a = document.createElement('a');
+      where.className = 'trail';
+      a.href = root.dataset.home;
+      a.textContent = 'Все разделы';
+      where.append(a);
+      bar.append(where);
+    }
+    const toggle = document.createElement('button');
+    toggle.type='button';
+    toggle.id='lang';
+    toggle.translate=false;
+    bar.append(toggle);
+    document.body.prepend(bar);
+    function apply(lang) {
+      root.lang = lang==='en' ? 'en':'ru';
+      toggle.textContent = root.lang==='en'?'RU':'EN';
+      toggle.title = root.lang==='en'?'Switch to Russian':'Переключить на английский';
+      toggle.setAttribute('aria-label',toggle.title);
+      visit(document.querySelector('title'));
+      visit(document.body);
+      for (const img of document.querySelectorAll('[data-reader=study] img[src^="data:image/svg+xml"]')) {
+        const source = img.getAttribute('src').split('#')[0];
+        img.src = source + (root.lang==='en'?'#en':'');
+      }
+      links();
+      window.dispatchEvent(new CustomEvent('laiu-language',{detail:root.lang}));
+    }
+    function remember(lang) {
+      try { localStorage.setItem('laiu.language',lang); } catch {}
+    }
+    toggle.onclick=()=>{
+      explicit = true;
+      apply(root.lang==='ru'?'en':'ru');
+      remember(root.lang);
+      const args = new URLSearchParams(location.search);
+      args.set('lang',root.lang);
+      try { history.replaceState(history.state,'','?'+args+location.hash); } catch {}
+    };
+    let lang = new URLSearchParams(location.search).get('lang');
+    if (lang==='en'||lang==='ru') remember(lang);
+    else try { lang=localStorage.getItem('laiu.language'); } catch {}
+    apply(lang);
+    new MutationObserver(records=>{
+      let addedLinks = false;
+      for (const r of records) {
+        const owner = r.target.nodeType===1?r.target:r.target.parentElement;
+        if (!owner || owner.closest(skip)) continue;
+        if (r.type==='attributes') {
+          if (r.attributeName==='href') addedLinks=true;
+          else if (owner.hasAttribute(r.attributeName)) localize(owner,r.attributeName,owner.getAttribute(r.attributeName));
+        } else if (r.type==='characterData') visit(r.target);
+        else for (const node of r.addedNodes) {
+          if (!node.isConnected) continue;
+          visit(node);
+          if (node.nodeType===1 && (node.matches('a')||node.querySelector('a'))) addedLinks=true;
+        }
+      }
+      if (addedLinks) links();
+    }).observe(document.body,{subtree:true,childList:true,characterData:true,attributeFilter:[...attributes,'href']});
+  }
+  if (document.readyState==='loading') document.addEventListener('DOMContentLoaded',start,{once:true});
+  else start();
+})();
+</script><script defer src="Звучание/words.js"></script><script defer src="Звучание/course.js"></script><script defer src="voice.js"></script></head>
+<body><main><h1>Смысл фразы</h1><nav><a href="#turns">Разговор</a><a href="#map">Десять мыслей</a><a href="#words">Слова</a></nav><h2 id="turns">Чья очередь?</h2><article><small>№ 013</small><span class="talk"><span class="form" data-utterance="эмас эн пар эла нар?">эмас эн пар эла нар?</span></span><p>Горячей или холодной? Выбери одно свойство воды из предложения собеседника.</p></article><article><small>№ 038</small><span class="talk"><span class="form" data-utterance="эмас эн ариам а пи?">эмас эн ариам а пи?</span></span><p>Какую звезду ты видишь? Сначала множество, затем тот, кто видит.</p></article><article><small>№ 078</small><span class="talk"><span class="form" data-utterance="эмир мил эмир?">эмир мил эмир?</span></span><p>Кто кого любит? Первое место для того, кто любит, второе для того, кого любят. Взаимность нужно назвать отдельно.</p></article><article><small>№ 094</small><span class="talk"><span class="form" data-utterance="и мит мэра куа а лэм ну эм?">и мит мэра куа а лэм ну эм?</span></span><p>Мне рассказать тебе сказку про луну? Получатель идёт перед темой.</p></article><article><small>№ 100</small><span class="talk"><span class="form" data-utterance="арун, ал мэмиам куа а!">арун, ал мэмиам куа а!</span></span><p>Солнышко, добрых тебе снов! Обращение можно опустить. В ответе «тебе» уже указывает на первого говорящего.</p></article><p>В вопросе об объятии дождись ответа на этот вопрос. Из приглашения подойти согласие на объятие не следует.</p><h2 id="map">Одна деталь меняет мысль</h2><p>Сначала прочитай фразу. На карте можно потянуть за вершину, свернуть ветвь и проверить чтение без подсказки.</p><article><small>01</small><h3>Я одновременно надеюсь и боюсь, что ты вернёшься.</h3><span class="talk"><span class="form" data-utterance="и лэ мэу на нэм тэ а роки лу эт">и лэ мэу на нэм тэ а роки лу эт</span></span><details><summary>Полная форма</summary><span class="talk"><span class="form" data-utterance="лэлэ и мэу лэ тэ а роки лу эт на и нэм лэ тэ а роки лу эт">лэлэ и мэу лэ тэ а роки лу эт на и нэм лэ тэ а роки лу эт</span></span></details><p><a href="Письмо/Мысль.html?card=1">Карта мысли →</a></p><details><summary>Что изменилось?</summary><span class="talk"><span class="form" data-utterance="и мэу лэ тэ а роки лу эт на и нэм лэ тэ а ли роки лу эт">и мэу лэ тэ а роки лу эт на и нэм лэ тэ а ли роки лу эт</span></span><p>В другой фразе я боюсь, что ты не вернёшься. Общего содержания уже нет.</p><a href="Письмо/Мысль.html?card=1&amp;side=b">Сравнить на карте →</a></details></article><article><small>02</small><h3>Я скучаю по моменту, который ещё не закончился.</h3><span class="talk"><span class="form" data-utterance="и мэло тэ то лури ри лэ ри эт">и мэло тэ то лури ри лэ ри эт</span></span><p><a href="Письмо/Мысль.html?card=2">Карта мысли →</a></p><details><summary>Что изменилось?</summary><span class="talk"><span class="form" data-utterance="и мэло тэ то лури ри ло ри эт">и мэло тэ то лури ри ло ри эт</span></span><p>Сначала укажите один и тот же момент. Смените время внутри рамки, и наблюдение уйдёт в прошлое.</p><a href="Письмо/Мысль.html?card=2&amp;side=b">Сравнить на карте →</a></details></article><article><small>03</small><h3>Я скучаю по тому, каким я был рядом с тобой.</h3><span class="talk"><span class="form" data-utterance="и мэло тэ тэсу и ло лэмэ а эт">и мэло тэ тэсу и ло лэмэ а эт</span></span><p><a href="Письмо/Мысль.html?card=3">Карта мысли →</a></p><details><summary>Что изменилось?</summary><span class="talk"><span class="form" data-utterance="и мэло тэ тэсу а ло лэмэ и эт">и мэло тэ тэсу а ло лэмэ и эт</span></span><p>Поменяйте внутренние местоимения, и речь пойдёт о твоём прежнем состоянии.</p><a href="Письмо/Мысль.html?card=3&amp;side=b">Сравнить на карте →</a></details></article><article><small>04</small><h3>Я понимаю, что опасности нет, но продолжаю её ощущать.</h3><span class="talk"><span class="form" data-utterance="и тим тэ ли нэпо эт эна и рис рис тэ нэпо эт">и тим тэ ли нэпо эт эна и рис рис тэ нэпо эт</span></span><p><a href="Письмо/Мысль.html?card=4">Карта мысли →</a></p><details><summary>Что изменилось?</summary><span class="talk"><span class="form" data-utterance="и ли тим тэ нэпо эт эна и рис рис тэ нэпо эт">и ли тим тэ нэпо эт эна и рис рис тэ нэпо эт</span></span><p>Повтор продлевает чувство. Если отрицание стоит перед «понимаю», исчезает уверенность в отсутствии опасности.</p><a href="Письмо/Мысль.html?card=4&amp;side=b">Сравнить на карте →</a></details></article><article><small>05</small><h3>Я хочу хотеть жить так, как раньше.</h3><span class="talk"><span class="form" data-utterance="и ми тэ и ми тэ и вэри нал тэпу эн тэ и вэри ло эт эт эт">и ми тэ и ми тэ и вэри нал тэпу эн тэ и вэри ло эт эт эт</span></span><p><a href="Письмо/Мысль.html?card=5">Карта мысли →</a></p><details><summary>Что изменилось?</summary><span class="talk"><span class="form" data-utterance="и ми ми тэ и вэри нал тэпу эн тэ и вэри ло эт эт">и ми ми тэ и вэри нал тэпу эн тэ и вэри ло эт эт</span></span><p>Вложенное желание может пока не возникнуть. Соседние повторы показывают длительность одного желания.</p><a href="Письмо/Мысль.html?card=5&amp;side=b">Сравнить на карте →</a></details></article><article><small>06</small><h3>Я хочу изменить воспоминание о событии, сохранив само событие.</h3><span class="talk"><span class="form" data-utterance="и ми тэ и рувэ роум си то тэвин на и лэром то тэвин эт">и ми тэ и рувэ роум си то тэвин на и лэром то тэвин эт</span></span><p><a href="Письмо/Мысль.html?card=6">Карта мысли →</a></p><details><summary>Что изменилось?</summary><span class="talk"><span class="form" data-utterance="и ми тэ и рувэ то тэвин на и лэром роум си то тэвин эт">и ми тэ и рувэ то тэвин на и лэром роум си то тэвин эт</span></span><p>Уточните, о каком событии идёт речь. Во втором варианте меняется событие, а память сохраняется.</p><a href="Письмо/Мысль.html?card=6&amp;side=b">Сравнить на карте →</a></details></article><article><small>07</small><h3>Из воображаемого будущего я скучаю по нынешнему мгновению.</h3><span class="talk"><span class="form" data-utterance="и мэти эн лу тэ и мэло лэ тэ то лури ри лэ ри эт эт">и мэти эн лу тэ и мэло лэ тэ то лури ри лэ ри эт эт</span></span><p><a href="Письмо/Мысль.html?card=7">Карта мысли →</a></p><details><summary>Что изменилось?</summary><span class="talk"><span class="form" data-utterance="и мэти эн лэ тэ и мэло лу тэ то лури ри лэ ри эт эт">и мэти эн лэ тэ и мэло лу тэ то лури ри лэ ри эт эт</span></span><p>Проверьте отдельно, откуда я смотрю, когда чувствую тоску и когда длится момент.</p><a href="Письмо/Мысль.html?card=7&amp;side=b">Сравнить на карте →</a></details></article><article><small>08</small><h3>По её словам, он почти уверен, что ты спал.</h3><span class="talk"><span class="form" data-utterance="мэн о тэ у тэпо ааму тэ а но ло эт эт">мэн о тэ у тэпо ааму тэ а но ло эт эт</span></span><p><a href="Письмо/Мысль.html?card=8">Карта мысли →</a></p><details><summary>Что изменилось?</summary><span class="talk"><span class="form" data-utterance="мэн у тэ о тэпо ааму тэ а но ло эт эт">мэн у тэ о тэпо ааму тэ а но ло эт эт</span></span><p>Источник и тот, кто делает предположение, меняются местами. Уверенность не превращает догадку в знание.</p><a href="Письмо/Мысль.html?card=8&amp;side=b">Сравнить на карте →</a></details></article><article><small>09</small><h3>Она очень боялась, что ты уйдёшь, а сейчас боится меньше.</h3><span class="talk"><span class="form" data-utterance="о нэм ло ааму на лэ ооу тэ а ки лу эт">о нэм ло ааму на лэ ооу тэ а ки лу эт</span></span><details><summary>Полная форма</summary><span class="talk"><span class="form" data-utterance="о нэм ло ааму тэ а ки лу эт на о нэм лэ ооу тэ а ки лу эт">о нэм ло ааму тэ а ки лу эт на о нэм лэ ооу тэ а ки лу эт</span></span></details><p><a href="Письмо/Мысль.html?card=9">Карта мысли →</a></p><details><summary>Что изменилось?</summary><span class="talk"><span class="form" data-utterance="о нэм ло ооу тэ а ки лу эт на о нэм лэ ааму тэ а ки лу эт">о нэм ло ооу тэ а ки лу эт на о нэм лэ ааму тэ а ки лу эт</span></span><p>Сравните, как меняется сила страха. Событие остаётся в будущем.</p><a href="Письмо/Мысль.html?card=9&amp;side=b&amp;full=1">Сравнить на карте →</a></details></article><article><small>10</small><h3>Он будет двигаться с той же скоростью, с какой она шла.</h3><span class="talk"><span class="form" data-utterance="у ру лу нал сиу эн тэ о ки ло эт">у ру лу нал сиу эн тэ о ки ло эт</span></span><p><a href="Письмо/Мысль.html?card=10">Карта мысли →</a></p><details><summary>Что изменилось?</summary><span class="talk"><span class="form" data-utterance="у ру лу нал тэпу эн тэ о ки ло эт">у ру лу нал тэпу эн тэ о ки ло эт</span></span><p>Равная скорость допускает разный способ движения. Во втором варианте сравнивают сам способ.</p><a href="Письмо/Мысль.html?card=10&amp;side=b">Сравнить на карте →</a></details></article><h2 id="words">Слова и границы</h2><p>тум привязан к дню разговора. В этой семье окончание указывает соседний или текущий день. В отдельном слове частица времени относится к событию. При пересказе на следующий день назови дату или пересчитай день. мэми относится ко сну, мири к мечте. лав оставляет тебя возле реки, ин помещает в воду. нэн требует общей точки отсчёта.</p><p>Пожелание обращено к одному человеку. Просьба разрешить объятие требует ответа именно на этот вопрос. Из приглашения подойти согласие на объятие не следует. Обещание остаться до утра требует явного согласия на срок.</p><p>лав задаёт положение, лэмэ связывает состояние человека с чьим-то присутствием. Не заменяй ими друг друга. Перед парой отношений лэ связывает их общим моментом и одним содержанием тэ … эт. Одиночный глагол получает время после себя. При шуме произнеси полную форму с начальным лэлэ. Если содержания различаются, назови оба. мэло и рис сохраняют обычное управление и допускают закрытое содержание мысли.</p><p>Время события, наблюдения и чувства задавай там, где они возникают. лэмир и лэрин служат временными именами мысли. Сначала произнеси определение полностью. При смене говорящего, адресата, момента или сцены назови участников и время заново. Не переносим местное имя через границу разговора.</p><p>В слитной речи «малэ» звучит как «ма лэ», а «лэмир» как «лэм ир». Сохрани границу между отдельными словами. Если сомневаешься, переспроси полной фразой.</p><h3>Имя на один разговор</h3><p>В саду Анна вводит имя мысли. Май проверяет его со своей точки зрения. Сравни, где теперь «я» и «ты».</p><article><small>Анна</small><span class="talk"><span class="form" data-utterance="лэмир ри тэ и лэ мэу на нэм тэ а роки лу эт эт">лэмир ри тэ и лэ мэу на нэм тэ а роки лу эт эт</span></span></article><article><small>Май</small><span class="talk"><span class="form" data-utterance="лэмир ри тэ а лэ мэу на нэм тэ и роки лу эт эт эм">лэмир ри тэ а лэ мэу на нэм тэ и роки лу эт эт эм</span></span></article><article><small>Анна</small><span class="talk"><span class="form" data-utterance="ла">ла</span></span></article><article><small>Май</small><span class="talk"><span class="form" data-utterance="лэмир">лэмир</span></span></article><details><summary>Что сказал Май?</summary><span class="talk"><span class="form" data-utterance="а лэ мэу на нэм тэ и роки лу эт">а лэ мэу на нэм тэ и роки лу эт</span></span><p>Ты одновременно надеешься и боишься, что я вернусь.</p></details><p>Без подтверждения раскрой определение. Две местные метки не входят в словарь. Проверка отдельной фразы не знает их значения. Если определений два, повтори имя в вопросе.</p><dl><dt><span class="talk"><span class="form" data-utterance="тун">тун</span></span></dt><dd>ждать кого-то</dd><dt><span class="talk"><span class="form" data-utterance="пум">пум</span></span></dt><dd>помогать кому-то</dd><dt><span class="talk"><span class="form" data-utterance="вэл">вэл</span></span></dt><dd>обнимать</dd><dt><span class="talk"><span class="form" data-utterance="вэн">вэн</span></span></dt><dd>усталый</dd><dt><span class="talk"><span class="form" data-utterance="малэ">малэ</span></span></dt><dd>пожалуйста, прошу</dd><dt><span class="talk"><span class="form" data-utterance="мэми">мэми</span></span></dt><dd>сновидение</dd><dt><span class="talk"><span class="form" data-utterance="мэмиам">мэмиам</span></span></dt><dd>сновидения</dd><dt><span class="talk"><span class="form" data-utterance="мэра">мэра</span></span></dt><dd>сказка</dd><dt><span class="talk"><span class="form" data-utterance="пур">пур</span></span></dt><dd>утро</dd><dt><span class="talk"><span class="form" data-utterance="лав">лав</span></span></dt><dd>рядом с</dd><dt><span class="talk"><span class="form" data-utterance="нэн">нэн</span></span></dt><dd>за ориентиром со стороны говорящего</dd><dt><span class="talk"><span class="form" data-utterance="лан">лан</span></span></dt><dd>вместе с</dd><dt><span class="talk"><span class="form" data-utterance="рэв">рэв</span></span></dt><dd>до начала периода или события</dd><dt><span class="talk"><span class="form" data-utterance="лэм">лэм</span></span></dt><dd>на тему</dd><dt><span class="talk"><span class="form" data-utterance="мэс">мэс</span></span></dt><dd>уже, к моменту отсчёта</dd><dt><span class="talk"><span class="form" data-utterance="тум">тум</span></span></dt><dd>календарные сутки</dd><dt><span class="talk"><span class="form" data-utterance="тумло">тумло</span></span></dt><dd>вчера</dd><dt><span class="talk"><span class="form" data-utterance="тумлэ">тумлэ</span></span></dt><dd>сегодня</dd><dt><span class="talk"><span class="form" data-utterance="тумлу">тумлу</span></span></dt><dd>завтра</dd><dt><span class="talk"><span class="form" data-utterance="тэсу">тэсу</span></span></dt><dd>состояние человека</dd><dt><span class="talk"><span class="form" data-utterance="лэмэ">лэмэ</span></span></dt><dd>в присутствии человека</dd><dt><span class="talk"><span class="form" data-utterance="нэпо">нэпо</span></span></dt><dd>есть опасность</dd><dt><span class="talk"><span class="form" data-utterance="вэри">вэри</span></span></dt><dd>жить</dd><dt><span class="talk"><span class="form" data-utterance="тэпу">тэпу</span></span></dt><dd>способ действия</dd><dt><span class="talk"><span class="form" data-utterance="рувэ">рувэ</span></span></dt><dd>изменить</dd><dt><span class="talk"><span class="form" data-utterance="лэром">лэром</span></span></dt><dd>сохранить</dd><dt><span class="talk"><span class="form" data-utterance="тэвин">тэвин</span></span></dt><dd>событие</dd><dt><span class="talk"><span class="form" data-utterance="тэпо">тэпо</span></span></dt><dd>предполагать</dd><dt><span class="talk"><span class="form" data-utterance="мэти">мэти</span></span></dt><dd>воображать</dd></dl></main></body></html>

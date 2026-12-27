@@ -19,10 +19,25 @@
     ["и би ло мон ин тив.","ии би ло мон ин тив."],
     ["ли, там сули ри воу.","ли, там сулии ри воу."]
   ];
-  const fonts = ['Bloom','Flow','Mono','Hand'];
+  const narrow = document.documentElement.hasAttribute('data-narrow');
+  const fonts = ['Bloom','Flow','Mono'];
+  if (!narrow) fonts.push('Hand');
+  const size = fonts.length * 4;
   const order = [0,15,2,4,5,3,14,8,9,6,7,1,12,10,11,13];
   const codes = [2,15,6,5,3,11,7,12,0,13,10,4,14,1,8,9];
   function schedule(plan, position) {
+    // Drop the four control conditions in the three-face course.
+    if (narrow) {
+      let index = 0;
+      for (let i = 1; i <= 16; ++i) {
+        const row = condition(plan, i);
+        if (row.font && ++index === position) return row;
+      }
+      throw Error('Reading position outside the plan');
+    }
+    return condition(plan, position);
+  }
+  function condition(plan, position) {
     // All 16 combinations occur once per plan, once per pair and once per position.
     const p = plan - 1, q = order[position - 1];
     const shift = ((p << 1) & 15) ^ ((p & 8) ? 3 : 0);
@@ -51,7 +66,7 @@
     const total = valid.filter(correct).length;
     $('score').textContent = valid.length ? 'Верно ' + total + ' из ' + valid.length : 'Все задания прерваны';
     $('score').focus({preventScroll:true});
-    $('context').textContent = 'Набор ' + plan + ' · выполнено без прерываний ' + valid.length + ' из 16.';
+    $('context').textContent = 'Набор ' + plan + ' · выполнено без прерываний ' + valid.length + ' из ' + size + '.';
     $('language').textContent = {
       ru:'Варианты ответа · кириллица (RU).',
       en:'Варианты ответа · латиница (EN).',
@@ -68,7 +83,7 @@
         row.insertCell().textContent = cell;
     }
     const header = ['version','plan','position','pair','font','target','left','choice','ms','interrupted','interfaceLanguage'];
-    const lines = responses.map((r, i) => ['laiu-read-2', plan, i+1, r.pair, r.font,
+    const lines = responses.map((r, i) => [narrow ? 'laiu-read-narrow-1' : 'laiu-read-2', plan, i+1, r.pair, r.font,
       r.target, r.left, r.choice, r.ms, Number(r.interrupted), interfaceLanguage]);
     const text = [header, ...lines].map(row => row.join('\t')).join('\n') + '\n';
     releaseFile();
@@ -85,11 +100,11 @@
   function next() {
     busy = true;
     buttons.forEach(b => b.disabled = true);
-    if (responses.length === 16) { finish(); return; }
+    if (responses.length === size) { finish(); return; }
     const position = responses.length + 1;
     current = schedule(plan, position);
     const forms = pairs[current.pair - 1];
-    $('step').textContent = 'Фраза ' + position + ' из 16';
+    $('step').textContent = 'Фраза ' + position + ' из ' + size;
     document.querySelector('progress').value = position - 1;
     $('notice').textContent = '';
     $('prompt').style.fontFamily = current.font;
@@ -144,6 +159,6 @@
     $('status').textContent = 'Если ведущий дал номер, выбери его. Иначе оставь случайный.';
     $('start').disabled = false;
   }).catch(() => {
-    $('status').textContent = 'Не удалось открыть все четыре шрифта. Распакуй комплект целиком и обнови страницу.';
+    $('status').textContent = narrow ? 'Проверь, что все три шрифта лежат рядом со страницей.' : 'Не удалось открыть все четыре шрифта. Распакуй комплект целиком и обнови страницу.';
   });
 })();

@@ -19,28 +19,48 @@
   }
   function stop(state='idle') {
     if (!active) return;
-    const {audio,button} = active;
+    const {audio,button,done,timer} = active;
     active = null;
-    audio.onended = audio.onerror = null;
+    clearTimeout(timer);
+    audio.onended = audio.onerror = audio.onplaying = null;
     audio.pause();
     audio.removeAttribute('src');
     audio.load();
-    paint(button,state);
+    if (button) paint(button,state==='ended'?'idle':state);
+    if (done) done(state==='idle'?'stopped':state);
   }
+  function start(form,button,done) {
+    if (!Object.hasOwn(clips,form) || !clips[form]) {
+      if (button) paint(button,'failed');
+      if (done) done('failed');
+      return;
+    }
+    const audio = new Audio();
+    const token = active = {button,audio,done};
+    const finish = state => { if (active===token) stop(state); };
+    let heard = false;
+    audio.onplaying = () => { heard=true; };
+    audio.onended = () => finish(heard && audio.currentTime>0 ? 'ended':'failed');
+    audio.onerror = () => finish('failed');
+    if (button) paint(button,'playing');
+    // A stalled local decoder must never count as a completed listening trial.
+    if (done) token.timer = setTimeout(()=>finish('failed'),30000);
+    audio.src = 'data:audio/mpeg;base64,'+clips[form];
+    audio.play().catch(()=>finish('failed'));
+  }
+  function playBlind(form,done) {
+    // No answer-bearing attributes, tooltips or labels on a blind prompt.
+    stop();
+    start(form,null,done);
+  }
+  window.laiuVoice = Object.freeze({playBlind,stop:()=>stop()});
   function play(event) {
     event.stopPropagation();
     const button = event.currentTarget;
     const same = active?.button===button;
     stop();
     if (same) return;
-    const audio = new Audio();
-    const token = active = {button,audio};
-    const finish = state => { if (active===token) stop(state); };
-    audio.onended = () => finish('idle');
-    audio.onerror = () => finish('failed');
-    paint(button,'playing');
-    audio.src = 'data:audio/mpeg;base64,'+clips[button.previousElementSibling.dataset.utterance];
-    audio.play().catch(()=>finish('failed'));
+    start(button.previousElementSibling.dataset.utterance,button);
   }
   function attach(el) {
     const line = el.dataset.utterance;
@@ -60,7 +80,7 @@
   function mount() {
     document.querySelectorAll('[data-utterance]').forEach(attach);
     const stopIfHidden = () => {
-      if (!active) return;
+      if (!active?.button) return;
       const {button} = active;
       // Closed details can retain the previous layout box in Chromium.
       if (!button.isConnected || button.closest('details:not([open])') || !button.getClientRects().length) stop();

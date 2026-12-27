@@ -123,6 +123,11 @@
   function showReading() {
     const text = speak(root, compact, visible);
     showPhrase($('phrase'), text);
+    if ($('narration')) {
+      const phrase = document.createElement('span');
+      phrase.dataset.utterance = text;
+      $('narration').replaceChildren(phrase);
+    }
     $('cost').textContent = limit + 1 < root.depth ? 'Остались скрытые части.'
       : 'Гласных долей — ' + (text.match(/[аиоэу]/g) || []).length +
         ' · Букв — ' + text.replaceAll(' ', '').length;

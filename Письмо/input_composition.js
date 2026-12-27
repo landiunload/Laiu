@@ -97,9 +97,9 @@ window.inputComposition = (() => {
   const moments = {лоло:'ло', лэлэ:'лэ', лулу:'лу'};
   const time = set('ло лэ лу'), question = set('эм лам лим'), motion = set('ки ру роки пунат');
   const modals = set('ми мэру лип тал тил');
-  const thoughts = set('та мит ра тим ро нэм мэу ми мэло рис тэпо мэти мэрис мэво');
-  const simple = set('но ки ру роки вэри нэпо киран вукон викис нобэр норэс нэлис бакэр пунат мэпэн ровун');
-  const needsObject = set('сум му кэ бис вэл тун пум рувэ лэром пунар рупан вэма мэла мэба мопэр кунус попут нэрэ кусил мэпу рибапо мэрис бивос пубарэ кэнис кэрот каман рэтан нэрук мэво сэкур тусэ корус рулак ронат субоми');
+  const thoughts = set('та мит ра тим ро нэм мэу ми мэло рис тэпо мэти мэрис мэво тэмис');
+  const simple = set('но ки ру роки вэри нэпо буван витус нэсу киран вукон викис нобэр норэс нэлис бакэр пунат мэпэн ровун');
+  const needsObject = set('сум му кэ бис вэл тун пум рувэ лэром пунар рупан вэма мэла мэба мопэр кунус попут нэрэ кусил мэпу рибапо мэрис бивос пубарэ кэнис кэрот каман рэтан нэрук мэво сэкур тусэ корус рулак ронат субоми миполу супир вэпис');
   const transfer = set('кэ му мит мэба бэрэ бипун бэкис бэран мэкэс тэлон тавэр лэку минок мукос мэтэл рибапо');
   const comparison = set('ув ов нал');
   const quantity = set('ам иам нэ мэви');
@@ -404,6 +404,11 @@ window.inputComposition = (() => {
             require(!peek() || peek()==='.');
             notes.add('Последняя рамка содержания закрывается в конце реплики.');
           }
+        } else if (v==='тэбун' || v==='тэмис' && peek()!=='тэ') {
+          require(eat('лэм','О чём речь'));
+          if (v==='тэбун' && peek()==='тэ') frame(ctx);
+          else argument('Ориентир');
+          action.adjunctRank=3;
         } else if (peek()==='тэ' && (thoughts.has(v) || modals.has(v))) {
           // Initial нэ can quantify the explicit subject, even though it also names zero.
           const implicit = predicateStart(peek(1)) && peek(1)!=='ли' && !quantity.has(peek(1)) ||

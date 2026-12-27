@@ -30,7 +30,7 @@ class LivingTest(unittest.TestCase):
     def setUpClass(cls):
         cls.words = standard.living()
         cls.old = inventory(living=False)
-        cls.new = inventory()
+        cls.new = inventory(daily=False)
         cls.protected = set(cls.old["words"]).union(LOCAL, course.SHORT, {"вэну"})
         cls.trial = trial_lexicon.build()["entries"]
         cls.origins = defaultdict(list)
@@ -42,7 +42,7 @@ class LivingTest(unittest.TestCase):
     def test_slices(self):
         self.assertEqual(len(self.words), 90)
         self.assertEqual(len(self.new["words"]), 1344)
-        self.assertEqual(standard.vocabulary(), standard.vocabulary(living=False) | self.words)
+        self.assertEqual(standard.vocabulary(daily=False), standard.vocabulary(living=False) | self.words)
         for key in ("words", "en"):
             self.assertEqual(self.new[key].keys() - self.old[key].keys(), self.words.keys())
             self.assertEqual({w: d for w, d in self.new[key].items() if w not in self.words}, self.old[key])
@@ -91,7 +91,7 @@ class LivingTest(unittest.TestCase):
         cards, phrases = precision.prepare()
         glossary = pud_handout.meanings(cards)
         before = standard.reading_scope(glossary, living=False)
-        after = standard.reading_scope(glossary)
+        after = standard.reading_scope(glossary, daily=False)
         changed = {w for w in glossary if before[w] != after[w]}
         self.assertEqual(changed, self.words.keys())
         for w in changed:

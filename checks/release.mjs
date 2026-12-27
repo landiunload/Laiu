@@ -1,5 +1,6 @@
 // Run against the exact published bytes, including user-facing hidden panels.
 import assert from 'node:assert/strict';
+import {assertTextInk} from './lettering.mjs';
 import {createRequire} from 'node:module';
 import {resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
@@ -32,7 +33,7 @@ try{
     await open('index.html');
     assert.equal(await page.innerText('#edition'),manifest.edition);
     const dictionary = page.locator('a[href$="#dictionary"]');
-    assert.match(await dictionary.innerText(),lang==='en' ? /1,344 forms/ : /1 344 формы/);
+    assert.match(await dictionary.innerText(),lang==='en' ? /1,425 forms/ : /1 425 форм/);
     await page.click('#tryFlow');
     assert.equal(await page.inputValue('#scriptFace'),'FlowNarrow');
     assert.equal(await page.locator('.listen').count(),2);
@@ -82,6 +83,7 @@ try{
           await height(form,'лут'),await height(body,en?'playful':'буду')];
       });
       const [face,letter,base,word,line]=ink;
+      await assertTextInk(page,family);
       assert.ok(face.includes(family) && Math.abs(letter-base)<=1 && Math.abs(word-line)<=2,JSON.stringify(ink));
     }
     await open('Смысл.html');

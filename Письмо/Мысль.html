@@ -9,9 +9,9 @@
   <script defer src="expr-reader.js"></script>
   <script defer src="expr-board.js"></script>
   <style>
-    @font-face { font-family: BloomNarrow; src: url("LaiuBloomNarrow-Regular.ttf") format("truetype") }
-    @font-face { font-family: FlowNarrow; src: url("LaiuFlowNarrow-Regular.ttf") format("truetype") }
-    @font-face { font-family: MonoNarrow; src: url("LaiuMonoNarrow-Regular.ttf") format("truetype") }
+    @font-face { font-family: BloomNarrow; src: url("LaiuBloomNarrow-Regular.ttf") format("truetype"); size-adjust: 74% }
+    @font-face { font-family: FlowNarrow; src: url("LaiuFlowNarrow-Regular.ttf") format("truetype"); size-adjust: 74% }
+    @font-face { font-family: MonoNarrow; src: url("LaiuMonoNarrow-Regular.ttf") format("truetype"); size-adjust: 74% }
     :root {
       color-scheme: light;
       font: 16px/1.5 system-ui, sans-serif;
@@ -65,10 +65,9 @@
     .node:focus-visible { outline: 3px solid var(--green); outline-offset: 3px }
     .speech { font: 400 1.125rem/1.48 system-ui, sans-serif; color: #163c34; overflow-wrap: anywhere }
     .script .speech {
-      font: 400 1.625rem/2.06 var(--script-font), system-ui, sans-serif;
+      font: 400 1.125rem/1.48 var(--script-font), system-ui, sans-serif;
       letter-spacing: normal; font-kerning: normal; overflow-wrap: normal;
     }
-    .script .node .speech { font-size: 1.5rem }
     #reading { background: #e1efe6; padding: .8rem; margin: .8rem 0; border-radius: .7rem }
     #cost, #area, #step { font-variant-numeric: tabular-nums }
     #area { color: var(--green); font-weight: 600 }

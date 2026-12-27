@@ -73,7 +73,7 @@ body:has(#script:checked) .keyboard:not(:empty){display:block}
 .writing{display:flex;align-items:center;flex-wrap:wrap;gap:.7rem;padding-bottom:1rem}
 .writing select{background:white;border:1px solid #779588;min-height:44px;border-radius:.55rem;
   padding:.42rem .6rem;max-width:100%;color:inherit}
-body:has(#script:checked) .form{font:1.75rem/1.92 var(--writing),serif;letter-spacing:normal}
+body:has(#script:checked) .form{font-family:var(--writing),serif;line-height:1.5;letter-spacing:normal}
 body:has(#script:checked) .form mark{font-weight:400}
 body:has(#script:not(:checked)) #scriptFace{display:none}
 mark{font-weight:bold;background:none;color:var(--rust)}

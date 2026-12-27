@@ -98,7 +98,7 @@ border:none;border-top:1px solid #e6d6c6;background:#fff2e7;padding:1rem 1.45rem
 display:grid;grid-template-columns:1fr max-content;gap:0 .55rem;align-items:center}}
 html button.flow{{border-radius:0}}
 .flow:hover,:root:has(#scriptFace option[value="FlowNarrow"]:checked) .flow{{background:#ffe5cf}}
-.flow i{{font:normal clamp(1.7rem,5vw,2.4rem)/1.7 FlowNarrow;grid-column:1}}
+.flow i{{font:normal 1.15rem/1.5 FlowNarrow;grid-column:1}}
 .flow b{{font-size:1.4rem;grid-row:1/3;grid-column:2}}
 .primary{{align-items:stretch;gap:.8rem;font-size:.95rem}}
 .primary a,nav a{{padding:1.05rem 1.3rem;border-radius:1rem;display:block;text-decoration:none}}
@@ -108,7 +108,7 @@ nav a{{background:var(--card);font-size:.92rem}}
 main h2{{font:normal 2rem var(--display);margin:2rem 0 1rem}}
 @media(max-width:720px){{.intro,.primary{{grid-template-columns:minmax(0,1fr);gap:1rem}}.intro{{margin-top:1.2rem}}}}
 section{{display:grid;grid-template-columns:1fr 1fr;padding:1rem .7rem 1.4rem;text-align:center}}
-section span{{display:block;font:clamp(2.5rem,7vw,3.8rem)/1.7 var(--writing),serif;color:#184d43}}
+section span{{display:block;font:1.2rem/1.5 var(--writing),serif;color:#184d43}}
 select{{font:inherit;max-width:100%;padding:.46rem .65rem;background:white;color:inherit;
 border:1px solid #799d8f;border-radius:.5rem;min-height:44px}}
 a{{color:#125548;text-underline-offset:.2em}}

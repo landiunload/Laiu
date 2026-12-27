@@ -24,13 +24,14 @@ def content(family):
 
 def css(*families, folder=None):
     """Keep foreign Latin names out of the faces' phonetic transcription maps."""
+    # A short sign fills .69 em. Match the .51 em x-height of the text faces.
     out = []
     for family in families or FACES:
         raw = content(family)
         src = (folder + filename(family) if folder is not None
                else "data:font/ttf;base64," + b64encode(raw).decode("ascii"))
         out.append(f'@font-face{{font-family:{family};src:url("{src}") format("truetype");'
-                   'unicode-range:U+0020-0021,U+002C-002E,U+003A,U+003F,U+0410-044F}')
+                   'size-adjust:74%;unicode-range:U+0020-0021,U+002C-002E,U+003A,U+003F,U+0410-044F}')
     # CSS selection also works in a standalone document with scripting off.
     out.append(':root{--writing:BloomNarrow}')
     for family in FACES:

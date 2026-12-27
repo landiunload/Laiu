@@ -16,8 +16,8 @@ import trial_lexicon
 from test_core_standard import LOCAL, cuts, heard
 
 
-def atlas(extended, *, practical=False, friendly=False, company=False):
-    data = standard.atlas(extended=extended, practical=practical, friendly=friendly, company=company).decode("utf-8")
+def atlas(extended, *, practical=False, friendly=False, company=False, moments=False):
+    data = standard.atlas(extended=extended, practical=practical, friendly=friendly, company=company, moments=moments).decode("utf-8")
     return json.loads(data.removeprefix("window.LAIU = ").strip().removesuffix(";"))
 
 

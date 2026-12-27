@@ -41,7 +41,18 @@ def schedule(text):
     prefix = phonemes("мали. ")
     phrase = phonemes(text)
     phones = prefix + phrase + ("" if text.endswith((".", "!", "?")) else ".")
-    beats = [6, *(DURATIONS.get(c, BEAT) for c in phones), 6]
+    # Repeated length markers can colour the tail of a three-beat vowel.
+    # Hold the nucleus for the extra beats and keep just one release.
+    aligned = []
+    beats = [6]
+    for c in phones:
+        if c == "ː" and aligned[-1] == "ː":
+            beats[-2] += BEAT
+        else:
+            aligned.append(c)
+            beats.append(DURATIONS.get(c, BEAT))
+    phones = "".join(aligned)
+    beats.append(6)
     begin = sum(beats[:1 + len(prefix)]) - (1 if text[0] in VOWELS else 2)
     end = sum(beats[:-2]) + 1
     return phones, beats, begin * FRAME, end * FRAME

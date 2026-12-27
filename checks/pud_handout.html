@@ -52,7 +52,9 @@ button,select{min-height:44px}
 #fragment button{font-size:.9rem}
 #reading{margin-top:.6rem;padding:.3rem .85rem;border-left:3px solid var(--pine)}
 #anchor{font-weight:600}
-body:has(#native:checked) #anchor{font:normal 1.4rem/1.8 var(--writing),serif}
+#compareNumbers{margin-top:.7rem}
+#numberLine{margin-top:.4rem;padding:.65rem .85rem;border-radius:.75rem;background:#edf3e9;font:1.15rem/1.6 Georgia,serif}
+body:has(#native:checked) :is(#anchor,#numberLine){font:normal 1.4rem/1.8 var(--writing),serif}
 .tools .quiet{color:var(--pine);text-decoration:underline;text-underline-offset:.2em;border:0;background:transparent;padding:.1rem}
 #resume{margin-top:1rem;border-top:1px solid var(--line);padding-top:.75rem}
 #load{font-size:1rem}
@@ -108,6 +110,10 @@ footer .actions button{font-weight:550}
 <div id="fragment" hidden>
 <button id="reveal" aria-expanded="false" aria-controls="reading">Значение фрагмента</button>
 <p id="reading" translate="no" aria-live="polite" hidden><span id="anchor" role="group"></span><span id="meaning"></span></p>
+</div>
+<div id="compareNumbers" hidden>
+<label><input id="digits" type="checkbox" aria-controls="numberLine"> Сравнить с записью цифрами</label>
+<p id="numberLine" translate="no" role="group" aria-live="polite" hidden></p>
 </div>@@/core@@
 <details><summary>Краткая памятка</summary><p>@@GUIDE@@</p></details>
 <label id="answerLabel" for="answer">Твой пересказ</label>
@@ -158,6 +164,7 @@ footer .actions button{font-weight:550}
 </footer>
 </main>
 <script id="data" type="application/json">@@DATA@@</script>
+@@core@@<script>@@NUMERALS@@</script>@@/core@@
 <script>
 'use strict';
 const $ = id => document.getElementById(id);
@@ -229,7 +236,32 @@ function updateScope() {
     credit.open=false;
     credit.querySelector('a')?.parentElement.remove();
   }
+  compareNumbers();
 }
+const numerals=window.numberCodec(@@PLACES@@);
+function writeForm(target,form) {
+  const reading=document.documentElement.lang==='en'?window.laiuRoman(form):form;
+  target.setAttribute('aria-label',reading);
+  const glyph=document.createElement('span');
+  glyph.setAttribute('aria-hidden','true');
+  glyph.textContent=$('native').checked?form:reading;
+  target.replaceChildren(glyph);
+}
+// Keep the blind prompt, its glossary buttons and the TSV source unchanged.
+function compareNumbers() {
+  const allowed=focused ? !$('reading').hidden : !credit.hidden;
+  const form=items[at][1];
+  const short=allowed ? numerals.compact(form) : form;
+  const option=$('digits'), line=$('numberLine');
+  $('compareNumbers').hidden=short===form;
+  if (short===form) option.checked=false;
+  line.hidden=!option.checked;
+  if (line.hidden) {
+    line.replaceChildren();
+    line.removeAttribute('aria-label');
+  } else writeForm(line,short);
+}
+$('digits').onchange=compareNumbers;
 function showHint(open) {
   const hint=hints[items[at][0]];
   $('fragment').hidden=!hint;
@@ -245,15 +277,13 @@ function showHint(open) {
     return;
   }
   const english=document.documentElement.lang==='en';
-  const reading=english?window.laiuRoman(hint.anchor):hint.anchor;
-  anchor.setAttribute('aria-label',reading);
-  const glyph=document.createElement('span');
-  glyph.setAttribute('aria-hidden','true');
-  glyph.textContent=$('native').checked?hint.anchor:reading;
-  anchor.replaceChildren(glyph);
+  writeForm(anchor,hint.anchor);
   $('meaning').textContent=' — '+(english?hint.en:hint.ru);
 }
-$('reveal').onclick=()=>showHint($('reading').hidden);
+$('reveal').onclick=()=>{
+  showHint($('reading').hidden);
+  compareNumbers();
+};
 @@/core@@
 function update() {
   const offset = group()*5;
@@ -273,6 +303,7 @@ function update() {
 function updateWriting() {
   const native = $('native').checked, english = document.documentElement.lang === 'en';
   @@core@@if (!$('reading').hidden) showHint(true);
+  if ($('digits').checked) compareNumbers();
   @@/core@@for (const el of $('sample').querySelectorAll('button')) {
     const form = el.dataset.form;
     const reading = english ? window.laiuRoman(form) : form;
@@ -306,6 +337,7 @@ function display(i) {
   $('sample').replaceChildren();
   $('gloss').textContent = 'Нажми на слово, чтобы увидеть его значение.';
   @@core@@$('scopeHint').hidden=true;
+  $('digits').checked=false;
   showHint(false);@@/core@@
   for (const token of items[at][1].split(/([иуаоэлртксбпнвм]+)/u)) {
     if (!Object.hasOwn(words,token)) { $('sample').append(token); continue; }

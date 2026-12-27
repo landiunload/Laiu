@@ -69,11 +69,29 @@ The wish addresses one person. Asking to hug someone requires an answer to that 
 
 Set the time of the event, viewpoint and feeling in their own clauses. `лэмир` and `лэрин` are local names for thoughts. Say the complete definition first. When the speaker, listener, moment or scene changes, restate the people and time. A local name ends with its conversation.
 
+## Краткая речь и запись · Short forms
+
+В утвердительной фразе можно назвать глагол один раз перед разными прямыми дополнениями. Для ряда с ограничителем `бу` сохрани явную рамку. Проверенная схема охватывает от двух до четырёх однословных дополнений. `ила пи ар на ну.` разворачивается в `ила пи ар на ила пи ну.` Мы с тобой видим солнце и луну. Такое чтение верно для каждого предмета по отдельности. Повтори глагол при смене времени, назови нового участника при смене деятеля. При отрицании или отношении к паре как целому сохрани полные фразы. [Послушать пять пар](docs/Краткость.html) · [Границы правила](Корпус/Краткая%20речь.md)
+
+In an affirmative sentence, share one verb across distinct direct objects when the claim holds for each separately. Keep the explicit scope of `bu` when restricting a list. The checker covers two to four single-word objects. `ila pi ar na nu.` expands to `ila pi ar na ila pi nu.` You and I see the sun and the moon. Repeat the verb if time changes, and name a new subject when it changes. Keep full clauses for negatives and collective readings. [Listen to five pairs](docs/Краткость.html?lang=en).
+
+В [записи целых](Числа.md) можно заменить слова цифрами по группам до семи разрядов. `китик китим ото` → `2025`, `катили` остаётся словом. Между группами всегда сохраняй `па`. Вслух читай полностью.
+
+Each block of a whole number can use digits when they save space. A block holds up to seven places. Write `2025` for `kitik kitim oto`, keep `katili` for a million and retain `pa` between blocks. Always read the words aloud.
+
 ## Границы словаря · Dictionary scope
 
-В 859 форм входят 830 базовых словарных записей и 29 форм на этой странице. Словарь охватывает учебные ситуации. Он не перечисляет все возможные производные. Нормативную форму сначала ищи в этом разделе и в [Атласе](docs/Атлас/index.html). При расхождении с исследовательской разметкой исходных текстов действует стандарт. Согласованные примеры, написание, долгота и значения доступны на русском и английском в [комплекте](Комплект.md).
+В 959 форм входят 830 базовых записей, 29 форм на этой странице и [100 слов для жизни и чтения](Корпус/everyday.tsv). Словарь охватывает учебные ситуации. Он не перечисляет все возможные производные. Нормативную форму сначала ищи в этом разделе и в [Атласе](docs/Атлас/index.html). При расхождении с исследовательской разметкой исходных текстов действует стандарт. Согласованные примеры, написание, долгота и значения доступны на русском и английском в [комплекте](Комплект.md).
 
-The 859 forms include 830 base entries and the 29 forms on this page. The dictionary covers the course. Regular derivation can produce further words. Use this standard and the Atlas when research annotations differ from classroom usage.
+The 959 forms comprise 830 base entries, 29 forms on this page and [100 everyday and reading words](Корпус/everyday.tsv). The dictionary covers the course. Regular derivation can produce further words. Use this standard and the Atlas when research annotations differ from classroom usage.
+
+**С чего начать.** В [словаре](docs/Тетрадь.html#dictionary) послушай `моту` (семья), `вэвар` (друг или подруга), `тумэр` (неделя), `нулэс` (месяц), `тумо` (год), `тули` (писать). Сравни `киран` (работать) и `киранри` (работа как процесс). В слове `тумо` гласная `о` идёт слитно. На границе `тум о` при необходимости сделай короткую паузу.
+
+**Where to start.** In the [dictionary](docs/Тетрадь.html?lang=en#dictionary), listen to `motu` (family), `vevar` (friend), `tumer` (week), `nules` (month), `tumo` (year) and `tuli` (write). Compare `kiran` (work) with `kiranri` (work as a process). Keep `tumo` together. In `tum o`, make the boundary audible when needed.
+
+У ста слов с явными границами нет новых совпадений даже после снятия долготы. Без границ у девяти возможен другой разрез, а при одновременной потере долготы — у четырнадцати. В продуктивных формах сохраняй различие `току`, `тооку`, `токуу`. Проверка [в Lean](Lean/Laiu/Everyday.lean) и [на разрезах](checks/test_everyday.py) относится к словарю. [Проверка фраз](Письмо/Проверка%20ввода.md) для этих слов даёт лексический разбор.
+
+With explicit boundaries, the 100 words introduce no new collisions even if length is lost. Nine permit other splits without boundaries, and fourteen if both cues disappear. Preserve vowel length in derived forms such as `toku`, `tooku` and `tokuu`. The phrase checker supports these entries at word level.
 
 | Вопрос · Issue | Решение 1.0 | English |
 | --- | --- | --- |

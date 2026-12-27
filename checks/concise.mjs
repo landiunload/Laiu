@@ -1,0 +1,98 @@
+// Exercise the shipped application with the independent Python encoder as a reference.
+import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
+import {createRequire} from 'node:module';
+import {resolve} from 'node:path';
+import {pathToFileURL} from 'node:url';
+
+const {chromium} = createRequire(import.meta.url)(process.env.PLAYWRIGHT_CORE || 'playwright-core');
+const root = resolve(process.argv[2] || 'docs');
+const url = pathToFileURL(resolve(root, 'Краткость.html')).href;
+const fixture = execFileSync(process.env.PYTHON || 'python', ['-c', `
+import json, sys
+sys.path.insert(0, "checks")
+from length_comparison import compact
+from precision import prepare
+print(json.dumps([[c.form, compact(c.form)] for c in prepare()[0]]))
+`], {maxBuffer: 4 * 1024 * 1024});
+const pairs = JSON.parse(fixture);
+assert.equal(pairs.length, 1000);
+assert.equal(pairs.filter(([a,b]) => a !== b).length, 369);
+const browser = await chromium.launch({channel: 'chrome', headless: true});
+try {
+  for (const [lang, width] of [['en', 320], ['ru', 1100]]) {
+    const errors = [];
+    const page = await browser.newPage({offline: true, viewport: {width, height: 740}});
+    page.setDefaultTimeout(7500);
+    page.on('pageerror', e => errors.push(e.message));
+    page.on('console', m => { if (m.type() === 'error') errors.push(m.text().slice(0,160)); });
+    page.on('request', r => { if (/^https?:/.test(r.url())) errors.push(r.url()); });
+    await page.goto(url + '?lang=' + lang);
+    await page.evaluate(() => document.fonts.ready);
+    assert.equal(await page.inputValue('#scriptFace'), 'FlowNarrow');
+    assert.equal(await page.innerText('#written'), lang === 'en' ? '2025 tumo' : '2025 тумо');
+    assert.equal(await page.locator('.listen').count(), 10);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    if (lang === 'en') {
+      const shown = await page.evaluate(() => {
+        const view = document.body.cloneNode(true);
+        view.querySelectorAll('script,.native').forEach(x => x.remove());
+        return view.textContent + document.title +
+          [...view.querySelectorAll('[aria-label]')].map(e => e.ariaLabel).join('');
+      });
+      assert.doesNotMatch(shown, /[а-яё]/i);
+    }
+    await page.locator('.listen').first().click();
+    await page.waitForSelector('.listen[aria-pressed=true]');
+    await page.locator('.listen').nth(1).click();
+    await page.waitForSelector('.short .listen[aria-pressed=true]');
+    assert.equal(await page.locator('.listen[aria-pressed=true]').count(), 1);
+    assert.equal(await page.innerText('#beats'), '20 → 10');
+    assert.equal(await page.innerText('#expanded'), await page.inputValue('#source'));
+    await page.locator('[data-phrase]').nth(1).click();
+    assert.ok(await page.isVisible('#declined'));
+    assert.equal(await page.textContent('#compressed'), '');
+    await page.locator('[data-phrase]').last().click();
+    assert.equal(await page.innerText('#beats'), '9 → 8');
+    for (const phrase of ['ila pi tam na pi tiv bu', 'авэ рэл лу умэ на рэл лу омэ', 'ила пи там на а пи тив']) {
+      await page.fill('#source', phrase);
+      assert.ok(await page.isVisible('#declined'), phrase);
+    }
+    await page.fill('#source', 'ila pi ar na ila pi nu.');
+    assert.equal(await page.innerText('#compressed'), lang === 'ru' ? 'ила пи ар на ну.' : 'ila pi ar na nu.');
+    await page.locator('[data-value]').nth(1).click();
+    assert.equal(await page.innerText('#totals'), '6 → 6');
+    await page.locator('[data-value]').last().click();
+    assert.equal(await page.innerText('#written'), lang === 'en' ? '1 pa 0' : '1 па 0');
+    for (const text of ['07','1,2','1 kiti','0 pa 1','10000000','pa','‹A1›3','4ч','<b>']) {
+      await page.fill('#entry', text);
+      assert.ok(await page.isVisible('#bad'), text);
+      assert.equal(await page.textContent('#oral'), '');
+    }
+    const error = await page.evaluate(rows => {
+      const input = document.getElementById('entry');
+      const display = text => document.documentElement.lang === 'en' ? window.laiuRoman(text) : text;
+      for (const [full, short] of rows) {
+        for (const line of new Set([full, short])) {
+          input.value = display(line);
+          input.dispatchEvent(new Event('input'));
+          if (document.getElementById('result').hidden ||
+              document.getElementById('oral').textContent !== display(full) ||
+              document.getElementById('written').textContent !== display(short)) return line;
+        }
+      }
+      return null;
+    }, pairs);
+    assert.equal(error, null);
+    await page.fill('#entry', '‹Ada-12› 12');
+    await page.click('.laiu-bar button');
+    assert.equal(await page.inputValue('#entry'), '‹Ada-12› 12');
+    assert.equal(await page.innerText('#written'), '‹Ada-12› 12');
+    assert.equal(await page.innerText('#oral'), lang === 'ru' ? '‹Ada-12› katim kiti' : '‹Ada-12› катим кити');
+    assert.deepEqual(errors, []);
+    await page.close();
+    console.log(lang, width, '· 5 spoken pairs · 1000 exact conversions · invalid inputs rejected');
+  }
+} finally {
+  await browser.close();
+}

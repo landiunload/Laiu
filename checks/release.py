@@ -5,6 +5,7 @@ from pathlib import Path
 import re
 
 import book
+import concise
 import core_guide
 import core_input
 import expression
@@ -24,6 +25,7 @@ def materials():
     phrases |= {turn[0] for scene in data["scenes"] for turn in scene}
     phrases |= {row[0].text.lower() for group in grammar_reference.collect(core=True).values() for row in group}
     phrases |= {key[0] for key in data["keys"].values()}
+    phrases.update(form for row in concise.examples() for form in row[:2])
     phrases.update(line for line, *_ in core_guide.precision_examples())
     phrases |= {"и ки.", "ии ки.", *core_guide.local_example()}
     phrases |= {expression.say(expression.parse(line), short)
@@ -70,8 +72,8 @@ SECTIONS = (
      "Сравни долготу на письме в трёх начертаниях Narrow.",
      "Recognise long vowels in all three Narrow typefaces."),
     ("Тетрадь.html#dictionary", "Открыть словарь", "Browse the dictionary",
-     "859 форм и пять сокращений с озвучкой. Ищи по слову или по смыслу.",
-     "859 forms and five short spellings with audio. Look up a word or a meaning."),
+     "959 форм и пять сокращений с озвучкой. Ищи по слову или по смыслу.",
+     "959 forms and five short spellings with audio. Look up a word or a meaning."),
     ("Письмо/Имена.html", "Записать имя", "Write a name",
      "Подбери звуки для имени и скопируй готовую запись.",
      "Choose sounds for a name and copy the result."),
@@ -81,6 +83,9 @@ SECTIONS = (
     ("Письмо/Мысль.html", "Открыть карту мысли", "Open the thought map",
      "Раскрой общую часть, послушай обе формы и прочти граф самостоятельно.",
      "Expand a shared branch, listen to both forms and read the map yourself."),
+    ("Краткость.html", "Сказать короче", "Say it in fewer words",
+     "Сравни две записи на слух. Попробуй короткую запись чисел и верни слова.",
+     "Hear each thought twice. Try a shorter way to write numbers and recover the words."),
     ("Пересказ.html", "Независимый пересказ", "Independent retelling",
      "Начни с 20 сообщений. Доступны ещё 980 и подсказки к трудным оборотам.",
      "Start with 20 texts, then try 980 more. Reveal a tricky phrase when you need help."),
@@ -203,6 +208,7 @@ def build():
     files["Тетрадь.html"] = study.render(content, data, kit=True, core=True).encode()
     files["Справочник.html"] = grammar_reference.render(kit=True, core=True).encode()
     files["Смысл.html"] = core_guide.render().encode()
+    files["Краткость.html"] = concise.render().encode()
     files["Слух.html"] = core_ear.render().encode()
     reader = kit.pud_handout
     files["Пересказ.html"] = reader.render(reader.current(), kit=True, core=True).encode()

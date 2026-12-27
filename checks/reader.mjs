@@ -67,6 +67,7 @@ try {
   assert.equal(await page.locator('#group option').count(),4);
   assert.match(await page.innerText('header'),/retell it in English/);
   assert.equal(await page.title(),'In your own words · Laiu');
+  assert.ok(await page.locator('#compareNumbers').isHidden());
   assert.ok(await page.isDisabled('#prev'));
   assert.ok(await page.isDisabled('#savePilot'));
   await page.click('article summary');
@@ -191,6 +192,7 @@ try {
   assert.ok(!await page.isVisible('#reading'));
   await page.click('#reveal');
   assert.equal(await page.textContent('#meaning'),' — '+sample.en);
+  assert.ok(await page.locator('#compareNumbers').isHidden());
   await page.selectOption('#scriptFace','FlowNarrow');
   assert.equal(await page.textContent('#anchor'),sample.anchor);
   assert.ok(await page.locator('#anchor').evaluate(el=>getComputedStyle(el).fontFamily.includes('FlowNarrow')));
@@ -264,6 +266,27 @@ try {
   await page.reload();
   await load(full.buffer,/Answers read from file .*1000/);
   assert.equal(await page.locator('#group option').count(),200);
+  // Only a completed set unlocks comparisons on the ordinary retelling sheet.
+  const compared=await page.evaluate(()=>{
+    let count=0;
+    for(let i=0;i<items.length;i++){
+      display(i);
+      if($('digits').checked || !$('numberLine').hidden || $('numberLine').textContent)
+        throw Error('Display leaked from previous card');
+      if($('compareNumbers').hidden) continue;
+      $('digits').click();
+      const short=$('numberLine').textContent;
+      if(short.length>=laiuRoman(items[i][1]).length || $('sample').textContent!==laiuRoman(items[i][1]))
+        throw Error('Full form changed or no saving');
+      count++;
+    }
+    display(0);
+    return count;
+  });
+  assert.equal(compared,369);
+  await page.check('#digits');
+  assert.match(await page.textContent('#numberLine'),/\b28\b/);
+  assert.deepEqual((await save('#save',1000)).rows,full.rows);
   await page.selectOption('#group','199');
   assert.equal(await page.inputValue('#answer'),'Reading 996');
   await page.fill('#answer','');
@@ -275,6 +298,29 @@ try {
   assert.equal(await page.inputValue('#rangeSelect'),'phrases');
   assert.equal(await page.locator('#group option').count(),83);
   const subset=deck.items.filter(([id])=>deck.hints[id]);
+  // The focused phrase set allows a comparison only after the hint is open.
+  await page.waitForSelector('#compareNumbers',{state:'attached'});
+  assert.ok(!await page.isVisible('#compareNumbers'));
+  const original=subset[0][1], short=original.replace('отом коти','53');
+  assert.notEqual(short,original);
+  await page.click('#reveal');
+  assert.ok(!await page.isChecked('#digits'));
+  await page.check('#digits');
+  assert.equal(await page.textContent('#numberLine'),await page.evaluate(s=>laiuRoman(s),short));
+  assert.match(await page.innerText('#compareNumbers'),/digits/);
+  await fit();
+  await page.click('#lang');
+  assert.equal(await page.textContent('#numberLine'),short);
+  assert.equal(await page.textContent('#sample'),original);
+  assert.match(await page.innerText('#compareNumbers'),/цифр/);
+  await page.uncheck('#digits');
+  assert.equal(await page.textContent('#numberLine'),'');
+  assert.equal(await page.textContent('#sample'),original);
+  await page.check('#digits');
+  await page.click('#reveal');
+  assert.ok(!await page.isVisible('#compareNumbers'));
+  assert.equal(await page.textContent('#numberLine'),'');
+  await page.click('#lang');
   const shown=await page.evaluate(()=>{
     const keys=[];
     const next=document.querySelector('#next');

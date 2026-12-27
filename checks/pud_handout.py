@@ -103,6 +103,10 @@ def render(cards, *, hints=None, kit=False, core=False):
         "CREDIT": "Материал адаптирован из" if hints is None else "Часть подсказок опирается на перевод слов из",
         "DATA": json.dumps(payload, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c"),
     }
+    if core:
+        from length_comparison import places
+        slots["NUMERALS"] = interface.read("checks/numerals.js")
+        slots["PLACES"] = json.dumps(places(), ensure_ascii=False, sort_keys=True)
     if set(re.findall(r"@@([A-Z]+)@@", template)) != slots.keys():
         raise ValueError("Изменились поля выдачи")
     page = re.sub(r"@@([A-Z]+)@@", lambda m: slots[m[1]], template)
@@ -114,6 +118,7 @@ def render(cards, *, hints=None, kit=False, core=False):
         english["413 с пояснениями"] = "413 with phrase notes"
         english["Значение фрагмента"] = "Phrase meaning"
         english["Скрыть подсказку"] = "Hide hint"
+        english["Сравнить с записью цифрами"] = "Compare with digits"
         english["Прочитано ответов из файла — {0}. Изменено заданий — {1}. Прежние ответы оставлены в файле."] = (
             "Answers read from file — {0}. Changed tasks — {1}. Old responses remain in the file.")
     return interface.screen(page, "pud_handout", kit=kit, core=core, english_override=english,

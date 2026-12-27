@@ -43,6 +43,7 @@ jobs:
           node checks/core_ear.mjs docs
           node checks/reader.mjs docs
           node checks/book.mjs docs
+          node checks/concise.mjs docs
           node checks/atlas_browser.mjs
   verify:
     name: Lean, notes and fonts
@@ -84,6 +85,7 @@ jobs:
         run: |
           python checks/fetch_pud.py "$RUNNER_TEMP/pud"
           python checks/check_pud_lock.py "$RUNNER_TEMP/pud"
+          python checks/length_comparison.py "$RUNNER_TEMP/pud" --check
           python checks/sense_frequency.py "$RUNNER_TEMP/pud"
           python checks/reading_cost.py "$RUNNER_TEMP/pud"
           python checks/reading_cost.py "$RUNNER_TEMP/pud" --reader

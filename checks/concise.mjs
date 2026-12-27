@@ -58,14 +58,14 @@ try {
     await page.evaluate(() => document.fonts.ready);
     assert.equal(await page.inputValue('#scriptFace'), 'FlowNarrow');
     assert.equal(await page.innerText('#written'), lang === 'en' ? '2025 tumo' : '2025 тумо');
-    assert.equal(await page.locator('.listen').count(), 18+3*chats.length+17);
+    assert.equal(await page.locator('.listen').count(), 18+3*chats.length+24);
     const hear=page.locator('#blindPlay'), bun=page.locator('#bunFirst'), place=page.locator('#marketFirst');
     assert.ok(await bun.isDisabled() && await place.isDisabled());
     await page.evaluate(()=>{
       const original=HTMLMediaElement.prototype.play;
       window.recorded=[];
       HTMLMediaElement.prototype.play=function(){
-        const clip=['то. тоу.','тоу. то.'].find(key=>this.src==='data:audio/mpeg;base64,'+window.laiuClips[key]);
+        const clip=['то. тоу.','тоу. то.','лэм тив, лу ролу эм?','лэм мэпон, лу ролу эм?','лу ролу эм?'].find(key=>this.src==='data:audio/mpeg;base64,'+window.laiuClips[key]);
         if(clip) window.recorded.push(clip);
         return original.call(this);
       };
@@ -90,6 +90,26 @@ try {
     await (next==='то. тоу.'?place:bun).click();
     assert.ok(await page.isVisible('#missed'));
     assert.ok(await bun.isDisabled() && await place.isDisabled());
+    const memory=page.locator('#hear-memory'), choose=memory.locator('[data-choice]');
+    const teaClips=['лэм тив, лу ролу эм?','лэм мэпон, лу ролу эм?','лу ролу эм?'];
+    for(let i=0;i<3;i++) {
+      // Draw each real clip once. Check its actual media source before
+      // answering so a reordered question cannot pass with a matching label.
+      await memory.evaluate((box,index)=>{
+        const random=Math.random;
+        try {
+          Math.random=()=>(index+.5)/3;
+          box.querySelector(index?'[data-next]':'[data-play]').click();
+        } finally { Math.random=random; }
+      },i);
+      assert.equal(await memory.locator('[data-words]').textContent(),'');
+      await memory.locator('[data-heard]').waitFor();
+      assert.equal(await page.evaluate(()=>window.recorded.at(-1)),teaClips[i]);
+      await choose.nth(i).click();
+      assert.ok(await memory.locator('[data-ok]').isVisible());
+      assert.ok(await memory.locator('[data-answer]').nth(i).isVisible());
+      assert.ok(await choose.nth(i).isDisabled());
+    }
     await checkConversation(page,lang);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     if (lang === 'en') {

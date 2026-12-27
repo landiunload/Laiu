@@ -32,6 +32,7 @@ def materials():
     phrases.add(concise.IMPLICIT)
     phrases.update(concise.THREAD)
     phrases.update(line for _, line, *_ in concise.SETTING)
+    phrases.update(line for line, *_ in concise.MEMORY)
     phrases.update(concise.INDICATE)
     phrases.add(concise.REVERSED_REPLY)
     phrases.update(line for line, *_ in core_guide.precision_examples())
@@ -98,8 +99,8 @@ SECTIONS = (
      "Раскрой общую часть, послушай обе формы и прочти граф самостоятельно.",
      "Expand a shared branch, listen to both forms and read the map yourself."),
     ("Краткость.html", "Сказать короче", "Say it in fewer words",
-     "Послушай девять пар фраз и восемь разговоров. Попробуй убрать повторы.",
-     "Listen to nine pairs and eight conversations. Try leaving out repeated words."),
+     "Послушай девять пар фраз и двенадцать разговоров. Попробуй узнать общее воспоминание по одному слову.",
+     "Listen to nine pairs and twelve conversations. Try recalling a shared memory from a single word."),
     ("Пересказ.html", "Независимый пересказ", "Independent retelling",
      "Начни с 20 сообщений. Доступны ещё 980 и подсказки к трудным оборотам.",
      "Start with 20 texts, then try 980 more. Reveal a tricky phrase when you need help."),

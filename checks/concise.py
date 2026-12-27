@@ -62,6 +62,15 @@ SETTING = [
     ("Lia → Mia", "эмбо а нум нэпу? эмас а ми?", "Где ты пьёшь чай? Чего хочешь?",
      "Where are you having tea? What do you want?"),
 ]
+MEMORY = [
+    ("ила нум ло нэпу ин тив.", "Мы с тобой пили чай в саду.", "We had tea together in the garden."),
+    ("ила нум ло нэпу ин мэпон.", "Мы с тобой пили чай на рынке.", "We had tea together at the market."),
+    ("ила ролу нум лу нэпу ин тив эм?", "Выпьем снова чаю в саду?", "Shall we have tea in the garden again?"),
+    ("лу ролу эм?", "Повторим?", "Shall we do it again?"),
+    ("лэм тив, лу ролу эм?", "А в саду повторим?", "How about the garden again?"),
+    ("лэм мэпон, лу ролу эм?", "А на рынке повторим?", "How about the market again?"),
+    ("ла.", "Да.", "Yes."),
+]
 REVERSED_REPLY = "тоу. то."
 INDICATE = ("и ми мулом пува. и нум нэпу ин мэпон.", "мулом пува. ин мэпон.", "то. тоу.")
 THREAD = ("эмбо а ри? эмлу а ки?", "тумлу и ки. и ри ин там.", "тумлу. ин там.")
@@ -159,13 +168,19 @@ def render():
     for line, label in zip(INDICATE, labels_for_replies, strict=True):
         cost = given + compact_speech.profile(line).beats
         setting.append(f'<div class="turn"><span>{local(*label)}</span>{spoken(line)}<b>{cost}</b></div>')
+    memory = []
+    for line, ru, en in MEMORY:
+        count = compact_speech.profile(line).beats
+        memory.append(f'<div class="turn"><span>{local(ru, en)}</span>{spoken(line)}<b>{count}</b></div>')
     template = interface.read("checks/concise.html")
     page = re.sub(r"\{\{([^{}|]+)\|([^{}|]+)\}\}", lambda m: local(*m.groups()), template)
     fields = {
+        'PAST': '\n'.join(memory[:2]), 'AGAIN': '\n'.join(memory[2:]),
         'SPEECH': interface.read('checks/compact_speech.js'),
         'RULES': speech_rules(),
         'SCENE': '\n'.join(scene), 'IMPLICIT': spoken(IMPLICIT),
         'THREAD': '\n'.join(thread), 'SETTING': '\n'.join(setting),
+        'QUESTIONS': json.dumps([MEMORY[i][0] for i in (4, 5, 3)]),
         'ORDERS': json.dumps([INDICATE[2], REVERSED_REPLY]),
         'COST': f'{compact_speech.profile(full).beats} → {compact_speech.profile(IMPLICIT).beats}',
         'ROWS': '\n'.join(rows), 'CHATS': '\n'.join(chats), 'FONT': lettering.css(folder="Письмо/", ink=".native"),

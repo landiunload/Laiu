@@ -222,8 +222,8 @@ try {
     console.log(lang,result.totals,result.wrong.slice(0,12));
     assert.deepEqual(result.wrong,[]);
     assert.deepEqual(result.totals,[
-      {restored:94,spoken:912,saved:80,choices:46,context:0,outside:0},
-      {restored:102,spoken:1110,saved:91,choices:51,context:0,outside:0}
+      {restored:94,spoken:912,saved:82,choices:48,context:0,outside:0},
+      {restored:102,spoken:1110,saved:93,choices:53,context:0,outside:0}
     ]);
     await page.goto(pathToFileURL(resolve(root,'index.html')).href+'?lang='+lang);
     await page.locator('a[href$="#conversation"]').click();
@@ -351,7 +351,7 @@ try {
       }
       return counts;
     },{lang,pairs:scenes[0]});
-    assert.deepEqual(groupCost,[[912,71,[9,58]],[912,80,[]]]);
+    assert.deepEqual(groupCost,[[912,73,[9,58]],[912,82,[]]]);
     // A reference crosses intervening replies but never a change of scene.
     await page.goto(pathToFileURL(resolve(root,'Краткость.html')).href+'?lang='+lang+'#topics');
     assert.equal(await page.locator('#topics .listen').count(),5);
@@ -455,6 +455,48 @@ try {
     await input.fill(market.replace(await roman('и ри ин мэпон.'),await roman('и ри ло ин мэпон.')));
     assert.equal(await last.getAttribute('data-reading'),'context');
     if(lang==='en') assert.doesNotMatch(await page.innerText('#talkControls')+await scene.innerText(),/[а-яё]/iu);
+    await page.goto(pathToFileURL(resolve(root,'Краткость.html')).href+'?lang='+lang+'#memory');
+    assert.equal(await page.locator('#memory .listen').count(),7);
+    assert.deepEqual(await page.locator('#memory .turn b').allTextContents(),['8','9','11','4','6','7','1']);
+    await page.locator('#memory a').click();
+    const past=page.locator('#past'), linkBack=scene.locator('.memory-link');
+    const events=await past.inputValue(), tea=events.split('\n')[0], fullTea=await input.inputValue();
+    const simpleTea=fullTea.replace(await roman('ила ролу нум лу нэпу ин тив эм?'),await roman('лу ролу эм?'));
+    assert.equal(await scene.locator('.scene-total b').innerText(),'12 → 7');
+    assert.match(await scene.locator('.past-cost').innerText(),/\+17$/);
+    await linkBack.click();
+    assert.equal(await past.evaluate(el=>el.value.slice(el.selectionStart,el.selectionEnd)),tea);
+    await scene.locator('.use-short').click();
+    assert.equal(await input.inputValue(),simpleTea.replace(await roman('лу ролу'),await roman('лэм тив, лу ролу')));
+    assert.equal(await scene.locator('.restored').first().innerText(),await roman('ила ролу нум лу нэпу ин тив эм?'));
+    if(lang==='en') assert.doesNotMatch(await page.innerText('#talkControls')+await scene.innerText()+events,/[а-яё]/iu);
+    await input.fill(simpleTea);
+    assert.equal(await linkBack.count(),0);
+    assert.equal(await scene.locator(':scope > .turn').first().getAttribute('data-reading'),'context');
+    await past.fill(tea);
+    assert.match(await scene.locator('.past-cost').innerText(),/\+8$/);
+    assert.equal(await linkBack.count(),1);
+    await input.fill(fullTea);
+    assert.equal(await scene.locator('.scene-total b').innerText(),'12 → 5');
+    await scene.locator('.use-short').click();
+    assert.equal(await input.inputValue(),simpleTea);
+    await past.fill(tea+'\n???');
+    assert.equal(await linkBack.count(),0);
+    assert.equal(await scene.locator('.past-warning').count(),1);
+    if(lang==='en') assert.doesNotMatch(await scene.innerText(),/[а-яё]/iu);
+    await page.locator('#memoryClear').click();
+    assert.equal(await past.inputValue(),'');
+    await input.fill(tea.slice(0,-1)+await roman(' эм?')+'\nLia → Mia: '+await roman('ла.')+'\n'+simpleTea);
+    assert.match(await linkBack.innerText(),/ 2$/);
+    await linkBack.click();
+    assert.ok(await scene.locator(':scope > .turn').nth(1).evaluate(el=>el===document.activeElement));
+    await page.locator('#memoryExample').click();
+    await page.locator('#talkMode').selectOption('two');
+    assert.equal(await past.inputValue(),'');
+    await page.locator('#experiencePanel summary').click();
+    await page.locator('#memoryExample').click();
+    assert.equal(await scene.locator('.scene-total b').innerText(),'12 → 7');
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
     await page.goto(pathToFileURL(resolve(root,'Письмо','Проверка.html')).href+'?lang='+lang+'&conversation=group');
     assert.ok(!(await site.isChecked()) && !(await focus.isChecked()));
     const far=await page.evaluate(async lang=>{

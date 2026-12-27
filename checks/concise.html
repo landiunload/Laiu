@@ -23,10 +23,10 @@ article,.pad{background:var(--card);border:1px solid var(--line);border-radius:1
 .talk,.native,output{display:block;margin-top:.45rem}
 .native{font:1.2rem/1.6 var(--writing);color:var(--pine)}
 .form,output{font-size:1.2rem;font-weight:550}
-:is(#topics,#threads,#setting) .turn{border-bottom:1px solid var(--line);display:flex;align-items:baseline;gap:6px 14px;flex-wrap:wrap;padding:.8rem 0}
-:is(#topics,#threads,#setting) .turn b{color:var(--pine)}
-:is(#topics,#threads,#setting) .turn .talk{flex-basis:100%}
-:is(#topics,#threads,#setting) .pair{margin-top:1rem}
+:is(#topics,#threads,#setting,#memory) .turn{border-bottom:1px solid var(--line);display:flex;align-items:baseline;gap:6px 14px;flex-wrap:wrap;padding:.8rem 0}
+:is(#topics,#threads,#setting,#memory) .turn b{color:var(--pine)}
+:is(#topics,#threads,#setting,#memory) .turn .talk{flex-basis:100%}
+:is(#topics,#threads,#setting,#memory) .pair{margin-top:1rem}
 .exchange .prompt{border-bottom:1px solid var(--line);padding-bottom:1rem}
 .exchange h3{display:flex;align-items:center;gap:.65rem;margin:1rem 0 .4rem}
 .exchange .prompt h3{margin-top:0}
@@ -40,21 +40,21 @@ button,select{cursor:pointer;font-size:.95rem}
 textarea{display:block;width:100%;margin:.5rem 0 1rem;resize:vertical}
 .presets button:hover{background:var(--mint)}
 #bad,#noSound,#missed{color:var(--copper)}
-#hear-setting{margin:1rem 0;background:#f0f7f1}
-#hear-setting h3{margin-top:0}
-#hear-setting button{border-radius:1rem}
-#hear-setting button:disabled{opacity:.55;cursor:default}
-#blindPlay,#hear-setting button:not(:disabled):hover{background:var(--pine);color:#fff}
-#blindPlay[aria-pressed=true]{background:var(--copper)}
-#hear-setting [aria-live]{margin-bottom:0}
-#heardWords{font-weight:600;color:var(--pine)}
+:is(#hear-setting,#hear-memory){margin:1rem 0;background:#f0f7f1}
+:is(#hear-setting,#hear-memory) h3{margin-top:0}
+:is(#hear-setting,#hear-memory) button{border-radius:1rem}
+:is(#hear-setting,#hear-memory) button:disabled{opacity:.55;cursor:default}
+[data-play],:is(#hear-setting,#hear-memory) button:not(:disabled):hover{background:var(--pine);color:#fff}
+[data-play][aria-pressed=true]{background:var(--copper)}
+:is(#hear-setting,#hear-memory) [aria-live]{margin-bottom:0}
+[data-words]{font-weight:600;color:var(--pine)}
 [hidden]{display:none!important}
 @media(max-width:650px){.pair{grid-template-columns:1fr}.cap{gap:.4rem}nav{align-items:flex-start}}
 </style></head>
 <body><main>
 <h1>{{Сказать короче|Say it in fewer words}}</h1>
 <p>{{Сравни две фразы на слух. После «на» можно назвать следующий предмет, если о каждом верно одно и то же. Каждая гласная буква даёт одну долю.|Listen to both versions. After “na”, give just the next object when the same claim holds for each one. Count one beat per vowel letter.}}</p>
-<nav><a href="#speech">{{Проверить свою фразу ↓|Try a phrase ↓}}</a><a href="#conversation">{{Вдвоём ↓|Two speakers ↓}}</a><a href="#topics">{{Вернуться к теме ↓|Return to a topic ↓}}</a><a href="#threads">{{Два вопроса ↓|Two questions ↓}}</a><a href="#setting">{{Место и жест ↓|Place and gesture ↓}}</a><a href="#numbers">{{Перейти к числам ↓|Skip to numbers ↓}}</a>__SELECT__</nav>
+<nav><a href="#speech">{{Проверить свою фразу ↓|Try a phrase ↓}}</a><a href="#conversation">{{Вдвоём ↓|Two speakers ↓}}</a><a href="#topics">{{Вернуться к теме ↓|Return to a topic ↓}}</a><a href="#threads">{{Два вопроса ↓|Two questions ↓}}</a><a href="#setting">{{Место и жест ↓|Place and gesture ↓}}</a><a href="#memory">{{Общее прошлое ↓|Shared memories ↓}}</a><a href="#numbers">{{Перейти к числам ↓|Skip to numbers ↓}}</a>__SELECT__</nav>
 __ROWS__
 <h2>{{Когда лучше повторить|When repetition helps}}</h2>
 <p>{{«Ила пи ло там на пи тив» означает, что дом мы видели раньше, а сад видим сейчас. Убери второе «пи», и оба события окажутся в прошлом.|“Ila pi lo tam na pi tiv” means we saw the house earlier and see the garden now. Drop the second “pi” and both events move into the past.}}</p>
@@ -119,19 +119,54 @@ __CHATS__
 <h3 id="hear-title">{{Что Мия назвала сначала?|What did Mia name first?}}</h3>
 <p>{{В наушниках или через динамик послушай ответ без текста. Порядок выбирается случайно.|Listen to the reply without seeing the words. The order is random.}}</p>
 <div class="presets">
-<button type="button" id="blindPlay" aria-pressed="false">{{Послушать ответ|Play reply}}</button>
-<button type="button" id="bunFirst" disabled>{{Булочку|The bun}}</button>
-<button type="button" id="marketFirst" disabled>{{Место|The place}}</button>
-<button type="button" id="another" hidden>{{Ещё раз|New round}}</button>
+<button type="button" id="blindPlay" data-play aria-pressed="false">{{Послушать ответ|Play reply}}</button>
+<button type="button" id="bunFirst" data-choice disabled>{{Булочку|The bun}}</button>
+<button type="button" id="marketFirst" data-choice disabled>{{Место|The place}}</button>
+<button type="button" id="another" data-next hidden>{{Ещё раз|New round}}</button>
 </div>
 <p aria-live="polite">
-<span id="heard" hidden>{{Выбери, что услышал первым.|Choose what you heard first.}}</span>
-<span id="noSound" hidden>{{Не удалось воспроизвести запись. Попробуй ещё раз.|Playback failed. Try again.}}</span>
-<b id="matched" hidden>{{Верно.|Correct.}}</b>
-<b id="missed" hidden>{{Другой порядок.|The order was different.}}</b>
-<span id="bunAnswer" hidden>{{Сначала булочка, затем место.|First the bun, then the place.}}</span>
-<span id="marketAnswer" hidden>{{Сначала место, затем булочка.|First the place, then the bun.}}</span>
-<span id="heardWords" translate="no"></span>
+<span id="heard" data-heard hidden>{{Выбери, что услышал первым.|Choose what you heard first.}}</span>
+<span id="noSound" data-failed hidden>{{Не удалось воспроизвести запись. Попробуй ещё раз.|Playback failed. Try again.}}</span>
+<b id="matched" data-ok hidden>{{Верно.|Correct.}}</b>
+<b id="missed" data-missed hidden>{{Другой порядок.|The order was different.}}</b>
+<span id="bunAnswer" data-answer hidden>{{Сначала булочка, затем место.|First the bun, then the place.}}</span>
+<span id="marketAnswer" data-answer hidden>{{Сначала место, затем булочка.|First the place, then the bun.}}</span>
+<span id="heardWords" data-words translate="no"></span>
+</p>
+</article>
+</section>
+<section id="memory" aria-labelledby="memory-title">
+<h2 id="memory-title">{{Выпьем снова чаю?|Tea again?}}</h2>
+<p>{{Лия хочет повторить летнее чаепитие с Мией. Что им обеим запомнилось? Попробуй сначала послушать только первую строку, потом обе.|Lia wants to have tea with Mia again, just like last summer. What do they both remember? Try listening to just the first line, then both.}}</p>
+<article class="exchange topic">
+<h3>{{Что уже известно обеим|What they already share}}</h3>
+__PAST__
+<h3>{{Лия выбирает вопрос, Мия отвечает|Lia chooses a question and Mia replies}}</h3>
+__AGAIN__
+<footer><span>{{Гласные доли в вопросе и ответе|Vowel beats in the question and reply}}</span><b>12 → 5 / 7</b>
+<a href="Письмо/Проверка.html#memory">{{Вспомнить вместе →|Recall an event together →}}</a></footer>
+</article>
+<p>{{Если обе помнят одно чаепитие, хватает «лу ролу эм?». Если два, скажи «лэм тив» и сделай паузу. Чай был в обоих местах, поэтому одного слова «чай» мало. Если Мия забыла тот день, лучше сразу спросить полностью. С напоминанием о саде короткий разговор займёт 13 долей.|If they both remember just one tea, “lu rolu em?” is enough. If they remember two, say “lem tiv” and pause. Both occasions involved tea, so “tea” alone won’t help. If Mia has forgotten that day, ask in full. With a reminder about the garden the short exchange costs 13 beats.}}</p>
+<p>{{В разборе удали вторую строку общего прошлого и попробуй сократить вопрос ещё раз. Чтобы сослаться на разговор без предыстории, сначала задай вопрос о прошлом и дождись «ла».|In the checker, remove the second memory and shorten the question again. To build shared context from scratch, ask about the past and wait for “la”.}}</p>
+<article id="hear-memory" aria-labelledby="recall-title">
+<h3 id="recall-title">{{Куда зовёт Лия?|Where does Lia want to go?}}</h3>
+<p>{{Мия и Лия помнят оба чаепития. Послушай вопрос. Если места не слышно, попроси уточнить.|Mia and Lia remember both occasions. Listen to the question. If you hear no place, ask which one.}}</p>
+<div class="presets">
+<button type="button" data-play aria-pressed="false">{{Послушать вопрос|Play question}}</button>
+<button type="button" data-choice disabled>{{В сад|The garden}}</button>
+<button type="button" data-choice disabled>{{На рынок|The market}}</button>
+<button type="button" data-choice disabled>{{Уточнить|Ask which one}}</button>
+<button type="button" data-next hidden>{{Ещё раз|New round}}</button>
+</div>
+<p aria-live="polite">
+<span data-heard hidden>{{Выбери ответ.|Choose an answer.}}</span>
+<span data-failed hidden>{{Не удалось воспроизвести запись. Попробуй ещё раз.|Playback failed. Try again.}}</span>
+<b data-ok hidden>{{Верно.|Correct.}}</b>
+<b data-missed hidden>{{Послушай ещё раз.|Listen again.}}</b>
+<span data-answer hidden>{{«Тив» возвращает нас в сад.|“Tiv” takes us back to the garden.}}</span>
+<span data-answer hidden>{{«Мэпон» возвращает нас на рынок.|“Mepon” takes us back to the market.}}</span>
+<span data-answer hidden>{{Подходят оба события.|Both events fit.}}</span>
+<span data-words translate="no"></span>
 </p>
 </article>
 </section>
@@ -168,48 +203,56 @@ __CODEC__
   const display = text => document.documentElement.lang === 'en' ? window.laiuRoman(text) : text;
   // One choice per completed playback. Replay keeps the same target.
   // Any interruption, including another audio button, cancels playback.
-  const listen=get('blindPlay'), bun=get('bunFirst'), place=get('marketFirst');
-  const orders=__ORDERS__;
-  let target=null, answered=false;
-  function showTarget(){
-    get('heardWords').textContent=answered?display(orders[target]):'';
-  }
-  function playOrder(){
-    if(listen.getAttribute('aria-pressed')==='true') {
-      window.laiuVoice.stop();
-      return;
+  function quiz(root,items) {
+    const find=key=>root.querySelector('[data-'+key+']');
+    const play=find('play'), another=find('next'), heard=find('heard'), bad=find('failed');
+    const good=find('ok'), missed=find('missed'), words=find('words');
+    const choices=root.querySelectorAll('[data-choice]'), answers=root.querySelectorAll('[data-answer]');
+    let target=null, answered=false;
+    function showTarget(){ words.textContent=answered?display(items[target]):''; }
+    function ready(active){
+      heard.hidden=!active;
+      for(const choice of choices) choice.disabled=!active;
     }
-    target ??= Math.floor(Math.random()*orders.length);
-    get('heard').hidden=get('noSound').hidden=true;
-    bun.disabled=place.disabled=true;
-    const finish=status=>{
-      listen.setAttribute('aria-pressed','false');
-      get('noSound').hidden=status!=='failed';
-      get('heard').hidden=bun.disabled=place.disabled=answered || status!=='ended';
+    function playOrder(){
+      if(play.getAttribute('aria-pressed')==='true') {
+        window.laiuVoice.stop();
+        return;
+      }
+      target ??= Math.floor(Math.random()*items.length);
+      bad.hidden=true;
+      ready(false);
+      const finish=status=>{
+        play.setAttribute('aria-pressed','false');
+        bad.hidden=status!=='failed';
+        ready(!answered && status==='ended');
+      };
+      play.setAttribute('aria-pressed','true');
+      if(!window.laiuVoice) return finish('failed');
+      window.laiuVoice.playBlind(items[target],finish);
+    }
+    play.onclick=playOrder;
+    for(const [i,choice] of choices.entries()) choice.onclick=()=>{
+      if(choice.disabled || answered) return;
+      answered=true;
+      ready(false);
+      (target===i?good:missed).hidden=false;
+      answers[target].hidden=false;
+      showTarget();
+      another.hidden=false;
     };
-    listen.setAttribute('aria-pressed','true');
-    if(!window.laiuVoice) return finish('failed');
-    window.laiuVoice.playBlind(orders[target],finish);
+    another.onclick=()=>{
+      if(play.getAttribute('aria-pressed')==='true') window.laiuVoice.stop();
+      target=null;
+      answered=false;
+      for(const el of [another,good,missed,...answers]) el.hidden=true;
+      showTarget();
+      playOrder();
+    };
+    window.addEventListener('laiu-language',showTarget);
   }
-  listen.onclick=playOrder;
-  for(const [i,choice] of [bun,place].entries()) choice.onclick=()=>{
-    if(choice.disabled || answered) return;
-    answered=true;
-    get('heard').hidden=bun.disabled=place.disabled=true;
-    get(target===i?'matched':'missed').hidden=false;
-    get(target===0?'bunAnswer':'marketAnswer').hidden=false;
-    showTarget();
-    get('another').hidden=false;
-  };
-  get('another').onclick=()=>{
-    if(listen.getAttribute('aria-pressed')==='true') window.laiuVoice.stop();
-    target=null;
-    answered=false;
-    for(const id of ['another','matched','missed','bunAnswer','marketAnswer']) get(id).hidden=true;
-    showTarget();
-    playOrder();
-  };
-  window.addEventListener('laiu-language',showTarget);
+  quiz(get('hear-setting'),__ORDERS__);
+  quiz(get('hear-memory'),__QUESTIONS__);
   const shorten = window.speechCodec(__RULES__);
   const source = get('source');
   const phrases = document.querySelectorAll('[data-phrase]');

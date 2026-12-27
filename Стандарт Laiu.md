@@ -85,9 +85,29 @@ Each block of a whole number can use digits when they save space. A block holds 
 
 ## Границы словаря · Dictionary scope
 
-Словарь охватывает 1 522 формы. В него входят 830 базовых записей, 29 форм на этой странице, [100 слов для жизни и чтения](Корпус/everyday.tsv), [100 слов для повседневных задач](Корпус/practical.tsv), [63 формы для близкого общения](Корпус/friendly.tsv), [57 слов для бесед и рассказов](Корпус/company.tsv), [75 форм для чувств, природы и событий](Корпус/moments.tsv), [90 форм для быта и работы](Корпус/living.tsv), [81 форма для повседневных разговоров](Корпус/daily.tsv) и [97 форм для поездок, учёбы, работы и новостей](Корпус/scenes.tsv). Словарь охватывает учебные ситуации. Он не перечисляет все возможные производные. Нормативную форму сначала ищи в этом разделе и в [Атласе](docs/Атлас/index.html). При расхождении с исследовательской разметкой исходных текстов действует стандарт. Согласованные примеры, написание, долгота и значения доступны на русском и английском в [комплекте](Комплект.md).
+В словаре **1 622 формы**. К 830 базовым записям и 29 формам на этой странице добавлены 763 формы из девяти подборок. Словарь охватывает учебные ситуации. Он не перечисляет все возможные производные. Нормативную форму сначала ищи в этом разделе и в [Атласе](docs/Атлас/index.html). При расхождении с исследовательской разметкой исходных текстов действует стандарт. Согласованные примеры, написание, долгота и значения доступны на русском и английском в [комплекте](Комплект.md).
 
-The 1,522 forms comprise 830 base entries, 29 forms on this page, [100 everyday and reading words](Корпус/everyday.tsv), [100 practical words](Корпус/practical.tsv), [63 forms for everyday conversations](Корпус/friendly.tsv), [57 words for conversation and storytelling](Корпус/company.tsv), [75 forms for feelings, nature and events](Корпус/moments.tsv), [90 forms for everyday life and work](Корпус/living.tsv), [81 forms for daily conversations](Корпус/daily.tsv) and [97 forms for travel, school, work and news](Корпус/scenes.tsv). The dictionary covers the course. Regular derivation can produce further words. Use this standard and the Atlas when research annotations differ from classroom usage.
+The **1,622 forms** comprise 830 base entries, 29 forms on this page and 763 forms from nine sets. Regular derivation can produce further words. Use this standard and the [Atlas](docs/Атлас/index.html?lang=en) when research annotations differ from classroom usage.
+
+| Подборка | Set | Форм · Forms |
+| --- | --- | ---: |
+| [Слова для жизни и чтения](Корпус/everyday.tsv) | Everyday life and reading | 100 |
+| [Повседневные задачи](Корпус/practical.tsv) | Everyday tasks | 100 |
+| [Близкое общение](Корпус/friendly.tsv) | Talking with friends | 63 |
+| [Беседы и рассказы](Корпус/company.tsv) | Conversation and storytelling | 57 |
+| [Чувства, природа и события](Корпус/moments.tsv) | Feelings, nature and events | 75 |
+| [Быт и работа](Корпус/living.tsv) | Everyday life and work | 90 |
+| [Повседневные разговоры](Корпус/daily.tsv) | Daily conversations | 81 |
+| [Поездки, учёба, работа и новости](Корпус/scenes.tsv) | Travel, school, work and news | 97 |
+| [Общие впечатления, рассказы и занятия](Корпус/together.tsv) | Shared experiences, storytelling and work | 100 |
+
+**[Что меняем и на что](Деривация.md#выбор-и-выбранный-вариант)** · «и рупэс санак куа саток.» — Я заменяю джинсы платьем. «и рупэс саток куа санак.» — Я заменяю платье джинсами. После `куа` называй замену. При подключении там же укажи, к чему подключаешь устройство. «и лирок тукэра куа пибом.» — Я подключаю клавиатуру к ноутбуку.
+
+**What replaces what** · “i rupes sanak kua satok.” means “I replace the jeans with a dress.” In “i rupes satok kua sanak.” the jeans replace the dress. With **rupes**, the replacement comes after **kua**. With **lirok**, that position names the connection target. “i lirok tukera kua pibom.” means “I connect the keyboard to the laptop.”
+
+**[Чтение PUD](Корпус/Бенчмарк%20PUD.md#стоимость-словаря)** · Если читатель знает все 1 622 формы, для 1 000 сообщений нужно объяснить ещё 712 форм и 10 особых значений. Отдельно даны пояснения к 413 оборотам. В 141 сообщении не нужны ни словник, ни фразовая подсказка. Это расчёт объёма подсказок. Понимание предстоит проверить с людьми.
+
+**Reading PUD** · A reader who knows all 1,622 forms still needs a glossary of 712 outside forms and 10 special senses for the 1,000 messages. The set also includes 413 phrase notes. Of the 1,000 messages, 141 need neither kind of help. These counts measure the amount of explanation. Human comprehension still needs testing.
 
 **[После паузы](docs/Письмо/Проверка.html?lang=ru#implicit)** · Если между вопросом и ответом вклинился другой разговор, вернись к тому, кто спрашивал. Сохрани в ответе предлог места, направления или источника, слово времени либо число повторений. «Ин тив» означает «в саду», «куа тив» — «в сад». Подходит ровно один вопрос той же пары без ответа в этой сцене. Если осталось два вопроса о месте, назови тему или ответь полностью.
 
@@ -113,13 +133,13 @@ The 1,522 forms comprise 830 base entries, 29 forms on this page, [100 everyday 
 
 **[Returning to a topic](docs/Краткость.html?lang=en#topics)** · Face the original speaker, say “lem”, repeat the noun and pause. “Lem vevi, tiv” means “About the animal, in the garden.” Repeat an adjective with the noun if needed. If several questions still fit, ask which one. A turn number in a transcript is silent and separate from the numbering of relative clauses.
 
-**С чего начать.** В [словаре](docs/Тетрадь.html#dictionary) послушай `моту` (семья), `вэвар` (друг или подруга), `тумэр` (неделя), `нулэс` (месяц), `тумо` (год), `тули` (писать). Сравни `киран` (работать) и `киранри` (работа как процесс). В слове `тумо` гласная `о` идёт слитно. На границе `тум о` при необходимости сделай короткую паузу.
+**С чего начать.** В [словаре](docs/Тетрадь.html#dictionary) послушай `моту` (семья), `вэвар` (друг или подруга), `тумэр` (неделя), `нулэс` (месяц), `тумо` (год), `тули` (писать). Сравни `киран` (работать), `киранри` (работа как процесс) и `киранур` (работник). В слове `тумо` гласная `о` идёт слитно. На границе `тум о` при необходимости сделай короткую паузу.
 
-**Where to start.** In the [dictionary](docs/Тетрадь.html?lang=en#dictionary), listen to `motu` (family), `vevar` (friend), `tumer` (week), `nules` (month), `tumo` (year) and `tuli` (write). Compare `kiran` (work) with `kiranri` (work as a process). Keep `tumo` together. In `tum o`, make the boundary audible when needed.
+**Where to start.** In the [dictionary](docs/Тетрадь.html?lang=en#dictionary), listen to `motu` (family), `vevar` (friend), `tumer` (week), `nules` (month), `tumo` (year) and `tuli` (write). Compare `kiran` (to work), `kiranri` (work as a process) and `kiranur` (worker). Keep `tumo` together. In `tum o`, make the boundary audible when needed.
 
-У ста слов с явными границами нет новых совпадений даже после снятия долготы. Без границ у девяти возможен другой разрез, а при одновременной потере долготы — у четырнадцати. В продуктивных формах сохраняй различие `току`, `тооку`, `токуу`. Проверка [в Lean](Lean/Laiu/Everyday.lean) и [на разрезах](checks/test_everyday.py) относится к словарю. [Проверка фраз](Письмо/Проверка%20ввода.md) для этих слов даёт лексический разбор.
+У [первой сотни слов](Корпус/everyday.tsv) с явными границами нет новых совпадений даже после снятия долготы. Без границ у девяти возможен другой разрез, а при одновременной потере долготы — у четырнадцати. В продуктивных формах сохраняй различие `току`, `тооку`, `токуу`. Проверка [в Lean](Lean/Laiu/Everyday.lean) и [на разрезах](checks/test_everyday.py) относится к словарю. [Проверка фраз](Письмо/Проверка%20ввода.md) для этих слов даёт лексический разбор.
 
-With explicit boundaries, the 100 words introduce no new collisions even if length is lost. Nine permit other splits without boundaries, and fourteen if both cues disappear. Preserve vowel length in derived forms such as `toku`, `tooku` and `tokuu`. The phrase checker supports these entries at word level.
+With explicit boundaries, the [first 100 words](Корпус/everyday.tsv) introduce no new collisions even if length is lost. Nine permit other splits without boundaries, and fourteen if both cues disappear. Preserve vowel length in derived forms such as `toku`, `tooku` and `tokuu`. The phrase checker supports these entries at word level.
 
 | Вопрос · Issue | Решение 1.0 | English |
 | --- | --- | --- |
@@ -133,3 +153,7 @@ With explicit boundaries, the 100 words introduce no new collisions even if leng
 При утрате границы `малэ` звучит как `ма лэ`, `лэмир` как `лэм ир`. В вопросе о сказке `лэм ир` может быть настоящей группой темы. Если имя можно спутать с темой, восстанови определение. Не выбрасывай `лэ` перед парой чувств. Без него не гарантировано общее содержание.
 
 Without a word boundary, `малэ` sounds like `ма лэ` and `лэмир` like `лэм ир`. In a question about a story, `лэм ир` can be the topic. Repeat the definition if the label could be mistaken for a topic. Keep early `лэ` before paired feelings to make shared content explicit.
+
+**[Что оба помнят](docs/Краткость.html?lang=ru#memory)** · После одного общего чаепития «лу ролу эм?» значит «повторим?». «Лу» относит повтор к будущему. Если чаепитий два, можно назвать отличительную деталь и сделать паузу. «Лэм тив, лу ролу эм?» возвращает к чаю в саду, когда второй раз вы пили чай на рынке. Слова «лэм нэпу» не различают эти события. Если собеседнику нужно сначала рассказать о событии, проще сразу спросить «ила ролу нум лу нэпу ин тив эм?».
+
+**[Shared memories](docs/Краткость.html?lang=en#memory)** · After one shared tea, “lu rolu em?” asks “Shall we do it again?” If you remember tea both in the garden and at the market, add the distinguishing detail and pause. “Lem tiv, lu rolu em?” picks out the garden. “Lem nepu” only names tea and could mean either. When a reminder would be necessary, ask in full.

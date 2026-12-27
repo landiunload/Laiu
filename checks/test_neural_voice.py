@@ -64,6 +64,6 @@ class NeuralSpeech(unittest.TestCase):
                 expected = (end - start) / 24000 + 3100 / 22050
                 # 48 kbps mono. The MP3 encoder adds delay and whole-frame padding.
                 self.assertTrue(expected < len(sample) / 6000 < expected + .09, form)
-        self.assertEqual(total, 3172)
+        self.assertEqual(total, 3173)
         self.assertFalse(pins)
-        self.assertEqual(sum(map(len, release.materials().values())), 1769)
+        self.assertEqual(sum(map(len, release.materials().values())), 1860)

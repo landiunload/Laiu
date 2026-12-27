@@ -222,8 +222,8 @@ try {
     console.log(lang,result.totals,result.wrong.slice(0,12));
     assert.deepEqual(result.wrong,[]);
     assert.deepEqual(result.totals,[
-      {restored:94,spoken:912,saved:62,choices:32,context:0,outside:0},
-      {restored:102,spoken:1110,saved:72,choices:36,context:0,outside:0}
+      {restored:94,spoken:912,saved:71,choices:38,context:0,outside:0},
+      {restored:102,spoken:1110,saved:82,choices:43,context:0,outside:0}
     ]);
     await page.goto(pathToFileURL(resolve(root,'index.html')).href+'?lang='+lang);
     await page.locator('a[href$="#conversation"]').click();
@@ -346,7 +346,7 @@ try {
       }
       return counts;
     },{lang,pairs:scenes[0]});
-    assert.deepEqual(groupCost,[[912,58,[9,58]],[912,62,[]]]);
+    assert.deepEqual(groupCost,[[912,65,[9,58]],[912,71,[]]]);
     // A reference crosses intervening replies but never a change of scene.
     await page.goto(pathToFileURL(resolve(root,'Краткость.html')).href+'?lang='+lang+'#topics');
     assert.equal(await page.locator('#topics .listen').count(),5);
@@ -385,6 +385,23 @@ try {
     assert.equal(await input.inputValue(),await roman(opening+final+'#1 тив.'));
     await page.locator('#returnSample').click();
     assert.equal(await last.locator('.speak-topic').count(),1);
+    await page.goto(pathToFileURL(resolve(root,'Краткость.html')).href+'?lang='+lang+'#implicit');
+    assert.equal(await page.locator('#implicit .listen').count(),1);
+    assert.equal(await page.locator('#implicit .cap b').innerText(),'8 → 2');
+    await page.locator('#implicit a').click();
+    assert.equal(await input.inputValue(),await roman(opening+final+'ин тив.'));
+    assert.equal(await last.locator('.restored').innerText(),await roman(words));
+    assert.equal(await scene.locator('.scene-total b').innerText(),'16');
+    await last.locator('.turn-link').click();
+    assert.ok(await scene.locator('.turn').first().evaluate(t=>t===document.activeElement));
+    await input.fill(await roman(opening+final+words));
+    assert.equal(await scene.locator('.scene-total b').innerText(),'22 → 16');
+    assert.equal(await last.locator('[data-saved]').innerText(),await roman('ин тив.'));
+    await scene.locator('.use-short').click();
+    assert.equal(await input.inputValue(),await roman(opening+final+'ин тив.'));
+    assert.equal(await last.locator('.restored').innerText(),await roman(words));
+    await page.locator('#restore').click();
+    assert.equal(await input.inputValue(),await roman(opening+final+words));
     const far=await page.evaluate(async lang=>{
       const display=s=>lang==='en'?window.laiuRoman(s):s;
       const el=document.querySelector('#phrase'), box=document.querySelector('#syntax');
@@ -401,6 +418,23 @@ try {
         if(lang==='en' && /[а-яё]/iu.test(box.innerText)) issue.push(['en',box.innerText.slice(-120)]);
       }
       const q='Mia → Lia: ', a='\nLia → Mia: ';
+      const side='\nRin → Lia: эмас а ми?\nLia → Rin: мэлут.';
+      const loc=q+'эмбо а ри?',goal=q+'эмкуа а ки лу?';
+      await trial(q+'эмлу а ки?'+side+a+'тумлу.','тумлу и ки.');
+      await trial(q+'эмлу а ки лу?'+side+a+'лоло.',null);
+      await trial(q+'эмкивэ а ки ло ин тив?'+side+a+'китивэ.','и китивэ ки ло ин тив.');
+      await trial(loc+side+'\nLia: мэли ‹Mia›, ин там.','мэли ‹Mia›, и ри ин там.');
+      await trial(loc+'\n'+q+'эмбо а ки лу?'+a+'ин тив.',null);
+      await trial(loc+side+a+'ин там.','и ри ин там.');
+      await trial(loc+side+a+'там.',null);
+      await trial(loc+side+a+'ин тив.'+side+a+'ин там.',null);
+      await trial(loc+'\n'+loc+side+a+'ин тив.',null);
+      await trial(loc+'\n'+goal+side+a+'куа тив.','и ки лу куа тив.');
+      await trial(loc+'\n'+goal+side+a+'куа тив.'+a+'ин там.','и ри ин там.');
+      await trial(q+'эмэн а му лу ил куа и?'+side+a+'эн у.','и му лу ил эн у куа а.');
+      await trial(q+'эмкуа а му лу ил эн у?\n'+q+'эмэн а му лу ил куа и?'+a+'и му лу ил эн у куа а.'+side+a+'эн о.',null);
+      await trial(q+'и мит тэ «эмбо а ри?» эт.'+side+a+'ин тив.',null);
+      await trial(loc+side+'\n'+a+'ин тив.',null);
       const scene=q+'а пи ло ви вэви эм?\nRin → Lia: эмас а ми?\nLia → Rin: мэлут.';
       const phrase='и пи ло ви вэви.';
       await trial(scene+a+'ла.',null);
@@ -439,6 +473,8 @@ try {
       mode.value='two';mode.dispatchEvent(new Event('change'));
       await trial('а пи ил эм?\nмалу.\nмалу.\nлэм ил, ла.','и пи ил.');
       await trial('а пи ил эм?\nмалу.\n#1 ла.',null);
+      await trial('эмкуа а ки лу?\nэмас а ми?\nмэлут.\nкуа тив.','и ки лу куа тив.');
+      await trial('эмбо а ри?\n'+'малу.\n'.repeat(62)+'ин тив.','и ри ин тив.');
       await trial('а пи ил эм?\n'+'малу.\n'.repeat(62)+'#1 ла.','и пи ил.',true);
       return issue;
     },lang);

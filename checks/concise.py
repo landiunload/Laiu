@@ -55,6 +55,7 @@ TOPIC = [
     ("Rin → Lia", "эмас а ми?", "Чего тебе хочется?", "What would you like?"),
     ("Lia → Rin", "мэлут.", "Утешения.", "A little comfort."),
 ]
+IMPLICIT = "ин тив."
 RETURN = ("и пи ло ви вэви ин тив.", "лэм вэви, тив.")
 
 
@@ -135,7 +136,8 @@ def render():
     fields = {
         'SPEECH': interface.read('checks/compact_speech.js'),
         'RULES': speech_rules(),
-        'SCENE': '\n'.join(scene),
+        'SCENE': '\n'.join(scene), 'IMPLICIT': spoken(IMPLICIT),
+        'COST': f'{a} → {compact_speech.profile(IMPLICIT).beats}',
         'ROWS': '\n'.join(rows), 'CHATS': '\n'.join(chats), 'FONT': lettering.css(folder="Письмо/"),
         'SELECT': lettering.selector().replace('value="FlowNarrow"', 'value="FlowNarrow" selected'),
         'PLACES': json.dumps(length_comparison.places(), ensure_ascii=False),

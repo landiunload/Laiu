@@ -58,7 +58,7 @@ try {
     await page.evaluate(() => document.fonts.ready);
     assert.equal(await page.inputValue('#scriptFace'), 'FlowNarrow');
     assert.equal(await page.innerText('#written'), lang === 'en' ? '2025 tumo' : '2025 тумо');
-    assert.equal(await page.locator('.listen').count(), 18+3*chats.length+5);
+    assert.equal(await page.locator('.listen').count(), 18+3*chats.length+6);
     await checkConversation(page,lang);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     if (lang === 'en') {

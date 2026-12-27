@@ -29,6 +29,7 @@ def materials():
     phrases.update(line for chat in concise.CHATS for line in chat[:3])
     phrases.update(line for _, line, *_ in concise.TOPIC)
     phrases.update(concise.RETURN)
+    phrases.add(concise.IMPLICIT)
     phrases.update(line for line, *_ in core_guide.precision_examples())
     phrases |= {"и ки.", "ии ки.", *core_guide.local_example()}
     phrases |= {expression.say(expression.parse(line), short)

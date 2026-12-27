@@ -32,7 +32,7 @@ try{
     await open('index.html');
     assert.equal(await page.innerText('#edition'),manifest.edition);
     const dictionary = page.locator('a[href$="#dictionary"]');
-    assert.match(await dictionary.innerText(),lang==='en' ? /1,254 forms/ : /1 254 формы/);
+    assert.match(await dictionary.innerText(),lang==='en' ? /1,344 forms/ : /1 344 формы/);
     await page.click('#tryFlow');
     assert.equal(await page.inputValue('#scriptFace'),'FlowNarrow');
     assert.equal(await page.locator('.listen').count(),2);
@@ -62,6 +62,28 @@ try{
     await open('Тетрадь.html','#dictionary');
     await page.fill('#meaning',en?'yesterday':'вчера');
     assert.equal(await page.locator('#results .listen').count(),1);
+    await page.check('#script');
+    // Compare the ink of short letters, then the whole ascender/descender
+    // envelope against the surrounding language at its actual reading size.
+    for(const family of ['BloomNarrow','FlowNarrow','MonoNarrow']){
+      await page.selectOption('#scriptFace',family);
+      const ink=await page.locator('#results code').first().evaluate(async el=>{
+        const ctx=document.createElement('canvas').getContext('2d');
+        async function height(style,word){
+          const font=style.fontSize+' '+style.fontFamily;
+          await document.fonts.load(font,word);
+          ctx.font=font;
+          const m=ctx.measureText(word);
+          return m.actualBoundingBoxAscent+m.actualBoundingBoxDescent;
+        }
+        const form=getComputedStyle(el), body=getComputedStyle(el.parentElement);
+        const en=document.documentElement.lang==='en';
+        return [form.fontFamily,await height(form,'ивэ'),await height(body,en?'oven':'весна'),
+          await height(form,'лут'),await height(body,en?'playful':'буду')];
+      });
+      const [face,letter,base,word,line]=ink;
+      assert.ok(face.includes(family) && Math.abs(letter-base)<=1 && Math.abs(word-line)<=2,JSON.stringify(ink));
+    }
     await open('Смысл.html');
     await page.evaluate(()=>document.querySelectorAll('details').forEach(e=>e.open=true));
     assert.equal(await page.locator('.listen').count(),await page.locator('[data-utterance]').count());

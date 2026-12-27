@@ -25,6 +25,7 @@ article,#play,#dict{max-width:47rem;margin:auto;overflow-wrap:anywhere}
 code{font:600 1.12em/1.55 Georgia,serif;color:#155848}
 #lesson{min-width:0;flex:1}
 .script code{font:1em/1.55 var(--writing),serif;letter-spacing:normal;font-kerning:normal;position:relative}
+.script code::after{-webkit-text-stroke:0;text-shadow:none}
 .script .talk code{font-size:1.1rem}
 .script .talk code::after,html:lang(en) .script :is(#turns,#results) code::after{content:attr(data-keyboard);font:1.1rem/1.5 Georgia,serif;color:#42675e;margin-left:.85rem}
 html:lang(en) .script article code:not(.talk code)::after{content:attr(data-keyboard);position:absolute;clip-path:inset(50%);white-space:nowrap;overflow:hidden;width:1px;height:1px}

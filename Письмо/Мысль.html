@@ -64,6 +64,8 @@
     .node[aria-current] { outline: 2px solid var(--accent); outline-offset: 1px }
     .node:focus-visible { outline: 3px solid var(--green); outline-offset: 3px }
     .speech { font: 400 1.125rem/1.48 system-ui, sans-serif; color: #163c34; overflow-wrap: anywhere }
+    :root:has(#scriptFace option[value="FlowNarrow"]:checked){--pen:.008em}
+    .script .speech { -webkit-text-stroke:min(var(--pen,.013em),.27px);text-shadow:0 0 color-mix(in srgb,currentColor 45%,transparent) }
     .script .speech {
       font: 400 1.125rem/1.48 var(--script-font), system-ui, sans-serif;
       letter-spacing: normal; font-kerning: normal; overflow-wrap: normal;

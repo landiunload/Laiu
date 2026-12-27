@@ -78,7 +78,7 @@ def home(lessons, tasks, dialogues, recordings, *, navigation=None):
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Laiu · Первое занятие</title>
 <style>
-{lettering.css(folder="Письмо/")}
+{lettering.css(folder="Письмо/", ink=".flow i,section span")}
 *{{box-sizing:border-box}}
 body{{margin:0 auto;padding:1.6rem 5% 3rem;max-width:62rem;background:#fffaf0;color:#163f3a;
 font:1.05rem/1.53 system-ui,sans-serif}}
@@ -98,7 +98,7 @@ border:none;border-top:1px solid #e6d6c6;background:#fff2e7;padding:1rem 1.45rem
 display:grid;grid-template-columns:1fr max-content;gap:0 .55rem;align-items:center}}
 html button.flow{{border-radius:0}}
 .flow:hover,:root:has(#scriptFace option[value="FlowNarrow"]:checked) .flow{{background:#ffe5cf}}
-.flow i{{font:normal 1.15rem/1.5 FlowNarrow;grid-column:1}}
+.flow i{{--pen:.008em;font:normal 1.15rem/1.5 FlowNarrow;grid-column:1}}
 .flow b{{font-size:1.4rem;grid-row:1/3;grid-column:2}}
 .primary{{align-items:stretch;gap:.8rem;font-size:.95rem}}
 .primary a,nav a{{padding:1.05rem 1.3rem;border-radius:1rem;display:block;text-decoration:none}}

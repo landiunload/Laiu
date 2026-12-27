@@ -22,7 +22,13 @@ def content(family):
     return raw
 
 
-def css(*families, folder=None):
+# A light second pass raises edge contrast at text sizes without changing
+# advances. Keep a little more air inside the joined handwriting.
+INK = ('-webkit-text-stroke:min(var(--pen,.013em),.27px);'
+       'text-shadow:0 0 color-mix(in srgb,currentColor 45%,transparent)')
+
+
+def css(*families, folder=None, ink=None):
     """Keep foreign Latin names out of the faces' phonetic transcription maps."""
     # A short sign fills .69 em. Match the .51 em x-height of the text faces.
     out = []
@@ -36,6 +42,9 @@ def css(*families, folder=None):
     out.append(':root{--writing:BloomNarrow}')
     for family in FACES:
         out.append(f':root:has(#scriptFace option[value="{family}"]:checked){{--writing:{family}}}')
+    if ink:
+        out.append(':root:has(#scriptFace option[value="FlowNarrow"]:checked){--pen:.008em}')
+        out.append(ink + '{' + INK + '}')
     return "\n".join(out)
 
 

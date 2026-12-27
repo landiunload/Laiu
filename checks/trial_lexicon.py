@@ -459,7 +459,7 @@ def render(data, *, kit=False):
     template = TEMPLATE.read_text(encoding="utf-8-sig")
     if template.count("__TRIAL_DATA__") != 1:
         raise ValueError("Проверьте шаблон указателя")
-    page = (template.replace("__FONTS__", lettering.css()).replace("__FACES__", lettering.selector())
+    page = (template.replace("__FONTS__", lettering.css(ink=".native")).replace("__FACES__", lettering.selector())
             .replace("__TRIAL_DATA__", raw.replace("<", r"\u003c")))
     explanations = {ru: en for _, _, _, ru, en in data.get("comparisons", [])}
     return interface.screen(page, "trial_lexicon", kit=kit, vocabulary=interface.lexicon() | explanations)

@@ -130,7 +130,7 @@ def render():
     page = TEMPLATE.read_text(encoding="utf-8-sig")
     raw = json.dumps(build(), ensure_ascii=False, separators=(",", ":")).replace("<", r"\u003c")
     parts = {"TASKS": raw, "AUDIO": interface.audio_scripts("study", True),
-             "FONT": lettering.css(), "FACES": lettering.selector()}
+             "FONT": lettering.css(ink=".entry .glyph"), "FACES": lettering.selector()}
     for key, value in parts.items():
         marker = f"__{key}__"
         if page.count(marker) != 1:

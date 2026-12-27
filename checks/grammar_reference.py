@@ -646,7 +646,7 @@ def render(*, kit=False, core=False):
     summary = ("После девяти уроков · {0} темы · {1} примера" if core else
                "После девяти уроков · {0} тем · {1} примеров")
     slots = {
-        "FONTS": lettering.css(), "FACES": lettering.selector(),
+        "FONTS": lettering.css(ink="body:has(#script:checked) .form"), "FACES": lettering.selector(),
         "CONTENTS": "".join(navigation), "ARTICLES": "".join(articles), "QUOTES": "".join(sources),
         "SUMMARY": summary.format(len(data), sum(map(len, data.values()))),
         "FILTER": "" if core else FILTER, "AUDIENCE": "" if core else AUDIENCE,

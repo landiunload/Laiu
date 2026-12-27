@@ -215,7 +215,7 @@ def render(content, data, *, kit=False, core=False):
     raw = json.dumps(data, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     template = TEMPLATE.read_text(encoding="utf-8-sig")
     parts = {"LESSONS": content, "DATA": raw.replace("<", r"\u003c"),
-             "FONT": lettering.css(), "FACES": lettering.selector(),
+             "FONT": lettering.css(ink="h1 span,.script code"), "FACES": lettering.selector(),
              "FOOTER": ("Тетрадь Laiu · 100 разговоров. Работает без сети." if core else
                         "Пробная тетрадь · Учебник Laiu, Атлас и «Практика ста разговоров». "
                         "Переводы учитывают обе реплики. Открытые решения отмечены отдельно. Работает без сети.")}

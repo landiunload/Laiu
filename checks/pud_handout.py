@@ -95,7 +95,7 @@ def render(cards, *, hints=None, kit=False, core=False):
     template = re.sub(r"@@(core|legacy)@@(.*?)@@/\1@@",
                       lambda match: match[2] if (match[1] == "core") == core else "", template, flags=re.S)
     slots = {
-        "FONTS": lettering.css(), "FACES": lettering.selector(),
+        "FONTS": lettering.css(ink="body:has(#native:checked) :is(#sample button,#anchor,#numberLine)"), "FACES": lettering.selector(),
         "GUIDE": escape(PAGE_GUIDE),
         "OLDER": json.dumps(old, ensure_ascii=False).replace("<", "\\u003c"),
         "TITLE": "Своими словами" if hints is None else "Короткие реплики",

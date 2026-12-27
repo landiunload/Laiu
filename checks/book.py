@@ -53,7 +53,7 @@ def render() -> str:
     """The supported site is identical whether or not a local book exists."""
     page = Path(__file__).with_suffix(".html").read_text(encoding="utf-8")
     fields = {
-        "FONTS": lettering.css(folder="Письмо/"),
+        "FONTS": lettering.css(folder="Письмо/", ink="#glyph"),
         "FACES": lettering.selector().replace('value="FlowNarrow"', 'value="FlowNarrow" selected'),
         "PARTS": json.dumps(PARTS),
         "MARKER": MARKER,

@@ -25,6 +25,8 @@ button:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid #ce7
 button:disabled{opacity:.55;cursor:default}
 button:hover:enabled{box-shadow:0 2px 0 #92af9d}
 .panel{padding:1rem;border-radius:20px;background:#edf2e8;text-align:center;margin:1.3rem 0}
+#prompt[style*="Flow"]{--pen:.008em}
+#prompt:not([style*="Hand"]),.example{-webkit-text-stroke:min(var(--pen,.013em),.27px);text-shadow:0 0 color-mix(in srgb,currentColor 45%,transparent)}
 #prompt,.example{font:normal 1.2rem/1.6 Bloom;overflow-wrap:normal;word-break:normal;font-synthesis:none}
 #prompt{min-height:4em;display:grid;place-items:center;user-select:none;line-height:1.75}
 .sub,.warm{color:var(--rust)}

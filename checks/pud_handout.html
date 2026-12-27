@@ -44,7 +44,6 @@ input[type=file]{font-size:.85rem;width:100%}
 header div{margin-bottom:.55rem}
 header .context{color:var(--gray);font-size:.92em;margin:0 0 1.25rem}
 .tools label{display:flex;align-items:center;gap:.45rem;flex-wrap:wrap}
-.tools .source{color:var(--pine)}
 button,select{min-height:44px}
 #sample button{min-height:0}
 #sample{line-height:1.75}
@@ -61,7 +60,7 @@ footer .actions button{font-weight:550}
   #range{display:grid;grid-template-columns:1fr 1fr}
   #range select,.actions button{width:100%}
   #sample{line-height:1.65}
-  #count{flex:1}
+  #count{white-space:nowrap}
   #pilotCount{grid-column:span 2}
 }
 @@/core@@
@@ -182,14 +181,14 @@ function gap() {
 }
 $('gap').onclick=()=>{
   const i=gap();
-  if (i>=0) display(i);
+  if (i>=0) navigate(i);
 };
 $('rangeSelect').onchange=()=>{
   const first=$('rangeSelect').value==='pilot';
   groups(first ? pilot : items.length);
   const start=first ? 0 : pilot;
   const next=items.findIndex((_,i)=>i>=start && i<limit && !live.has(i));
-  display(next<0 ? start : next);
+  navigate(next<0 ? start : next);
 };
 $('load').onclick=()=>$('file').click();
 const credit=$('credit');
@@ -284,9 +283,14 @@ function display(i) {
   updateWriting();
   update();
 }
-$('group').onchange = () => display(5*Number($('group').value));
-$('prev').onclick = () => display(at-1);
-$('next').onclick = () => display(at+1);
+function navigate(i) {
+  display(i);
+  // On narrow screens the next message can start above the visible area.
+  if (pilot) $('step').scrollIntoView({block:'nearest'});
+}
+$('group').onchange = () => navigate(5*Number($('group').value));
+$('prev').onclick = () => navigate(at-1);
+$('next').onclick = () => navigate(at+1);
 $('answer').oninput = () => {
   if (clean($('answer').value)) live.set(at,$('answer').value);
   else live.delete(at);

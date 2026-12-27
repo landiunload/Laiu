@@ -81,6 +81,7 @@ try {
   assert.equal(await page.innerText('#gloss'),hint);
   await fit();
   await page.click('#next');
+  assert.ok(await page.locator('#step').evaluate(el=>el.getBoundingClientRect().top>=-1));
   await page.click('#next');
   await page.fill('#answer','Later answer.');
   await page.selectOption('#group','3');

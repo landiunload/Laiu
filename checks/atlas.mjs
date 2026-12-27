@@ -315,9 +315,9 @@ if(process.argv.includes('--check')){
   const layout=page.atlasLayout;
   const {nodes,edges,splits,roman,wordIPA}=page.laiuGraph;
   const activeInv=Object.keys(page.window.LAIU.words);
-  assert.equal(activeInv.length,1425);
-  assert.equal(nodes.size,1662);
-  assert.equal(edges.length,11809);
+  assert.equal(activeInv.length,1522);
+  assert.equal(nodes.size,1759);
+  assert.equal(edges.length,12459);
   const checkEnglish=(html,source)=>{
     const text=html.replace(/<b class="glyph [^"]+"[^>]*>[^<]*<\/b>/g,'').replace(/<[^>]+>/g,'');
     assert(!/[а-яё]/i.test(text),'Cyrillic text in '+source+': '+text.slice(0,120));

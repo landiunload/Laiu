@@ -53,9 +53,9 @@ class Rescore(unittest.TestCase):
         rounds = [block(group, [entry(x) for x in bank], len(bank)) for group, bank in self.tasks.items()]
         report = scores.parse(dump(export(*rounds)))
         self.assertEqual(len(report.groups), 4)
-        self.assertEqual([x.exact for x in report.groups.values()], [1425, 58, 100, 17])
-        self.assertEqual(report.total, scores.Counts(rounds=4, planned=1600, answered=1600,
-                                                    exact=1600, stream=1600, plays=1600))
+        self.assertEqual([x.exact for x in report.groups.values()], [1522, 58, 100, 17])
+        self.assertEqual(report.total, scores.Counts(rounds=4, planned=1697, answered=1697,
+                                                    exact=1697, stream=1697, plays=1697))
 
     def test_early_finish_skips_boundary_errors_and_repeated_prompt(self):
         turns = [

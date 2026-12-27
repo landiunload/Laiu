@@ -51,6 +51,9 @@ window.inputDialogue = (() => {
     // Only the subject may be copied across эна. Each side needs its own
     // object and its own complete parse. No inherited tense or polarity.
     function contrast(list) {
+      // The address belongs to the whole turn, never to the second clause.
+      const address = list[1]?.raw === ',' && stock[list[0].word]?.op === '-ун' ? list[0] : null;
+      if (address) list = list.slice(2);
       const split = list.findIndex(t => t.word === 'эна');
       if (split < 1 || !person(list[0]) || !list[split+1] || list.some(t => !t.word)) return;
       const first = base(list.slice(0, split));
@@ -66,7 +69,7 @@ window.inputDialogue = (() => {
       return {kind:'contrast', trial:'Союз эна', main:first.main, joint:list[split],
       // @end
       // @core return {kind:'contrast', main:first.main, joint:list[split],
-        child:{...second.main, restored:shared},
+        ...(address ? {address} : {}), child:{...second.main, restored:shared},
         note:shared ? 'После «эна» восстановлено подлежащее «' + first.main.who.word +
           '». Время и отрицание каждой части самостоятельны.' : 'У каждой части собственное подлежащее.'};
     }

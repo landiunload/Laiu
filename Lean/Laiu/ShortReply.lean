@@ -467,6 +467,44 @@ def reference (previous : History) (now : Turn) (spoken : Words) (shared : Bool)
   let full ← aboutItem prior spoken shared
   if audible (spoken.filter fun w => w != "," && w != ".") then some full else none
 
+/-! A direct question about perception supplies the respondent and the tense
+    of the first verb. The second clause shares the subject, not the tense.
+    Its own object, polarity and any time marker must be audible. -/
+private def perception (v : String) := ["пи","би","бис"].contains v
+
+def contactTime (q : Words) : Option Time := do
+  let v :: rest := (if q.head? == some "а" then q.tail else q) | none
+  let (t, tail) := splitTime rest
+  if perception v && (tail == ["и","эм"] || tail == ["ас","и","эм"]) then some t else none
+
+private def contrast : Words → Bool
+  | [] => true
+  | "эна" :: "ли" :: v :: more =>
+    ["тим","рэл","нэм"].contains v && (splitTime more).2 == ["а"]
+  | _ => false
+
+def contact (previous : History) (now : Turn) (spoken : Words) : Option Words := do
+  let q ← WarmTurns.single previous now
+  let t ← contactTime q
+  let v :: "а" :: rest := spoken | none
+  if perception v && contrast rest && audible spoken then
+    return ["и",v] ++ t.words ++ "а" :: rest
+  else none
+
+/-- In particular, no time or negation moves across эна. The actual first
+    verb is supplied by the respondent, not copied from the question. -/
+theorem contact_scope {previous : History} {now : Turn} {v : String} {rest full : Words}
+    (got : contact previous now (v :: "а" :: rest) = some full) :
+    ∃ q t, WarmTurns.single previous now = some q ∧ contactTime q = some t ∧
+      full = ["и",v] ++ t.words ++ "а" :: rest := by
+  obtain ⟨q, source, got⟩ := Option.bind_eq_some_iff.mp got
+  obtain ⟨t, time, got⟩ := Option.bind_eq_some_iff.mp got
+  change (if perception v && contrast rest && audible (v :: "а" :: rest) then
+    some (["и",v] ++ t.words ++ "а" :: rest) else none) = some full at got
+  split at got
+  · exact ⟨q,t,source,time,(Option.some.inj got).symm⟩
+  · contradiction
+
 /-! Immediate self-reports. The host supplies only the live, unquoted pair.
     No fact is filled by "I do not know". The next speaker's attitude has
     its own tense and polarity and is not an answer to a hidden question. -/
@@ -516,6 +554,8 @@ private def ownReport (q spoken : Words) (shared : Bool) : Bool :=
       q.getLast? != some "эм"
   | [v] => ["мэу","нэм"].contains v && prediction q
   | [v,"а"] => ["тим","рэл"].contains v && directed q
+  | "мэу" :: "тэ" :: "а" :: v :: "лу" :: ending =>
+    action v && (ending.isEmpty || ending == ["эт"]) && q == "и" :: spoken ++ ["."]
   | ["ри","тоу"] =>
     shared && (addressed == ["мо","ри","тоу","."] || addressed == ["мо","ри","ри","тоу","."])
   | ["ла",",","ри","тоу"] =>
@@ -554,6 +594,25 @@ theorem personal_negation {previous : History} {now : Turn} {v : String} {time f
   · rename_i ok
     simp only [ownReport, Bool.and_eq_true, bne_iff_ne] at ok
     exact ⟨q,source,ok.1.2,(Option.some.inj got).symm⟩
+  · contradiction
+
+/-- An echoed wish has the same words but the embedded listener is
+    the previous speaker. This cannot license an unrelated new wish. -/
+theorem reciprocal_hope {previous : History} {now : Turn} {v : String} {ending full : Words}
+    {shared : Bool}
+    (got : personal previous now ("мэу" :: "тэ" :: "а" :: v :: "лу" :: ending) shared = some full) :
+    ∃ earlier, previous = [(earlier,full ++ ["."])] ∧
+      now.speaker = earlier.listener ∧ now.listener = earlier.speaker ∧
+      now.speaker ≠ now.listener := by
+  obtain ⟨q, source, got⟩ := Option.bind_eq_some_iff.mp got
+  obtain ⟨earlier, prev, distinct, speaker, listener, _⟩ := WarmTurns.single_roles source
+  split at got
+  · rename_i ok
+    simp only [ownReport, Bool.and_eq_true, beq_iff_eq] at ok
+    refine ⟨earlier, ?_, speaker, listener, ?_⟩
+    · rw [prev, ok.1.2, ← Option.some.inj got]
+    · rw [speaker, listener]
+      exact Ne.symm distinct
   · contradiction
 
 theorem personal_here {previous : History} {now : Turn} {spoken full : Words}

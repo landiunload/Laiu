@@ -3,6 +3,9 @@
 window.inputReply = (() => {
   'use strict';
   const labels = {
+    "Собеседник говорит о своём восприятии. Время вопроса относится только к первому действию ответа.": "The respondent describes their own perception. The tense of the question applies only to the first action in the reply.",
+    "После «эна» действует тот же человек. «Ли» отрицает только вторую часть.": "The same person acts after “ena”. “Li” negates only the second clause.",
+    "Надежда взаимна. В каждой реплике «а» называет того, к кому обращаются.": "The hope is mutual. In each turn, “a” refers to the person being addressed.",
     "Говорящий отвечает за себя. «Ли» без паузы отрицает следующий глагол. Сам вопрос остаётся открытым.": "The speaker answers for themselves. Without a pause, “li” negates the following verb. The question remains open.",
     "Говорящий называет своё чувство. Исход события остаётся открытым.": "The speaker names their feeling. The outcome remains open.",
     "Говорящий обращается к собеседнику. Его слова не подтверждают и не отрицают услышанное.": "The speaker addresses the other person. Their words neither confirm nor deny what they heard.",
@@ -43,6 +46,7 @@ window.inputReply = (() => {
   const person = set('и а о у э ила омэ умэ эмэ');
   const motion = set('ки ру роки');
   const simple = set('ву нум но');
+  const perception = set('пи би бис');
   const senses = set('пи би бис ко');
   const times = set('ло лэ лу');
   const pace = set('сиу носу');
@@ -55,6 +59,8 @@ window.inputReply = (() => {
   const beats = s => (s.match(/[аиоуэ]/giu)||[]).length;
   const profile = s => s.replace(/(.)\1+/gu,'$1');
   const note = {
+    perceive:'Собеседник говорит о своём восприятии. Время вопроса относится только к первому действию ответа.',
+    reciprocate:'Надежда взаимна. В каждой реплике «а» называет того, к кому обращаются.',
     unsure:'Говорящий отвечает за себя. «Ли» без паузы отрицает следующий глагол. Сам вопрос остаётся открытым.',
     outlook:'Говорящий называет своё чувство. Исход события остаётся открытым.',
     respond:'Говорящий обращается к собеседнику. Его слова не подтверждают и не отрицают услышанное.',
@@ -357,6 +363,10 @@ window.inputReply = (() => {
       if (reply.setting || reply.question) return;
       const {cue,stop}=reply, [x,y,z]=short;
       const q=old.words;
+      if (!cue && !old.question && q[0]==='и' && x==='мэу' && y==='тэ' && z==='а' &&
+          (motion.has(short[3]) || simple.has(short[3])) && short[4]==='лу' &&
+          (short.length===5 || short.length===6 && short[5]==='эт') &&
+          q.length===short.length+1 && short.every((w,i)=>w===q[i+1])) return 'reciprocate';
       if (!cue && old.question && q.at(-1)!=='эм' && x==='ли' && ['та','ро','тим'].includes(y) &&
           (short.length===2 || short.length===3 && times.has(z)) && openFact(q)) return 'unsure';
       if (!cue && !old.question && q[0]==='и' && short.length===2 && y==='а' &&
@@ -389,10 +399,28 @@ window.inputReply = (() => {
           (body.length===2 || body.length===3 && ['бис','и'].includes(body[1]))) return 'present';
     }
 
+    // Both objects must be spoken. Only the first predicate inherits tense
+    // from the question. Across эна the only shared role is the subject.
+    function contact(frame,old,reply,short) {
+      if (reply.cue || reply.setting || reply.question || !old.question || old.words.at(-1)!=='эм' ||
+          frame?.who!=='а' || !perception.has(frame.verb) || frame.tail.at(-1)!=='и' ||
+          !perception.has(short[0]) || short[1]!=='а') return;
+      if (short.length!==2) {
+        const [,,link,neg,v,t]=short;
+        if (link!=='эна' || neg!=='ли' || !['тим','рэл','нэм'].includes(v) || short.at(-1)!=='а' ||
+            !(short.length===6 || short.length===7 && times.has(t))) return;
+      }
+      return ['и',short[0],...frame.core.slice(1),...short.slice(1)];
+    }
+
     function recover(frame,old,reply,short) {
       if (!audible(reply.cue ? [reply.cue,...short] : short)) return;
-      const kind=old.allowPersonal && personal(old,reply,short);
-      if (kind) return {kind,personal:true,detail:true,full:['и',...short]};
+      if (old.allowPersonal) {
+        const full=contact(frame,old,reply,short);
+        if (full) return {kind:'perceive',personal:true,detail:true,full};
+        const kind=personal(old,reply,short);
+        if (kind) return {kind,personal:true,detail:true,full:['и',...short]};
+      }
       if (old.item && !reply.setting) return refer(old.item,old,reply,short);
       const extra=detail(old,reply,short);
       if (extra || reply.setting || !frame) return extra;
@@ -464,7 +492,8 @@ window.inputReply = (() => {
         if (w.length>2 && w.length<=8) candidates.push(w.slice(1),w.slice(2));
         if (reply.question && w.at(-1)==='ри') candidates.push(w.slice(0,-1));
         if (reply.cue==='ла' && w.at(-3)==='мо') candidates.push(w.slice(-3,-1));
-        if (w.length===4 && times.has(w[2])) candidates.push([w[1],w[3]]);
+        if ((w.length===4 || w.length<=9 && w[4]==='эна') && times.has(w[2]))
+          candidates.push([w[1],...w.slice(3)]);
         const accepted=new Set();
         for (const short of candidates) {
           const value=recover(frame,old,reply,short);
@@ -483,6 +512,8 @@ window.inputReply = (() => {
       const answer=recover(frame,old,reply,w);
       if (!answer) return null;
       const notes=[note[answer.kind]];
+      if (answer.kind==='perceive' && w[2]==='эна')
+        notes.push('После «эна» действует тот же человек. «Ли» отрицает только вторую часть.');
       if (reply.cue && !reply.question && !answer.detail) notes.unshift(reply.cue==='ли' ?
         '«Ли» опровергает весь вопрос. После паузы звучит поправка без отрицания.' :
         '«Ла» подтверждает весь вопрос. После паузы названо ещё одно действие.');

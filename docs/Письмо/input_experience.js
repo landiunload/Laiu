@@ -24,7 +24,7 @@ window.inputExperience = (() => {
   const actors=new Set(['и','а','ила']);
   const error='Проверь предысторию. Укажи обоих собеседников и по одному прошедшему действию на строку.';
   const clarify='Уточни, какое действие повторить. Назови предмет, место или всю фразу.';
-  function prepare(stock,{layout,check,analyse,decode,flip,topics,verb,spell,beats,boundary}) {
+  function prepare(stock,{layout,check,analyse,decode,flip,topics,verb,spell,strip,beats,boundary}) {
     // Limit recall to literal, affirmative events whose roles can all
     // be reconstructed. Treat a malformed candidate as a competing one.
     function past(row) {
@@ -102,18 +102,23 @@ window.inputExperience = (() => {
         if(past(claim)) Object.assign(event,{question:turn,body:claim.body});
       }
     }
-    function request(row) {
-      const w=row.tokens.map(t=>t.word || t.raw);
-      if(w.at(-1)!=='?' || w.at(-2)!=='эм' || w.at(-3)!=='ролу' || !time.has(w[0]) ||
-          !(w.length===4 || w.length===5 && w[1]==='ли') || row.tokens.some(t=>t.error)) return;
-      return {time:w[0],negative:w.length===5};
+    function request(row,marker) {
+      const {prefix,suffix,body:w,end}=strip(row.ws);
+      if(end!=='?' || w.at(-1)!=='эм' || w.at(-2)!=='ролу' || !time.has(w[0]) ||
+          !(w.length===3 || w.length===4 && w[1]==='ли') || row.tokens.some(t=>t.error)) return;
+      // The address goes before the topic. Keep precisely one pause at
+      // either edge and never fold an address into the remembered event.
+      if(marker && prefix.length || marker?.at && marker.at!==2) return;
+      if(marker?.at) prefix.push(...marker.marker.slice(0,marker.at).map(t=>t.word || t.raw));
+      if(prefix.length && suffix.length) return;
+      return {time:w[0],negative:w.length===4,prefix,suffix};
     }
-    function whole(event,reverse,when,negative) {
+    function whole(event,reverse,when,negative,{prefix,suffix}) {
       const words=reverse?flip(event.body):event.body;
       if(!words) return;
       const [actor,action,,...rest]=words;
       const body=[actor,...(negative?['ли']:[]),'ролу',action,when,...rest,'эм'];
-      const expanded=spell(body)+'?';
+      const expanded=spell([...prefix,...body,...suffix])+'?';
       const parsed=analyse(check(expanded),false);
       if(parsed.reading==='ok' && parsed.gap==='polar' && parsed.question && !parsed.expanded &&
           spell(parsed.body)===spell(body)) return {body,expanded};
@@ -124,19 +129,23 @@ window.inputExperience = (() => {
       if(n) return {event:events[Math.abs(n)-1],reverse:n<0};
     }
     function recover(events,pair,row,marker,issue) {
-      const wanted=request(row);
-      if(!wanted || marker?.at) return;
+      const wanted=request(row,marker);
+      if(!wanted) return;
       const picked=!issue && choose(events,pair,marker?.topic);
       if(!picked) return {reading:'context',notes:[issue || clarify],kind:'group',parts:[]};
       const {event,reverse}=picked;
-      const answer=whole(event,reverse,wanted.time,wanted.negative);
+      const answer=whole(event,reverse,wanted.time,wanted.negative,wanted);
       if(!answer) return {reading:'context',notes:[clarify],kind:'group',parts:[]};
-      const lead=marker?.marker || [], offset=lead.length;
-      const parts=offset?[['Подсказка к событию',0,offset-2]]:[];
+      const {prefix,suffix}=wanted;
+      const lead=marker?.marker || [], offset=lead.length || prefix.length;
+      const parts=[];
+      if(prefix.length) parts.push([stock[prefix[0]]?.op==='-ун'?'Обращение':'Приветствие',0,0]);
+      if(lead.length) parts.push(['Подсказка к событию',prefix.length,offset-2]);
       parts.push(['Время нового действия',offset,offset]);
       if(wanted.negative) parts.push(['Отрицание',offset+1,offset+1]);
-      const last=offset+row.tokens.length-1;
-      parts.push(['Повтор',last-2,last-2],['Вопрос',last-1,last]);
+      const last=lead.length+row.tokens.length-1, end=last-suffix.length;
+      parts.push(['Повтор',end-2,end-2],['Вопрос',end-1,suffix.length?end-1:end]);
+      if(suffix.length) parts.push([stock[suffix[1]]?.op==='-ун'?'Обращение':'Вежливая реплика',last-1,last-1]);
       const notes=['Сохраняются участники и детали события. Время задано в вопросе.'];
       if(reverse && event.body.some(x=>x==='и' || x==='а')) notes.push('Роли «я» и «ты» даны со стороны того, кто сейчас спрашивает.');
       return {...answer,memory:event.key,reading:'ok',kind:'question',question:true,gap:'polar',
@@ -145,7 +154,9 @@ window.inputExperience = (() => {
     function shorten(events,pair,row) {
       const w=row.body;
       if(row.reading!=='ok' || !row.question || row.expanded || row.gap!=='polar' ||
-          !w || !actors.has(w[0]) || row.text!==spell(w)+'?') return;
+          !w || !actors.has(w[0])) return;
+      const address=strip(row.ws);
+      if(address.prefix.length && address.suffix.length) return;
       const negative=w[1]==='ли', i=negative?2:1;
       if(w[i]!=='ролу' || !time.has(w[i+2])) return;
       const tail=[w[i+2],...(negative?['ли']:[]),'ролу','эм'];
@@ -157,9 +168,10 @@ window.inputExperience = (() => {
         const picked=choose(events,pair,cue);
         if(!picked || cue && !boundary.safe(['лэм',...cue.split(' ')])) continue;
         const {event,reverse}=picked;
-        const answer=whole(event,reverse,w[i+2],negative);
+        const answer=whole(event,reverse,w[i+2],negative,address);
         if(answer?.expanded!==row.text) continue;
-        const short=(cue?'лэм '+cue+', ':'')+spell(tail)+'?';
+        const clue=cue?['лэм',cue,',']:[];
+        const short=spell([...address.prefix,...clue,...tail,...address.suffix])+'?';
         if(beats(short)<beats(row.text)) return {memory:event.key,short};
       }
     }

@@ -961,7 +961,7 @@ window.inputTalk = (() => {
       t.gloss:t.word||''),0);
     const sameTarget=(a,b)=>a?.[0]===b?.[0] && a?.[1]===b?.[1];
     const experience=optional(()=>window.inputExperience.prepare(stock,
-      {layout,check,analyse,decode,flip,topics,verb,spell,beats,boundary}));
+      {layout,check,analyse,decode,flip,topics,verb,spell,strip,beats,boundary}));
     let innerReader;
     function read(text,mode=false,speech=false,offer=true,budget={left:64}) {
       if(typeof text!=='string' || text.length>4096) return;

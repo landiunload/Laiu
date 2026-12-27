@@ -1,8 +1,8 @@
 {
-  "edition": "909e53dc1501",
+  "edition": "1f2560b57141",
   "schema": "laiu-learning/1",
   "sha256": {
-    "index.html": "be18f1eb6940936c9c0fc42a94f6d2f546f7d75a2931121fe946fda6f5724f2a",
+    "index.html": "8f81e6bd53b44efc5f749b3da2f41c696b942debb9f4a7eaa2d88f0733e75301",
     "laiu.css": "2c81a7481fdfdc7830443dd1ff8ab609a817d19fc0795d0843cf832eba15c4f3",
     "laiu.js": "d64074e7fb5b1f93a4107ee2ccd48fa0fe25c79677fa88c281bcbc961c8596a6",
     "voice.js": "3b04991ab14fc571d84be6eee357d8b17182a45dfb96c2aaa5c87352a933d808",
@@ -34,7 +34,7 @@
     "Письмо/input_condition.js": "64c73fe87273ec9438d3dbd7dc6bc81a2ac69e0086a89e6e9e459f8ac2434d8e",
     "Письмо/input_dialogue.js": "ba5e99edac829faa9f9280df11a2b57467a19ef7012f65ee557180abc6975266",
     "Письмо/input_echo.js": "3d44c3f23fbb67abbcaffae013a5838d0f724a540310981def425861e0b830a6",
-    "Письмо/input_experience.js": "01be15658f297893a0c3428a6ef449dd1dd1309806691c1336cdc1edcb04087a",
+    "Письмо/input_experience.js": "101ca4bdcf78cb739ca5aa442c84996c172dd9adcce3a76dfaf431674a6abe61",
     "Письмо/input_links.js": "a283f14d006fe386e37564ea363a5c4c37c5f0f50b964aa4b3b600ecb4f265e3",
     "Письмо/input_meaning.js": "f66859eacfc50a13c26149bf39eaac7c2b14a50fff3bcd2465e036b1c8f6864d",
     "Письмо/input_nominal.js": "bc93ec9258d6b266a758326b9dcb69c101271ef2330a16dfd17f1b897d27000f",
@@ -48,7 +48,7 @@
     "Письмо/input_short.js": "aa471c4bd55ce49e4a5f5b72c44c4e32a52ef106b405e237f2dcee23b197976a",
     "Письмо/input_spoken.js": "2ae74cc8cff317dc8ad3a48a9d50df6d72c291369184d16f70157af02eff3a9c",
     "Письмо/input_syntax.js": "338863f48719ec3bbcb8128d189a21eb0bfadfdd06890b1e1d954403bd106e7a",
-    "Письмо/input_talk.js": "1a71c733f9d6ca143aac9af6aba3405beb73f821ed0d0b5613e35298c266e4ab",
+    "Письмо/input_talk.js": "0c988efff1720fac11dedf4d0a123048e882758ef541320ab34f36294d5c8795",
     "Письмо/input_turns.js": "2112bcba10d513291eca82aead39d7f25a4a747b34b42a9b004c4c91e352c407",
     "Письмо/reading_trial.js": "8167f7e229b8654fcfcdd8b32266f328ddc01b7b2651aa5f613402a9aafc1830",
     "Письмо/short_seams.js": "be20ce2bed5ba142080c5a2ad26b9f59fce810261844043b74fc8870e85c1212",

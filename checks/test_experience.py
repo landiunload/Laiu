@@ -60,6 +60,28 @@ class SharedPast(unittest.TestCase):
             self.assertEqual(rows[-1], want, case)
         self.assertEqual(len(cases), 144)
 
+        # Reverse the complete exchange as well. A "no" to a negative
+        # question cancels its denial and never reverses the giver.
+        dialogues, answers = [], []
+        swap = {"и": "а", "а": "и", "ила": "ила"}
+        for (event, who, verb, direct, rev), asker, tense, denial, gap, reply in product(
+                events, [S, Q], ["ло", "лэ", "лу"], ["", "ли "], [[], GAP], ["ла.", "ли."]):
+            asker_is_s = asker == S
+            respondent = Q if asker_is_s else S
+            subject, other = (who, swap[who]) if asker_is_s else (swap[who], who)
+            args, rargs = (direct, rev) if asker_is_s else (rev, direct)
+            question = f"{subject} {denial}ролу {verb} {tense} {args} эм?"
+            polarity = "ли " if bool(denial) != (reply == "ли.") else ""
+            answer = f"{other} {polarity}ролу {verb} {tense} {rargs}."
+            dialogues.append(group(S + event, *gap, asker + question, respondent + reply))
+            answers.append([["ok", question, "m1"], ["ok", answer, None]])
+        results = run(dialogues)
+        for case, (rows, _, _, saved, _), want in zip(dialogues, results, answers, strict=True):
+            self.assertEqual(rows[-2:], want, case)
+            self.assertGreater(saved, 0)
+        self.assertEqual(len(results), 288)
+        self.assertEqual([sum(row[i] for row in results) for i in [2, 3, 4]], [4224, 1776, 2064])
+
     def test_choice_and_exact_shortening(self):
         two = S + TEA + "\n" + Q + RIVER
         cases = [
@@ -197,6 +219,31 @@ class SharedPast(unittest.TestCase):
             self.assertEqual(short.splitlines()[-1], Q + AGAIN)
             self.assertGreater(saved, 0)
             self.assertEqual(cost, 0 if i % 3 == 0 else 7)
+
+    def test_keep_one_warm_address_and_its_pause(self):
+        cases, expected = [], []
+        for second, (prefix, suffix), negative in product(
+                [False, True], [("мали, ", ""), ("вимун, ", ""), ("нулун, ", ""),
+                               ("", ", вимун"), ("", ", малэ"), ("", ", малу")], [False, True]):
+            verb = "ли ролу" if negative else "ролу"
+            full = prefix + FULL[:-1].replace("ролу", verb) + suffix + "?"
+            short = prefix + ("лэм тив, " if second else "") + AGAIN[:-1].replace("ролу", verb) + suffix + "?"
+            back = FULL.removesuffix(" эм?").replace("ролу", verb) + "."
+            notes = S + TEA + ("\n" + S + RIVER if second else "")
+            cases.append(group(notes, Q + full, S + "ла."))
+            expected.append((full, short, back, 5 if second else 7))
+        for c, (rows, actual, _, saved, _), (full, short, back, n) in zip(cases, run(cases), expected, strict=True):
+            self.assertEqual(actual, Q + short + "\n" + S + "ла.", c)
+            self.assertEqual(rows[0], ["ok", full, "m1"], c)
+            self.assertEqual(rows[1], ["ok", back, None], c)
+            self.assertEqual(saved, n, c)
+
+    def test_no_double_or_broken_address(self):
+        forms = ["вимун, лу ролу эм, нулун?", "мали, лэм тив, вимун, лу ролу эм?",
+                 "вимун лу ролу эм?", "вимун, лу ролу эм малэ?", "лэм тив, вимун, лу ролу эм?",
+                 "мали, нулун, лу ролу эм?", "мали, лэм тив, лу ролу эм, нулун?"]
+        for form, (rows, *_) in zip(forms, run([group(S + TEA, Q + x) for x in forms]), strict=True):
+            self.assertIsNone(rows[0][2], form)
 
     def test_full_question_cannot_drift(self):
         texts = ["ила ролу нум лу ил ин тив эм?", "ила ролу нум лу нэпу эм?",

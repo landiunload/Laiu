@@ -470,6 +470,12 @@ try {
     assert.equal(await input.inputValue(),simpleTea.replace(await roman('лу ролу'),await roman('лэм тив, лу ролу')));
     assert.equal(await scene.locator('.restored').first().innerText(),await roman('ила ролу нум лу нэпу ин тив эм?'));
     if(lang==='en') assert.doesNotMatch(await page.innerText('#talkControls')+await scene.innerText()+events,/[а-яё]/iu);
+    const tender=await roman('вимун, ');
+    await input.fill(fullTea.replace('Lia → Mia: ','Lia → Mia: '+tender));
+    await scene.locator('.use-short').click();
+    assert.equal(await input.inputValue(),simpleTea.replace(await roman('лу ролу'),await roman('вимун, лэм тив, лу ролу')));
+    assert.equal(await scene.locator('.restored').first().innerText(),await roman('вимун, ила ролу нум лу нэпу ин тив эм?'));
+    if(lang==='en') assert.doesNotMatch(await scene.innerText(),/[а-яё]/iu);
     await input.fill(simpleTea);
     assert.equal(await linkBack.count(),0);
     assert.equal(await scene.locator(':scope > .turn').first().getAttribute('data-reading'),'context');

@@ -401,7 +401,7 @@
       const speech = $('speech').checked;
       const source = forParser(text, speech);
       if (conversation && source.length<=4096) {
-        try { scene=conversation.read(source,speech); }
+        try { scene=conversation.read(text,speech); }
         catch { scene={error:'Этот отрывок пока не разбирается целиком.'}; }
         tokens=scene?.tokens;
       }
@@ -528,7 +528,7 @@
       } catch { /* Other independent constructions are still available. */ }
     }
     try {
-      conversation=window.inputTalk?.view({stock,check,syntax:dialogue||syntax,readers,complete,compact,render,replace,roleRow,node});
+      conversation=window.inputTalk?.view({stock,check,syntax:dialogue||syntax,readers,complete,compact,render,replace,roleRow,node,forParser});
     } catch { conversation=undefined; $('talkControls').hidden=true; }
     $('count').textContent = Object.keys(stock).length + ' форм Атласа';
     render();

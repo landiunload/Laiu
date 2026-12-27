@@ -73,7 +73,7 @@ window.inputTalk = (() => {
     "Ещё одно предложение":"Next sentence"
   };
   const yesNo = new Set(['эм','лам','лим']);
-  const motion = new Set(['ки','ру','роки']);
+  const motion = new Set(['ки','ру','роки','пунат']);
   const greetings = new Set(['мали','малэ','малу']);
   const tense = new Set(['ло','лэ','лу']);
   const points = {лоло:'ло',лэлэ:'лэ',лулу:'лу'};
@@ -82,7 +82,7 @@ window.inputTalk = (() => {
   const word = t=>t.word || t.raw;
   const spell = ws=>ws.join(' ').replace(/ ([,.?!])/gu,'$1');
   const beats = text=>(text.match(/[аиоуэ]/gu)||[]).length;
-  function prepare(stock,{check,syntax,readers,complete,compact,sharedPlace=()=>false,sameReferent=()=>false}) {
+  function prepare(stock,{check,syntax,readers,complete,compact,sharedPlace=()=>false,sameReferent=()=>false,decode=s=>s}) {
     const optional = fn=>{try { return fn(); } catch {return undefined;}};
     const echo=optional(()=>window.inputEcho.prepare(stock));
     const spoken=optional(()=>window.inputSpoken.prepare(stock));
@@ -355,6 +355,28 @@ window.inputTalk = (() => {
       }
     }
     const nominal=window.inputNominal.prepare(stock);
+    function quotedAnswer(q,row) {
+      // Only a single, explicit reporting verb can be confirmed or
+      // denied. Person changes apply to the outer clause alone.
+      if(q.kind!=='question' || q.quotes.length!==1 || q.body.at(-1)!=='эм' ||
+          row.body.length!==1 || !['ла','ли'].includes(row.body[0])) return;
+      const words=flip(q.body.slice(0,-1));
+      if(!words || !person(words[0])) return;
+      const negative=words[1]==='ли';
+      let i=negative?2:1;
+      if(!['мит','тули','би','бис'].includes(words[i++])) return;
+      if(tense.has(words[i])) i++;
+      if(words[i]==='куа' && person(words[i+1])) i+=2;
+      if(!['тэ «…» эт',': «…»','«…»'].includes(words.slice(i).join(' '))) return;
+      if(row.body[0]==='ли') {
+        if(negative) words.splice(1,1);
+        else words.splice(1,0,'ли');
+      }
+      const {prefix,suffix}=strip(row.ws);
+      const envelope=spell([...prefix,...words,...suffix]).replace(' :',':')+(row.end||'.');
+      const literal=q.quotes[0].literal;
+      return {expanded:envelope.replace('«…»',()=>literal),notes:['Слова в кавычках не меняют участников разговора.']};
+    }
     // Construct candidate answers, then validate the resulting independent
     // utterance. Do not select by recency when two different readings fit.
     function resolve(previous,row) {
@@ -364,6 +386,10 @@ window.inputTalk = (() => {
       const polarity=['ла','ли'].includes(row.body[0]);
       const fragment=row.reading==='context' || polarity && row.body.length===1;
       if(!fragment) return;
+      if(pending.some(q=>q.quotes)) {
+        const match=pending.length===1 && quotedAnswer(pending[0],row);
+        return match || {missing:true,notes:['Уточните, к какой реплике относится ответ.']};
+      }
       const readings=new Map();
       let unresolved=false;
       for(const q of pending) {
@@ -505,7 +531,7 @@ window.inputTalk = (() => {
     }
     // Foreign material is opaque. Recognise an address by punctuation
     // and position; its spelling never joins the Laiu vocabulary.
-    function address(tokens,text,one) {
+    function address(tokens,text,one,speech) {
       if(tokens.some(t=>t.error || ['«','»'].includes(t.raw))) return;
       const ws=tokens.map(word), parts=[];
       let i=0;
@@ -530,7 +556,7 @@ window.inputTalk = (() => {
       if(ws[last+1]!==',' || last+2>=ws.length || close(last+2)!==-1) return;
       const tail=tokens.slice(last+2);
       if(tail.some(t=>['‹','›'].includes(t.raw))) return;
-      const clause=analyse(tail,one);
+      const clause=tail.some(t=>t.quote)?quotation(tail,text,speech):analyse(tail,one);
       if(clause.reading!=='ok' || !['question','open','statement','directive','request'].includes(clause.kind)) return;
       for(const [role,a,b] of clause.parts) parts.push([role,last+2+a,last+2+b]);
       const expanded=clause.expanded && text.slice(tokens[0].start,tail[0].start)+clause.expanded;
@@ -551,37 +577,110 @@ window.inputTalk = (() => {
       if(start<tokens.length) blocks.push(tokens.slice(start));
       return blocks;
     }
-    function read(text,one=false,speech=false,offer=true) {
+    function quotation(tokens,text,speech) {
+      const quotes=tokens.filter(t=>t.quote).map(t=>t.quote);
+      const row={tokens,quotes,reading:'outside',kind:'quotation',parts:[],
+        text:text.slice(tokens[0].start,tokens.at(-1).end),notes:[]};
+      if(!speech) {
+        row.notes=['Цитата сохранена дословно. Включи проверку речи в кавычках для её разбора.'];
+        return row;
+      }
+      const invalid=tokens.find(t=>t.error);
+      if(invalid) {row.notes=[invalid.error];return row;}
+      const sole=tokens[0].quote && (tokens.length===1 ||
+        tokens.length===2 && ['.','!'].includes(tokens[1].raw));
+      const outer=sole ? {kind:'quotation',parts:[['Дословная цитата',0,0]],notes:[]} :
+        optional(()=>composition(tokens));
+      if(!outer || !['quotation','statement','question','open','sequence'].includes(outer.kind)) {
+        row.notes=['Проверь слова автора и границы «тэ … эт».'];
+        return row;
+      }
+      const children=quotes.flatMap(q=>q.scene.turns.flatMap(t=>t.rows));
+      row.parts=outer.parts;
+      row.notes=[...outer.notes,'Слова в кавычках не меняют участников разговора.'];
+      row.kind=outer.kind;
+      if(['open','question'].includes(outer.kind)) {
+        row.question=true;
+        row.body=tokens.slice(0,-1).map(word);
+      }
+      if(children.length && !children.some(r=>r.reading==='outside')) {
+        row.reading=children.every(r=>r.reading==='ok')?'ok':'context';
+        if(row.reading==='context') row.notes.push('Уточни, кто говорит внутри цитаты.');
+      }
+      return row;
+    }
+    const layout=window.inputScene;
+    const composition=optional(()=>window.inputComposition.prepare(stock));
+    const reply=optional(()=>window.inputReply.prepare(stock,{sharedPlace}));
+    const budgetMessage='Не больше 64 предложений за раз. Разделите текст на части.';
+    let innerReader;
+    function read(text,mode=false,speech=false,offer=true,budget={left:64}) {
       if(typeof text!=='string' || text.length>4096) return;
+      const group=mode==='group', routes=layout.routing();
       const turns=[],all=[];
-      let offset=0,previous=null,number=0,sentences=0;
-      for(const line of text.split('\n')) {
-        const start=offset;
-        offset+=line.length+1;
-        if(!line.trim()) {previous=null;number=0;continue;}
-        const skip=line.match(/^\s*[—–-]\s+/u)?.[0].length||0;
-        const tokens=check(line.slice(skip),speech);
+      let previous=null,number=0;
+      for(const block of layout.lines(text)) {
+        const {line,start}=block;
+        if(!line.trim()) {previous=null;number=0;routes.clear();continue;}
+        const dash=layout.dashLength(line);
+        const head=group ? layout.header(line.slice(dash)) : {speaker:'',listener:'',skip:0};
+        const issue=block.error || head.error;
+        if(issue) {
+          if(--budget.left<0) return {error:budgetMessage};
+          const row={tokens:[],text:line,reading:'outside',parts:[],kind:'outside',notes:[issue]};
+          const turn={number:++number,rows:[row],tokens:[],speaker:head.speaker||'',listener:head.listener||'',source:0};
+          turns.push(turn);
+          if(group && turn.speaker) routes.record(turn,false);
+          else routes.clear();
+          previous=null;
+          continue;
+        }
+        const tokens=layout.lex(block,dash+head.skip,check,decode);
         if(!tokens.length) continue;
-        for(const t of tokens) {t.start+=start+skip;t.end+=start+skip;}
-        all.push(...tokens);
-        const quoted=/[«»‹›]/u.test(line);
+        const target=group?layout.directed(head,tokens):head;
+        const {speaker,listener,conflict}=target;
+        const one=group?!!listener && !conflict:mode===true;
+        if(group) previous=conflict?null:routes.previous(target);
+        const quoted=block.quotes.length || /[‹›]/u.test(line);
+        // Parse each quoted passage in its own empty scene. Its participants
+        // and questions never enter the reporter's conversation. Quoted words
+        // are counted once and must never be edited by an outside suggestion.
+        for(const t of tokens) {
+          all.push(t);
+          if(!t.quote || !speech) continue;
+          const original=text.slice(t.start+1,t.end-1);
+          if(!original.trim()) {t.error='Внутри кавычек нужна реплика.';continue;}
+          innerReader ||= prepare(stock,{check,syntax,readers,complete,compact,decode});
+          const inner=innerReader.read(original,layout.innerMode(original),true,false,budget);
+          if(inner.error) return inner;
+          t.quote.scene=inner;
+          for(const part of inner.tokens) {
+            part.start+=t.start+1;
+            part.end+=t.start+1;
+            all.push(part);
+          }
+        }
         const clauses=split(tokens);
-        if((sentences+=clauses.length)>64)
-          return {error:'Не больше 64 предложений за раз. Разделите текст на части.'};
+        if((budget.left-=clauses.length)<0) return {error:budgetMessage};
         const rows=clauses.map(part=>{
-          if(!part.some(t=>/[«»‹›]/u.test(t.raw))) return analyse(part,one);
-          const named=address(part,text,one);
-          if(named) return named;
+          const insert=part.some(t=>t.raw==='‹' || t.raw==='›');
+          if(insert) {
+            const named=address(part,text,one,speech);
+            if(named) return named;
+          }
+          if(part.some(t=>t.quote)) return quotation(part,text,speech);
+          if(!insert) return analyse(part,one);
           return {tokens:part,text:text.slice(part[0].start,part.at(-1).end),reading:'outside',
-            kind:'outside',parts:[],notes:['Разберите цитату отдельно. Смена говорящего внутри неё не предполагается.']};
+            kind:'outside',parts:[],notes:['Проверь парные кавычки «…», „…“, “…” и ‹…›.']};
         });
-        continueStory(rows,offer && !one);
+        continueStory(rows,offer && mode===false);
         const first=rows[0];
         const used=one && previous && !quoted && !previous.named && previous.rows.length===1 &&
           previous.rows[0].reading==='ok' && !rows.some(r=>r.tokens.some(t=>t.error));
         let linked=false, echoShort;
         if(used) {
-          const match=optional(()=>echo?.read(previous.tokens,tokens));
+          const match=optional(()=>echo?.read(previous.tokens,tokens)) ||
+            optional(()=>reply?.read(previous.tokens,tokens));
           if(match) {
             const last=rows.at(-1), part=last.tokens;
             const full=rows.length===2 ? match.restored.slice(first.text.length).trim() : match.restored;
@@ -592,7 +691,8 @@ window.inputTalk = (() => {
               body:restored.body,parts:[['Ответ собеседника',0,part.length-1]]});
             linked=true;
           } else if(offer) {
-            const option=optional(()=>echo?.suggest(previous.tokens,tokens));
+            const option=optional(()=>echo?.suggest(previous.tokens,tokens)) ||
+              optional(()=>reply?.suggest(previous.tokens,tokens));
             if(option) echoShort=rows.length===2 ? option.short.slice(first.text.length).trim():option.short;
           }
         }
@@ -600,15 +700,31 @@ window.inputTalk = (() => {
           if(linked) break;
           const opening=index===0 || index===1 && first.kind==='greeting';
           const prior=one && opening ? previous?.rows : undefined;
-          if(row.reading!=='outside') explain(prior,row);
-          if(offer && row.reading==='ok' && !row.expanded && !row.named) {
+          if(row.reading!=='outside' && !row.quotes) explain(prior,row);
+          if(offer && !conflict && row.reading==='ok' && !row.expanded && !row.named && !row.quotes) {
             if(row===rows.at(-1) && echoShort) row.short=echoShort;
             row.short ||= suggest(row,prior,one);
           }
         }
-        const turn={number:++number,rows,tokens,named:quoted};
+        if(conflict) {
+          for(const row of rows) {
+            if(row.reading==='ok') row.reading='context';
+            row.notes.push('Сверь обращение и подпись. Для разных адресатов начни новую строку.');
+            delete row.short;
+          }
+        } else if(group && !listener) for(const row of rows) {
+          const addressed=w=>canonical(owner(w)?stock[w].base:w)==='а';
+          if(row.reading==='ok' && (row.body || row.tokens.map(t=>t.word).filter(Boolean)).some(addressed)) {
+            row.reading='context';
+            row.notes.push('Назови адресата. «Ты» здесь может относиться к разным людям.');
+            delete row.short;
+          }
+        }
+        const turn={number:++number,rows,tokens,named:!!quoted,speaker,listener,source:previous?.number||0};
         turns.push(turn);
-        previous=one && rows.every(r=>r.reading==='ok') ? turn:null;
+        const valid=rows.every(r=>r.reading==='ok');
+        if(group) routes.record(turn,valid);
+        else previous=one && valid ? turn:null;
       }
       let shorter=text, saved=0;
       for(const row of turns.flatMap(t=>t.rows).reverse()) if(row.short) {
@@ -621,10 +737,11 @@ window.inputTalk = (() => {
       if(offer && saved) {
         // Re-read the WHOLE edited exchange with offers disabled. The same
         // reply may have relied on precisely the detail that was removed.
-        const back=read(shorter,one,speech,false);
+        const back=read(shorter,mode,speech,false);
         const same=back?.turns?.length===turns.length && turns.every((t,i)=>{
           const b=back.turns[i];
-          return b.number===t.number && b.rows.length===t.rows.length && t.rows.every((r,j)=>{
+          return b.number===t.number && b.source===t.source && b.speaker===t.speaker && b.listener===t.listener &&
+            b.rows.length===t.rows.length && t.rows.every((r,j)=>{
             const other=b.rows[j];
             return r.reading===other.reading && (r.expanded||r.text)===(other.expanded||other.text);
           });
@@ -637,50 +754,150 @@ window.inputTalk = (() => {
       }
       const total=all.reduce((n,t)=>n+beats(/^\d+$/u.test(t.word) && t.source==='Грамматика' ?
         t.gloss:t.word||''),0);
-      return {turns,tokens:all,shorter,saved,beats:total};
+      return {turns,tokens:all,shorter,saved,beats:total,duo:mode===true};
     }
     return {read};
   }
-  function view({stock,check,syntax,readers,complete,compact,render,replace,roleRow,node}) {
-    const parser=prepare(stock,{check,syntax,readers,complete,compact,
+  function view({stock,check,syntax,readers,complete,compact,render,replace,roleRow,node,forParser}) {
+    const parser=prepare(stock,{check,syntax,readers,complete,compact,decode:t=>forParser(t,false),
       sharedPlace:()=>$('samePlace').checked,sameReferent:()=>$('sameReferent').checked});
     const $=id=>document.getElementById(id), mode=$('talkMode'), field=$('phrase');
     const examples={two:'мали, эмкуа а ки лу?\nи ки лу куа тив.\nа ми нэпу эм?\nла, малу.',
       story:'о ки ло. о нум нэпу. о пи мулом пува.\nу ки ло. ли роки лу.'};
-    const kindNames={greeting:'Приветствие',reply:'Ответ на вопрос',statement:'Утверждение',
+    const kindNames={quotation:'Цитата',greeting:'Приветствие',reply:'Ответ на вопрос',statement:'Утверждение',
       question:'Вопрос',open:'Открытый вопрос',answer:'Ответ собеседника',accept:'Согласие с просьбой',
       decline:'Отказ от просьбы',group:'Только часть мысли',directive:'Побуждение',request:'Побуждение',
       sequence:'Связанные события',courtesy:'Вежливая реплика',contrast:'Противопоставление',
       pair:'Два действия',outside:'За границей разбора'};
     const heading=$('conversation'), intro=heading.nextElementSibling;
     const hint=intro.textContent;
+    const speech=$('speech'), speechLabel=speech.closest('label');
+    const originalParent=speechLabel.parentNode, originalNext=speechLabel.nextSibling;
+    const link=new URLSearchParams(location.search);
+    const groupSample='Mia → Lia: нулун, эмас а пи?\nLia → Mia: и пи ви вэви.\nRin → Lia: эмас а ми?\nLia → Rin: и ми помэр.';
+    const quotation='и мит ло тэ «Mia → Lia: эмкуа ки лу?\nLia → Mia: тив.» эт.\nо тули тэ «у мит тэ «и нум нэпу.» эт.» эт.';
     function controls() {
-      const duo=mode.value==='two', active=mode.value!=='plain';
+      const duo=mode.value==='two', active=mode.value!=='plain', group=mode.value==='group';
       field.rows=active?6:3;
       heading.textContent=active?'Проверка речи':'Проверка фразы';
       $('inputLabel').textContent=active?'Ваш текст':'Ваша фраза';
-      intro.textContent=duo?'Пишите кириллицей или латиницей. Начинайте каждую реплику с новой строки. Нажмите на роль под текстом, чтобы выделить слово.':
+      intro.textContent=group?'Подпиши каждую реплику. Имена и стрелку произносить не нужно. Нажми на роль, чтобы выделить исходные слова.':
+        duo?'Пишите кириллицей или латиницей. Начинайте каждую реплику с новой строки. Нажмите на роль под текстом, чтобы выделить слово.':
         active?'Ведите рассказ от одного лица. Пишите кириллицей или латиницей, по одному отрывку в строке.':hint;
       $('readingKind').previousElementSibling.textContent=active?'Разбор':'По фразе';
-      $('readingKind').textContent=duo?'Разговор':active?'Рассказ':'Разбор простых фраз';
-      $('samePlaceOption').hidden=!duo;
+      $('readingKind').textContent=group?'Разговор в группе':duo?'Разговор':active?'Рассказ':'Разбор простых фраз';
+      $('samePlaceOption').hidden=!duo && !group;
       $('sameHeroOption').hidden=mode.value!=='story';
-      $('talkHelp').textContent=duo?'Каждая строка — ответ другого собеседника на «ты». Пустая строка начинает новую сцену.':
+      $('talkHelp').textContent=group?'До стрелки укажи говорящего, после неё — собеседника. Без стрелки реплику услышат все. Можно набрать ->. Пустая строка начинает новую сцену.':
+        duo?'Каждая строка — ответ другого собеседника на «ты». Пустая строка начинает новую сцену.':
         active?'Один рассказчик. Новая строка начинает отдельный отрывок.':
         'В режиме «Вдвоём» можно разобрать диалог по строкам.';
       $('talkSample').hidden=!active;
-      $('talkSample').textContent=duo?'Пример разговора':'Пример рассказа';
+      $('talkSample').textContent=group?'Пример для группы':duo?'Пример разговора':'Пример рассказа';
+      $('quoteOptions').hidden=!active;
+      if(active) $('quoteOptions').prepend(speechLabel);
+      else originalParent.insertBefore(speechLabel,originalNext);
     }
     $('talkControls').hidden=false;
     $('sameReferent').onchange=$('samePlace').onchange=()=>render();
-    mode.onchange=()=>{controls();render();};
-    $('talkSample').onclick=()=>replace(examples[mode.value]);
-    if(new URLSearchParams(location.search).get('conversation')==='1' || location.hash==='#conversation') {
-      mode.value='two';
+    let chosenSpeech=false;
+    speech.addEventListener('change',()=>{chosenSpeech=true;});
+    mode.onchange=()=>{
+      if(!chosenSpeech) speech.checked=mode.value!=='plain';
+      $('samePlace').checked=false;
+      $('sameReferent').checked=false;
+      controls();render();
+    };
+    $('talkSample').onclick=()=>replace(mode.value==='group'?groupSample:examples[mode.value]);
+    $('quoteSample').onclick=()=>{
+      speech.checked=true;
+      replace(mode.value==='group'?quotation.split('\nо тули').join('\nMia: о тули').replace(/^и /u,'Rin: и '):quotation);
+    };
+    const speakers=link.get('conversation')==='group' || location.hash==='#speakers';
+    if(speakers || link.get('conversation')==='1' || location.hash==='#conversation') {
+      mode.value=speakers?'group':'two';
+      speech.checked=true;
       const untouched=field.value===field.defaultValue || field.value===window.laiuLocal?.(field.defaultValue);
-      if(untouched && !location.hash.startsWith('#example=')) replace(examples.two);
+      if(untouched && !location.hash.startsWith('#example=')) replace(speakers?groupSample:examples.two);
     }
     controls();
+    function renderTurns(box,scene,one,depth=0) {
+      const blocks=new Map();
+      for(const [i,turn] of scene.turns.entries()) {
+        const {speaker,listener,number,source}=turn;
+        if(number===1) blocks.clear();
+        if(i && number===1 && (one || speaker)) box.append(node('p','Новая сцена','scene'));
+        const block=node('div','','turn');
+        block.tabIndex=-1;
+        block.dataset.reading=turn.rows.some(r=>r.reading==='outside')?'outside':
+          turn.rows.some(r=>r.reading==='context')?'context':'ok';
+        const badge=node('b',one?(number%2?'A':'B'):String(number),'speaker');
+        block.append(badge);
+        if(speaker) {
+          const names=node('div','','names');
+          const author=node('b',speaker);
+          author.translate=false;
+          const recipient=node('span',listener || 'Всем');
+          if(listener) recipient.translate=false;
+          names.append(author,node('span','→'),recipient);
+          const target=blocks.get(source);
+          if(target && turn.rows.some(r=>r.kind==='reply' || r.kind==='accept' || r.kind==='decline')) {
+            const jump=node('button','','turn-link');
+            jump.append(node('span','К реплике'),document.createTextNode(' '+source));
+            jump.onclick=()=>{target.focus({preventScroll:true});target.scrollIntoView({block:'center'});};
+            names.append(jump);
+          }
+          block.append(names);
+        }
+        blocks.set(number,block);
+        for(const row of turn.rows) {
+          const line=node('div','','line');
+          line.append(node('small',kindNames[row.kind] || 'Реплика'));
+          if(row.parts.length) {
+            const spans=roleRow(row.tokens,row.parts);
+            // The full quotation is rendered below. Its role button still
+            // selects the exact span in the original text, including newlines.
+            for(const [j,[,start]] of row.parts.entries())
+              if(row.tokens[start]?.quote) spans.children[j].lastChild.textContent='«…»';
+            line.append(spans);
+          } else {
+            const literal=node('p',row.tokens.length ?
+              field.value.slice(row.tokens[0].start,row.tokens.at(-1).end):row.text);
+            literal.translate=false;
+            line.append(literal);
+          }
+          if(row.expanded) {
+            line.append(node('small','Развёртка'));
+            const expanded=node('b',row.expanded,'restored');
+            if(/[«„“"]/u.test(row.expanded)) {
+              // Preserve names and the user's spelling inside direct speech.
+              expanded.translate=false;
+              const a=row.expanded.search(/[«„“"]/u),b=row.expanded.search(/[»“”"][^»“”"]*$/u)+1;
+              const local=s=>window.laiuLocal?.(s)??s;
+              expanded.textContent=local(row.expanded.slice(0,a))+row.expanded.slice(a,b)+local(row.expanded.slice(b));
+            }
+            expanded.dataset.expanded='';
+            line.append(expanded);
+          }
+          for(const q of row.quotes || []) if(q.scene) {
+            const panel=node('div','','quoted');
+            panel.append(node('small',depth?'Цитата внутри цитаты':'Цитата'));
+            renderTurns(panel,q.scene,q.scene.duo,depth+1);
+            line.append(panel);
+          }
+          for(const message of row.notes) line.append(node('p',message));
+          if(row.short) {
+            const offer=node('div','','offer');
+            const variant=node('b',row.short);
+            variant.dataset.saved=String(row.saved);
+            offer.append(node('small','Как сказать короче'),variant,node('small','−'+row.saved));
+            line.append(offer);
+          }
+          block.append(line);
+        }
+        box.append(block);
+      }
+    }
     function show(scene) {
       const title=$('syntaxTitle'), box=$('syntax');
       if(scene.error) {
@@ -696,7 +913,8 @@ window.inputTalk = (() => {
       const totals=node('div','','scene-total');
       totals.append(node('small','Гласные доли во всём тексте'),node('b',scene.saved ?
         scene.beats+' → '+(scene.beats-scene.saved) : String(scene.beats)));
-      if(one) totals.append(node('small','Включая оба голоса. Переспросы в расчёт не входят.'));
+      if(mode.value==='group') totals.append(node('small','Голоса в цитате учитываются. Подписи и переспросы не входят в подсчёт.'));
+      else if(one) totals.append(node('small','Включая оба голоса. Переспросы в расчёт не входят.'));
       box.append(totals);
       if(scene.saved && ok) {
         const use=node('button','Сохранить в поле короткую запись','use-short');
@@ -715,38 +933,9 @@ window.inputTalk = (() => {
         };
         box.append(use);
       }
-      for(const [i,turn] of scene.turns.entries()) {
-        if(i && turn.number===1 && one) box.append(node('p','Новая сцена','scene'));
-        const block=node('div','','turn');
-        block.dataset.reading=turn.rows.some(r=>r.reading==='outside')?'outside':
-          turn.rows.some(r=>r.reading==='context')?'context':'ok';
-        const badge=node('b',one?(turn.number%2?'A':'B'):String(i+1),'speaker');
-        block.append(badge);
-        for(const row of turn.rows) {
-          const line=node('div','','line');
-          line.append(node('small',kindNames[row.kind] || 'Реплика'));
-          if(row.parts.length) line.append(roleRow(row.tokens,row.parts));
-          else line.append(node('p',row.text));
-          if(row.expanded) {
-            line.append(node('small','Развёртка'));
-            const expanded=node('b',row.expanded,'restored');
-            expanded.dataset.expanded='';
-            line.append(expanded);
-          }
-          for(const message of row.notes) line.append(node('p',message));
-          if(row.short) {
-            const offer=node('div','','offer');
-            const variant=node('b',row.short);
-            variant.dataset.saved=String(row.saved);
-            offer.append(node('small','Как сказать короче'),variant,node('small','−'+row.saved));
-            line.append(offer);
-          }
-          block.append(line);
-        }
-        box.append(block);
-      }
+      renderTurns(box,scene,one);
     }
-    return {read:(text,speech)=>mode.value==='plain'?undefined:parser.read(text,mode.value==='two',speech),show};
+    return {read:(text,speech)=>mode.value==='plain'?undefined:parser.read(text,mode.value==='group'?'group':mode.value==='two',speech),show};
   }
   return {prepare,labels,view};
 })();

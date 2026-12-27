@@ -1,0 +1,218 @@
+// Optional conversational readings for one question and the next speaker's turn.
+// Keep the spoken answer boundary. Bare «ли» inside a clause is never a cue.
+window.inputReply = (() => {
+  'use strict';
+  const labels = {
+    "«Ли» опровергает весь вопрос. После паузы звучит поправка без отрицания.": "“Li” rejects the whole question. A positive correction follows the pause.",
+    "«Ла» подтверждает весь вопрос. После паузы названо ещё одно действие.": "“La” confirms the whole question. A second action follows the pause.",
+    "Название предмета меняется. Действие, его время и участник прежние.": "The object changes. The action, its time and the participant stay the same.",
+    "«Бу» относится к названному предмету.": "“Bu” restricts the named object.",
+    "Меняется только участник действия.": "Only the person performing the action changes.",
+    "Действие названо в ответе. Участник и время известны из вопроса.": "The reply names the action. The question supplies the participant and the tense.",
+    "Собеседник уточняет, что это за предмет или какой он.": "The other speaker clarifies what the thing is or what it is like.",
+    "Поправка касается скорости движения.": "The correction concerns the pace of movement.",
+    "Собеседник поправляет время. Отсчёт дней общий для обеих реплик.": "The other speaker corrects the time. Both turns count days from the same reference date.",
+    "Встречный вопрос обращён к первому говорящему. Ответ на первый вопрос в него не входит.": "The question is put back to the first speaker. The first answer is separate.",
+    "Говорящий добавляет себя. Действие и его обстоятельства сохраняются.": "The speaker adds themselves. The action and its circumstances stay the same.",
+    "Ласковое обращение остаётся в своей реплике.": "The term of endearment stays in its own turn."
+  };
+  const set = text => new Set(text.split(' '));
+  const person = set('и а о у э ила омэ умэ эмэ');
+  const motion = set('ки ру роки');
+  const simple = set('ву нум но');
+  const senses = set('пи би бис ко');
+  const times = set('ло лэ лу');
+  const pace = set('сиу носу');
+  const day = set('тумло тумлэ тумлу');
+  const hour = set('нуу аруу');
+  const moment = set('лоло лэлэ лулу');
+  const when = w => day.has(w) || hour.has(w) || moment.has(w);
+  const agrees = (w,time) => !time || hour.has(w) || w.endsWith(time);
+  const swap = w => w==='и' ? 'а' : w==='а' ? 'и' : w;
+  const beats = s => (s.match(/[аиоуэ]/giu)||[]).length;
+  const profile = s => s.replace(/(.)\1+/gu,'$1');
+  const note = {
+    object:'Название предмета меняется. Действие, его время и участник прежние.',
+    actor:'Меняется только участник действия.',
+    action:'Действие названо в ответе. Участник и время известны из вопроса.',
+    copula:'Собеседник уточняет, что это за предмет или какой он.',
+    pace:'Поправка касается скорости движения.',
+    time:'Собеседник поправляет время. Отсчёт дней общий для обеих реплик.',
+    ask:'Встречный вопрос обращён к первому говорящему. Ответ на первый вопрос в него не входит.',
+    also:'Говорящий добавляет себя. Действие и его обстоятельства сохраняются.'
+  };
+
+  function prepare(stock,{sharedPlace=()=>false}={}) {
+    const pool = new Set(Object.keys(stock).map(profile));
+    const seams = window.shortSeams?.prepare(stock);
+    const noun = w => stock[w]?.group==='Существительные' || stock[w]?.op==='-ам';
+    const quality = w => stock[w]?.group==='Прилагательные';
+    const nickname = token => stock[token?.word]?.op==='-ун';
+    const pair = (a,b) => a.at(-1)!==b[0] && !pool.has(profile(a+b));
+    function audible(words) {
+      return (!seams || seams.safe(words)) && words.every((w,i)=>!i || pair(words[i-1],w)) &&
+        (words.length===1 || !pool.has(profile(words.join(''))));
+    }
+
+    // Only the punctuation immediately following a standalone answer can
+    // introduce a correction. The prefix is retained even across a full stop.
+    function line(tokens,reply) {
+      if (!Array.isArray(tokens) || !tokens.length || tokens.some(t=>!t || t.error ||
+          (!['.',',','?','!'].includes(t.raw) && (t.source!=='Атлас' || !Object.hasOwn(stock,t.word))))) return;
+      const body=tokens.slice();
+      const last=body.at(-1).raw;
+      const end=['.','?','!'].includes(last) ? body.pop().raw : body.at(-1).word==='эм' ? '?' : '.';
+      let before='',after='',cue='',stop='';
+      function address() {
+        if (nickname(body[0]) && body[1]?.raw===',') {
+          before+=body[0].raw+', ';
+          body.splice(0,2);
+          return true;
+        }
+        return false;
+      }
+      let named=address();
+      if (reply && ['ла','ли'].includes(body[0]?.word) && [',','.'].includes(body[1]?.raw)) {
+        cue=body[0].word;
+        stop=body[1].raw;
+        before+=body[0].raw+stop+' ';
+        body.splice(0,2);
+        if (!named) named=address();
+      }
+      if (!named && nickname(body.at(-1)) && body.at(-2)?.raw===',') {
+        after=', '+body.at(-1).raw;
+        body.splice(-2);
+        named=true;
+      }
+      if (!body.length || body.some(t=>!t.word) || (end==='?')!==(body.at(-1).word==='эм')) return;
+      const words=body.map(t=>t.word);
+      return {cue,stop,named,words,question:end==='?',say:w=>before+w.join(' ')+after+end};
+    }
+
+    // Each supported reading has at most one time expression, one actor
+    // and one complement. Never skip an unparsed word or a second clause.
+    function context(old) {
+      const w=old.words.slice();
+      if (old.question) w.pop();
+      if (w.length===3 && w[1]==='ри' && old.question) {
+        const [topic,,value]=w;
+        const pointed=['то','во'].includes(topic);
+        if (pointed && !sharedPlace()) return;
+        if ((pointed || noun(topic)) && quality(value)) return {topic,value,accept:quality};
+        if (pointed && noun(value)) return {topic,value,accept:noun};
+        return;
+      }
+      const initial=when(w[0]);
+      const at=initial ? w.shift() : when(w.at(-1)) ? w.pop() : '';
+      // Calendar dates head a clause with an explicit participant. Unlike
+      // a time-of-day adverb, a day cannot trail the verb in this grammar.
+      if (day.has(at) && (!initial || !person.has(w[0]))) return;
+      const who=person.has(w[0]) ? w.shift() : old.question ? 'а' : '';
+      const verb=w.shift();
+      const time=times.has(w[0]) ? w.shift() : '';
+      if (!who || !verb) return;
+      const core=[verb,...(time ? [time] : [])];
+      const frame={who,actor:swap(who),verb,time,core,initial,at,tail:w};
+      if (motion.has(verb)) {
+        if (at) return !w.length && agrees(at,time) ? frame : null;
+        if (!w.length || (w.length===1 && pace.has(w[0])) ||
+            (w.length===2 && ['ин','куа','эн'].includes(w[0]) && ['там','тив','ти'].includes(w[1]))) return frame;
+        return;
+      }
+      if (at) return;
+      if (simple.has(verb)) return !w.length || (verb!=='но' && w.length===1 && noun(w[0])) ? frame : null;
+      if (verb==='ми' && w.length===1 && (motion.has(w[0]) || simple.has(w[0]) || noun(w[0]))) return frame;
+      if (senses.has(verb) && (w.length===1 || (w.length===2 && w[0]==='ас'))) {
+        const target=w.at(-1);
+        if (noun(target) || (['и','а'].includes(target) && who!==target)) return frame;
+      }
+    }
+
+    function recover(frame,old,reply,short) {
+      const {who,actor,verb,time,core,initial,at,tail,topic}=frame;
+      const {cue,stop,question}=reply;
+      const [x,y]=short, one=short.length===1;
+      if (!audible(cue ? [cue,...short] : short)) return;
+      const result=(kind,full)=>({kind,full});
+      if (topic) {
+        if (cue==='ли' && !question && one && frame.accept(x) && x!==frame.value)
+          return result('copula',[topic,'ри',x]);
+        return;
+      }
+      const timed=(p,t)=>[...(initial && t ? [t] : []),p,...core,...tail,...(!initial && t ? [t] : [])];
+      if (!old.question || question) {
+        // No shifts inside a complement, no two-person affection and no
+        // negation. Limit this extension to predicates outside inputEcho.
+        if (senses.has(verb) || short.length!==2 || x!=='на') return;
+        if (old.question && cue && stop==='.' && y==='эм' && who==='а')
+          return result('ask',[...timed('а',at),'эм']);
+        if (!old.question && !question && !cue && y==='и' && who==='и' && !initial &&
+            (simple.has(verb) || (motion.has(verb) && (at || pace.has(tail[0])))))
+          return result('also',['на',...timed('и',at)]);
+        return;
+      }
+      if (!cue) return;
+      if (cue==='ла') {
+        // Confirmation plus an independently spoken action. Never turn
+        // «ли, глагол» into a positive action if a lost pause could negate it.
+        if (senses.has(verb) && senses.has(x) && x!==verb && short.length===2 &&
+            ['и','а'].includes(tail.at(-1)) && y===swap(tail.at(-1)))
+          return result('action',[actor,x,...core.slice(1),y]);
+        return;
+      }
+      if (at) {
+        if (x===at || !agrees(x,time)) return;
+        if (one && [hour,moment,day].some(group=>group.has(at) && group.has(x)))
+          return result('time',timed(actor,x));
+        if (initial && day.has(at) && day.has(x) && hour.has(y) && short.length===2)
+          return result('time',[...timed(actor,x),y]);
+        return;
+      }
+      if (!tail.length && one && person.has(x) && x!==actor &&
+          ![x,actor].includes('ила') && (motion.has(verb) || simple.has(verb)))
+        return result('actor',[x,...core]);
+      if (motion.has(verb) && one && pace.has(tail[0]) && pace.has(x) && x!==tail[0])
+        return result('pace',[actor,...core,x]);
+      if (tail.length===1 && noun(tail[0]) && noun(x) && x!==tail[0] &&
+          (senses.has(verb) || verb==='ву' || verb==='нум' || verb==='ми') &&
+          (one || (senses.has(verb) && short.length===2 && y==='бу')))
+        return result('object',[actor,...core,...short]);
+    }
+
+    function run(previous,current,offer) {
+      const old=line(previous,false), reply=line(current,true);
+      if (!old || !reply) return null;
+      const frame=context(old);
+      if (!frame) return null;
+      const w=reply.words;
+      if (offer) {
+        // The inverse only proposes fragments. The decoder must reconstruct
+        // every word, including explicit tense, focus and both personal roles.
+        const candidates=[[w.at(-1)],[w[0]],w.slice(-2),[w[0],w.at(-1)],['на','и'],['на','эм']];
+        if (w.length===4 && times.has(w[2])) candidates.push([w[1],w[3]]);
+        const accepted=new Set();
+        for (const short of candidates) {
+          const value=recover(frame,old,reply,short);
+          if (value && value.full.join(' ')===w.join(' ')) accepted.add(reply.say(short));
+        }
+        if (accepted.size!==1) return null;
+        const [short]=accepted;
+        const saved=beats(reply.say(w))-beats(short);
+        return saved>0 ? {short,saved} : null;
+      }
+      const answer=recover(frame,old,reply,w);
+      if (!answer) return null;
+      const notes=[note[answer.kind]];
+      if (reply.cue && !reply.question) notes.unshift(reply.cue==='ли' ?
+        '«Ли» опровергает весь вопрос. После паузы звучит поправка без отрицания.' :
+        '«Ла» подтверждает весь вопрос. После паузы названо ещё одно действие.');
+      if (w.at(-1)==='бу') notes.push('«Бу» относится к названному предмету.');
+      if (reply.named) notes.push('Ласковое обращение остаётся в своей реплике.');
+      return {restored:reply.say(answer.full),notes};
+    }
+
+    return {read:(previous,current)=>run(previous,current,false),
+            suggest:(previous,current)=>run(previous,current,true)};
+  }
+  return {prepare,labels};
+})();

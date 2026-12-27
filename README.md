@@ -15,7 +15,7 @@
 
 Сравни **и ки.** и **ии ки.** на первой странице. Нажми «Слушать» у обеих фраз и попробуй повторить их без ударения. Выбери **Рукописный сжатый · Flow Narrow**, чтобы увидеть дугу над первой гласной.
 
-**[Start learning in English](https://landiunload.github.io/Laiu/?lang=en)** · To study offline, open **`docs/index.html`** in a browser and select **EN**. The entire folder works offline. Start with the two recordings and switch to **Narrow handwriting · Flow Narrow**. The [standard](Стандарт%20Laiu.md) covers 1,122 forms, 100 conversations and 17 extra scenes. Audio is synthetic. Listening tests with people are still needed.
+**[Start learning in English](https://landiunload.github.io/Laiu/?lang=en)** · To study offline, open **`docs/index.html`** in a browser and select **EN**. The entire folder works offline. Start with the two recordings and switch to **Narrow handwriting · Flow Narrow**. The [standard](Стандарт%20Laiu.md) covers 1,179 forms, 100 conversations and 17 extra scenes. Audio is synthetic. Listening tests with people are still needed.
 
 [Сказать короче](https://landiunload.github.io/Laiu/Краткость.html?lang=ru) · [Say it in fewer words](https://landiunload.github.io/Laiu/Краткость.html?lang=en) · [Сравнение на тысяче текстов / 1,000 parallel texts](Корпус/Сравнение%20длины.md)
 
@@ -65,7 +65,7 @@ CI сверяет [1 000 выровненных предложений PUD на 
 
 Формальные проверки подтверждают свойства реализованной модели и записанных примеров. Они не доказывают, что все значения слов полностью композиционны или что язык уже проверен на живых собеседниках.
 
-Для Obsidian открой корень репозитория как хранилище. Обзор разделов есть на [карте](canvas.canvas). Слева от «Принципа» начинается учебная ветка. От первого урока иди вниз к упражнениям и разговору вдвоём, вверх к справочнику и карте смыслов. Из тетради можно перейти к проверке своей фразы.
+Для Obsidian открой корень репозитория как хранилище. Обзор разделов есть на [карте](canvas.canvas). Слева от «Принципа» начинается учебная ветка. От первого урока иди вниз к упражнениям и разговору вдвоём, вверх к справочнику и карте смыслов. Из тетради можно перейти к проверке своей фразы. [Разговор в группе](docs/Письмо/Проверка.html?lang=ru#speakers) показывает, кто кому отвечает. [Try a group conversation or nested quotation](docs/Письмо/Проверка.html?lang=en#speakers).
 
 ## Совместная разработка
 

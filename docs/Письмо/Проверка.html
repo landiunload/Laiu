@@ -104,6 +104,28 @@ input[type=checkbox]{accent-color:var(--teal);width:18px;height:18px;vertical-al
 .scene{font-weight:600}
 @media(max-width:500px){#talkControls .row{gap:6px}#talkControls label{font-size:.89rem}#talkMode,#talkSample{font-size:.85rem;padding:4px 7px}.turn{grid-template-columns:24px minmax(0,1fr)}}
 
+#quoteOptions[hidden],#samePlaceOption[hidden],#sameHeroOption[hidden]{display:none}
+#quoteOptions{margin-top:8px;gap:6px 12px}
+#quoteOptions label,#quoteSample{font-size:.87rem}
+#quoteSample{color:var(--teal)}
+.turn{grid-template-columns:28px minmax(0,1fr)}
+.turn:focus{outline:2px solid #c78446;outline-offset:3px;border-radius:8px}
+.names{grid-column:2;display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-height:28px;overflow-wrap:anywhere}
+.names b{color:#075449}
+#syntax .turn-link{margin-left:auto;font-size:.8rem;padding:3px 8px;color:#075449}
+.quoted{border-left:3px solid #88b7aa;padding:5px 0 5px 12px;margin:9px 0;overflow-wrap:anywhere}
+.quoted .turn{margin-top:4px;padding-top:6px}
+.quoted .quoted{border-color:#dca87f}
+.quoted .quoted .turn{display:block}
+.quoted .quoted .speaker{display:inline-grid;width:28px}
+@media(max-width:600px){
+.quoted{padding-left:6px}
+.quoted .turn{display:block}
+.quoted .speaker{display:inline-grid;width:26px;height:26px}
+.quoted .names{display:inline-flex;margin-left:6px}
+#syntax .turn button{max-width:100%;overflow-wrap:anywhere}
+}
+
 </style>
 <script defer src="../Атлас/data.js"></script>
 <script defer src="short_seams.js"></script>
@@ -128,6 +150,8 @@ input[type=checkbox]{accent-color:var(--teal);width:18px;height:18px;vertical-al
 <script defer src="input_complete.js"></script>
 <script defer src="input_spoken.js"></script>
 <script defer src="input_echo.js"></script>
+<script defer src="input_reply.js"></script>
+<script defer src="input_scene.js"></script>
 <script defer src="input_talk.js"></script>
 <script defer src="input_page.js"></script>
 </head>
@@ -171,15 +195,17 @@ input[type=checkbox]{accent-color:var(--teal);width:18px;height:18px;vertical-al
 <option>куа тив эла куа там</option>
 </optgroup>
 </select></div>
-<div id="talkControls" hidden>
+<div id="talkControls" hidden><span id="speakers"></span>
 <div class="row"><label for="talkMode">Как читать</label>
 <select id="talkMode" autocomplete="off">
 <option value="plain">Фраза</option>
 <option value="story">Рассказ</option>
 <option value="two">Вдвоём</option>
+<option value="group">Группа</option>
 </select>
 <button type="button" id="talkSample" hidden>Пример разговора</button></div>
 <small id="talkHelp"></small>
+<div id="quoteOptions" class="row" hidden><button type="button" id="quoteSample">Пример с цитатой</button></div>
 <label id="sameHeroOption" hidden><input type="checkbox" id="sameReferent" autocomplete="off">Повторное местоимение называет того же героя</label>
 <label id="samePlaceOption" hidden><input type="checkbox" id="samePlace" autocomplete="off">У нас общее «здесь»</label>
 </div>

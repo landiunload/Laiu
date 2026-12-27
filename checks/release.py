@@ -60,6 +60,9 @@ def audio():
 
 
 SECTIONS = (
+    ("Письмо/Проверка.html#speakers", "Поговорить в группе", "Join a group conversation",
+     "Укажи, кто к кому обращается. Проверь ответы и загляни внутрь цитаты.",
+     "Choose who speaks to whom. Check each answer and explore a conversation inside a quote."),
     ("Письмо/Проверка.html#conversation", "Разобрать разговор", "Read a conversation",
      "Попробуй ответить одним словом. Посмотри, что собеседник узнает из вопроса.",
      "Try a one-word reply. See how the question fills in the rest."),
@@ -76,7 +79,7 @@ SECTIONS = (
      "Сравни долготу на письме в трёх начертаниях Narrow.",
      "Recognise long vowels in all three Narrow typefaces."),
     ("Тетрадь.html#dictionary", "Открыть словарь", "Browse the dictionary",
-     "{count} формы и пять сокращений с озвучкой. Ищи по слову или по смыслу.",
+     "{count} форм и пять сокращений с озвучкой. Ищи по слову или по смыслу.",
      "{count} forms and five short spellings with audio. Look up a word or a meaning."),
     ("Письмо/Имена.html", "Записать имя", "Write a name",
      "Подбери звуки для имени и скопируй готовую запись.",
@@ -88,8 +91,8 @@ SECTIONS = (
      "Раскрой общую часть, послушай обе формы и прочти граф самостоятельно.",
      "Expand a shared branch, listen to both forms and read the map yourself."),
     ("Краткость.html", "Сказать короче", "Say it in fewer words",
-     "Послушай девять пар фраз и четыре разговора. Попробуй убрать повторы.",
-     "Listen to nine pairs and four conversations. Try leaving out repeated words."),
+     "Послушай девять пар фраз и восемь разговоров. Попробуй убрать повторы.",
+     "Listen to nine pairs and eight conversations. Try leaving out repeated words."),
     ("Пересказ.html", "Независимый пересказ", "Independent retelling",
      "Начни с 20 сообщений. Доступны ещё 980 и подсказки к трудным оборотам.",
      "Start with 20 texts, then try 980 more. Reveal a tricky phrase when you need help."),

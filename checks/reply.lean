@@ -18,5 +18,10 @@ def main : IO Unit := do
     let line ← input.getLine
     if line.isEmpty then break
     let [q,a,shared] := line.trimAscii.toString.splitOn "|" | break
-    let result := expand (q.splitOn " ") (a.splitOn " ") (shared == "1")
+    -- Statements keep their boundary. A request can end in a full stop
+    -- or an exclamation without being mistaken for a neutral question.
+    let source := if q.endsWith "." || q.endsWith "!" then
+        ((q.dropEnd 1).toString.splitOn " ") ++ ["."]
+      else q.splitOn " "
+    let result := expand source (a.splitOn " ") (shared == "1")
     IO.println (String.intercalate " " (result.getD ["-"]))

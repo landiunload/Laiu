@@ -162,6 +162,7 @@ theorem one_question {history : History} {now : Turn} {w : Words}
     The frame retains the spoken punctuation of the first answer. -/
 inductive Link where
   | owner | content | location | wish | path | repeat | follow
+  | setting | take | request | soon | identify
   deriving DecidableEq, Repr
 
 structure Continuation where
@@ -201,10 +202,32 @@ private def inner (ws : Words) : Bool := Id.run do
   return action v && (closing.isEmpty || closing == ["эт"])
 
 private def cueAndBody : Words → Words × Words
+  | ["лулу",v] => (["лулу"],[v])
+  | "луа" :: a :: "ри" :: t :: "ин" :: p :: "," :: ws => (["луа",a,"ри",t,"ин",p,","],ws)
   | a :: sep :: rest =>
     if (PolarityAnswers.readAnswer [a]).isSome && [",","."].contains sep
       then ([a,sep],rest) else ([],a :: sep :: rest)
   | ws => ([],ws)
+
+def settingFrame (who v t item a time place : String) : Option Continuation := do
+  let actor ← (readClearPerson who).bind PolarityAnswers.replyPerson
+  if actor.clearWord == a && t == time && (splitTime [t]).2.isEmpty &&
+      (readPlace place).isSome && ["пи","би","бис"].contains v && noun item then
+    return ⟨.setting,["луа",a,"ри",time,"ин",place,","],[a,v,t],[]⟩
+  else none
+
+theorem time_clause_intact {who v t item a time place : String} {c : Continuation}
+    (ok : settingFrame who v t item a time place = some c) :
+    ∃ actor, (readClearPerson who).bind PolarityAnswers.replyPerson = some actor ∧
+      actor.clearWord = a ∧ t = time ∧
+      c.render [item] = ["луа",a,"ри",time,"ин",place,",",a,v,t,item] := by
+  obtain ⟨actor, shifted, ok⟩ := Option.bind_eq_some_iff.mp ok
+  split at ok
+  · rename_i valid
+    obtain rfl := Option.some.inj ok
+    simp only [Bool.and_eq_true, beq_iff_eq] at valid
+    exact ⟨actor, shifted, valid.1.1.1.1.1, valid.1.1.1.1.2, rfl⟩
+  · contradiction
 
 private def continuation (q spoken : Words) (shared : Bool) : Option Continuation := do
   let (cue,body) := cueAndBody spoken
@@ -212,6 +235,29 @@ private def continuation (q spoken : Words) (shared : Bool) : Option Continuatio
   let second := cue == ["ла","."]
   let subject := if q.head? == some "а" then q.tail else q
   match subject, body with
+  | ["эмас",who,v,t], [item] =>
+    let ["луа",a,"ри",time,"ин",p,","] := cue | none
+    if q == subject then settingFrame who v t item a time p else none
+  | ["сум",item,"эм"], ["мо","кэ"] =>
+    if second && ["ил","вус"].contains item then return ⟨.take,cue,["а"],[item]⟩ else none
+  | ["мо","ролу",v,"."], ["ролу",w,"лу"] =>
+    if second && v == w && (movement v || v == "мит") then
+      return ⟨.request,cue,["и"],[]⟩
+    else none
+  | "и" :: "мэу" :: "тэ" :: "а" :: v :: "лу" :: ending, [w] =>
+    if q == subject && cue == ["лулу"] && movement v && v == w &&
+       (ending == ["."] || ending == ["эт","."]) then return ⟨.soon,cue,["и"],[]⟩
+    else none
+  | [topic,"ри",a,n,"эм"], [b,m] =>
+    if q == subject && shared && cue == ["ла",","] && ["то","во"].contains topic &&
+        Morphology.adjectives.contains a && noun n && a == b && n == m then
+      return ⟨.identify,cue,[topic,"ри"],[]⟩
+    else none
+  | [v,"лу","эм"], ["ми",w] =>
+    if cue.isEmpty && movement v && v == w then return ⟨.wish,[],["и"],[]⟩ else none
+  | ["ри",a,"эм"], ["ми",v,r,p,w] =>
+    if second && (Morphology.adjectives.contains a || a == DialogueTrial.trialAdjective) &&
+       movement v && path r p && holder w then return ⟨.wish,cue,["и"],[]⟩ else none
   | ["эмси",topic,"ри",item], [owner] =>
     if q == subject && cue.isEmpty && shared && ["во","то"].contains topic &&
         noun item && holder owner then
@@ -271,12 +317,25 @@ def extend (previous : History) (now : Turn) (spoken : Words) (shared : Bool) :
     Option Words := do
   let question ← WarmTurns.single previous now
   let c ← continuation question spoken shared
-  if !audible (spoken.filter fun w => w != "," && w != ".") then none
+  let clear := if c.link == .setting then
+      audible c.cue.dropLast && audible (cueAndBody spoken).2
+    else audible (spoken.filter fun w => w != "," && w != ".")
+  if !clear then none
   return c.render (cueAndBody spoken).2
 
 theorem content_intact (who v : String) (payload : Words) :
     Continuation.render ⟨.content,[],[who,v],[]⟩ payload = [who,v] ++ payload := by
   simp [Continuation.render]
+
+/-- The possessor answers the original speaker with a request about the
+    same item. The request keeps the second person as its addressee. -/
+theorem request_full {history : History} {now : Turn} {item : String}
+    (h : WarmTurns.single history now = some ["сум",item,"эм"])
+    (known : item ∈ ["ил","вус"]) :
+    extend history now ["ла",".","мо","кэ"] false = some ["ла",".","а","мо","кэ",item] := by
+  simp only [extend, h]
+  simp at known
+  rcases known with rfl | rfl <;> decide
 
 theorem continuation_bound {history : History} {now : Turn} {w full : Words}
     {shared : Bool} (ok : extend history now w shared = some full) :

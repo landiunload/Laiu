@@ -1,0 +1,89 @@
+# Laiu 1.0
+
+**Русский** · Начни с [[Лексика|основных слов]] и [[Корпус/Практика разговоров|разговоров]]. В языке нет ударения. Долгую гласную держи вдвое дольше. Ясные местоимения пригодятся в шуме. В спокойной речи можно говорить коротко.
+
+**English** · Start with the vocabulary and the conversations. Laiu has no word stress. Hold long vowels twice as long as short ones. Use distinct pronouns in noise. Short forms are fine in a quiet room.
+
+## Слова разговора · Conversation words
+
+| Laiu | Русский | English | Основа · Base |
+| --- | --- | --- | --- |
+| `тун` | ждать кого-то | wait for someone | — |
+| `пум` | помогать кому-то | help someone | — |
+| `вэл` | обнимать | hug | — |
+| `вэн` | усталый | tired | — |
+| `малэ` | пожалуйста, прошу | please | — |
+| `мэми` | сновидение | dream during sleep | — |
+| `мэмиам` | сновидения | dreams during sleep | мэми |
+| `мэра` | сказка | fairy tale | — |
+| `пур` | утро | morning | — |
+| `лав` | рядом с | beside | — |
+| `нэн` | за ориентиром со стороны говорящего | beyond a landmark as seen by the speaker | — |
+| `лан` | вместе с | together with | — |
+| `рэв` | до начала периода или события | before a period or event begins | — |
+| `лэм` | на тему | about a topic | — |
+| `мэс` | уже, к моменту отсчёта | already by the reference time | — |
+| `тум` | календарные сутки | calendar day | — |
+| `тумло` | вчера | yesterday | тум |
+| `тумлэ` | сегодня | today | тум |
+| `тумлу` | завтра | tomorrow | тум |
+
+`тум` привязан к дню разговора. В этой семье окончание указывает соседний или текущий день. В отдельном слове частица времени относится к событию. При пересказе на следующий день назови дату или пересчитай день. `мэми` относится ко сну, `мири` к мечте. `лав` оставляет тебя возле реки, `ин` помещает в воду. `нэн` требует общей точки отсчёта.
+
+The day of speaking anchors `тум`. In this family the ending selects the previous, current or next day. A separate time particle places the event in time. When retelling a day later, give the date or shift the day word. `мэми` means a dream in sleep, `мири` an aspiration. `лав` puts you beside the river, `ин` in the water. Use `нэн` with a shared viewpoint.
+
+## Как ответить · How to answer
+
+| № | Laiu | Русский | English |
+| --- | --- | --- | --- |
+| 013 | `эмас эн пар эла нар?` | Горячей или холодной? Выбери одно свойство воды из предложения собеседника. | Hot or cold? Choose a property of the water mentioned by the other speaker. |
+| 038 | `эмас эн ариам а пи?` | Какую звезду ты видишь? Сначала множество, затем тот, кто видит. | Which star do you see? The set comes first, then the observer. |
+| 078 | `эмир мил эмир?` | Кто кого любит? Первое место для того, кто любит, второе для того, кого любят. Взаимность нужно назвать отдельно. | Who loves whom? Give the lover first and the loved one second. Say explicitly if the feeling is mutual. |
+| 094 | `и мит мэра куа а лэм ну эм?` | Мне рассказать тебе сказку про луну? Получатель идёт перед темой. | Shall I tell you a fairy tale about the moon? Put the recipient before the topic. |
+| 100 | `арун, ал мэмиам куа а!` | Солнышко, добрых тебе снов! Обращение можно опустить. В ответе «тебе» уже указывает на первого говорящего. | Sweet dreams, sunshine! You may omit the address. In the reply, “you” now refers to the first speaker. |
+
+Пожелание обращено к одному человеку. Просьба разрешить объятие требует ответа именно на этот вопрос. Из приглашения подойти согласие на объятие не следует. Обещание остаться до утра требует явного согласия на срок.
+
+The wish addresses one person. Asking to hug someone requires an answer to that question. An invitation to come closer gives no permission to hug. A promise to stay until morning requires agreement on the time.
+
+## Точные описания · Precise descriptions
+
+| Laiu | Русский | English | Основа · Base |
+| --- | --- | --- | --- |
+| `тэсу` | состояние человека | state of a person | — |
+| `лэмэ` | в присутствии человека | in someone's presence | — |
+| `нэпо` | есть опасность | there is danger | — |
+| `вэри` | жить | live | — |
+| `тэпу` | способ действия | way of doing something | — |
+| `рувэ` | изменить | change something | — |
+| `лэром` | сохранить | keep unchanged | — |
+| `тэвин` | событие | event | — |
+| `тэпо` | предполагать | suppose | — |
+| `мэти` | воображать | imagine | — |
+
+`лав` задаёт положение, `лэмэ` связывает состояние человека с чьим-то присутствием. Не заменяй ими друг друга. Перед парой отношений `лэ` связывает их общим моментом и одним содержанием `тэ … эт`. Одиночный глагол получает время после себя. При шуме произнеси полную форму с начальным `лэлэ`. Если содержания различаются, назови оба. `мэло` и `рис` сохраняют обычное управление и допускают закрытое содержание мысли.
+
+`лав` locates something in space. `лэмэ` links someone's state to another person's presence. Keep the two distinct. Before a pair of attitudes, `лэ` marks one shared instant and a single `тэ … эт` clause. With a single verb the time follows the verb. In noise, use the full form beginning with `лэлэ`. State both clauses if their content differs. `мэло` and `рис` keep their usual complements and also take a closed clause.
+
+Время события, наблюдения и чувства задавай там, где они возникают. `лэмир` и `лэрин` служат временными именами мысли. Сначала произнеси определение полностью. При смене говорящего, адресата, момента или сцены назови участников и время заново. Не переносим местное имя через границу разговора.
+
+Set the time of the event, viewpoint and feeling in their own clauses. `лэмир` and `лэрин` are local names for thoughts. Say the complete definition first. When the speaker, listener, moment or scene changes, restate the people and time. A local name ends with its conversation.
+
+## Границы словаря · Dictionary scope
+
+В 859 форм входят 830 базовых словарных записей и 29 форм на этой странице. Словарь охватывает учебные ситуации. Он не перечисляет все возможные производные. Нормативную форму сначала ищи в этом разделе и в [Атласе](docs/Атлас/index.html). При расхождении с исследовательской разметкой исходных текстов действует стандарт. Согласованные примеры, написание, долгота и значения доступны на русском и английском в [комплекте](Комплект.md).
+
+The 859 forms include 830 base entries and the 29 forms on this page. The dictionary covers the course. Regular derivation can produce further words. Use this standard and the Atlas when research annotations differ from classroom usage.
+
+| Вопрос · Issue | Решение 1.0 | English |
+| --- | --- | --- |
+| LAB21, OWN | Сохраняй `сул-`. При двух возможных владельцах назови владельца. Отдельное `сул` допустимо в конце самостоятельного сообщения при однозначном субъекте. | Keep `сул-`. Name the owner if two people fit. Separate `сул` is restricted to the end of a standalone statement with one clear subject. |
+| TALK, LAB20, LAB31 | В ответе-уточнении повтори субъект. В `бис и эм?` назови объект. При обрыве связи повтори фразу целиком, включая отрицание. При смене ролей `и мил а` сохраняет обе роли. | Repeat the subject in a clarifying reply. Keep the object in `бис и эм?`. After a dropout repeat the entire clause, including negation. Use `и мил а` to preserve both roles. |
+| NUM, DEG, LAB22, LAB24 | Разделяй разряды чисел, сохрани долготу и связку `ри`. В определении оставь однословный ориентир сравнения. Для составного ориентира используй отдельное сказуемое. | Keep number boundaries, vowel length and the copula `ри`. Use a single word as the standard of comparison in an attributive phrase. Use a separate predicate for a complex comparison. |
+| COMP, FOOD | Уточняй предмет относительной конструкцией с `тэ … эт`. Для посуды и приборов называй назначение. Новые соединительные суффиксы не требуются. | Specify the item with a `тэ … эт` relative clause. Describe utensils by what they do. No new linking suffixes are needed. |
+| TALK-05, TALK-06 | Сохрани `ас` при сомнении в границе объекта. Для объятия спроси `и тал вэл а эм?` и дождись ответа. | Keep `ас` when the object boundary could be unclear. For a hug ask `и тал вэл а эм?` and wait for an answer. |
+| PUD | `коасам` обозначает орудия труда, `мури` передачу вещи. Для голосования укажи действие явно. `рэв` само по себе не означает «весь срок». `лэром` требует ясного объекта и точки сравнения. | `коасам` means tools and `мури` a transfer of an item. Explain voting explicitly. `рэв` alone does not mean “for the entire period”. With `лэром` identify what stays unchanged and relative to when. |
+
+При утрате границы `малэ` звучит как `ма лэ`, `лэмир` как `лэм ир`. В вопросе о сказке `лэм ир` может быть настоящей группой темы. Если имя можно спутать с темой, восстанови определение. Не выбрасывай `лэ` перед парой чувств. Без него не гарантировано общее содержание.
+
+Without a word boundary, `малэ` sounds like `ма лэ` and `лэмир` like `лэм ир`. In a question about a story, `лэм ир` can be the topic. Repeat the definition if the label could be mistaken for a topic. Keep early `лэ` before paired feelings to make shared content explicit.

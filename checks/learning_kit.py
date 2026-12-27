@@ -71,7 +71,7 @@ The synthetic Laiu recordings were generated with eSpeak NG.
 """
 
 
-def home(lessons, tasks, dialogues, recordings):
+def home(lessons, tasks, dialogues, recordings, *, navigation=None):
     page = f"""<!doctype html>
 <html lang="ru"><head>
 <meta charset="utf-8">
@@ -176,6 +176,13 @@ footer{{border-top:1px solid #8da49b;margin-top:1.2rem}}
 Google, Universal Dependencies · CC BY-SA 3.0 · <a href="{CREDIT}">Источники и лицензия PUD</a>.</p>
 </footer></body></html>
 """
+    if navigation:
+        end, extra = navigation
+        page = page.split('<a href="Письмо/Чтение.html">', 1)[0] + end
+        page = page.replace("Учебная проба · Шрифты Studio 1.331", "Laiu 1.0 · Studio 1.331")
+        labels = {ru: en for ru, en in interface.english("home").items()
+                  if ru in page or ru.startswith(("В тетради {0}", "01 /", "Прочти обе фразы"))}
+        return interface.screen(page, "home", core=True, english_override=labels | extra)
     return interface.screen(page, "home")
 
 
@@ -353,7 +360,7 @@ class References(HTMLParser):
                 self.links.append((tag, value or ""))
 
 
-def verify_links(files):
+def verify_links(files, *, required=PAGES + (CREDIT,)):
     for name in sorted(files):
         if not name.endswith((".html", ".css")):
             continue
@@ -367,7 +374,7 @@ def verify_links(files):
                "Письмо/Имена.html": {IPA}}.get(name, set())
         if not web <= {link for tag, link in page.links if tag == "a"}:
             raise ValueError(f"{name} — утрачена ссылка на источник или лицензию")
-        if name == "index.html" and not set(PAGES + (CREDIT,)) <= {v for k, v in page.links if k == "a"}:
+        if name == "index.html" and not set(required) <= {v for k, v in page.links if k == "a"}:
             raise ValueError("Неполная стартовая страница")
         for _, address in re.findall(r"""url\(\s*(["']?)(.*?)\1\s*\)""", text):
             page.links.append(("css", address))
@@ -401,6 +408,8 @@ def build():
             continue
         if name == "Атлас/index.html":
             link = '<a href="../index.html" id="kitHome"><span id="kitTitle">Все разделы</span></a>'
+            # Keep the separate research baseline at its original 830 forms.
+            value = value.replace(b'<script src="standard.js"></script>', b'')
             files[name] = value.replace(b'<div class="search">', link.encode() + b'<div class="search">', 1)
         else:
             files[name] = value.replace(b'<html ', b'<html data-home="../index.html" ', 1)
@@ -426,6 +435,11 @@ def build():
     recordings = {"Звучание/" + filename for filename in SOUNDS}
     if not recordings <= files.keys():
         raise ValueError("Нет материалов для одной из проб")
+    verify_links(files)
+    return finalize(files, credits=CREDIT)
+
+
+def finalize(files, **metadata):
     # Include the cover itself, with only its code left blank to avoid a cycle.
     # The manifest retains the full hash of every *final* file.
     hashes = {name: sha256(value).hexdigest() for name, value in files.items()}
@@ -435,8 +449,7 @@ def build():
         raise ValueError("На обложке нужно одно место для кода комплекта")
     files["index.html"] = files["index.html"].replace(slot, slot + code.encode(), 1)
     hashes["index.html"] = sha256(files["index.html"]).hexdigest()
-    verify_links(files)
-    manifest = {"schema": "laiu-learning/1", "start": "index.html", "credits": CREDIT,
+    manifest = {"schema": "laiu-learning/1", "start": "index.html", **metadata,
                 "edition": code, "sha256": hashes}
     files[MANIFEST] = (json.dumps(manifest, ensure_ascii=False, sort_keys=True, indent=2) + "\n").encode()
     return files

@@ -6,7 +6,7 @@ const allowed=new Map([['/',join(__dirname,'index.html')]]);
 allowed.set('/laiu.css',join(__dirname,'..','laiu.css'));
 allowed.set('/voice.js',join(__dirname,'..','voice.js'));
 allowed.set('/Звучание/words.js',join(__dirname,'..','Звучание','words.js'));
-for(const name of ['app.js','graph.js','data.js','atlas.css','network.css','network.js','layout.js','render.js'])allowed.set('/'+name,join(__dirname,name));
+for(const name of ['app.js','graph.js','data.js','standard.js','atlas.css','network.css','network.js','layout.js','render.js'])allowed.set('/'+name,join(__dirname,name));
 for(const name of ['LaiuBloomNarrow-Regular','LaiuFlowNarrow-Regular','LaiuMonoNarrow-Regular']){
   const file='Письмо/'+name+'.ttf';
   allowed.set('/'+file,join(__dirname,'..',file));

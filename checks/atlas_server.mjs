@@ -16,9 +16,9 @@ server.listen(0, '127.0.0.1');
 await once(server, 'listening');
 try {
   const {port} = server.address();
-  assert.equal(await checkAtlas(port), 15);
-  assert.equal(seen.size, 15);
-  assert.ok(seen.has('/laiu.css'));
+  assert.equal(await checkAtlas(port), 16);
+  assert.equal(seen.size, 16);
+  assert.ok(seen.has('/laiu.css') && seen.has('/standard.js'));
   assert.ok(seen.has('/voice.js') && seen.has('/Звучание/words.js'));
   assert.deepEqual([...seen].filter(url=>url.endsWith('.ttf')).sort(),
     ['Bloom','Flow','Mono'].map(name=>'/Письмо/Laiu'+name+'Narrow-Regular.ttf'));

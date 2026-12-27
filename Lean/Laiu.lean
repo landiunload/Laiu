@@ -154,6 +154,7 @@ import Laiu.ShortReading
 import Laiu.Shortening
 import Laiu.SpatialAnswers
 import Laiu.SpokenBlock
+import Laiu.Standard
 import Laiu.StoryBoundary
 import Laiu.StoryQuestion
 import Laiu.StoryOfferTrial

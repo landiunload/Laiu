@@ -36,7 +36,7 @@ def lexicon():
 
 
 def audio_scripts(section, external):
-    groups = {"home": ("course",), "study": ("words", "course"),
+    groups = {"home": ("course",), "standard": ("words", "course"), "study": ("words", "course"),
               "grammar_reference": ("course", "words"), "trial_lexicon": ("words", "course", "trials")}
     if section not in groups:
         return ""
@@ -46,18 +46,23 @@ def audio_scripts(section, external):
     return "".join(f"<script>{read(path)}</script>" for path in paths)
 
 
-def screen(page, section, *, kit=False, vocabulary=None):
+def screen(page, section, *, kit=False, vocabulary=None, core=False, english_override=None):
     """Keep vocabulary scoped to this task. Blind pages must not contain answers."""
     markup = f'lang="ru" data-reader="{section}"'
     if kit:
         markup += ' data-home="index.html"'
     page = page.replace('lang="ru"', markup, 1)
-    dictionary = {**(vocabulary or {}), **english(section)}
+    if core and english_override is None:
+        raise ValueError(f"Проверьте переводы учебного раздела {section}")
+    glossary = english(section) if english_override is None else english_override
+    dictionary = {**(vocabulary or {}), **glossary}
     payload = json.dumps(dictionary, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
     script = "window.laiuEnglish=" + payload.replace("<", r"\u003c") + ";\n" + read("laiu.js")
     style = read("laiu.css")
-    audio = audio_scripts(section, kit or section == "home")
+    # Production embeds only clips in the selected vocabulary. Never insert an
+    # entire research bank into an otherwise self-contained core document.
+    audio = audio_scripts(section, core or kit or section == "home")
     if audio:
-        scripts = "'self' 'unsafe-inline'" if kit else "'unsafe-inline'"
+        scripts = "'self' 'unsafe-inline'" if kit or core else "'unsafe-inline'"
         page = page.replace("script-src 'unsafe-inline';", f"script-src {scripts}; media-src data:;", 1)
     return page.replace("</style>", f"\n{style}</style>\n<script>{script}</script>{audio}", 1)

@@ -61,6 +61,14 @@ def atlas():
     return (prefix + json.dumps(d, ensure_ascii=False, separators=(',', ':')) + ';\n').encode()
 
 
+def reading_scope(glossary):
+    """Distinguish an outside form from a different cue on a familiar spelling."""
+    words = json.loads(atlas().decode().removeprefix('window.LAIU = ').strip().removesuffix(';'))['words']
+    return {word: ('local' if word not in words else
+                   'standard' if words[word]['d'] == hint else 'context')
+            for word, hint in glossary.items()}
+
+
 def check_dialogues(pairs):
     glossary = additions()
     used, frames = set(), set()

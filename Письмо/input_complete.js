@@ -102,7 +102,7 @@ window.inputComplete = (() => {
       if (previous>=0 && (!open || vocative || phrase[1]!=='а')) return;
       if (phrase.slice(start).includes(',') || phrase.slice(start,-1).some(w=>['!','?','.'].includes(w))) return;
       const at=start+(open ? (phrase[start+1]==='бу'?2:1) : 0);
-      if (open && !['ролу','ли','ри','ки','ру','роки','кэ','му'].includes(phrase[at])) return;
+      if (open && !['ролу','ли','ри','ки','ру','роки','пунат','кэ','му'].includes(phrase[at])) return;
       const filled=tokens.slice();
       filled.splice(at,0,{word:'а',raw:'а',source:'Атлас'});
       const parsed=composition?.(filled);

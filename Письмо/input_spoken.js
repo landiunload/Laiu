@@ -13,7 +13,7 @@ window.inputSpoken = (() => {
   };
   const yesNo = new Set(['эм','лам','лим']);
   const open = new Set(['эмбо','эмкуа','эмэн']);
-  const moves = new Set(['ки','ру','роки']);
+  const moves = new Set(['ки','ру','роки','пунат']);
   const times = new Set(['ло','лэ','лу']);
   const near = {лоло:'ло', лэлэ:'лэ', лулу:'лу'};
   const initialTime = new Set([...Object.keys(near),'аруу','нуу','луви']);

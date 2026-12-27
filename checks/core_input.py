@@ -20,7 +20,7 @@ READERS = ("short_seams", "input_check", "input_short", "input_syntax", "input_d
            "input_numbers", "input_relations", "input_roles", "input_links", "input_turns", "input_page")
 
 MODULES = ("input_nominal", "input_scope", "input_meaning", "input_composition", "input_brief", "input_condition", "input_complete",
-           "input_spoken", "input_echo", "input_talk")
+           "input_spoken", "input_echo", "input_reply", "input_scene", "input_talk")
 
 LABELS = {
     "Здесь доступны словарные значения. Для всей фразы пока нет проверенной схемы.":
@@ -100,15 +100,17 @@ def _page():
     marker = '<textarea id="phrase"'
     if page.count(marker) != 1:
         raise ValueError('Missing input editor')
-    page = page.replace(marker, """<div id="talkControls" hidden>
+    page = page.replace(marker, """<div id="talkControls" hidden><span id="speakers"></span>
 <div class="row"><label for="talkMode">Как читать</label>
 <select id="talkMode" autocomplete="off">
 <option value="plain">Фраза</option>
 <option value="story">Рассказ</option>
 <option value="two">Вдвоём</option>
+<option value="group">Группа</option>
 </select>
 <button type="button" id="talkSample" hidden>Пример разговора</button></div>
 <small id="talkHelp"></small>
+<div id="quoteOptions" class="row" hidden><button type="button" id="quoteSample">Пример с цитатой</button></div>
 <label id="sameHeroOption" hidden><input type="checkbox" id="sameReferent" autocomplete="off">Повторное местоимение называет того же героя</label>
 <label id="samePlaceOption" hidden><input type="checkbox" id="samePlace" autocomplete="off">У нас общее «здесь»</label>
 </div>

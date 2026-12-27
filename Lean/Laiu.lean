@@ -175,6 +175,9 @@ import Laiu.WrittenNumbers
 import Laiu.Everyday
 import Laiu.Practical
 import Laiu.Friendly
+import Laiu.Company
+import Laiu.ConversationRoute
+import Laiu.ShortReply
 import Laiu.CompactSpeech
 import Laiu.YesNoQuestions
 

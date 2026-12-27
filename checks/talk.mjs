@@ -155,8 +155,8 @@ try {
         expected(t.at(-1).dataset.reading!=='ok' && !t.at(-1).querySelector('[data-expanded]'),left);
       }
       const [quote]=await enter('и нум нэпу. и тули тэ «и ли ки лу?» эт. и нум мупу.');
-      expected(quote.dataset.reading==='outside' && quote.querySelectorAll('.line').length===3 &&
-        quote.querySelectorAll('.roles').length===2,'quote boundaries');
+      expected(quote.dataset.reading==='outside' && quote.querySelectorAll(':scope > .line').length===3 &&
+        quote.querySelectorAll(':scope > .line > .roles').length===3 && quote.querySelector('.quoted .turn')?.dataset.reading==='outside','quote boundaries');
       expected((await enter('и ки.\n'.repeat(64))).length===64,'64');
       expected(!(await enter('и ки.\n'.repeat(65))).length && title.dataset.state==='outside','65');
       expected((await enter('а ки эм?\nла.')).at(-1).dataset.reading==='context','story switches');
@@ -221,8 +221,8 @@ try {
     console.log(lang,result.totals,result.wrong.slice(0,12));
     assert.deepEqual(result.wrong,[]);
     assert.deepEqual(result.totals,[
-      {restored:94,spoken:912,saved:26,choices:12,context:0,outside:0},
-      {restored:102,spoken:1110,saved:31,choices:14,context:0,outside:0}
+      {restored:94,spoken:912,saved:44,choices:20,context:0,outside:0},
+      {restored:102,spoken:1110,saved:52,choices:23,context:0,outside:0}
     ]);
     await page.goto(pathToFileURL(resolve(root,'index.html')).href+'?lang='+lang);
     await page.locator('a[href$="#conversation"]').click();
@@ -232,7 +232,7 @@ try {
     await page.goto(pathToFileURL(resolve(root,'Краткость.html')).href+'?lang='+lang+'#conversation');
     const samples=await page.locator('.exchange').evaluateAll(cards=>cards.map(c=>[
       c.querySelector('a').href,...[...c.querySelectorAll('[data-utterance]')].map(e=>e.textContent)]));
-    assert.equal(samples.length,4);
+    assert.equal(samples.length,8);
     for(const [url,ask,full,short] of samples) {
       await page.goto('about:blank');
       await page.goto(url);
@@ -242,6 +242,110 @@ try {
       await page.locator('#restore').click();
       assert.equal(await page.locator('#phrase').inputValue(),ask+'\n'+full);
     }
+    await page.goto(pathToFileURL(resolve(root,'index.html')).href+'?lang='+lang);
+    await page.locator('a[href$="#speakers"]').click();
+    assert.equal(await page.locator('#talkMode').inputValue(),'group');
+    const input=page.locator('#phrase'), scene=page.locator('#syntax');
+    const original=await input.inputValue();
+    assert.equal(await scene.locator('.names').count(),4);
+    await scene.locator('.use-short').click();
+    assert.equal(await scene.locator('.turn-link').count(),2);
+    assert.ok((await input.inputValue()).startsWith('Mia → Lia: '));
+    await scene.locator('.turn-link').last().click();
+    assert.ok(await scene.locator('.turn').nth(2).evaluate(e=>e===document.activeElement));
+    await page.locator('#restore').click();
+    assert.equal(await input.inputValue(),original);
+    await page.locator('#quoteSample').click();
+    assert.equal(await page.locator('#syntaxTitle').getAttribute('data-state'),'ok');
+    assert.equal(await scene.locator('.quoted').count(),3);
+    const inner=scene.locator('.quoted .quoted .roles button').last();
+    const label=await inner.locator('b,span').last().innerText();
+    await inner.click();
+    assert.equal(await input.evaluate(e=>e.value.slice(e.selectionStart,e.selectionEnd)),label);
+    const issues=await page.evaluate(async lang=>{
+      const display=s=>lang==='en'?window.laiuRoman(s):s;
+      const el=document.querySelector('#phrase'), box=document.querySelector('#syntax');
+      const issue=[];
+      document.querySelector('#samePlace').click();
+      async function trial(text,state,answer=null) {
+        el.value=display(text);el.dispatchEvent(new Event('input'));
+        await Promise.resolve();
+        const turns=[...box.querySelectorAll(':scope > .turn')];
+        const last=turns.at(-1), actual=last?.dataset.reading||'limit';
+        const expansion=last?.querySelector(':scope > .line > [data-expanded]')?.innerText || null;
+        if(actual!==state || expansion!==(answer&&display(answer))) issue.push([text.slice(0,95),actual,expansion]);
+        if(lang==='en' && /[а-яё]/iu.test(box.innerText)) issue.push(['en',box.innerText.slice(-120)]);
+      }
+      const ask='Mia -> Lia: ', ans='\nLia → Mia: ';
+      for(const name of ['мэли ‹Lia›, ','‹Lia›, ','мали, ‹Lia›. ','‹Lia [lia]›, '])
+        await trial('Mia: '+name+'эмкуа а ки лу?'+ans+'тив.','ok','и ки лу куа тив.');
+      await trial('Mia → Rin: ‹Lia›, эмкуа а ки лу?','context');
+      await trial('Mia → Rin: ‹Lia›, эмкуа а ки лу?\nRin → Mia: тив.','context');
+      await trial('Mia: а ки лу эм?','context');
+      await trial('Mia: а ки лу эм?\nRin: ла.','context');
+      await trial(ask+'а ки лу эм?\nRin → Dana: а мил и эм?'+ans+'ла.','ok','и ки лу.');
+      await trial(ask+'а ки лу эм?\nRin → Lia: а мил и эм?'+ans+'ла.','context');
+      await trial(ask+'эмбо а ри?\nRin → Dana: и ки.»'+ans+'тив.','ok','и ри ин тив.');
+      await trial(ask+'и мит тэ «— Rin → Dana: а ки эм?\n— Dana → Rin: ла.» эт.','ok');
+      await trial(ask+'эмбо а мит тэ «о ки.» эт? эмбо а ри?'+ans+'тив.','context');
+      await trial(ask+'и мит тэ «о ки эм?» эт. а ки эм?'+ans+'ла.','ok','и ки.');
+      await trial(ask+'пи ло ар эм?'+ans+'ли, ну.','ok','ли, и пи ло ну.');
+      await trial(ask+'эмкуа пунат лу?'+ans+'тунис.','ok','и пунат лу куа тунис.');
+      for(const q of ['эмас и мит ил?', 'эмас а пи ви вэви?', 'эмас и мит тэ а пи эт?',
+          'эмбо и ри ин там?', 'эмбо и мит тэ «и пи.» эт ин там?']) await trial(ask+q,'outside');
+      await trial(ask+'а ки лу эм?\n'+ans+'ла.','context');
+      await trial('Mia: мэли ‹Lia›, а мит тэ «и ки лу.» эт эм?'+ans+'ли.','ok','и ли мит тэ «и ки лу.» эт.');
+      await trial(ask+'и мит тэ «и ки.» эт на о мит тэ «о ки.» эт.','ok');
+      for(const quote of ['«у мит тэ „и ки лу.“ эт.»','“и ки лу.”','"и ки лу."','«Lia: и мит: „и ки.“»'])
+        await trial(ask+'а мит тэ '+quote+' эт эм?'+ans+'ла.','ok','и мит тэ '+quote+' эт.');
+      await trial(ask+'и мит тэ «у мит тэ „и ки лу.» эт.“ эт.','outside');
+      await trial(ask+'а мит ло тэ «и ки лу.» эт эм?'+ans+'ла.','ok','и мит ло тэ «и ки лу.» эт.');
+      await trial(ask+'а мит куа и тэ «и ки лу.» эт эм?'+ans+'ли.','ok','и ли мит куа а тэ «и ки лу.» эт.');
+      await trial(ask+'а ли мит тэ «а ки лу эм?» эт эм?'+ans+'ли.','ok','и мит тэ «а ки лу эм?» эт.');
+      await trial(ask+'а мит ло: «и ки лу.» эм?'+ans+'ла.','ok','и мит ло: «и ки лу.».');
+      await trial(ask+'а мит тэ «а ки лу эм?» эт.'+ans+'ла.','context');
+      await trial(ask+'а мит тэ «и ки лу.» эт эм? а пи эм?'+ans+'ла.','context');
+      await trial(ask+'а мит тэ «и ки лу.» эт эм?\nRin → Mia: ла.','context');
+      await trial(ask+'и мит тэ «Rin → Dana: а ки лу эм?\nDana → Rin: ла.» эт. о тули тэ «у мит тэ «и мил а.» эт.» эт.','ok');
+      await trial(ask+'и мит тэ «— а ки лу эм?\n— ла.» эт.','ok');
+      await trial(ask+'а ри тоу эм?'+ans+'ла.','ok','и ри тоу.');
+      await trial(ask+'и мит тэ «— а ри тоу эм?\n— ла.» эт.','context');
+      for(const s of ['и мит тэ «» эт.','и мит тэ «аноио.» эт.', 'о тули тэ «и мит тэ «и ки лу.» эт.',
+          'и мит куа а тэ «о ки.» эт куа у.', 'и мит куа а тэ «о ки.» эт тэ у ру эт.',
+          'и мит тэ «о ки.» эт куа а тэ о ру эт.', 'эмас и мит тэ «о ки.» эт?',
+          'и мит куа а лэм ил тэ «о ки.» эт лэм ил.']) await trial(ask+s,'outside');
+      const wrap=n=>'«'.repeat(n)+'и ки.'+'»'.repeat(n);
+      await trial(ask+wrap(8),'ok');
+      if(document.documentElement.scrollWidth>innerWidth) issue.push('overflow');
+      await trial(ask+wrap(9),'outside');
+      await trial(ask+'«'+'и ки. '.repeat(63)+'»','ok');
+      await trial(ask+'«'+'и ки. '.repeat(64)+'»','limit');
+      return issue;
+    },lang);
+    assert.deepEqual(issues,[]);
+    const groupCost=await page.evaluate(async ({lang,pairs})=>{
+      const el=document.querySelector('#phrase'), box=document.querySelector('#syntax');
+      const place=document.getElementById('samePlace'), counts=[];
+      for(const common of [false,true]) {
+        if(place.checked!==common) place.click();
+        let total=0,saved=0;
+        const clarify=[];
+        for(const [i,[q,a]] of pairs.entries()) {
+          const s='Mia → Lia: '+q+'\nLia → Mia: '+a;
+          el.value=lang==='en'?window.laiuRoman(s):s;
+          el.dispatchEvent(new Event('input'));
+          await Promise.resolve();
+          const turns=[...box.querySelectorAll(':scope > .turn')];
+          if(turns.length!==2 || turns.some(t=>t.dataset.reading==='outside')) throw Error(s);
+          if(turns.some(t=>t.dataset.reading==='context')) clarify.push(i+1);
+          total+=Number(box.querySelector('.scene-total b').innerText.split(' ')[0]);
+          for(const node of box.querySelectorAll('[data-saved]')) saved+=Number(node.dataset.saved);
+        }
+        counts.push([total,saved,clarify]);
+      }
+      return counts;
+    },{lang,pairs:scenes[0]});
+    assert.deepEqual(groupCost,[[912,42,[9,58]],[912,44,[]]]);
     assert.deepEqual(errors,[]);
     await page.close();
   }

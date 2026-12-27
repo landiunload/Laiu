@@ -95,11 +95,11 @@ window.inputComposition = (() => {
   const links = {им:'Условие', ним:'Нереальное условие', риа:'Причина', каи:'Цель', эни:'Уступка',
                  луа:'Одновременные события', оту:'Предшествующее событие', эна:'Противопоставление'};
   const moments = {лоло:'ло', лэлэ:'лэ', лулу:'лу'};
-  const time = set('ло лэ лу'), question = set('эм лам лим'), motion = set('ки ру роки');
+  const time = set('ло лэ лу'), question = set('эм лам лим'), motion = set('ки ру роки пунат');
   const modals = set('ми мэру лип тал тил');
   const thoughts = set('та мит ра тим ро нэм мэу ми мэло рис тэпо мэти мэрис');
-  const simple = set('но ки ру роки вэри нэпо киран вукон викис нобэр норэс нэлис бакэр');
-  const needsObject = set('сум му кэ бис вэл тун пум рувэ лэром пунар рупан вэма мэла мэба мопэр кунус попут нэрэ кусил мэпу рибапо мэрис');
+  const simple = set('но ки ру роки вэри нэпо киран вукон викис нобэр норэс нэлис бакэр пунат мэпэн');
+  const needsObject = set('сум му кэ бис вэл тун пум рувэ лэром пунар рупан вэма мэла мэба мопэр кунус попут нэрэ кусил мэпу рибапо мэрис бивос пубарэ кэнис');
   const transfer = set('кэ му мит мэба бэрэ бипун бэкис бэран мэкэс тэлон тавэр лэку минок мукос мэтэл рибапо');
   const comparison = set('ув ов нал');
   const quantity = set('ам иам нэ мэви');
@@ -111,6 +111,7 @@ window.inputComposition = (() => {
 
   function prepare(stock) {
     const nominal = window.inputNominal.prepare(stock);
+    const reporting = set('мит тули би бис');
     let scope;
     try { scope=window.inputScope?.prepare(stock); } catch { /* Other clauses stay available. */ }
     const group = w => stock[w]?.group;
@@ -131,7 +132,8 @@ window.inputComposition = (() => {
     return tokens => {
       if (!tokens.length || tokens.length > limit || tokens.some(t => t.error)) return null;
       const words = tokens.map(t => t.word || t.raw);
-      if (tokens.some(t => t.word ? t.source !== 'Атлас' : !/^[,.!?]$/.test(t.raw))) return null;
+      if (tokens.some((t,i) => t.word ? t.source !== 'Атлас' :
+          !t.quote && !(t.raw===':' && tokens[i+1]?.quote) && !/^[,.!?]$/.test(t.raw))) return null;
       const parts = [], notes = new Set(), owners = [];
       const fail = Symbol();
       const require = ok => {if (!ok) throw fail;};
@@ -229,7 +231,7 @@ window.inputComposition = (() => {
           argument('С чем сравнивают',false);
       }
       function adjuncts(action, ctx) {
-        let rank=0;
+        let rank=action.adjunctRank||0;
         while (pos<words.length) {
           const w=peek();
           let order,role;
@@ -257,7 +259,8 @@ window.inputComposition = (() => {
             [order,role]=[4,'Обстоятельство'];
           else break;
           require(rank<order && !(rank>=3 && w==='куа'));
-          rank=order;
+          require(ctx.open!=='эмбо' || role!=='Место');
+          action.adjunctRank=rank=order;
           take(role);
           if (group(w)==='Предлоги') {
             const target=argument('Ориентир');
@@ -284,6 +287,7 @@ window.inputComposition = (() => {
       }
 
       function frame(ctx, dependent=false, command=false) {
+        require(ctx.open!=='эмас' || dependent);
         take(dependent?'Действия одного участника':'Содержание');
         const owner=command ? ctx.action.recipient : ctx.who;
         const child=nested(()=>sequence({inherit:dependent || command ? owner : null,
@@ -324,7 +328,10 @@ window.inputComposition = (() => {
           }
         }
         if (pos===start) require(!marked && (!needsObject.has(name) || ctx.open==='эмас' || ctx.shared));
-        if (action.object) restrict(ctx);
+        if (action.object) {
+          require(ctx.open!=='эмас');
+          restrict(ctx);
+        }
         // Only a distinct final recipient after an unmodified noun. The seam
         // is tested against every entry, including words with lexical-only use.
         if (['му','мит'].includes(name) && pos===start+1 && noun(action.object) &&
@@ -377,12 +384,26 @@ window.inputComposition = (() => {
           require(eat('эт','Рамка закончена'));
           restrict(ctx);
         } else if (v==='ри') {
-          if (locative.has(peek())) take('Место');
+          if (eat('нилом','Обстоятельство')) { /* The person's state is complete. */ }
+          else if (locative.has(peek())) take('Место');
           else if (adjective(peek()) && !noun(peek(1)) || comparison.has(peek()) ||
                    ['ааму','ооу','иииу','мии','вио'].includes(peek())) feature();
           else if (noun(peek()) || person(peek()) || adjective(peek()) || deictic.has(peek()) ||
                    numeric(peek())) action.object=argument('Именная группа');
           else require(spatial.has(peek()) || ctx.open==='эмбо');
+        } else if (reporting.has(v) && (tokens[pos]?.quote || tokens[pos+1]?.quote ||
+                   v==='мит' && peek()==='куа' && tokens.slice(pos).some(t=>t.quote))) {
+          if (v==='мит' && peek()==='куа') adjuncts(action,ctx);
+          require(ctx.open!=='эмас');
+          action.quoted=true;
+          const framed=eat('тэ','Содержание');
+          if (!framed) eat(':','Границы цитаты');
+          require(tokens[pos]?.quote);
+          take('Дословная цитата');
+          if (framed && !eat('эт','Рамка закончена')) {
+            require(!peek() || peek()==='.');
+            notes.add('Последняя рамка содержания закрывается в конце реплики.');
+          }
         } else if (peek()==='тэ' && (thoughts.has(v) || modals.has(v))) {
           // Initial нэ can quantify the explicit subject, even though it also names zero.
           const implicit = predicateStart(peek(1)) && peek(1)!=='ли' && !quantity.has(peek(1)) ||
@@ -417,7 +438,7 @@ window.inputComposition = (() => {
           argument('Пример',false);
         }
         if (ctx.inFrame) require(!ctx.focus);
-        if (v==='мит' && action.recipient && peek()==='тэ') frame(ctx,false,peek(1)==='мо');
+        if (v==='мит' && !action.quoted && action.recipient && peek()==='тэ') frame(ctx,false,peek(1)==='мо');
         if (ctx.frontTime) require(!action.time || !moments[ctx.frontTime] || moments[ctx.frontTime]===action.time);
         if (!ctx.shared && !passive && !directive && !neg && !ongoing && person(ctx.who) && verb(peek())) {
           const travel=motion.has(v) && motion.has(peek()) && peek()!==v;
@@ -564,6 +585,10 @@ window.inputComposition = (() => {
       }
       function sentence(inherit) {
         let reply=false;
+        if (peek()==='мэнос' && peek(1)===',') {
+          take('Обстоятельство');
+          ++pos;
+        }
         if (peek()==='мэн') {
           take('Указатель источника');
           argument('Источник сообщения',false);

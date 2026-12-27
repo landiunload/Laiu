@@ -19,3 +19,25 @@
 .restored{display:block;color:#115e52;font-weight:600}
 .scene{font-weight:600}
 @media(max-width:500px){#talkControls .row{gap:6px}#talkControls label{font-size:.89rem}#talkMode,#talkSample{font-size:.85rem;padding:4px 7px}.turn{grid-template-columns:24px minmax(0,1fr)}}
+
+#quoteOptions[hidden],#samePlaceOption[hidden],#sameHeroOption[hidden]{display:none}
+#quoteOptions{margin-top:8px;gap:6px 12px}
+#quoteOptions label,#quoteSample{font-size:.87rem}
+#quoteSample{color:var(--teal)}
+.turn{grid-template-columns:28px minmax(0,1fr)}
+.turn:focus{outline:2px solid #c78446;outline-offset:3px;border-radius:8px}
+.names{grid-column:2;display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-height:28px;overflow-wrap:anywhere}
+.names b{color:#075449}
+#syntax .turn-link{margin-left:auto;font-size:.8rem;padding:3px 8px;color:#075449}
+.quoted{border-left:3px solid #88b7aa;padding:5px 0 5px 12px;margin:9px 0;overflow-wrap:anywhere}
+.quoted .turn{margin-top:4px;padding-top:6px}
+.quoted .quoted{border-color:#dca87f}
+.quoted .quoted .turn{display:block}
+.quoted .quoted .speaker{display:inline-grid;width:28px}
+@media(max-width:600px){
+.quoted{padding-left:6px}
+.quoted .turn{display:block}
+.quoted .speaker{display:inline-grid;width:26px;height:26px}
+.quoted .names{display:inline-flex;margin-left:6px}
+#syntax .turn button{max-width:100%;overflow-wrap:anywhere}
+}

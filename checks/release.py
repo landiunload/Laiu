@@ -27,6 +27,8 @@ def materials():
     phrases |= {key[0] for key in data["keys"].values()}
     phrases.update(form for row in concise.examples() for form in row[:2])
     phrases.update(line for chat in concise.CHATS for line in chat[:3])
+    phrases.update(line for _, line, *_ in concise.TOPIC)
+    phrases.update(concise.RETURN)
     phrases.update(line for line, *_ in core_guide.precision_examples())
     phrases |= {"и ки.", "ии ки.", *core_guide.local_example()}
     phrases |= {expression.say(expression.parse(line), short)
@@ -79,7 +81,7 @@ SECTIONS = (
      "Сравни долготу на письме в трёх начертаниях Narrow.",
      "Recognise long vowels in all three Narrow typefaces."),
     ("Тетрадь.html#dictionary", "Открыть словарь", "Browse the dictionary",
-     "{count} форм и пять сокращений с озвучкой. Ищи по слову или по смыслу.",
+     "{count} {forms} и пять сокращений с озвучкой. Ищи по слову или по смыслу.",
      "{count} forms and five short spellings with audio. Look up a word or a meaning."),
     ("Письмо/Имена.html", "Записать имя", "Write a name",
      "Подбери звуки для имени и скопируй готовую запись.",
@@ -106,8 +108,14 @@ def home(content, data):
     labels = {FOOTER: "Laiu by Vishno. All lessons work offline. Pronunciation examples use Kokoro neural speech. Laiu has no word stress."}
     links = []
     count = sum(row[1] != "Краткая запись" for row in data["words"].values())
+    forms = "форм"
+    if not 11 <= count % 100 <= 14:
+        if count % 10 == 1:
+            forms = "форма"
+        elif count % 10 in (2, 3, 4):
+            forms = "формы"
     for path, title, en, description, english in SECTIONS:
-        description = description.format(count=f"{count:,}".replace(",", " "))
+        description = description.format(count=f"{count:,}".replace(",", " "), forms=forms)
         english = english.format(count=f"{count:,}")
         labels[title] = en
         labels[description] = english

@@ -2,6 +2,22 @@
 window.inputScene = (() => {
   'use strict';
   const labels = {
+    "Вопрос возвращает названное действие. Роли даны со стороны спрашивающего.":"The question revisits that action from the new speaker’s point of view.",
+    "Ответ сохраняет порядок групп и область отрицания.":"The reply keeps the order of the groups and the scope of negation.",
+    "Форм в Атласе · {0}":"Atlas forms · {0}",
+    "Вернуться к теме":"Return to a topic",
+    "Ответить":"Reply",
+    "Тема ответа":"Reply topic",
+    "Напиши ответ после номера.":"Write your reply after the number.",
+    "Начат ответ":"Reply in progress",
+    "Сказать вслух":"Say it aloud",
+    "Нужны номер предыдущей реплики этой сцены и пробел перед ответом.":"Use an earlier turn number in this scene and a space before the reply.",
+    "Укажи адресата и номер его реплики к тебе в этой сцене.":"Give the addressee and the number of their turn addressed to you in this scene.",
+    "Тема должна быть названа в одной реплике собеседника. Уточни номер или повтори вопрос.":"The other speaker must have named that topic in exactly one turn. Give its number or repeat the question.",
+    "Номер виден в переписке. Вслух назови тему или повтори вопрос.":"The number is visible in chat. When speaking, name the topic or repeat the question.",
+    "Тема и пауза остаются в ответе.":"Keep the topic and the pause in the reply.",
+    "Сначала укажи одну тему. Для нового ответа начни новую строку.":"Give one topic first. Start another line for a new reply.",
+    "Чтобы вернуться к вопросу, скажи «лэм», повтори название предмета и сделай паузу. В переписке выбери «Ответить».":"To return to a question, say “lem”, repeat the noun and pause. In chat, select Reply.",
     "Группа":"Group",
     "Разговор в группе":"Group conversation",
     "Пример для группы":"Try a group",
@@ -51,6 +67,15 @@ window.inputScene = (() => {
     if(!line.slice(skip).trim()) return {speaker,listener,error:'После имени нет реплики.'};
     return {speaker,listener,skip};
   }
+  function pointer(line,skip) {
+    const body=line.slice(skip).trimStart();
+    if(!/^[#↩]/u.test(body)) return {skip};
+    const match=body.match(/^[#↩]([1-9]\d?)(?=\s+\S)\s+/u);
+    if(!match && /^[#↩][1-9]\d?\s*$/u.test(body)) return {draft:true,error:'Напиши ответ после номера.'};
+    if(!match) return {error:'Нужны номер предыдущей реплики этой сцены и пробел перед ответом.'};
+    const start=line.length-body.length;
+    return {start,number:Number(match[1]),skip:start+match[0].length};
+  }
   function directed(head,tokens) {
     // At the start of a clause only a single name (with optional IPA)
     // can identify the listener. A quotation never supplies that name.
@@ -69,6 +94,26 @@ window.inputScene = (() => {
       listener ||= n;
     }
     return {...head,listener};
+  }
+  // A reply can name an earlier turn by its number in the current scene
+  // or by one unambiguous topic. A failed candidate still competes.
+  function recall(history,speaker,listener,cue) {
+    if(!speaker || !listener || !cue) return 0;
+    const me=id(speaker),other=id(listener);
+    if(me===other) return 0;
+    const reverse=t=>id(t.speaker)===other && id(t.listener)===me;
+    if(typeof cue==='number') {
+      if(!Number.isInteger(cue) || cue<1 || cue>history.length) return 0;
+      const t=history[cue-1];
+      return t.ok && reverse(t)?cue:0;
+    }
+    let index=0;
+    for(const [i,t] of history.entries()) {
+      if(!reverse(t) || !t.topics.includes(cue)) continue;
+      if(index || !t.ok) return 0;
+      index=i+1;
+    }
+    return index;
   }
   // One live partner per participant. Recording both endpoints is also
   // what invalidates a stale link when either speaker changes partners.
@@ -157,5 +202,5 @@ window.inputScene = (() => {
     }
     return out;
   }
-  return {labels,header,directed,routing,innerMode,lines,lex,dashLength};
+  return {labels,header,pointer,directed,recall,routing,innerMode,lines,lex,dashLength};
 })();

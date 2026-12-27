@@ -530,7 +530,7 @@
     try {
       conversation=window.inputTalk?.view({stock,check,syntax:dialogue||syntax,readers,complete,compact,render,replace,roleRow,node,forParser});
     } catch { conversation=undefined; $('talkControls').hidden=true; }
-    $('count').textContent = Object.keys(stock).length + ' форм Атласа';
+    $('count').textContent = 'Форм в Атласе · ' + Object.keys(stock).length;
     render();
   }
   async function font() {

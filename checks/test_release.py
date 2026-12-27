@@ -52,7 +52,7 @@ class Publication(unittest.TestCase):
                 self.assertEqual(source[:2], turn[:2])
                 self.assertEqual(turn[2:], [False, ''])
         forms = set(data['words']) - study.course.SHORT.keys()
-        self.assertEqual(len(forms), 1179)
+        self.assertEqual(len(forms), 1254)
         self.assertFalse(forms.intersection(expression.NAMES))
         for pair in expression_trial.CARDS:
             for phrase in pair:
@@ -76,8 +76,8 @@ class Publication(unittest.TestCase):
 
     def test_exact_sound_coverage(self):
         groups = release.materials()
-        self.assertEqual(len(groups['words']), 1184)
-        self.assertEqual(len(groups['course']), 498)
+        self.assertEqual(len(groups['words']), 1259)
+        self.assertEqual(len(groups['course']), 510)
         self.assertEqual(len(release.core_guide.precision_examples()), 14)
         self.assertTrue(groups['words'].isdisjoint(groups['course']))
         for key, items in groups.items():

@@ -54,7 +54,7 @@ def overview():
         f"В курсе {len(book.forms)} разных записей. Заданий с ключами — {len(book.exercises)}. "
         f"В справочнике {len(topics)} темы и {sum(map(len, topics.values()))} примера. "
         "| Проверить обучение с нуля и пересказы без подсказок. |",
-        f"| [Словарь](docs/Тетрадь.html#dictionary) | В Атласе {len(pud.inventory()) + len(standard.vocabulary())} форм. "
+        f"| [Словарь](docs/Тетрадь.html#dictionary) | Число форм в Атласе — {len(pud.inventory()) + len(standard.vocabulary())}. "
         f"В [исследовательском указателе](Корпус/Словарь%20проб.md) {len(entries)} форм, у {flags['example']} есть пример в основных материалах. "
         f"| Границы значений определены в [стандарте](Стандарт%20Laiu.md). В [сопоставлении глосс](Корпус/Расхождения%20глосс.md) {flags['compare']} форм. Восемь входят в словарь 1.0. "
         f"Отдельный пересказ отложен для {flags['held']} форм. "

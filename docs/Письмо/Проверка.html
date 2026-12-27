@@ -126,6 +126,15 @@ input[type=checkbox]{accent-color:var(--teal);width:18px;height:18px;vertical-al
 #syntax .turn button{max-width:100%;overflow-wrap:anywhere}
 }
 
+#returnHelp:not([hidden]){display:block;line-height:1.45;margin:6px 0}
+#returnSample{color:var(--teal);font-size:.87rem}
+#syntax .turn .reply-to,#syntax .turn .speak-topic{font-size:.82rem;padding:4px 9px;color:#075449}
+#syntax .turn .reply-to{margin-left:auto}
+#syntax .turn .turn-link+.reply-to{margin-left:0}
+#syntax .anchor{grid-column:2;display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap;background:#f6f2e8;padding:8px 10px;border-radius:12px}
+#syntax .anchor .roles{margin:0}
+#syntax .anchor small:last-child{flex-basis:100%}
+
 </style>
 <script defer src="../Атлас/data.js"></script>
 <script defer src="short_seams.js"></script>
@@ -195,7 +204,7 @@ input[type=checkbox]{accent-color:var(--teal);width:18px;height:18px;vertical-al
 <option>куа тив эла куа там</option>
 </optgroup>
 </select></div>
-<div id="talkControls" hidden><span id="speakers"></span>
+<div id="talkControls" hidden><span id="speakers"></span><span id="topics"></span>
 <div class="row"><label for="talkMode">Как читать</label>
 <select id="talkMode" autocomplete="off">
 <option value="plain">Фраза</option>
@@ -205,7 +214,8 @@ input[type=checkbox]{accent-color:var(--teal);width:18px;height:18px;vertical-al
 </select>
 <button type="button" id="talkSample" hidden>Пример разговора</button></div>
 <small id="talkHelp"></small>
-<div id="quoteOptions" class="row" hidden><button type="button" id="quoteSample">Пример с цитатой</button></div>
+<div id="quoteOptions" class="row" hidden><button type="button" id="quoteSample">Пример с цитатой</button><button type="button" id="returnSample">Вернуться к теме</button></div>
+<small id="returnHelp" hidden>Чтобы вернуться к вопросу, скажи «лэм», повтори название предмета и сделай паузу. В переписке выбери «Ответить».</small>
 <label id="sameHeroOption" hidden><input type="checkbox" id="sameReferent" autocomplete="off">Повторное местоимение называет того же героя</label>
 <label id="samePlaceOption" hidden><input type="checkbox" id="samePlace" autocomplete="off">У нас общее «здесь»</label>
 </div>

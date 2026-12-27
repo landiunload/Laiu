@@ -56,6 +56,7 @@ TOPIC = [
     ("Lia → Rin", "мэлут.", "Утешения.", "A little comfort."),
 ]
 IMPLICIT = "ин тив."
+THREAD = ("эмбо а ри? эмлу а ки?", "тумлу и ки. и ри ин там.", "тумлу. ин там.")
 RETURN = ("и пи ло ви вэви ин тив.", "лэм вэви, тив.")
 
 
@@ -131,14 +132,25 @@ def render():
 {alternatives(full, short)}
 <footer><div class="cap"><span>{local('С учётом темы', 'Including the topic')}</span><b>{a} → {b}</b></div>
 <a href="Письмо/Проверка.html#topics">{local('Разобрать разговор →', 'Parse this conversation →')}</a></footer>""")
+    ask, whole, pieces = THREAD
+    overhead = sum(compact_speech.profile(s).beats for s in (ask, TOPIC[1][1], TOPIC[2][1]))
+    a, b = [overhead + compact_speech.profile(s).beats for s in (whole, pieces)]
+    turns = [("Mia → Lia", ask, "Где ты? Когда пойдёшь?", "Where are you? When will you go?"), *TOPIC[1:]]
+    thread = [f'<div class="turn"><b>{name}</b><span>{local(ru, en)}</span>{spoken(line)}</div>'
+              for name, line, ru, en in turns]
+    thread.append(f"""<div class="turn"><b>Lia → Mia</b><span>{local('Завтра. Я дома.', 'Tomorrow. I’m at home.')}</span></div>
+{alternatives(whole, pieces)}
+<footer><div class="cap"><span>{local('Гласные доли во всей беседе', 'Vowel beats in the whole conversation')}</span><b>{a} → {b}</b></div>
+<a href="Письмо/Проверка.html#threads">{local('Найти оба вопроса →', 'Find both questions →')}</a></footer>""")
     template = interface.read("checks/concise.html")
     page = re.sub(r"\{\{([^{}|]+)\|([^{}|]+)\}\}", lambda m: local(*m.groups()), template)
     fields = {
         'SPEECH': interface.read('checks/compact_speech.js'),
         'RULES': speech_rules(),
         'SCENE': '\n'.join(scene), 'IMPLICIT': spoken(IMPLICIT),
-        'COST': f'{a} → {compact_speech.profile(IMPLICIT).beats}',
-        'ROWS': '\n'.join(rows), 'CHATS': '\n'.join(chats), 'FONT': lettering.css(folder="Письмо/"),
+        'THREAD': '\n'.join(thread),
+        'COST': f'{compact_speech.profile(full).beats} → {compact_speech.profile(IMPLICIT).beats}',
+        'ROWS': '\n'.join(rows), 'CHATS': '\n'.join(chats), 'FONT': lettering.css(folder="Письмо/", ink=".native"),
         'SELECT': lettering.selector().replace('value="FlowNarrow"', 'value="FlowNarrow" selected'),
         'PLACES': json.dumps(length_comparison.places(), ensure_ascii=False),
         'CODEC': interface.read('checks/numerals.js'),

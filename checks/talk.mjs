@@ -222,8 +222,8 @@ try {
     console.log(lang,result.totals,result.wrong.slice(0,12));
     assert.deepEqual(result.wrong,[]);
     assert.deepEqual(result.totals,[
-      {restored:94,spoken:912,saved:71,choices:38,context:0,outside:0},
-      {restored:102,spoken:1110,saved:82,choices:43,context:0,outside:0}
+      {restored:94,spoken:912,saved:75,choices:41,context:0,outside:0},
+      {restored:102,spoken:1110,saved:86,choices:46,context:0,outside:0}
     ]);
     await page.goto(pathToFileURL(resolve(root,'index.html')).href+'?lang='+lang);
     await page.locator('a[href$="#conversation"]').click();
@@ -289,6 +289,11 @@ try {
       await trial(ask+'эмбо а ри?\nRin → Dana: и ки.»'+ans+'тив.','ok','и ри ин тив.');
       await trial(ask+'и мит тэ «— Rin → Dana: а ки эм?\n— Dana → Rin: ла.» эт.','ok');
       await trial(ask+'эмбо а мит тэ «о ки.» эт? эмбо а ри?'+ans+'тив.','context');
+      await trial(ask+'эмбо а мит куа и тэ «у мит тэ «и ки.» эт.» эт?\nRin → Lia: и ки.'+ans+'ин там.',
+        'ok','и мит куа а тэ «у мит тэ «и ки.» эт.» эт ин там.');
+      await trial(ask+'эмбо а ри?\n'+ask+'эмбо о мит тэ «у ки.» эт?'+ans+'ин там.','context');
+      await trial(ask+'эмки ти а пи?\n'+ask+'эмас о пи?'+ans+'коти ти.','context');
+      await trial(ask+'эмбо а ри? эмкуа а му лу ил?'+ans+'лэм ил, куа у. и ри ин там.'+ans+'ин тив.','context');
       await trial(ask+'и мит тэ «о ки эм?» эт. а ки эм?'+ans+'ла.','ok','и ки.');
       await trial(ask+'пи ло ар эм?'+ans+'ли, ну.','ok','ли, и пи ло ну.');
       await trial(ask+'эмкуа пунат лу?'+ans+'тунис.','ok','и пунат лу куа тунис.');
@@ -346,7 +351,7 @@ try {
       }
       return counts;
     },{lang,pairs:scenes[0]});
-    assert.deepEqual(groupCost,[[912,65,[9,58]],[912,71,[]]]);
+    assert.deepEqual(groupCost,[[912,68,[9,58]],[912,75,[]]]);
     // A reference crosses intervening replies but never a change of scene.
     await page.goto(pathToFileURL(resolve(root,'Краткость.html')).href+'?lang='+lang+'#topics');
     assert.equal(await page.locator('#topics .listen').count(),5);
@@ -402,6 +407,25 @@ try {
     assert.equal(await last.locator('.restored').innerText(),await roman(words));
     await page.locator('#restore').click();
     assert.equal(await input.inputValue(),await roman(opening+final+words));
+    await page.goto(pathToFileURL(resolve(root,'Краткость.html')).href+'?lang='+lang+'#threads');
+    assert.equal(await page.locator('#threads .listen').count(),5);
+    assert.equal(await page.locator('#threads .cap b').innerText(),'22 → 18');
+    await page.locator('#threads a').click();
+    assert.equal(await scene.locator('.scene-total b').innerText(),'18');
+    const answers=last.locator(':scope > .line');
+    const twoQuestions=scene.locator(':scope > .turn').first().locator(':scope > .line');
+    for(const [i,text] of ['тумлу и ки.','и ри ин там.'].entries()){
+      assert.equal(await answers.nth(i).locator('.restored').innerText(),await roman(text));
+      await answers.nth(i).locator('.part-link').click();
+      assert.ok(await twoQuestions.nth(1-i).evaluate(el=>el===document.activeElement));
+    }
+    const restoredPair=await input.inputValue();
+    await input.fill(restoredPair.replace(await roman('тумлу. ин там.'),await roman('тумлу и ки. и ри ин там.')));
+    assert.equal(await scene.locator('.scene-total b').innerText(),'22 → 18');
+    await scene.locator('.use-short').click();
+    assert.equal(await input.inputValue(),restoredPair);
+    assert.equal(await last.locator('.part-link').count(),2);
+    if(lang==='en') assert.doesNotMatch(await scene.innerText(),/[а-яё]/iu);
     const far=await page.evaluate(async lang=>{
       const display=s=>lang==='en'?window.laiuRoman(s):s;
       const el=document.querySelector('#phrase'), box=document.querySelector('#syntax');

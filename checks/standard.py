@@ -55,6 +55,10 @@ def moments():
     return _entries("moments.tsv")
 
 
+def living():
+    return _entries("living.tsv")
+
+
 def _entries(name):
     header, *rows = (ROOT / 'Корпус' / name).read_text(encoding='utf-8').splitlines()
     if header.split('\t') != ['form', 'group', 'ru', 'en', 'base']:
@@ -71,13 +75,14 @@ def _entries(name):
     return result
 
 
-def vocabulary(*, extended=True, practical=True, friendly=True, company=True, moments=True):
+def vocabulary(*, extended=True, practical=True, friendly=True, company=True, moments=True, living=True):
     meanings = additions() | additions(precise=True)
     words = {w: (group, *meanings[w]) for group, forms in (*GROUPS.items(), *PRECISE.items())
              for w in forms.split()}
     # Each course slice is a prefix. Later entries may depend on earlier roots.
     for enabled, name in ((extended, 'everyday.tsv'), (practical, 'practical.tsv'),
-                          (friendly, 'friendly.tsv'), (company, 'company.tsv'), (moments, 'moments.tsv')):
+                          (friendly, 'friendly.tsv'), (company, 'company.tsv'),
+                          (moments, 'moments.tsv'), (living, 'living.tsv')):
         if not enabled:
             break
         more = _entries(name)
@@ -87,11 +92,12 @@ def vocabulary(*, extended=True, practical=True, friendly=True, company=True, mo
     return words
 
 
-def atlas(*, extended=True, practical=True, friendly=True, company=True, moments=True):
+def atlas(*, extended=True, practical=True, friendly=True, company=True, moments=True, living=True):
     data = (ROOT / 'Атлас/data.js').read_text(encoding='utf-8-sig')
     prefix = 'window.LAIU = '
     d = json.loads(data.removeprefix(prefix).strip().removesuffix(';'))
-    expanded = vocabulary(extended=extended, practical=practical, friendly=friendly, company=company, moments=moments)
+    expanded = vocabulary(extended=extended, practical=practical, friendly=friendly,
+                          company=company, moments=moments, living=living)
     lexical_only = expanded.keys() - vocabulary(extended=False).keys() if extended else set()
     for word, (group, ru, en, base) in expanded.items():
         if word in d['words'] or word in d['en']:
@@ -116,9 +122,10 @@ def atlas(*, extended=True, practical=True, friendly=True, company=True, moments
     return (prefix + json.dumps(d, ensure_ascii=False, separators=(',', ':')) + ';\n').encode()
 
 
-def reading_scope(glossary, *, extended=True, practical=True, friendly=True, company=True, moments=True):
+def reading_scope(glossary, *, extended=True, practical=True, friendly=True, company=True, moments=True, living=True):
     """Distinguish an outside form from a different cue on a familiar spelling."""
-    raw = atlas(extended=extended, practical=practical, friendly=friendly, company=company, moments=moments)
+    raw = atlas(extended=extended, practical=practical, friendly=friendly,
+                company=company, moments=moments, living=living)
     words = json.loads(raw.decode().removeprefix('window.LAIU = ').strip().removesuffix(';'))['words']
     return {word: ('local' if word not in words else
                    'standard' if words[word]['d'] == hint else 'context')

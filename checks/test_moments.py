@@ -30,7 +30,7 @@ class MomentsTest(unittest.TestCase):
     def setUpClass(cls):
         cls.words = standard.moments()
         cls.old = inventory(moments=False)
-        cls.new = inventory()
+        cls.new = inventory(living=False)
         cls.protected = set(cls.old["words"]).union(LOCAL, course.SHORT, {"вэну"})
         cls.trial = trial_lexicon.build()["entries"]
         cls.origins = defaultdict(list)
@@ -42,7 +42,7 @@ class MomentsTest(unittest.TestCase):
     def test_slices(self):
         self.assertEqual(len(self.words), 75)
         self.assertEqual(len(self.new["words"]), 1254)
-        self.assertEqual(standard.vocabulary(), standard.vocabulary(moments=False) | self.words)
+        self.assertEqual(standard.vocabulary(living=False), standard.vocabulary(moments=False) | self.words)
         for key in ("words", "en"):
             self.assertEqual(self.new[key].keys() - self.old[key].keys(), self.words.keys())
             self.assertEqual({w: d for w, d in self.new[key].items() if w not in self.words}, self.old[key])
@@ -91,7 +91,7 @@ class MomentsTest(unittest.TestCase):
         cards, phrases = precision.prepare()
         glossary = pud_handout.meanings(cards)
         before = standard.reading_scope(glossary, moments=False)
-        after = standard.reading_scope(glossary)
+        after = standard.reading_scope(glossary, living=False)
         changed = {w for w in glossary if before[w] != after[w]}
         self.assertEqual(changed, glossary.keys() & self.words.keys())
         self.assertEqual(len(changed), 73)

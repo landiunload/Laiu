@@ -167,9 +167,9 @@ py -3 checks/report_pud_baseline.py PATH/TO/PUD
 
 | Набор · Set | Текст · Body | Пояснения оборотов RU / EN · Phrase notes | Всего с общим словником RU / EN · Shared | Всего с отдельными словниками RU / EN · Separate |
 | --- | ---: | ---: | ---: | ---: |
-| 20 | 1 809 | 155 / 157 | 3 957 / 3 742 | 3 957 / 3 742 |
-| 413 | 41 902 | 17 069 / 16 200 | 78 540 / 75 200 | 99 428 / 94 441 |
-| 1 000 | 95 350 | 17 069 / 16 200 | 141 877 / 137 254 | 197 760 / 188 213 |
+| 20 | 1 809 | 155 / 157 | 3 798 / 3 613 | 3 798 / 3 613 |
+| 413 | 41 902 | 17 069 / 16 200 | 76 873 / 73 754 | 95 230 / 90 798 |
+| 1 000 | 95 350 | 17 069 / 16 200 | 139 609 / 135 279 | 187 528 / 179 222 |
 
 В самих 413 фразах 16 442 гласные доли без внешних имён. Местный словарь и разъяснения требуют времени. Из счёта знаков не следует скорость понимания. Для проверки `python checks/reading_cost.py --reader`. При сдаче работы отмечай подсказки и переспросы отдельно.
 
@@ -177,7 +177,7 @@ py -3 checks/report_pud_baseline.py PATH/TO/PUD
 
 ### Какие слова знает читатель
 
-К 859 основным формам курс добавляет пять подборок. [Первая сотня](everyday.tsv) встречается в 846 сообщениях, [вторая](practical.tsv) в 552, [63 формы для повседневного общения](friendly.tsv) в 133, [57 форм для бесед и рассказов](company.tsv) в 136, [75 форм о людях, чувствах и природе](moments.tsv) в 241. В одном сообщении могут встретиться слова из разных подборок.
+К 859 основным формам курс добавляет шесть подборок. [Первая сотня](everyday.tsv) встречается в 846 сообщениях, [вторая](practical.tsv) в 552, [63 формы для повседневного общения](friendly.tsv) в 133, [57 форм для бесед и рассказов](company.tsv) в 136, [75 форм о людях, чувствах и природе](moments.tsv) в 241, [90 форм для поездок, дел и игр](living.tsv) в 333. В одном сообщении могут встретиться слова из разных подборок.
 
 | Известно форм | Пояснений слов при отдельной отправке | Сообщений без словника | Из них без пояснения оборота |
 | ---: | ---: | ---: | ---: |
@@ -187,14 +187,15 @@ py -3 checks/report_pud_baseline.py PATH/TO/PUD
 | 1 122 | 3 847 | 90 | 63 |
 | 1 179 | 3 690 | 91 | 63 |
 | 1 254 | 3 406 | 124 | 85 |
+| 1 344 | 2 974 | 166 | 115 |
 
-Из 75 форм о людях, чувствах и природе в корпусе встречаются 73. На 314 употреблений приходится 284 отдельных пояснения. Например, в сообщении 358 слово `рапус` («парад») встречается дважды. Объяснить его достаточно один раз. Если читатель знает эту подборку, ещё 33 сообщения обходятся без словника. В 22 из них нет и фразовой подсказки. Время изучения слов в расчёт не входит.
+Все 90 форм для поездок, дел и игр встречаются в корпусе. На 485 употреблений приходится 432 отдельных пояснения. В сообщении 160 слово `туси` («цифровой») встречается дважды, `тират` («исходная форма слова») один раз. Для трёх употреблений достаточно двух пояснений. Если читатель знает всю подборку, ещё 42 сообщения обходятся без словника. В 30 из них нет и фразовой подсказки. Время учёбы в расчёт не входит.
 
-В [короткой записи целых](Сравнение%20длины.md) тексты занимают 92 065 знаков. При знании всех 1 254 форм один общий словник и пояснения к оборотам доводят сумму до **138 592** знаков на русском или **133 969** на английском. При отдельных словниках для каждого сообщения получится 194 475 или 184 928 знаков соответственно.
+В [короткой записи целых](Сравнение%20длины.md) тексты занимают 92 065 знаков. При знании всех 1 344 форм один общий словник и пояснения к оборотам доводят сумму до **136 324** знаков на русском или **131 994** на английском. При отдельных словниках для каждого сообщения получится 184 243 или 175 937 знаков соответственно.
 
-**English** · Of the 75 forms for people, feelings and nature, 73 occur in 241 messages. The 314 occurrences need 284 separate glosses because a word only needs explaining once per message. For example, `rapus` (parade) occurs twice in message 358. Knowing all 1,254 course forms leaves 3,406 glosses to send. Of the 124 messages that need no vocabulary sheet, 85 also need no phrase notes.
+**English** · All [90 forms for travel, everyday activities and games](living.tsv) occur in the corpus. Across 333 messages, 485 occurrences require 432 glosses. Message 160 uses `tusi` (digital) twice and `tirat` (the original form of a word) once. Two glosses cover all three occurrences. Knowing all 1,344 course forms leaves 2,974 glosses to send. Of the 166 messages that need no vocabulary sheet, 115 also need no phrase notes.
 
-With compact numbers, one shared glossary and all phrase notes, the total is **138,592** non-space code points in Russian or **133,969** in English. Separate glossaries bring those totals to 194,475 and 184,928. These counts exclude the time spent learning the vocabulary.
+With compact numbers, one shared glossary and all phrase notes, the total is **136,324** non-space code points in Russian or **131,994** in English. Separate glossaries bring those totals to 184,243 and 175,937. These counts exclude the time spent learning the vocabulary.
 
 ### Корпус с модельной оценкой
 

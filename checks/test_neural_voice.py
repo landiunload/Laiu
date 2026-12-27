@@ -1,0 +1,45 @@
+"""Check the phoneme schedule and the MP3 shipped for every public example."""
+import base64
+import hashlib
+import unittest
+
+import neural_voice as voice
+import pronunciation
+import release
+
+
+class NeuralSpeech(unittest.TestCase):
+    def test_quantity_and_boundaries(self):
+        for v in voice.VOWELS:
+            self.assertEqual(voice.phonemes(v * 3), "ˈ" + v.translate(voice.IPA) + "ːː")
+            self.assertEqual(voice.phonemes(v + " " + v).count("ˈ"), 2)
+            bounds = [voice.schedule(v * n + " ки.")[2:] for n in (1, 2, 3)]
+            self.assertEqual([b - a for (_, a), (_, b) in zip(bounds, bounds[1:])], [3000, 3000])
+        self.assertEqual(voice.phonemes("боа"), "bˈoˈa")
+        self.assertEqual(voice.phonemes("рэ"), "ɾˈɛ")
+        for text in ("", "word", "А", "а/и", " и", "а" * 151):
+            with self.assertRaises(ValueError):
+                voice.schedule(text)
+
+    def test_neural_banks(self):
+        pins = {
+            "и ки.": "465d299ea5af01e0d793d03db41c9879f5a9172c4d7f1605da89bb467c281b5c",
+            "ии ки.": "d93e97d3fb1a65ff70560941bde0d07d3fd7e89f28f302719938e7160c06be70",
+        }
+        total = 0
+        for group, keys in voice.banks().items():
+            path = pronunciation.ROOT / "Звучание" / (group + ".js")
+            bank = pronunciation.read_bank(group, path.read_text(encoding="utf-8-sig"))
+            self.assertEqual(set(bank), keys)
+            total += len(bank)
+            for form, encoded in bank.items():
+                sample = base64.b64decode(encoded, validate=True)
+                if form in pins:
+                    self.assertEqual(hashlib.sha256(sample).hexdigest(), pins.pop(form))
+                _, _, start, end = voice.schedule(form)
+                expected = (end - start) / 24000 + 3100 / 22050
+                # 48 kbps mono. The MP3 encoder adds delay and whole-frame padding.
+                self.assertTrue(expected < len(sample) / 6000 < expected + .09, form)
+        self.assertEqual(total, 3123)
+        self.assertFalse(pins)
+        self.assertEqual(sum(map(len, release.materials().values())), 1325)

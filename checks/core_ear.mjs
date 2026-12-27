@@ -22,12 +22,22 @@ try {
   // Keep the real decoder and media events. Record which clip actually started.
   await page.addInitScript(()=>{
     window.heard=[];
+    // Inferring a key from MP3 bytes loses punctuation when both forms
+    // have identical pronunciation. Capture the requested key as well.
+    let lastKey;
+    window.laiuClips=new Proxy({},{
+      get(bank,key){ lastKey=key; return bank[key]; }
+    });
     window.Audio=class extends window.Audio {
+      set src(value){ this.clipKey=lastKey; super.src=value; }
+      get src(){ return super.src; }
       constructor(...args) {
         super(...args);
         this.addEventListener('playing',()=>{
-          const key=Object.keys(window.laiuClips).find(k=>
-            this.currentSrc==='data:audio/mpeg;base64,'+window.laiuClips[k]);
+          const key=this.clipKey;
+          if (!Object.hasOwn(window.laiuClips,key) ||
+              this.currentSrc!=='data:audio/mpeg;base64,'+window.laiuClips[key])
+            throw Error('Wrong recording for '+key);
           window.heard.push({key,duration:this.duration});
         },{once:true});
       }
@@ -96,6 +106,7 @@ try {
   const [recordings,shortest,longest]=await page.evaluate(async()=>{
     const keys=[...new Set(Object.values(JSON.parse(document.getElementById('tasks').textContent))
       .flatMap(deck=>deck.flatMap(row=>row.lines.map(([form])=>form))))];
+    for (const key of Object.keys(laiuClips)) if (!keys.includes(key)) keys.push(key);
     const ctx=new OfflineAudioContext(1,1,22050);
     const durations=[];
     let next=0;
@@ -111,7 +122,24 @@ try {
     await Promise.all([decode(),decode(),decode(),decode()]);
     return [keys.length, Math.min(...durations), Math.max(...durations)];
   });
-  assert.ok(recordings>0 && shortest>0 && longest<30);
+  assert.equal(recordings,1325);
+  assert.ok(shortest>0 && longest<30);
+  // Measure the first voiced segment independently of the trailing MP3 padding.
+  const firstVowels = await page.evaluate(async () => {
+    const ctx = new OfflineAudioContext(1,1,22050);
+    const ms = [];
+    for (const key of ['и ки.', 'ии ки.']) {
+      const bytes=Uint8Array.from(atob(laiuClips[key]), x=>x.charCodeAt(0));
+      const data=(await ctx.decodeAudioData(bytes.buffer)).getChannelData(0);
+      const onset=data.findIndex(x=>Math.abs(x)>.06);
+      let end=onset;
+      while(end<data.length && data.subarray(end,end+330).some(x=>Math.abs(x)>.06)) end+=110;
+      ms.push(1000*(end-onset)/ctx.sampleRate);
+    }
+    return ms;
+  });
+  assert.ok(firstVowels[0]>80 && firstVowels[1]-firstVowels[0]>95 &&
+            firstVowels[1]-firstVowels[0]<155,firstVowels.join(' / '));
   await page.click('#lang');
   assert.equal(await page.title(),'Слух · Laiu');
   await page.click('#lang');

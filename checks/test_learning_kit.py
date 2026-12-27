@@ -64,7 +64,7 @@ class LearningKit(unittest.TestCase):
             with self.assertRaises(ValueError):
                 kit.verify_links({k: v for k, v in self.files.items() if k != path})
         self.assertEqual(self.files["Справочник.html"], kit.grammar_reference.render(kit=True).encode())
-        for marker in (kit.LICENSE, kit.ORIGINAL, "Google", "CC BY-SA 3.0", "Вишно", "eSpeak NG"):
+        for marker in (kit.LICENSE, kit.ORIGINAL, "Google", "CC BY-SA 3.0", "Вишно", "Kokoro", "eSpeak NG"):
             self.assertIn(marker, self.files[kit.CREDIT].decode())
 
     def test_short_trial_keeps_only_the_prompt(self):

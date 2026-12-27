@@ -56,7 +56,7 @@ SOURCE = f"""Laiu · автор Вишно · проект https://github.com/la
 Страница «Пересказ» содержит экспериментальные переводы 1 000 сообщений.
 В «Репликах» собраны 117 новых фраз. Часть подсказок взята из словаря проб PUD.
 Английские предложения и тексты прежних пересказов в комплект не входят.
-Синтетические записи Laiu созданы с помощью eSpeak NG.
+Примеры произношения озвучены нейросетью Kokoro. В отдельных слепых пробах используется eSpeak NG.
 
 Laiu by Vishno · https://github.com/landiunload/Laiu
 Typefaces by Vishno · Studio 1.331 · Bloom Narrow, Flow Narrow, Mono Narrow
@@ -67,7 +67,7 @@ Translation and adaptation for Laiu · CC BY-SA 3.0 · {LICENSE}
 In your own words contains trial translations of 1,000 messages.
 Short exchanges contains 117 new lines. Some hints use the PUD trial glossary.
 The original English sentences and earlier retellings are omitted.
-The synthetic Laiu recordings were generated with eSpeak NG.
+Pronunciation examples use Kokoro. Separate blind trials use eSpeak NG.
 """
 
 
@@ -172,7 +172,7 @@ footer{{border-top:1px solid #8da49b;margin-top:1.2rem}}
 <p>Для занятий достаточно этой папки. Внешние ссылки словаря и таблица МФА
 требуют сети. Пробы PUD можно подключить вручную в проверке ввода,
 выбрав <b>Корпус/pud-terms.tsv</b>. Это экспериментальные толкования.</p>
-<p>Автор Laiu — Вишно. Синтез речи — eSpeak NG. Адаптация UD English PUD r2.19 ·
+<p>Автор Laiu — Вишно. Учебный голос — Kokoro. Слепые пробы — eSpeak NG. Адаптация UD English PUD r2.19 ·
 Google, Universal Dependencies · CC BY-SA 3.0 · <a href="{CREDIT}">Источники и лицензия PUD</a>.</p>
 </footer></body></html>
 """

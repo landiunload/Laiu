@@ -43,6 +43,10 @@ def practical():
     return _entries("practical.tsv")
 
 
+def friendly():
+    return _entries("friendly.tsv")
+
+
 def _entries(name):
     header, *rows = (ROOT / 'Корпус' / name).read_text(encoding='utf-8').splitlines()
     if header.split('\t') != ['form', 'group', 'ru', 'en', 'base']:
@@ -59,12 +63,17 @@ def _entries(name):
     return result
 
 
-def vocabulary(*, extended=True, practical=True):
+def vocabulary(*, extended=True, practical=True, friendly=True):
     meanings = additions() | additions(precise=True)
     words = {w: (group, *meanings[w]) for group, forms in (*GROUPS.items(), *PRECISE.items())
              for w in forms.split()}
     if extended:
-        for name in ('everyday.tsv', 'practical.tsv') if practical else ('everyday.tsv',):
+        sources = ['everyday.tsv']
+        if practical:
+            sources.append('practical.tsv')
+            if friendly:
+                sources.append('friendly.tsv')
+        for name in sources:
             more = _entries(name)
             if more.keys() & words.keys():
                 raise ValueError('Duplicate dictionary entry')
@@ -72,11 +81,11 @@ def vocabulary(*, extended=True, practical=True):
     return words
 
 
-def atlas(*, extended=True, practical=True):
+def atlas(*, extended=True, practical=True, friendly=True):
     data = (ROOT / 'Атлас/data.js').read_text(encoding='utf-8-sig')
     prefix = 'window.LAIU = '
     d = json.loads(data.removeprefix(prefix).strip().removesuffix(';'))
-    expanded = vocabulary(extended=extended, practical=practical)
+    expanded = vocabulary(extended=extended, practical=practical, friendly=friendly)
     lexical_only = expanded.keys() - vocabulary(extended=False).keys() if extended else set()
     for word, (group, ru, en, base) in expanded.items():
         if word in d['words'] or word in d['en']:
@@ -101,9 +110,9 @@ def atlas(*, extended=True, practical=True):
     return (prefix + json.dumps(d, ensure_ascii=False, separators=(',', ':')) + ';\n').encode()
 
 
-def reading_scope(glossary, *, extended=True, practical=True):
+def reading_scope(glossary, *, extended=True, practical=True, friendly=True):
     """Distinguish an outside form from a different cue on a familiar spelling."""
-    words = json.loads(atlas(extended=extended, practical=practical).decode().removeprefix('window.LAIU = ').strip().removesuffix(';'))['words']
+    words = json.loads(atlas(extended=extended, practical=practical, friendly=friendly).decode().removeprefix('window.LAIU = ').strip().removesuffix(';'))['words']
     return {word: ('local' if word not in words else
                    'standard' if words[word]['d'] == hint else 'context')
             for word, hint in glossary.items()}

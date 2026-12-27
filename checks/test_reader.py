@@ -27,10 +27,13 @@ class Reader(unittest.TestCase):
 
     def test_same_messages_with_and_without_the_everyday_list(self):
         glossary = handout.meanings(self.reader)
-        for extended, practical, expected in [(False, False, (6931, 3, 3)),
-                                               (True, False, (4883, 62, 45)),
-                                               (True, True, (4000, 89, 63))]:
-            scope = standard.reading_scope(glossary, extended=extended, practical=practical)
+        for extended, practical, friendly, expected in [
+            (False, False, False, (6931, 3, 3)),
+            (True, False, False, (4883, 62, 45)),
+            (True, True, False, (4000, 89, 63)),
+            (True, True, True, (3847, 90, 63)),
+        ]:
+            scope = standard.reading_scope(glossary, extended=extended, practical=practical, friendly=friendly)
             needs = {c.digest[:16]: {w for w in c.words if scope[w] != "standard"}
                      for c in self.reader}
             direct = {key for key, words in needs.items() if not words}
@@ -63,7 +66,11 @@ class Reader(unittest.TestCase):
         self.assertEqual(scope, standard.reading_scope(self.data["words"]))
         original = standard.reading_scope(handout.meanings(self.cards), extended=False)
         self.assertEqual(Counter(original.values()), {"standard": 303, "context": 10, "local": 1453})
-        self.assertEqual(Counter(scope.values()), {"standard": 511, "context": 10, "local": 1252})
+        prior = standard.reading_scope(self.data["words"], friendly=False)
+        self.assertEqual(Counter(prior.values()), {"standard": 511, "context": 10, "local": 1252})
+        self.assertEqual(Counter(scope.values()), {"standard": 561, "context": 10, "local": 1202})
+        self.assertEqual({(prior[w], scope[w]) for w in scope if prior[w] != scope[w]},
+                         {("local", "standard")})
         self.assertEqual(set(scope), {word for c in self.reader for word in c.words})
         self.assertEqual((scope["мури"], scope["коасам"]), ("context", "context"))
         self.assertIn("слово этого текста", self.page.lower())

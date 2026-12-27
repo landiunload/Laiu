@@ -43,7 +43,7 @@ class PracticalTest(unittest.TestCase):
         self.assertEqual(self.new["words"], self.old["words"] |
                          {w: self.new["words"][w] for w in self.words})
         self.assertEqual(self.new["words"].keys() - self.old["words"].keys(), self.words.keys())
-        self.assertEqual(standard.vocabulary(), standard.vocabulary(practical=False) | self.words)
+        self.assertEqual(standard.vocabulary(friendly=False), standard.vocabulary(practical=False) | self.words)
         seen = set(self.old["words"])
         blocked = {"gloss", "compare", "loss", "warning", "archive", "question"}
         for w, (group, ru, en, base) in self.words.items():

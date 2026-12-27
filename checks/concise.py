@@ -56,6 +56,14 @@ TOPIC = [
     ("Lia → Rin", "мэлут.", "Утешения.", "A little comfort."),
 ]
 IMPLICIT = "ин тив."
+SETTING = [
+    ("Mia → Lia", "и ри ин мэпон.", "Я на рынке.", "I’m at the market."),
+    ("Mia → Lia", "то ри мулом пува.", "Вот мягкая булочка.", "This is a soft bun."),
+    ("Lia → Mia", "эмбо а нум нэпу? эмас а ми?", "Где ты пьёшь чай? Чего хочешь?",
+     "Where are you having tea? What do you want?"),
+]
+REVERSED_REPLY = "тоу. то."
+INDICATE = ("и ми мулом пува. и нум нэпу ин мэпон.", "мулом пува. ин мэпон.", "то. тоу.")
 THREAD = ("эмбо а ри? эмлу а ки?", "тумлу и ки. и ри ин там.", "тумлу. ин там.")
 RETURN = ("и пи ло ви вэви ин тив.", "лэм вэви, тив.")
 
@@ -142,13 +150,23 @@ def render():
 {alternatives(whole, pieces)}
 <footer><div class="cap"><span>{local('Гласные доли во всей беседе', 'Vowel beats in the whole conversation')}</span><b>{a} → {b}</b></div>
 <a href="Письмо/Проверка.html#threads">{local('Найти оба вопроса →', 'Find both questions →')}</a></footer>""")
+    setting = [f'<div class="turn"><b>{name}</b><span>{local(ru, en)}</span>{spoken(line)}</div>'
+               for name, line, ru, en in SETTING]
+    given = sum(compact_speech.profile(line).beats for _, line, *_ in SETTING)
+    labels_for_replies = [("Полностью", "In full"), ("По вопросам", "From the questions"),
+                          ("С опорой на место и жест", "With the place and gesture")]
+    setting.append(f'<h3>Mia → Lia · <span>{local("Хочу мягкую булочку. Пью чай на рынке.", "I want a soft bun. I’m having tea at the market.")}</span></h3>')
+    for line, label in zip(INDICATE, labels_for_replies, strict=True):
+        cost = given + compact_speech.profile(line).beats
+        setting.append(f'<div class="turn"><span>{local(*label)}</span>{spoken(line)}<b>{cost}</b></div>')
     template = interface.read("checks/concise.html")
     page = re.sub(r"\{\{([^{}|]+)\|([^{}|]+)\}\}", lambda m: local(*m.groups()), template)
     fields = {
         'SPEECH': interface.read('checks/compact_speech.js'),
         'RULES': speech_rules(),
         'SCENE': '\n'.join(scene), 'IMPLICIT': spoken(IMPLICIT),
-        'THREAD': '\n'.join(thread),
+        'THREAD': '\n'.join(thread), 'SETTING': '\n'.join(setting),
+        'ORDERS': json.dumps([INDICATE[2], REVERSED_REPLY]),
         'COST': f'{compact_speech.profile(full).beats} → {compact_speech.profile(IMPLICIT).beats}',
         'ROWS': '\n'.join(rows), 'CHATS': '\n'.join(chats), 'FONT': lettering.css(folder="Письмо/", ink=".native"),
         'SELECT': lettering.selector().replace('value="FlowNarrow"', 'value="FlowNarrow" selected'),

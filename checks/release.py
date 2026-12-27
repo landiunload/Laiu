@@ -31,6 +31,9 @@ def materials():
     phrases.update(concise.RETURN)
     phrases.add(concise.IMPLICIT)
     phrases.update(concise.THREAD)
+    phrases.update(line for _, line, *_ in concise.SETTING)
+    phrases.update(concise.INDICATE)
+    phrases.add(concise.REVERSED_REPLY)
     phrases.update(line for line, *_ in core_guide.precision_examples())
     phrases |= {"и ки.", "ии ки.", *core_guide.local_example()}
     phrases |= {expression.say(expression.parse(line), short)

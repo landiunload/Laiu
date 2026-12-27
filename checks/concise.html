@@ -23,10 +23,10 @@ article,.pad{background:var(--card);border:1px solid var(--line);border-radius:1
 .talk,.native,output{display:block;margin-top:.45rem}
 .native{font:1.2rem/1.6 var(--writing);color:var(--pine)}
 .form,output{font-size:1.2rem;font-weight:550}
-:is(#topics,#threads) .turn{border-bottom:1px solid var(--line);display:flex;align-items:baseline;gap:6px 14px;flex-wrap:wrap;padding:.8rem 0}
-:is(#topics,#threads) .turn b{color:var(--pine)}
-:is(#topics,#threads) .turn .talk{flex-basis:100%}
-:is(#topics,#threads) .pair{margin-top:1rem}
+:is(#topics,#threads,#setting) .turn{border-bottom:1px solid var(--line);display:flex;align-items:baseline;gap:6px 14px;flex-wrap:wrap;padding:.8rem 0}
+:is(#topics,#threads,#setting) .turn b{color:var(--pine)}
+:is(#topics,#threads,#setting) .turn .talk{flex-basis:100%}
+:is(#topics,#threads,#setting) .pair{margin-top:1rem}
 .exchange .prompt{border-bottom:1px solid var(--line);padding-bottom:1rem}
 .exchange h3{display:flex;align-items:center;gap:.65rem;margin:1rem 0 .4rem}
 .exchange .prompt h3{margin-top:0}
@@ -39,14 +39,22 @@ button,select,textarea{padding:.55rem .75rem;max-width:100%;font:inherit;border:
 button,select{cursor:pointer;font-size:.95rem}
 textarea{display:block;width:100%;margin:.5rem 0 1rem;resize:vertical}
 .presets button:hover{background:var(--mint)}
-#bad{color:var(--copper)}
+#bad,#noSound,#missed{color:var(--copper)}
+#hear-setting{margin:1rem 0;background:#f0f7f1}
+#hear-setting h3{margin-top:0}
+#hear-setting button{border-radius:1rem}
+#hear-setting button:disabled{opacity:.55;cursor:default}
+#blindPlay,#hear-setting button:not(:disabled):hover{background:var(--pine);color:#fff}
+#blindPlay[aria-pressed=true]{background:var(--copper)}
+#hear-setting [aria-live]{margin-bottom:0}
+#heardWords{font-weight:600;color:var(--pine)}
 [hidden]{display:none!important}
 @media(max-width:650px){.pair{grid-template-columns:1fr}.cap{gap:.4rem}nav{align-items:flex-start}}
 </style></head>
 <body><main>
 <h1>{{Сказать короче|Say it in fewer words}}</h1>
 <p>{{Сравни две фразы на слух. После «на» можно назвать следующий предмет, если о каждом верно одно и то же. Каждая гласная буква даёт одну долю.|Listen to both versions. After “na”, give just the next object when the same claim holds for each one. Count one beat per vowel letter.}}</p>
-<nav><a href="#speech">{{Проверить свою фразу ↓|Try a phrase ↓}}</a><a href="#conversation">{{Вдвоём ↓|Two speakers ↓}}</a><a href="#topics">{{Вернуться к теме ↓|Return to a topic ↓}}</a><a href="#threads">{{Два вопроса ↓|Two questions ↓}}</a><a href="#numbers">{{Перейти к числам ↓|Skip to numbers ↓}}</a>__SELECT__</nav>
+<nav><a href="#speech">{{Проверить свою фразу ↓|Try a phrase ↓}}</a><a href="#conversation">{{Вдвоём ↓|Two speakers ↓}}</a><a href="#topics">{{Вернуться к теме ↓|Return to a topic ↓}}</a><a href="#threads">{{Два вопроса ↓|Two questions ↓}}</a><a href="#setting">{{Место и жест ↓|Place and gesture ↓}}</a><a href="#numbers">{{Перейти к числам ↓|Skip to numbers ↓}}</a>__SELECT__</nav>
 __ROWS__
 <h2>{{Когда лучше повторить|When repetition helps}}</h2>
 <p>{{«Ила пи ло там на пи тив» означает, что дом мы видели раньше, а сад видим сейчас. Убери второе «пи», и оба события окажутся в прошлом.|“Ila pi lo tam na pi tiv” means we saw the house earlier and see the garden now. Drop the second “pi” and both events move into the past.}}</p>
@@ -99,6 +107,34 @@ __CHATS__
 <article class="exchange topic">__THREAD__</article>
 <p>{{В разборе нажми на номер вопроса рядом с ответом. Попробуй поменять ответы местами. Если оба вопроса о месте, уточни, о чём речь.|In the checker, tap the question number next to each reply. Try swapping the replies. If both questions ask where, identify the topic.}}</p>
 </section>
+<section id="setting" aria-labelledby="setting-title">
+<h2 id="setting-title">{{Место и жест|Place and gesture}}</h2>
+<p>{{Мия показывает Лии булочку по видеосвязи. Когда Лия задаёт два вопроса, Мия всё ещё на рынке и показывает на ту же булочку. Сначала она отвечает, чего хочет, затем говорит, где пьёт чай.|Mia shows Lia a bun on a video call. When Lia asks two questions, Mia is still at the market and pointing to the same bun. She answers what she wants first, then says where she is having tea.}}</p>
+<article class="exchange topic">__SETTING__
+<footer><span>{{Число рядом с ответом учитывает всю беседу в гласных долях.|The count beside each reply includes the whole conversation in vowel beats.}}</span>
+<a href="Письмо/Проверка.html#setting">{{Проверить место и жест →|Check place and gesture →}}</a></footer>
+</article>
+<p>{{«То» означает «вот это», «тоу» — «здесь». Между ответами нужна пауза. При разговоре по телефону собеседник может не видеть жест. Тогда назови булочку. Если Мия ушла с рынка, назови новое место.|“To” means “this” and “tou” means “here”. Pause between the replies. On a voice call, name the bun if Lia cannot see the gesture. Give the new location if Mia has left the market.}}</p>
+<article id="hear-setting" aria-labelledby="hear-title">
+<h3 id="hear-title">{{Что Мия назвала сначала?|What did Mia name first?}}</h3>
+<p>{{В наушниках или через динамик послушай ответ без текста. Порядок выбирается случайно.|Listen to the reply without seeing the words. The order is random.}}</p>
+<div class="presets">
+<button type="button" id="blindPlay" aria-pressed="false">{{Послушать ответ|Play reply}}</button>
+<button type="button" id="bunFirst" disabled>{{Булочку|The bun}}</button>
+<button type="button" id="marketFirst" disabled>{{Место|The place}}</button>
+<button type="button" id="another" hidden>{{Ещё раз|New round}}</button>
+</div>
+<p aria-live="polite">
+<span id="heard" hidden>{{Выбери, что услышал первым.|Choose what you heard first.}}</span>
+<span id="noSound" hidden>{{Не удалось воспроизвести запись. Попробуй ещё раз.|Playback failed. Try again.}}</span>
+<b id="matched" hidden>{{Верно.|Correct.}}</b>
+<b id="missed" hidden>{{Другой порядок.|The order was different.}}</b>
+<span id="bunAnswer" hidden>{{Сначала булочка, затем место.|First the bun, then the place.}}</span>
+<span id="marketAnswer" hidden>{{Сначала место, затем булочка.|First the place, then the bun.}}</span>
+<span id="heardWords" translate="no"></span>
+</p>
+</article>
+</section>
 <h2 id="numbers">{{Короче на письме|Shorter on the page}}</h2>
 <p>{{Введи целое число или строку на Laiu. Слова остаются, когда они короче цифр или равны им по длине. При чтении вслух всегда возвращай слова.|Enter a whole number or a line of Laiu. Keep words when they take as few characters as the digits or fewer. Read every number aloud in words.}}</p>
 <section class="pad">
@@ -130,6 +166,50 @@ __CODEC__
   const input = get('entry');
   const controls = document.querySelectorAll('[data-value]');
   const display = text => document.documentElement.lang === 'en' ? window.laiuRoman(text) : text;
+  // One choice per completed playback. Replay keeps the same target.
+  // Any interruption, including another audio button, cancels playback.
+  const listen=get('blindPlay'), bun=get('bunFirst'), place=get('marketFirst');
+  const orders=__ORDERS__;
+  let target=null, answered=false;
+  function showTarget(){
+    get('heardWords').textContent=answered?display(orders[target]):'';
+  }
+  function playOrder(){
+    if(listen.getAttribute('aria-pressed')==='true') {
+      window.laiuVoice.stop();
+      return;
+    }
+    target ??= Math.floor(Math.random()*orders.length);
+    get('heard').hidden=get('noSound').hidden=true;
+    bun.disabled=place.disabled=true;
+    const finish=status=>{
+      listen.setAttribute('aria-pressed','false');
+      get('noSound').hidden=status!=='failed';
+      get('heard').hidden=bun.disabled=place.disabled=answered || status!=='ended';
+    };
+    listen.setAttribute('aria-pressed','true');
+    if(!window.laiuVoice) return finish('failed');
+    window.laiuVoice.playBlind(orders[target],finish);
+  }
+  listen.onclick=playOrder;
+  for(const [i,choice] of [bun,place].entries()) choice.onclick=()=>{
+    if(choice.disabled || answered) return;
+    answered=true;
+    get('heard').hidden=bun.disabled=place.disabled=true;
+    get(target===i?'matched':'missed').hidden=false;
+    get(target===0?'bunAnswer':'marketAnswer').hidden=false;
+    showTarget();
+    get('another').hidden=false;
+  };
+  get('another').onclick=()=>{
+    if(listen.getAttribute('aria-pressed')==='true') window.laiuVoice.stop();
+    target=null;
+    answered=false;
+    for(const id of ['another','matched','missed','bunAnswer','marketAnswer']) get(id).hidden=true;
+    showTarget();
+    playOrder();
+  };
+  window.addEventListener('laiu-language',showTarget);
   const shorten = window.speechCodec(__RULES__);
   const source = get('source');
   const phrases = document.querySelectorAll('[data-phrase]');

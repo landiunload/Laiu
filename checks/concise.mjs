@@ -58,7 +58,38 @@ try {
     await page.evaluate(() => document.fonts.ready);
     assert.equal(await page.inputValue('#scriptFace'), 'FlowNarrow');
     assert.equal(await page.innerText('#written'), lang === 'en' ? '2025 tumo' : '2025 тумо');
-    assert.equal(await page.locator('.listen').count(), 18+3*chats.length+11);
+    assert.equal(await page.locator('.listen').count(), 18+3*chats.length+17);
+    const hear=page.locator('#blindPlay'), bun=page.locator('#bunFirst'), place=page.locator('#marketFirst');
+    assert.ok(await bun.isDisabled() && await place.isDisabled());
+    await page.evaluate(()=>{
+      const original=HTMLMediaElement.prototype.play;
+      window.recorded=[];
+      HTMLMediaElement.prototype.play=function(){
+        const clip=['то. тоу.','тоу. то.'].find(key=>this.src==='data:audio/mpeg;base64,'+window.laiuClips[key]);
+        if(clip) window.recorded.push(clip);
+        return original.call(this);
+      };
+    });
+    await hear.click();
+    assert.ok(await place.isDisabled());
+    await page.keyboard.press('Escape');
+    assert.ok(await bun.isDisabled() && !(await page.isVisible('#noSound')));
+    await hear.click();
+    await page.waitForSelector('#heard');
+    const order=await page.evaluate(()=>window.recorded.slice());
+    assert.equal(order.length,2);
+    assert.ok(order[0] && order[0]===order[1]);
+    assert.equal(await page.innerText('#heardWords'),'');
+    assert.doesNotMatch(await hear.evaluate(b=>b.outerHTML),/тоу|tou/iu);
+    await (order[1]==='то. тоу.'?bun:place).click();
+    assert.ok(await page.isVisible('#matched'));
+    assert.equal(await page.innerText('#heardWords'),lang==='ru'?order[1]:await page.evaluate(line=>window.laiuRoman(line),order[1]));
+    await page.locator('#another').click();
+    await page.waitForSelector('#heard');
+    const next=await page.evaluate(()=>window.recorded.at(-1));
+    await (next==='то. тоу.'?place:bun).click();
+    assert.ok(await page.isVisible('#missed'));
+    assert.ok(await bun.isDisabled() && await place.isDisabled());
     await checkConversation(page,lang);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     if (lang === 'en') {

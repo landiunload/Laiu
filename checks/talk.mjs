@@ -222,8 +222,8 @@ try {
     console.log(lang,result.totals,result.wrong.slice(0,12));
     assert.deepEqual(result.wrong,[]);
     assert.deepEqual(result.totals,[
-      {restored:94,spoken:912,saved:75,choices:41,context:0,outside:0},
-      {restored:102,spoken:1110,saved:86,choices:46,context:0,outside:0}
+      {restored:94,spoken:912,saved:80,choices:46,context:0,outside:0},
+      {restored:102,spoken:1110,saved:91,choices:51,context:0,outside:0}
     ]);
     await page.goto(pathToFileURL(resolve(root,'index.html')).href+'?lang='+lang);
     await page.locator('a[href$="#conversation"]').click();
@@ -351,7 +351,7 @@ try {
       }
       return counts;
     },{lang,pairs:scenes[0]});
-    assert.deepEqual(groupCost,[[912,68,[9,58]],[912,75,[]]]);
+    assert.deepEqual(groupCost,[[912,71,[9,58]],[912,80,[]]]);
     // A reference crosses intervening replies but never a change of scene.
     await page.goto(pathToFileURL(resolve(root,'Краткость.html')).href+'?lang='+lang+'#topics');
     assert.equal(await page.locator('#topics .listen').count(),5);
@@ -426,6 +426,37 @@ try {
     assert.equal(await input.inputValue(),restoredPair);
     assert.equal(await last.locator('.part-link').count(),2);
     if(lang==='en') assert.doesNotMatch(await scene.innerText(),/[а-яё]/iu);
+    await page.goto(pathToFileURL(resolve(root,'Краткость.html')).href+'?lang='+lang+'#setting');
+    assert.equal(await page.locator('#setting .listen').count(),6);
+    assert.deepEqual(await page.locator('#setting .turn b').allTextContents().then(s=>s.slice(-3)),['34','28','24']);
+    await page.locator('#setting a').click();
+    const site=page.locator('#fixedSites'), focus=page.locator('#fixedFocus');
+    assert.ok(await site.isChecked() && await focus.isChecked());
+    assert.equal(await scene.locator('.scene-total b').innerText(),'24');
+    const market=await input.inputValue();
+    const marketFull=market.replace(await roman('то. тоу.'),await roman('и ми мулом пува. и нум нэпу ин мэпон.'));
+    for(const [i,text] of ['и ми мулом пува.','и нум нэпу ин мэпон.'].entries()){
+      assert.equal(await answers.nth(i).locator('.restored').innerText(),await roman(text));
+      await answers.nth(i).locator('.cue-link').click();
+      assert.ok(await scene.locator(':scope > .turn').nth(1-i).evaluate(el=>el===document.activeElement));
+    }
+    await input.fill(marketFull);
+    assert.equal(await scene.locator('.scene-total b').innerText(),'34 → 24');
+    await focus.uncheck();
+    assert.equal(await scene.locator('.scene-total b').innerText(),'34 → 27');
+    await site.uncheck();
+    assert.equal(await scene.locator('.scene-total b').innerText(),'34 → 28');
+    await focus.check();await site.check();
+    await scene.locator('.use-short').click();
+    assert.equal(await input.inputValue(),market);
+    await site.uncheck();
+    assert.equal(await last.locator('.cue-link').count(),1);
+    await site.check();
+    await input.fill(market.replace(await roman('и ри ин мэпон.'),await roman('и ри ло ин мэпон.')));
+    assert.equal(await last.getAttribute('data-reading'),'context');
+    if(lang==='en') assert.doesNotMatch(await page.innerText('#talkControls')+await scene.innerText(),/[а-яё]/iu);
+    await page.goto(pathToFileURL(resolve(root,'Письмо','Проверка.html')).href+'?lang='+lang+'&conversation=group');
+    assert.ok(!(await site.isChecked()) && !(await focus.isChecked()));
     const far=await page.evaluate(async lang=>{
       const display=s=>lang==='en'?window.laiuRoman(s):s;
       const el=document.querySelector('#phrase'), box=document.querySelector('#syntax');

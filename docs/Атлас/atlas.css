@@ -11,6 +11,8 @@ button,select{cursor:pointer}button:hover,select:hover,button.on{color:white;bac
 :focus-visible{outline:2px solid var(--blue);outline-offset:1px}
 header,nav,.tools,.row,.jump,.path{display:flex;align-items:center;gap:8px}
 header{margin-bottom:13px}.brand{font:italic 600 24px Georgia;display:flex;align-items:center;gap:10px;padding-right:12px}
+:root:has(#font option[value="FlowNarrow"]:checked),#handwriting{--pen:.008em}
+.glyph,#handwriting span{-webkit-text-stroke:min(var(--pen,.013em),.27px);text-shadow:0 0 color-mix(in srgb,currentColor 45%,transparent)}
 .glyph{font:normal 1em/1.45 var(--font);font-feature-settings:'liga','rlig','calt';color:var(--accent,var(--lilac));font-synthesis:none;white-space:nowrap}
 .glyph.ipa{font-family:var(--ipa-font,BloomIPA)}
 header{position:sticky;z-index:6;top:0;background:var(--base);padding:6px 0;margin-bottom:6px}

@@ -41,6 +41,7 @@
     @font-face { font-family: MonoNarrow; src: url("LaiuMonoNarrow-Regular.ttf"); size-adjust: 74% }
     #extended-result { font: 1.3rem/1.55 var(--ipa); overflow-wrap: anywhere; }
     #ipaFace { font: inherit; max-width: 100%; color: inherit; background: transparent; padding: .45rem; }
+    .extended-letter { -webkit-text-stroke:min(var(--pen,.013em),.27px);text-shadow:0 0 color-mix(in srgb,currentColor 45%,transparent) }
     .extended-letter { font-family: BloomNarrow, var(--ipa); white-space: nowrap; }
     #extended-preview:has(option[value="mono"]:checked) .extended-letter { font-family: MonoNarrow, var(--ipa); }
     .hint, #status, #noSounds { font-size: .9rem; color: var(--quiet); }

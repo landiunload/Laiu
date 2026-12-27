@@ -13,6 +13,8 @@
 :root:has(#scriptFace option[value="BloomNarrow"]:checked){--writing:BloomNarrow}
 :root:has(#scriptFace option[value="FlowNarrow"]:checked){--writing:FlowNarrow}
 :root:has(#scriptFace option[value="MonoNarrow"]:checked){--writing:MonoNarrow}
+:root:has(#scriptFace option[value="FlowNarrow"]:checked){--pen:.008em}
+#glyph{-webkit-text-stroke:min(var(--pen,.013em),.27px);text-shadow:0 0 color-mix(in srgb,currentColor 45%,transparent)}
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{max-width:61rem;margin:auto;padding:clamp(.85rem,3vw,2rem);font:17px/1.5 system-ui,sans-serif}

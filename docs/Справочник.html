@@ -12,6 +12,8 @@
 :root:has(#scriptFace option[value="BloomNarrow"]:checked){--writing:BloomNarrow}
 :root:has(#scriptFace option[value="FlowNarrow"]:checked){--writing:FlowNarrow}
 :root:has(#scriptFace option[value="MonoNarrow"]:checked){--writing:MonoNarrow}
+:root:has(#scriptFace option[value="FlowNarrow"]:checked){--pen:.008em}
+body:has(#script:checked) .form{-webkit-text-stroke:min(var(--pen,.013em),.27px);text-shadow:0 0 color-mix(in srgb,currentColor 45%,transparent)}
 :root{--ink:#163f3a;--muted:#49605b;--green:#155444;--rust:#8a3715;--line:#cbd6cc;--mint:#e7f2eb;
   --paper:#fffaf0;--cream:#fffefa;--bar:5.1rem;scroll-padding-top:var(--bar)}
 *{box-sizing:border-box}

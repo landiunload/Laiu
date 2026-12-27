@@ -27,6 +27,29 @@ def examples():
     }
 
 
+def grammar_deck():
+    import core_guide
+    import study
+    # Extract the examples again from the sources. Preserve punctuation and
+    # reject changes in the set of cited counterexamples in the browser test.
+    def cited(title):
+        s = (standard.ROOT / (title + ".md")).read_text(encoding="utf-8-sig")
+        quoted = re.findall(r"[`]+([аэиоупбтквсмнрл ,.? !]+)[`]+", s, re.I)
+        return [t.lower() for t in quoted if " " in t.strip() and t == t.strip() and "  " not in t]
+
+    book, data = study.build(core=True)
+    decks = {s: cited(s) for s in ("Грамматика", "Вложенные предложения", "Числа",
+                                    "Стандарт Laiu", "Учебник Laiu", "Аспекты глагола", "Залоги",
+                                    "Модальность", "Наречия", "Сравнительная степень", "Подчинительные союзы",
+                                    "Вопросительные слова", "Обладание и передача", "Чувства и короткая речь")}
+    decks["lesson"] = re.findall(r"<code>([^<]+)</code>", book)
+    decks["precise"] = [row[0] for row in core_guide.precision_examples()]
+    decks["keys"] = [v[0] for v in data["keys"].values()]
+    scenes, _, _ = core_dialogues.build()
+    decks["dialogues"] = [turn[0] for scene in scenes[:100] for turn in scene]
+    return {name: rows if name == 'dialogues' else list(dict.fromkeys(rows)) for name, rows in decks.items()}
+
+
 def mock_files():
     files = core_input.files()
     files["Атлас/data.js"] = standard.atlas()
@@ -88,7 +111,9 @@ class CoreInputTest(unittest.TestCase):
 
 
 if __name__ == "__main__":
-    if "--manifest" in sys.argv:
+    if "--grammar" in sys.argv:
+        print(json.dumps(grammar_deck()))
+    elif "--manifest" in sys.argv:
         files = {} if "--existing" in sys.argv else mock_files()
         payload = {name: data.decode() if data is not None else None for name, data in files.items()}
         print(json.dumps({"files": payload, "cases": examples()}))

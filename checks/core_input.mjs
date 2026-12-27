@@ -84,7 +84,7 @@ async function audit(lang) {
     return [Object.keys(stock).length, Object.keys(inputCheck).sort(), Object.keys(inputLinks),
       Object.keys(inputSyntax).sort(), parser('вэну.')[0].source ?? null,
       Object.keys(stock).filter(w => parser(w)[0].source !== 'Атлас')];
-  }),[959,['alphabet','prepare','refusal'],['prepare'],['prepare','readBoundOwner'],null,[]]);
+  }),[1059,['alphabet','prepare','refusal'],['prepare'],['prepare','readBoundOwner'],null,[]]);
 
   // A dictionary match alone cannot license a shortcut or disambiguate сул.
   assert.deepEqual(await page.evaluate(() => {
@@ -94,9 +94,15 @@ async function audit(lang) {
       compact.suggestions(check('и ри ааму кавэ')).length,
       check('и пи тэпоум сул').at(-1).source === 'Грамматика'];
   }), [true,true,false,false,0,false]);
-  for (const sample of ['и кавэ мав', 'и ри ааму кавэ', 'туми сэ пи', 'и пи ам туми',
-                        'и ри нал кавэ а', 'ир тэ тэр пи тумо эт', 'и пи кити киранри',
-                        'кавэ мэмиам куа а', 'им и пи тумо, и ки', 'и пи тумо сул']) {
+  for (const sample of ['и ри ааму кавэ','туми сэ пи','и пи ам туми','и ри нал кавэ а',
+                        'ир тэ тэр пи тумо эт','и пи кити киранри','им и пи тумо, и ки',
+                        'эли тэ а ки лу на о ки лу эт','эли а ки лу на эли о ки лу',
+                        'и мэло тэ а ки эт.', 'ну ри ва ин там.']) {
+    await input(sample);
+    assert.equal(await status(),sample.startsWith('ир ') ? 'group' : 'ok',sample);
+    if (en) assert.doesNotMatch(await page.innerText('#syntaxPanel'), /[а-яё]/iu);
+  }
+  for (const sample of ['и кавэ мав','кавэ мэмиам куа а','и пи тумо сул']) {
     await input(sample);
     assert.equal(await status(), 'outside', sample);
     if (en) assert.doesNotMatch(await page.innerText('#syntaxPanel'), /[а-яё]/iu);
@@ -147,7 +153,7 @@ async function audit(lang) {
       if (!path || !decodeURIComponent(path.pathname).endsWith('/Письмо/Мысль.html') ||
           path.searchParams.get('card') !== String(i+1) || path.searchParams.get('side') !== 'ab'[j] ||
           (document.documentElement.lang === 'en' && path.searchParams.get('lang') !== 'en') ||
-          title.dataset.state !== 'outside') bad.push(['map',text,link?.href]);
+          title.dataset.state !== 'ok') bad.push(['map',text,link?.href]);
       english(text);
     }
     return {direct,contextual,fragment,bad,untranslated,mapLinks,unexpectedReaders:window.unexpectedReaders};
@@ -159,14 +165,16 @@ async function audit(lang) {
   // Unsupported by this checker. A refusal here makes no claim that a form
   // is ungrammatical. The map can illustrate a pattern without validating it.
   for (const text of ['сулсии.', 'мирэк.', 'эмбо о?', 'эмбо ии?', 'эмбо ар ло?',
-      'эли тэ а ки лу на о ки лу эт','эли а ки лу на эли о ки лу',
-      'и мит тэ у му ил куа а бу эт.', 'и мэло тэ а ки эт.', 'ну ри ва ин там.',
+      'и мит тэ у му ил куа а бу эт.',
       'эмас эн пар эла пар?', 'и мит мэра лэм ну куа а эм?', 'ла, малэ?',
       'и нэм ло. лэлэ и ли нэм лу.', 'ти ри воу. а пи ти?', 'ла. ну ри сим на ариам ри.']) {
     await input(text);
     assert.equal(await status(),'outside',text);
   }
   await input('и тэпо тэ а пи эт.');
+  assert.equal(await status(),'ok');
+  assert.equal(await page.locator('#syntax a').count(),1);
+  await input('и тэпо ло ка куа.');
   assert.equal(await status(),'outside');
   assert.match(await page.textContent('#syntax'),en ? /an example with this word/ : /пример с таким словом/);
   await input('тумло и ки.');
@@ -204,7 +212,7 @@ async function audit(lang) {
     assert.equal(await page.getAttribute('#narration [data-utterance]','data-utterance'),text);
   }
   await page.close();
-  console.log(lang+' · 134 reference links, 234 turns, 20 map links, 959 forms');
+  console.log(lang+' · 134 reference links, 234 turns, 20 map links, 1059 forms');
 }
 
 try {

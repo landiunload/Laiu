@@ -22,6 +22,7 @@
   // @end
   // @core let check, syntax, dialogue, compact, backup;
   let readers = [];
+  let complete;
   const node = (tag, text, cls = '') => {
     const n = document.createElement(tag);
     n.textContent = text;
@@ -389,6 +390,50 @@
     for (const note of notes) box.append(node('p',note));
     if (group && !existing) box.append(node('p','Чтобы понять роль этой группы в разговоре, нужен контекст.'));
   }
+  // @core function extend(tokens, recognised) {
+  // @core   const title = $('syntaxTitle'), box = $('syntax');
+  // @core   const prior = title.dataset.state;
+  // @core   const context = box.querySelector('[data-context="single"]');
+  // @core   const map = window.inputTurns?.mapLink?.(tokens);
+  // @core   const found = recognised ? {result:recognised} : context || prior==='group' && !map?.exact ? null : complete.parse(tokens,prior);
+  // @core   if (found?.result) {
+  // @core     const {parts, kind, notes} = found.result;
+  // @core     title.dataset.state = kind==='group' ? 'group' : 'ok';
+  // @core     title.textContent = {group:'Группа без контекста',open:'Открытый вопрос',answer:'Короткий ответ',
+  // @core       sequence:'Несколько предложений',question:'Вопрос',directive:'Побуждение'}[kind] || 'Сообщение';
+  // @core     box.replaceChildren(roleRow(tokens,parts));
+  // @core     for (const note of notes) box.append(node('p',note));
+  // @core     if (recognised?.restored || found.result.expanded)
+  // @core       box.append(node('p','Развёртка написанной фразы'),node('b',recognised?.restored || found.result.expanded));
+  // @core     if (found.result.reply?.full)
+  // @core       box.append(node('p','Полный ответ'),node('b',found.result.reply.full));
+  // @core   }
+  // @core   if (map && title.dataset.state!=='group') {
+  // @core     const link = node('a','Открыть карту мысли ↗');
+  // @core     link.href = map.href;
+  // @core     link.target = '_blank';
+  // @core     link.rel = 'noopener';
+  // @core     if (title.dataset.state !== 'ok') {
+  // @core       title.dataset.state = 'outside';
+  // @core       title.textContent = 'За границей разбора';
+  // @core       box.replaceChildren(node('p', map.exact
+  // @core         ? 'Эта фраза есть на карте мысли. Здесь проверены только слова и границы рамок.'
+  // @core         : 'Здесь проверены только слова и границы рамок. На карте мысли есть пример с таким словом.'));
+  // @core     }
+  // @core     box.append(link);
+  // @core   }
+  // @core   const option=found?.suggestion;
+  // @core   if (!option || title.dataset.state!=='ok') return;
+  // @core   if (option.short) {
+  // @core     const beats=s=>s.match(/[аэиоу]/gu).length;
+  // @core     box.append(node('p','Краткая форма для речи'),node('b',option.short),node('p','Гласные доли'),
+  // @core       node('b',beats(option.text)+' → '+beats(option.short)));
+  // @core   }
+  // @core   box.append(node('p','Развёртка написанной фразы'),node('b',option.full || option.expanded));
+  // @core   const lesson = node('a','Проверить краткость ↗');
+  // @core   lesson.href = '../Краткость.html#speech';
+  // @core   box.append(node('p',''),lesson);
+  // @core }
   function render() {
     const text = phrase.value;
     $('items').replaceChildren();
@@ -422,6 +467,7 @@
       t.gloss = {inside:'Множественное число и «внутри»',degree:'Очень',phase:'Показатель и глагол'}[expanded.family];
       delete t.error;
     }
+    // @core const recognised = !expanded && complete?.recognise(tokens);
     const preview = document.createDocumentFragment();
     const rows = document.createDocumentFragment();
     // @study
@@ -437,7 +483,7 @@
       // @study
       else samples++;
       // @end
-      beats += (t.word.match(/[аиоуэ]/gu) || []).length;
+      beats += ((/^[0-9]+$/.test(t.word) && t.gloss || t.word).match(/[аиоуэ]/gu) || []).length;
       const span = node('span', t.raw, 'glyph');
       span.translate = false;
       preview.append(text.slice(end, t.start), span);
@@ -456,29 +502,25 @@
       $('syntaxTitle').dataset.state = 'outside';
       $('syntaxTitle').textContent = 'За границей разбора';
       $('syntax').append(node('p', 'Здесь доступны словарные значения. Для всей фразы пока нет проверенной схемы.'));
-      return;
+    } else {
+      showSyntax(tokens, false, expanded);
+      if (!expanded) showExtra(tokens);
     }
-    showSyntax(tokens, false, expanded);
-    if (!expanded) showExtra(tokens);
-    // @core if (!expanded && ['outside','check'].includes($('syntaxTitle').dataset.state)) {
-    // @core   const map = window.inputTurns?.mapLink?.(tokens);
-    // @core   if (map) {
-    // @core     const link = node('a','Открыть карту мысли ↗');
-    // @core     link.href = map.href;
-    // @core     link.target = '_blank';
-    // @core     link.rel = 'noopener';
-    // @core     $('syntaxTitle').dataset.state = 'outside';
-    // @core     $('syntaxTitle').textContent = 'За границей разбора';
-    // @core     $('syntax').replaceChildren(node('p', map.exact
-    // @core       ? 'Эта фраза есть на карте мысли. Здесь проверены только слова и границы рамок.'
-    // @core       : 'Здесь проверены только слова и границы рамок. На карте мысли есть пример с таким словом.'), link);
-    // @core     return;
+    // @core if (!expanded && complete) {
+    // @core   extend(tokens,recognised);
+    // @core   if (!recognised && $('syntaxTitle').dataset.state==='outside' &&
+    // @core       !$('syntax').querySelector('[data-context]') && complete.withListener(tokens)) {
+    // @core     const choice = node('button','Обращаюсь на «ты»','where');
+    // @core     choice.dataset.context='single';
+    // @core     choice.onclick=()=>extend(tokens,complete.recognise(tokens,true));
+    // @core     $('syntax').append(choice);
     // @core   }
     // @core }
     if (!expanded && compact) {
       let options;
       try { options = compact.suggestions(tokens); }
       catch { return; }
+      // @core if (complete?.brief?.suggestions) options.push(...complete.brief.suggestions(tokens));
       if (!options.length) return;
       const title = $('syntaxTitle'), box = $('syntax');
       if (title.dataset.state !== 'ok') {
@@ -500,7 +542,7 @@
       box.append(node('p', options.length === 1 ? 'Можно короче' : 'Выберите одно сокращение'));
       for (const {short,saved} of options) {
         const note = node('p', '');
-        note.append(node('b', short.join(' ') + ending),
+        note.append(node('b', short.join(' ').replace(' ,', ',') + ending),
           ' · на ' + saved + (saved === 1 ? ' долю' : ' доли') + ' короче');
         box.append(note);
       }
@@ -534,6 +576,8 @@
     if (!dialogue) $('dialogue').checked = false;
     // @end
     readers = [];
+    // @core try { complete = window.inputComplete?.prepare(stock); }
+    // @core catch { complete = undefined; }
     // @study
     for (const [name,trial,method = 'prepare'] of [
         ['Numbers'],['Relations'],['Roles'],['Links'],['Restrict',true],['Feelings',true],['Links',true,'prepareMay'],

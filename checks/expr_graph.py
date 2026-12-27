@@ -17,10 +17,13 @@ def checked_rows(text):
     return rows
 
 
-def gallery():
+def grammar():
     return dict(limit=LIMIT, actions=ACTIONS, attitudes=ATTITUDES, clocks=CLOCKS,
-                joint=JOINT, people=PEOPLE, strength=STRENGTH,
-                pairs=[[checked_rows(text) for text in pair] for pair in CARDS])
+                joint=JOINT, people=PEOPLE, strength=STRENGTH)
+
+
+def gallery():
+    return dict(**grammar(), pairs=[[checked_rows(text) for text in pair] for pair in CARDS])
 
 
 def render():

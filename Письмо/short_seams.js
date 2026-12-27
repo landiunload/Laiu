@@ -109,6 +109,7 @@ window.shortSeams = (() => {
     const degreePool = new Set([...profiles, 'мав']);
     const result = {
       reduced, safe, phases, groups,
+      nounLink: (a, b) => actionSeam(occupied, reduced(a), reduced(b)) && safe([a, b]),
       degreeEligible: absent('мав') && !split(occupied, 'мав'),
       afterEli: w => !!w && actionSeam(occupied, 'эли', reduced(w)) && safe(['эли', w]),
       phase: (a, b) => clear(phasePool, a, b),

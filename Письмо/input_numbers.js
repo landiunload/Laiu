@@ -74,25 +74,25 @@ window.inputNumbers = (() => {
   ]);
   const times = new Map([['ло','Прошлое'], ['лэ','Настоящее'], ['лу','Будущее']]);
 
+  function noun(stock, w) {
+    const plural = stock[w]?.op === '-ам';
+    const stem = plural ? stock[w].base : w;
+    const d = stock[stem];
+    if (!d || (d.group !== 'Существительные' && !['савак','тусар','пэкат'].includes(stem) && !roles.has(d.op))) return;
+    const notes = [];
+    if (roles.has(d.op)) {
+      notes.push('«' + d.base + '» — основа. Значение суффикса «' + d.op + '» — «' + roles.get(d.op) + '».');
+      if (d.op === '-ур') notes.push('У деятеля может быть любой пол.');
+    }
+    if (plural) notes.push('«-ам» после «' + stem + '» обозначает множественное число.');
+    return {plural, notes};
+  }
+
   function prepare(stock) {
     const roots = new Set(Object.values(stock).filter(d => d.op === '-ун').map(d => d.base));
     const person = w => ['Местоимения','Ясные формы'].includes(stock[w]?.group);
     const adjective = w => stock[w]?.group === 'Прилагательные';
     const group = () => ({kind:'group', parts:[], notes:[]});
-
-    function noun(w) {
-      const plural = stock[w]?.op === '-ам';
-      const stem = plural ? stock[w].base : w;
-      const d = stock[stem];
-      if (!d || (!roots.has(stem) && !roles.has(d.op))) return;
-      const notes = [];
-      if (roles.has(d.op)) {
-        notes.push('«' + d.base + '» — основа. Значение суффикса «' + d.op + '» — «' + roles.get(d.op) + '».');
-        if (d.op === '-ур') notes.push('У деятеля может быть любой пол.');
-      }
-      if (plural) notes.push('«-ам» после «' + stem + '» обозначает множественное число.');
-      return {plural, notes};
-    }
 
     // Possessives.parseGroup permits a chain of base nouns, with at most
     // one personal owner at its right edge. Each owner refers to its left neighbour.
@@ -125,7 +125,7 @@ window.inputNumbers = (() => {
 
     function nominal(words) {
       const end = words.length - 1;
-      const name = noun(words[end]);
+      const name = noun(stock, words[end]);
       if (!name) return;
       let start = end;
       while (start && adjective(words[start - 1])) start--;
@@ -153,7 +153,7 @@ window.inputNumbers = (() => {
       const at = words.indexOf('пи');
       const end = words.length - 1;
       if (at < 1 || at >= end) return;
-      const name = noun(words[end]);
+      const name = noun(stock, words[end]);
       if (!name || name.plural) return;
       const parts = [['Кто видит', 0, 0]], notes = [];
       let i = at + 1;
@@ -204,5 +204,5 @@ window.inputNumbers = (() => {
       return nominal(words) || quantity(words);
     };
   }
-  return {prepare};
+  return {prepare, integer, quantity, noun};
 })();

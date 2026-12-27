@@ -1,4 +1,4 @@
-// EXPR experiment. Python provides ordered graph rows, never the two readings.
+// Read a graph and recover the full and shared forms from its ordered rows.
 (() => {
   const {limit, actions, attitudes, people, joint, strength, clocks} = window.exprGallery;
   const pair = n => ['joint', 'на', 'эна'].includes(n.kind);

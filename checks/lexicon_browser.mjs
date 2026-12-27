@@ -1,0 +1,247 @@
+// From the repository root: node checks/lexicon_browser.mjs docs
+// Exercise the offline release via the same input, search and role buttons as a reader.
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {createRequire} from 'node:module';
+import {resolve} from 'node:path';
+import {pathToFileURL} from 'node:url';
+
+const {chromium} = createRequire(import.meta.url)(process.env.PLAYWRIGHT_CORE || 'playwright-core');
+const root = resolve(process.argv[2] || 'docs');
+const url = (file, lang) => pathToFileURL(resolve(root, file)).href + '?lang=' + lang;
+
+const entries = new Map();
+for (const name of ['everyday','practical']) {
+  const file = new URL('../Корпус/' + name + '.tsv', import.meta.url);
+  const [header,...lines] = readFileSync(file,'utf8').trimEnd().split(/\r?\n/);
+  assert.equal(header,'form\tgroup\tru\ten\tbase');
+  assert.equal(lines.length,100);
+  for (const line of lines) {
+    const [word,group,ru,en,base] = line.split('\t');
+    assert.ok(!entries.has(word),word);
+    entries.set(word,{group,ru,en,base});
+  }
+}
+
+// Build the expected spans without calling any of the readers. The outer
+// object and the words inside it are both clickable on the page.
+const cases = [];
+const object = text => ['Прямое дополнение',text];
+const landmark = text => ['Ориентир',text];
+const property = text => ['Признак',text];
+function clause(word, subject, predicate, tail='', ...roles) {
+  const text = [subject,predicate,tail].filter(Boolean).join(' ') + '.';
+  assert.ok(entries.has(word) && text.split(/[ ,.]+/).includes(word),word);
+  cases.push({word,text,roles:[['Действующее лицо',subject],['Сказуемое',predicate],...roles]});
+}
+
+// Select verbs appropriate to the objects. For instance, plan a week,
+// measure a minute, teach a language, or notice a change.
+const objects = {
+  тути:'тумо нулэс тумэр бимус тувома тувэлри',
+  толус:'мэту табус томис тилис',
+  пэтис:'тосу мэпи косан рэнэр нупан лупор рувэри вуконри комэ нэкус нэкусам',
+  лэпу:'моту мэро вэвар бэпор мабэр вэтасу вэбипа вэтало вэпан вэварам бэпорам',
+  кусил:'тува вэки сутил лирэ вэтом кэлом тэлут',
+  тувэл:'туку токума тэмок нулот суниво лурат поли тавис бимосу панок савэ туваам',
+  тукин:'нимэк буман болум пивут мэтар',
+  бэкис:'туми бапэр солук бивак мэпонам',
+  тавэр:'тукор мэкол тупи мапик лусот тутиум тэнусум тэпоум',
+  мэтэл:'набум вакуба',
+  кунус:'бэком билут',
+  пэнос:'тасон тулэ тисан тулиум',
+  тули:'биром',
+  тиром:'росута мэтом тэлак туран моку бавупо томак бовэр мэпак кунон тинэс кипос лису турэ кусут вэрири киранри тумоам кипосам кэнанри',
+  вэма:'вэбол',
+  рис:'ласус вэпил мабанал',
+  пунар:'кумо мибус лукун нупо рутис русон мэпон кунэ сутэм татэс бипо вэмаур вэмаив тэлонив матук'
+};
+for (const [verb, words] of Object.entries(objects)) {
+  for (const word of words.split(' ')) clause(word,'и',verb,word,object(word));
+}
+
+for (const [verb, target] of Object.entries({
+  бэкис:'тасон', кунус:'бипо', тукин:'тутиум', бэрэ:'мапик', бипун:'тинэс',
+  тули:'тулэ', попут:'сутил', лэпу:'вэвар', кэнан:'кусут', бибон:'вэвар',
+  рэку:'мэтар', лэку:'кипос', курин:'нэкус', тэнус:'тэнусум', пэтис:'рувэри',
+  кэмик:'рутис', тавэр:'лусот', толус:'табус', мопэр:'у', мэла:'вэвар',
+  бэран:'а', вэма:'бэпор', тути:'тумэр', мэкэс:'тутиум', табэр:'тулиум',
+  пунар:'бипо', рупан:'бапэр', тувэл:'лурат', тэлон:'лурат', пэнос:'тасон',
+  тиром:'тисан', вэти:'бимус', минок:'мэкол', мукос:'вакуба', мэтэл:'набум', кусил:'моту'
+})) clause(verb,'о',verb,target,object(target));
+for (const [verb, subject] of Object.entries({
+  киран:'бивак', вукон:'ти', викис:'вэпан', нобэр:'и', норэс:'ил', нэлис:'о', бакэр:'вэвар'
+})) clause(verb,subject,verb);
+clause('рэпэн','бовэр','рэпэн','рэнэр',object('рэнэр'));
+clause('нэрэ','вэпил','нэрэ','и',object('и'));
+clause('варэ','и','варэ','эн тува',['Источник','эн'],landmark('тува'));
+clause('мэба','и','мэба','ил куа а',object('ил'),['Получатель','куа'],landmark('а'));
+
+for (const [word, [verb,head]] of Object.entries({
+  току:['пэнос','тулэ'], кавэ:['тавэр','мэтар'], тикос:['мэтэл','сутэм'],
+  ларос:['тукин','мэтар'], мэтан:['пэтис','лупор'], тусанэ:['пэтис','нупан'],
+  нивэ:['толус','табус'], мабан:['лэпу','вэвар'], мулом:['мэтэл','вакуба'],
+  рэмэ:['тиром','комэ'], лурэ:['тути','тумэр'], калус:['тукин','кумо'],
+  куто:['пунар','вэмаур'], вэрос:['пэтис','рувэри'], бонис:['пэнос','тулэ'],
+  тисэк:['пэнос','тулиум'], лэвис:['тиром','турэ']
+})) {
+  const phrase = word + ' ' + head;
+  clause(word,'и',verb,phrase,object(phrase),property(word),['Имя',head]);
+}
+
+const adverb = word => ['Обстоятельство',word];
+const time = word => ['Время события',word];
+clause('кувис','и','тули','тулэ кувис бипо',object('тулэ'),adverb('кувис'),landmark('бипо'));
+clause('лупу','и','киран','лупу вэмаур',adverb('лупу'),landmark('вэмаур'));
+clause('нуку','и','ки','нуку бипо',adverb('нуку'),landmark('бипо'));
+clause('лурос','и','киран','лурос пур',time('лурос'),landmark('пур'));
+clause('лэсик','и','ки','лэсик там на тив',adverb('лэсик'),landmark('там'),['Соединение','на'],landmark('тив'));
+clause('лэсан','и','мэтэл','вус лэсан вакуба',object('вус'),adverb('лэсан'),landmark('вакуба'));
+clause('бэпул','и','ки','бэпул тэлонив',['Место','бэпул'],landmark('тэлонив'));
+for (const [word,verb] of Object.entries({мэсо:'киран',тубэ:'роки',рэми:'киран',тисэку:'мит'}))
+  clause(word,'и',verb,word,adverb(word));
+for (const [word,verb,target] of [['вапок','пэнос','тасон'],['лувэ','рэку','мэтар'],['тэку','тувэл','поли']])
+  clause(word,'и',verb,target + ' ' + word,object(target),adverb(word));
+for (const word of ['локу','лэпэс']) clause(word,'и','роки',word,time(word));
+clause('морэ','и','пэнос','морэ тасон',object('морэ тасон'),['Количество','морэ'],['Имя','тасон']);
+clause('лэпо','и','пэнос','лэпо кити тасон',object('лэпо кити тасон'),
+  ['Приблизительно','лэпо'],['Количество · 2','кити'],['Имя','тасон']);
+clause('пору','и','мэтэл','вус, пору вакуба',object('вус'),['Пример',', пору'],['Пример','вакуба']);
+assert.deepEqual(new Set(cases.map(c=>c.word)),new Set(entries.keys()),'Every addition needs a sentence');
+assert.equal(cases.length,entries.size);
+assert.equal(new Set(cases.map(c=>c.text)).size,entries.size,'Use a distinct example for every addition');
+
+const invalid = [
+  'и пэнос морэ.', 'и пэнос морэ вэварам.', 'и пэнос лэпо.', 'и пэнос лэпо кити тиам.',
+  'и мэтэл вус, пору.', 'и мэтэл вус пору.', 'и ки лэсик там.', 'и ки лэсик там на.',
+  'и тули тулэ кувис.', 'и ри тисэку.', 'и пэнос тисэк.', 'и пэнос ви тисэку.',
+  'и пэнос кити вэварам.', 'и пунар.', 'и вукон вакуба.'
+];
+
+const source = readFileSync(resolve(root,'Атлас/data.js'),'utf8').trim();
+const {words,en} = JSON.parse(source.replace(/^window\.LAIU = /,'').replace(/;$/,''));
+assert.equal(Object.keys(words).length,1059);
+for (const [word,{group,ru,en:english,base}] of entries) {
+  assert.equal(words[word]?.group,group,word);
+  assert.equal(words[word].d,ru,word);
+  assert.equal(en[word],english,word);
+  if (base !== '—') assert.equal(words[word].base,base,word);
+}
+const labels = {
+  'Действующее лицо':'Actor', 'Сказуемое':'Predicate', 'Прямое дополнение':'Direct object',
+  'Признак':'Property', 'Имя':'Noun', 'Ориентир':'Landmark', 'Получатель':'Recipient',
+  'Время события':'Event time', 'Обстоятельство':'Adverbial', 'Место':'Place', 'Источник':'Source',
+  'Пример':'Example', 'Количество':'Quantity', 'Количество · 2':'Quantity · 2',
+  'Приблизительно':'Approximately', 'Соединение':'Conjunction'
+};
+
+const errors = [];
+async function audit(browser, lang) {
+  const page = await browser.newPage({offline:true});
+  page.on('pageerror', err => errors.push([lang,err.message]));
+  page.on('requestfailed', req => errors.push([lang,req.url()]));
+  page.on('request', req => {
+    if (!/^(file|data):/.test(req.url())) errors.push([lang,req.url()]);
+  });
+  const english = lang === 'en';
+  const display = text => english
+    ? text.replace(/[аэиоупбтквсмнрл]/gu,c => 'aeioupbtkvsmnrl'['аэиоупбтквсмнрл'.indexOf(c)]) : text;
+  const cards = Object.entries(words).map(([word,d]) => {
+    const gloss = english ? en[word] : d.d;
+    assert.ok(gloss,word);
+    return {word,term:display(word),gloss:display(gloss),group:english ? en[d.group] : d.group};
+  });
+  const samples = cases.map(({word,text,roles}) => ({
+    word,text:display(text),roles:roles.map(([role,span])=>[english ? labels[role] : role,display(span)])
+  }));
+  await page.goto(url('Письмо/Проверка.html',lang));
+  assert.equal(await page.getAttribute('html','lang'),lang);
+  const inputs = await page.evaluate(async ({cards,samples,invalid,lang}) => {
+    const input = document.getElementById('phrase');
+    const status = () => document.getElementById('syntaxTitle').dataset.state;
+    const bad = [];
+    async function enter(text) {
+      input.value = text;
+      input.dispatchEvent(new Event('input'));
+      await Promise.resolve();
+      if (document.getElementById('fatal').textContent) bad.push(['input error',text]);
+      if (lang === 'en') {
+        for (const box of document.querySelectorAll('#syntaxPanel,#totals,#items')) {
+          const attrs = [...box.querySelectorAll('[title],[aria-label]')].map(n=>n.title+' '+n.ariaLabel);
+          if (/[а-яё]/iu.test([box.textContent,...attrs].join(' '))) bad.push(['untranslated',text]);
+        }
+      }
+    }
+    for (const {word,term,gloss} of cards) {
+      await enter(term);
+      const items = document.querySelectorAll('#items li');
+      const li = items[0], a = li?.querySelector('a');
+      // Opening/closing frame markers are words but are incomplete when entered alone.
+      const incomplete = word === 'тэ' || word === 'эт';
+      if (items.length !== 1 || li.querySelector('button')?.textContent !== term ||
+          li.querySelector('p')?.textContent !== gloss || !!li.querySelector('.error') !== incomplete ||
+          !a || decodeURIComponent(a.hash.slice(1)) !== word ||
+          !decodeURIComponent(a.pathname).endsWith('/Атлас/index.html') ||
+          new URL(a.href).searchParams.get('lang') !== lang) bad.push(['word card',word,li?.textContent]);
+    }
+    for (const {word,text,roles} of samples) {
+      await enter(text);
+      const buttons = [...document.querySelectorAll('#syntax .roles button')];
+      const actual = buttons.map(b => [b.querySelector('small')?.textContent,b.querySelector('span')?.textContent]);
+      if (status() !== 'ok' || document.querySelector('#items .error') ||
+          JSON.stringify(actual) !== JSON.stringify(roles)) {
+        bad.push(['sentence',word,text,status(),roles,actual]);
+        continue;
+      }
+      for (const [index,button] of buttons.entries()) {
+        button.click();
+        if (input.value.slice(input.selectionStart,input.selectionEnd) !== actual[index][1])
+          bad.push(['selection',word,actual[index]]);
+      }
+    }
+    for (const text of invalid) {
+      await enter(text);
+      if (status() !== 'outside' || document.querySelector('#items .error'))
+        bad.push(['invalid combination of known words',text,status()]);
+    }
+    return bad;
+  },{cards,samples,invalid:invalid.map(display),lang});
+  errors.push(...inputs.map(issue=>[lang,...issue]));
+
+  await page.goto(url('Атлас/index.html',lang));
+  assert.equal(await page.getAttribute('html','lang'),lang);
+  const atlas = await page.evaluate(cards => {
+    const find = document.getElementById('find'), bad = [];
+    for (const {word,term,group,gloss} of cards) {
+      find.value = term;
+      find.dispatchEvent(new Event('input'));
+      const first = document.querySelector('#results .row');
+      // Exact spelling wins even when another entry has that spelling as its gloss.
+      const meaning = gloss.replaceAll('`','');
+      if (first?.dataset.id !== word || first.querySelector('strong')?.textContent !== term ||
+          first.querySelector('em')?.textContent !== group || first.querySelector('small')?.textContent !== meaning) {
+        bad.push(['exact search',word,first?.dataset.id,first?.textContent]);
+        continue;
+      }
+      first.click();
+      const head = document.querySelector('#inspector .head');
+      if (head?.querySelector('h2')?.firstChild?.textContent.trim() !== term ||
+          head.querySelector('p')?.textContent !== meaning ||
+          head.querySelector('[data-utterance]')?.dataset.utterance !== word)
+        bad.push(['atlas card',word,head?.textContent]);
+    }
+    return bad;
+  },cards);
+  errors.push(...atlas.map(issue=>[lang,...issue]));
+  await page.close();
+  console.log(lang, cards.length, 'word cards and Atlas lookups,', samples.length,
+    'sentences,', invalid.length, 'negative controls,',inputs.length + atlas.length,'differences');
+}
+
+const browser = await chromium.launch({channel:'chrome',headless:true});
+try {
+  for (const lang of ['ru','en']) await audit(browser,lang);
+  assert.equal(errors.length,0,JSON.stringify(errors.slice(0,20),null,2));
+} finally {
+  await browser.close();
+}

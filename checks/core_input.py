@@ -7,7 +7,10 @@ There is no run-time switch or file import. Atlas data belongs to the package.
 import json
 import re
 
+import concise
+import interface
 import expr_graph
+import length_comparison
 import standard
 from offline import ROOT
 
@@ -15,6 +18,8 @@ from offline import ROOT
 SOURCE = ROOT / "Письмо"
 READERS = ("short_seams", "input_check", "input_short", "input_syntax", "input_dialogue",
            "input_numbers", "input_relations", "input_roles", "input_links", "input_turns", "input_page")
+
+MODULES = ("input_nominal", "input_scope", "input_meaning", "input_composition", "input_brief", "input_condition", "input_complete")
 
 LABELS = {
     "Здесь доступны словарные значения. Для всей фразы пока нет проверенной схемы.":
@@ -83,7 +88,11 @@ def _page():
         if page.count(old) != 1:
             raise ValueError(f"Изменилась страница ввода: {old}")
         page = page.replace(old, new)
-    return page
+    anchor = '<script defer src="input_page.js"></script>'
+    imports = ''.join(f'<script defer src="{f}.js"></script>\n' for f in MODULES)
+    if page.count(anchor) != 1:
+        raise ValueError("Check input script order")
+    return page.replace(anchor, imports + anchor)
 
 
 def _english():
@@ -135,6 +144,11 @@ def _english():
         if left > right:
             raise ValueError(f"Изменились группы перевода: {first}")
         result.update((key, labels[key]) for key in keys[left:right + 1])
+    for name in MODULES:
+        script = (SOURCE / (name + ".js")).read_text(encoding="utf-8")
+        extra = json.JSONDecoder().raw_decode(script.split("const labels = ", 1)[1])[0]
+        for ru, en in extra.items():
+            result.setdefault(ru, en)
     result.update(LABELS)
     return "window.laiuEnglish = " + json.dumps(result, ensure_ascii=False, indent=2) + ";\n"
 
@@ -165,10 +179,23 @@ def _map_links(source):
 
 def files() -> dict[str, bytes]:
     sources = {"Проверка.html": _page(), "en.js": _english()}
-    for name in READERS:
+    for name in (*READERS, *MODULES):
         file = name + ".js"
         sources[file] = project((SOURCE / file).read_text(encoding="utf-8"))
     sources["input_turns.js"] = _map_links(sources["input_turns.js"])
+    # Reuse the graph decoder without any example graphs or card answers.
+    grammar = json.dumps(expr_graph.grammar(), ensure_ascii=False)
+    decoder = (SOURCE / "expr-reader.js").read_text(encoding="utf-8-sig")
+    sources["input_meaning.js"] = (f"window.exprGallery = {grammar};\n" + decoder +
+                                   sources["input_meaning.js"])
+    complete = sources["input_complete.js"]
+    for marker, value in (("/* speech rules */ {}", concise.speech_rules()),
+                          ("/* place words */ {}", json.dumps(length_comparison.places(), ensure_ascii=False))):
+        if complete.count(marker) != 1:
+            raise ValueError(marker)
+        complete = complete.replace(marker, value)
+    sources["input_complete.js"] = (interface.read("checks/compact_speech.js") +
+                                    interface.read("checks/numerals.js") + complete)
     for file, text in sources.items():
         bad = re.search(r"(?i)\b(?:PUD|EXPR|TALK|trial|trials|experiment\w*)\b|эксперим\w*|"
                         r"inputTrials|prepareMay|prepareNominalDegree|readTerms|вэну|сулсии", text)

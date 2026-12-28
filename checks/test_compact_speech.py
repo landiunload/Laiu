@@ -1,10 +1,9 @@
 """Ordinary coordinated clauses versus a list of independent objects."""
 from itertools import permutations, product
-from pathlib import Path
-import re
 import unittest
 
 import compact_speech as cs
+import concise
 from expression_persons import CLEAR, PEOPLE, _profile
 from preference_profiles import profile
 
@@ -110,10 +109,8 @@ class CompactSpeech(unittest.TestCase):
             self.assertIn(cs.parse_full(full), cs.readings(_profile(full)), full)
 
     def test_examples(self):
-        path = Path(__file__).resolve().parents[1] / "Корпус" / "Краткая речь.md"
-        rows = re.findall(r"^\| `([^`]+\.)` \| `([^`]+\.)` \| ([^|]+) \| ([^|]+) \|$",
-                          path.read_text(encoding="utf-8"), flags=re.M)
-        self.assertGreaterEqual(len(rows), 4)
+        rows, _ = concise.example_tables()
+        self.assertEqual(len(rows), 5)
         for full, short, ru, en in rows:
             self.assertEqual(cs.shorten(full), short)
             self.assertEqual(cs.parse_full(full), cs.parse_short(short))
@@ -137,9 +134,9 @@ class CompactSpeech(unittest.TestCase):
                          short)
 
     def test_examples_with_multiple_verbs(self):
-        path = Path(__file__).resolve().parents[1] / "Корпус" / "Краткая речь.md"
-        rows = re.findall(r"^\| \d+ \| `([^`]+\.)` \| `([^`]+\.)` \| [^|]+ \| [^|]+ \|$",
-                          path.read_text(encoding="utf-8"), flags=re.M)
+        _, actions = concise.example_tables()
+        self.assertEqual(len(actions), 4)
+        rows = [row[:2] for row in actions]
         costs = []
         for full, short in rows:
             self.assertEqual(cs.shorten_actions(full), short)

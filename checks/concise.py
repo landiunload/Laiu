@@ -188,17 +188,25 @@ def episode_audio():
             for ask, answer, brief, full, *_ in EPISODES]
 
 
-def examples():
+def example_tables():
     source = (standard.ROOT / 'Корпус/Краткая речь.md').read_text(encoding="utf-8")
-    rows = re.findall(r"^\| `([^`]+\.)` \| `([^`]+\.)` \| ([^`|]+) \| ([^`|]+) \|$", source, re.M)
+    # Later tables compare questions and replies, including a request
+    # ending in a period. Those pairs need a dialogue context.
+    source = source.split("## Что проверено · Coverage", 1)[0]
+    rows = re.findall(r"^\| `([^`]+\.)` \| `([^`]+\.)` \| ([^|]+) \| ([^|]+) \|$", source, re.M)
     if len(rows) != 5:
         raise ValueError("Check the spoken examples")
+    actions = re.findall(r"^\| \d+ \| `([^`]+\.)` \| `([^`]+\.)` \| ([^|]+) \| ([^|]+) \|$", source, re.M)
+    if len(actions) != 4:
+        raise ValueError("Check the shared action examples")
+    return rows, actions
+
+
+def examples():
+    rows, actions = example_tables()
     for full, short, *_ in rows:
         if compact_speech.shorten(full) != short or compact_speech.expand(short) != full:
             raise ValueError(short)
-    actions = re.findall(r"^\| \d+ \| `([^`]+\.)` \| `([^`]+\.)` \| ([^`|]+) \| ([^`|]+) \|$", source, re.M)
-    if len(actions) != 4:
-        raise ValueError("Check the shared action examples")
     for full, short, *_ in actions:
         if compact_speech.shorten_actions(full) != short or compact_speech.expand_actions(short) != full:
             raise ValueError(short)

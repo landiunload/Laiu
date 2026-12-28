@@ -13,7 +13,7 @@ const url = (file, lang) => pathToFileURL(resolve(root, file)).href + '?lang=' +
 const entries = new Map();
 for (const [name, size] of [
   ['everyday',100],['practical',100],['friendly',63],['company',57],
-  ['moments',75],['living',90],['daily',81],['scenes',97],['together',100],['discovery',100],['kindness',64],['cozy',57],['cuddly',16]
+  ['moments',75],['living',90],['daily',81],['scenes',97],['together',100],['discovery',100],['kindness',64],['cozy',57],['cuddly',16],['nearby',27],['picnic',16]
 ]) {
   const file = new URL('../Корпус/' + name + '.tsv', import.meta.url);
   const [header,...lines] = readFileSync(file,'utf8').trimEnd().split(/\r?\n/);
@@ -75,6 +75,10 @@ function testObjects(groups) {
   }
 }
 testObjects(objects);
+testObjects({
+  ву:'вимису вакул пулика капу сэвун мэмуку порим', ми:'милуку мукан пиман',
+  нум:'нубон нопуту', пи:'покэн тубу сунита вэлуку'
+});
 testObjects({
   пи:'вубан вумипо вабум випуна пипу мибом булэр вилум нэван лумипу',
   ми:'мэбим нобипу мулупо', би:'муром нумису', нум:'пувир'
@@ -318,6 +322,13 @@ testObjects({
   лэпу:'пирон литис кули мопу литисам кулиам мопуам', мил:'кумул',
   тавэр:'рамисам рупанри рэтанри', пэнос:'кулосам'
 });
+testObjects({
+  лэпу:'киранурам тувэлурам мэтэлурам кусилурам биросурам вэмаурам тулиурам тусэурам',
+  пэнос:'тулиумам бипунумам мэкэсумам мэбариам мэпэнриам',
+  тавэр:'туло тулоам тэпоумам кунусриам', тиром:'кису каван тутиумам',
+  пэтис:'тонук', тути:'румапу', пунар:'кумоам тэлонивам', ро:'бэкисриам', рис:'нэрэриам'
+});
+clause('тувори','и','тувори','вэви',object('вэви'));
 clause('бусэр','и','бусэр','мэватуам эн ламупо куа там',object('мэватуам'),
   ['Источник','эн'],landmark('ламупо'),['Направление','куа'],landmark('там'));
 clause('тэсэр','и','тэсэр','туку',object('туку'));
@@ -395,13 +406,14 @@ const invalid = [
   'и кубэна.', 'и нувапо.', 'и паку.', 'и вэми а.', 'и пи кити сунэтам.',
   'и вилэс.', 'и вэкато.', 'и суколэ.', 'и вилэс ин тив.', 'и сэ вилэс ир.',
   'и суколэ ин тив.', 'и ми тэ вэкато эт.', 'ила вэл кити випорам.',
+  'и тувори.', 'и тувори куа там.', 'и тувори вэви куа там.',
   'и бусэр.', 'и тэсэр.', 'и ми тэ тэсэр эт.', 'и бусэр куа там.', 'и тэсэр бупат куа там.',
   'и бусэр мэватуам куа там эн тив.', 'и бусэр мэватуам ки.', 'эмкуа а бусэр мэватуам куа там?'
 ];
 
 const source = readFileSync(resolve(root,'Атлас/data.js'),'utf8').trim();
 const {words,en} = JSON.parse(source.replace(/^window\.LAIU = /,'').replace(/;$/,''));
-assert.equal(Object.keys(words).length,1873);
+assert.equal(Object.keys(words).length,1916);
 for (const [word,{group,ru,en:english,base}] of entries) {
   assert.equal(words[word]?.group,group,word);
   assert.equal(words[word].d,ru,word);

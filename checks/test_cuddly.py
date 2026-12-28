@@ -23,14 +23,11 @@ def tokens(line):
     return ' '.join(re.findall(r'[а-я]+|[,?.!]', line))
 
 
-class Cuddly(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.before = inventory(cuddly=False)
-        cls.after = inventory()
-        cls.entries = standard.cuddly()
-        cls.names = endearments.names()
+def names_in(scope):
+    return {name: info for name, info in endearments.names().items() if info[0] in scope['words']}
 
+
+class NounChecks:
     def test_dictionary_and_production(self):
         self.assertEqual(len(self.entries), 16)
         for key in ('words', 'en'):
@@ -64,11 +61,33 @@ class Cuddly(unittest.TestCase):
 
     def test_keep_seams(self):
         data = json.dumps(dict(before=self.before['words'], after=self.after['words']), ensure_ascii=False)
-        expected = dict(losses=[], accepted=1332249, phases=[], groups=[], degree=True)
+        expected = dict(losses=[], accepted=self.accepted, phases=[], groups=[], degree=True)
         for script, want in ((SEAMS, expected), (EXTRA_SEAMS, [])):
             result = subprocess.check_output(['node', '-e', script], input=data, encoding='utf-8',
                                              timeout=90, cwd=standard.ROOT)
             self.assertEqual(json.loads(result), want)
+
+
+class Picnic(NounChecks, unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.before = inventory(picnic=False)
+        cls.after = inventory()
+        cls.entries = standard.picnic()
+        cls.accepted = 1425279
+        cls.names = names_in(cls.after)
+
+
+class Cuddly(NounChecks, unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.before = inventory(cuddly=False)
+        cls.after = inventory(nearby=False)
+        cls.entries = standard.cuddly()
+        cls.accepted = 1332249
+        cls.names = names_in(cls.after)
+
+    def test_onomatopoeia(self):
         # A tempting onomatopoeia breaks four existing noun boundaries.
         self.assertIn('мури', self.before['words'])
         self.assertNotIn('мурипу', self.after['words'])

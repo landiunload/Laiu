@@ -28,11 +28,11 @@ class Reader(unittest.TestCase):
     def test_same_messages_with_and_without_the_everyday_list(self):
         glossary = handout.meanings(self.reader)
         slices = ("extended", "practical", "friendly", "company", "moments", "living",
-                  "daily", "scenes", "together", "discovery", "kindness", "cozy", "cuddly")
+                  "daily", "scenes", "together", "discovery", "kindness", "cozy", "cuddly", "nearby", "picnic")
         totals = [(6931, 3, 3), (4883, 62, 45), (4000, 89, 63), (3847, 90, 63),
                   (3690, 91, 63), (3406, 124, 85), (2974, 166, 115), (2656, 171, 117),
                   (2286, 195, 135), (2095, 205, 141), (1873, 217, 150), (1736, 236, 164),
-                  (1648, 246, 171), (1648, 246, 171)]
+                  (1648, 246, 171), (1648, 246, 171), (1559, 267, 183), (1559, 267, 183)]
         self.assertEqual(len(totals), len(slices) + 1)
         for size, expected in enumerate(totals):
             options = {name: index < size for index, name in enumerate(slices)}
@@ -89,7 +89,9 @@ class Reader(unittest.TestCase):
         self.assertEqual(Counter(with_discovery.values()), {"standard": 1151, "context": 10, "local": 612})
         with_kindness = standard.reading_scope(self.data["words"], cozy=False)
         self.assertEqual(Counter(with_kindness.values()), {"standard": 1215, "context": 10, "local": 548})
-        self.assertEqual(Counter(scope.values()), {"standard": 1272, "context": 10, "local": 491})
+        with_cuddly = standard.reading_scope(self.data["words"], nearby=False)
+        self.assertEqual(Counter(with_cuddly.values()), {"standard": 1272, "context": 10, "local": 491})
+        self.assertEqual(Counter(scope.values()), {"standard": 1299, "context": 10, "local": 464})
         self.assertEqual({(prior[w], scope[w]) for w in scope if prior[w] != scope[w]},
                          {("local", "standard")})
         self.assertEqual(set(scope), {word for c in self.reader for word in c.words})

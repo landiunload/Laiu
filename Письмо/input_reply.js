@@ -3,6 +3,8 @@
 window.inputReply = (() => {
   'use strict';
   const labels = {
+    "Отвечающий повторяет слово о своём чувстве к собеседнику. Взаимность не утверждается.": "The reply repeats the verb about the speaker’s own feeling towards the listener. It does not imply mutual feelings.",
+    "«На» возвращает доброе пожелание первому говорящему. Сохраняется и то, каких снов пожелали.": "“Na” returns the good wish to the first speaker, keeping the description of the dreams.",
     "Оба участника действуют друг по отношению к другу. Действие названо в вопросе.":"The same action goes both ways between the two speakers. The question names the action.",
     "Отвечающий отрицает, что дал этот предмет. По его словам, собеседник сам взял его.":"The respondent denies giving the item and says the person asking took it from them.",
     "Собеседник говорит о своём восприятии. Время вопроса относится только к первому действию ответа.": "The respondent describes their own perception. The tense of the question applies only to the first action in the reply.",
@@ -61,6 +63,8 @@ window.inputReply = (() => {
   const beats = s => (s.match(/[аиоуэ]/giu)||[]).length;
   const profile = s => s.replace(/(.)\1+/gu,'$1');
   const note = {
+    feeling:"Отвечающий повторяет слово о своём чувстве к собеседнику. Взаимность не утверждается.",
+    wishes:"«На» возвращает доброе пожелание первому говорящему. Сохраняется и то, каких снов пожелали.",
     mutual:"Оба участника действуют друг по отношению к другу. Действие названо в вопросе.",
     takeBack:"Отвечающий отрицает, что дал этот предмет. По его словам, собеседник сам взял его.",
     perceive:'Собеседник говорит о своём восприятии. Время вопроса относится только к первому действию ответа.',
@@ -105,7 +109,10 @@ window.inputReply = (() => {
     const quality = w => stock[w]?.group==='Прилагательные';
     const owner = w => stock[w]?.op==='сул-' && ['и','а','ила'].includes(stock[w].base);
     const sameOwner = w => owner(w) ? 'сул'+swap(stock[w].base) : '';
-    const nickname = token => stock[token?.word]?.op==='-ун';
+    const nickname = token => !!window.inputCheck.nickname(stock,token?.word);
+    const validToken = t => ['.',',','?','!'].includes(t.raw) ||
+      t.source==='Атлас' && Object.hasOwn(stock,t.word) ||
+      t.source==='Грамматика' && t.raw?.toLowerCase()===t.word && nickname(t);
     const pair = (a,b) => a.at(-1)!==b[0] && !pool.has(profile(a+b));
     function audible(words) {
       return (!seams || seams.safe(words)) && words.every((w,i)=>!i || pair(words[i-1],w)) &&
@@ -115,8 +122,7 @@ window.inputReply = (() => {
     // Only the punctuation immediately following a standalone answer can
     // introduce a correction. The prefix is retained even across a full stop.
     function line(tokens,reply) {
-      if (!Array.isArray(tokens) || !tokens.length || tokens.some(t=>!t || t.error ||
-          (!['.',',','?','!'].includes(t.raw) && (t.source!=='Атлас' || !Object.hasOwn(stock,t.word))))) return;
+      if (!Array.isArray(tokens) || !tokens.length || tokens.some(t=>!t || t.error || !validToken(t))) return;
       const body=tokens.slice();
       const last=body.at(-1).raw;
       const end=['.','?','!'].includes(last) ? body.pop().raw : body.at(-1).word==='эм' ? '?' : '.';
@@ -142,6 +148,9 @@ window.inputReply = (() => {
         body.splice(-2);
         named=true;
       }
+      // A nickname outside the dictionary is licensed only at a paused
+      // address. Never carry it into the proposition or the time clause.
+      if (body.some(t=>t.source==='Грамматика')) return;
       // The time clause has an overt actor and its own pause. Only the
       // answer following that boundary may be shortened.
       let setting;
@@ -417,12 +426,28 @@ window.inputReply = (() => {
       return ['и',short[0],...frame.core.slice(1),...short.slice(1)];
     }
 
+    function goodWish(q) {
+      return q.length===4 && ['ал','сим'].includes(q[0]) && q[1]==='мэмиам' && q[2]==='куа' && q[3]==='а';
+    }
+
     // The pair is explicit in the answer. «Ила наа» supplies both
     // directions; a correction keeps the taker, the verb and its time.
     // Test alternative word splits too, e.g. кэ лу vs кэ элу.
     function pairAnswer(old,reply,short) {
-      if (!old.question || reply.question || reply.setting || !seams) return;
+      if (reply.question || reply.setting || !seams) return;
       const q=old.words;
+      if (!old.question) {
+        if (!reply.cue && goodWish(q) && short.length===2 && short[0]==='на' &&
+            short[1]===q[1] && seams.nounLink(...short)) return {kind:'wishes',full:q};
+        return;
+      }
+      // A repeated verb answers just the original direction. An explicit
+      // time, negative, command, focus or reciprocal marker stays audible.
+      if (!reply.cue && short.length===1 && ['мил','мэло','тим','рэл','ро'].includes(short[0])) {
+        const i=Number(q[0]==='а');
+        if (q.length===i+3 && q[i]===short[0] && q[i+1]==='и' && q[i+2]==='эм')
+          return {kind:'feeling',full:['и',short[0],'а']};
+      }
       if (!reply.cue && short.length===2 && short[0]==='ила' && short[1]==='наа') {
         if (!seams.nounLink(short[0],short[1])) return;
         const open=q.length===3 && q[0]==='эмир' && q[2]==='эмир';
@@ -514,12 +539,14 @@ window.inputReply = (() => {
       const frame=context(old);
       old.allowPersonal=allowPersonal;
       old.item=itemFrame(old);
-      if (!frame && !old.question && !['а','и','мо'].includes(old.words[0])) return null;
+      if (!frame && !old.question && !['а','и','мо'].includes(old.words[0]) && !goodWish(old.words)) return null;
       const w=reply.words;
       if (offer) {
         // The inverse only proposes fragments. The decoder must reconstruct
         // every word, including explicit tense, focus and both personal roles.
         const candidates=[[w.at(-1)],[w[0]],w.slice(-2),[w[0],w.at(-1)],['на','и'],['на','эм']];
+        if (w.length===3 && w[0]==='и' && w[2]==='а') candidates.push([w[1]]);
+        if (goodWish(w)) candidates.push(['на',w[1]]);
         if (old.item?.offer && reply.question && (w.length===4 || w.length===5))
           candidates.push([w.at(-4),w.at(-3),w.at(-1)]);
         if (old.item?.attribute && reply.cue==='ли' && w.length>=4)

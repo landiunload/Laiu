@@ -232,8 +232,8 @@ try {
     console.log(lang,result.totals,result.wrong.slice(0,12));
     assert.deepEqual(result.wrong,[]);
     assert.deepEqual(result.totals,[
-      {restored:94,spoken:912,saved:86,choices:50,context:0,outside:0},
-      {restored:102,spoken:1110,saved:98,choices:56,context:0,outside:0}
+      {restored:94,spoken:912,saved:88,choices:51,context:0,outside:0},
+      {restored:102,spoken:1110,saved:103,choices:58,context:0,outside:0}
     ]);
     await page.goto(pathToFileURL(resolve(root,'index.html')).href+'?lang='+lang);
     await page.locator('a[href$="#conversation"]').click();
@@ -243,7 +243,7 @@ try {
     await page.goto(pathToFileURL(resolve(root,'Краткость.html')).href+'?lang='+lang+'#conversation');
     const samples=await page.locator('#conversation .exchange').evaluateAll(cards=>cards.map(c=>[
       c.querySelector('a').href,...[...c.querySelectorAll('[data-utterance]')].map(e=>e.textContent)]));
-    assert.equal(samples.length,12);
+    assert.equal(samples.length,15);
     for(const [url,ask,full,short] of samples) {
       await page.goto('about:blank');
       await page.goto(url);
@@ -361,7 +361,7 @@ try {
       }
       return counts;
     },{lang,pairs:scenes[0]});
-    assert.deepEqual(groupCost,[[912,77,[9,58]],[912,86,[]]]);
+    assert.deepEqual(groupCost,[[912,79,[9,58]],[912,88,[]]]);
     // A reference crosses intervening replies but never a change of scene.
     await page.goto(pathToFileURL(resolve(root,'Краткость.html')).href+'?lang='+lang+'#topics');
     assert.equal(await page.locator('#topics .listen').count(),5);

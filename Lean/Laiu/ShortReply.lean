@@ -729,4 +729,61 @@ theorem taking_roles {history : History} {now : Turn} {spoken full : Words}
 #guard clearJoins ["а","кэ","ло"] && !clearJoins ["а","кэ","лу"] &&
     !clearJoins ["а","му","ло"]
 
+/-! An immediate echo of an attitude differs from a reciprocal claim.
+    Wishes keep their quality but bind the recipient in the new turn. -/
+private def attitude (v : String) := ["мил","мэло","тим","рэл","ро"].contains v
+
+def feeling (previous : History) (now : Turn) (spoken : Words) : Option Words := do
+  let q ← WarmTurns.single previous now
+  let [v] := spoken | none
+  if attitude v && (q == [v,"и","эм"] || q == ["а",v,"и","эм"]) then
+    some ["и",v,"а"]
+  else none
+
+/-- Only the questioner's addressee attests to the feeling. -/
+theorem one_direction {history : History} {now : Turn} {spoken full : Words}
+    (ok : feeling history now spoken = some full) :
+    ∃ before q v, history = [(before,q)] ∧ before.speaker ≠ before.listener ∧
+      now.speaker = before.listener ∧ now.listener = before.speaker ∧
+      now.referenceTime = before.referenceTime ∧
+      (q = [v,"и","эм"] ∨ q = ["а",v,"и","эм"]) ∧
+      spoken = [v] ∧ full = ["и",v,"а"] := by
+  obtain ⟨q, single, got⟩ := Option.bind_eq_some_iff.mp ok
+  obtain ⟨before, history, ne, hs, hl, ht⟩ := WarmTurns.single_roles single
+  split at got
+  · rename_i v
+    split at got
+    · rename_i h
+      refine ⟨before,q,v,history,ne,hs,hl,ht,?_,rfl,(Option.some.inj got).symm⟩
+      simpa using (Bool.and_eq_true_iff.mp h).2
+    · contradiction
+  · contradiction
+
+def dreamWish (previous : History) (now : Turn) (spoken : Words) : Option Words := do
+  let q ← WarmTurns.single previous now
+  let wish ← DialogueTrial.readWish q.dropLast
+  if (["ал","сим"].contains wish.quality && wish.theme == "мэми" && clearJoins spoken) &&
+      q == wish.words ++ ["."] && spoken == ["на","мэмиам"] then
+    some wish.words
+  else none
+
+theorem return_wish {history : History} {now : Turn} {spoken full : Words}
+    (ok : dreamWish history now spoken = some full) :
+    ∃ before wish, history = [(before,full ++ ["."])] ∧
+      now.speaker = before.listener ∧ now.listener = before.speaker ∧
+      now.referenceTime = before.referenceTime ∧
+      DialogueTrial.readWish full = some wish ∧ full = wish.words ∧
+      spoken = ["на","мэмиам"] := by
+  obtain ⟨q, first, got⟩ := Option.bind_eq_some_iff.mp ok
+  obtain ⟨wish, parsed, got⟩ := Option.bind_eq_some_iff.mp got
+  obtain ⟨before, history, _, hs, hl, ht⟩ := WarmTurns.single_roles first
+  split at got
+  · rename_i h
+    obtain ⟨sides, answer⟩ := Bool.and_eq_true_iff.mp h
+    have same := eq_of_beq (Bool.and_eq_true_iff.mp sides).2
+    have wording := (Option.some.inj got).symm
+    rw [same, ← wording] at history parsed
+    exact ⟨before,wish,history,hs,hl,ht,by simpa using parsed,wording,eq_of_beq answer⟩
+  · contradiction
+
 end Laiu.ShortReply

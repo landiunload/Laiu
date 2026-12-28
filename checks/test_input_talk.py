@@ -211,6 +211,10 @@ class TalkAnswers(unittest.TestCase):
         for pair, (status, _, short, back) in zip(pairs, browser(texts), strict=True):
             self.assertEqual((status, short, back), ("ok", pair[2], pair[1]), pair)
 
+    def test_feeling_must_still_be_spoken(self):
+        (status, _, short, back), = browser([["а мил и эм?\nи мил а.", True, True]])
+        self.assertEqual((status, short, back), ("ok", "мил.", "и мил а."))
+
     def test_suggestions_keep_corrections(self):
         # A local grammatical contraction may still be safe, but stripping
         # the answer down to a slot would silently accept the wrong premise.
@@ -223,7 +227,8 @@ class TalkAnswers(unittest.TestCase):
             ("эмкуа а му лу ил?", "и му ло ка ил куа а."),
             ("эмкуа а му лу ил?", "и му лу вус куа а."),
             ("а ми ли ки эм?", "и ми ки."),
-            ("а мил и эм?", "и мил а."),
+            ("а мил и эм?", "и мил о."),
+            ("а мил и эм?", "и мил ло а."),
         ]
         texts = [[q+"\n"+full, True, True] for q, full in pairs]
         for pair, (status, _, short, back) in zip(pairs, browser(texts), strict=True):

@@ -11,7 +11,8 @@ def expand (question spoken : List String) (shared : Bool) : Option (List String
   let candidates := [initial, ShortReply.extend history later spoken shared,
     ShortReply.reference history later spoken shared, ShortReply.personal history later spoken shared,
     ShortReply.contact history later spoken, ShortReply.both history later spoken,
-    ShortReply.taking history later spoken]
+    ShortReply.taking history later spoken, ShortReply.feeling history later spoken,
+    ShortReply.dreamWish history later spoken]
   let [full] := candidates.filterMap id | none
   return full
 

@@ -239,6 +239,19 @@ def pair_edges():
         yield phrase(who, "му", date, item, "куа", to, "эм?"), phrase(stop, "а кэ", tense) + ".", False
 
 
+def warm_pairs():
+    # Keep the mismatches in the same inventory as the positives.
+    for who, verb, date, obj, reply in product(
+            ["", "а", "и", "о"], ["мил", "мэло", "тим", "рэл", "ро"],
+            ["", "ли", "ло", "лу"], ["и", "а", "о"], ["same", "other", "yes"]):
+        q = phrase(who, "ли" if date == "ли" else "", verb, date if date != "ли" else "", obj, "эм?")
+        other = "мэло" if verb == "мил" else "мил"
+        yield q, {"same": verb, "other": other, "yes": "ла, " + verb}[reply] + ".", False
+    for adj, item, to, short in product(["ал", "сим", "ви", "нар"], ["мэмиам", "мэми"], ["а", "и", "о"],
+                                         ["на мэмиам!", "на мэми!", "на и!", "на куа а!"]):
+        yield f"{adj} {item} куа {to}!", short, False
+
+
 def speech(cases):
     # Keep the regular reader setup, enable quotation analysis, and inspect
     # which question each statement actually closed.
@@ -289,6 +302,95 @@ class TestInputReply(unittest.TestCase):
     def test_pair_matrix(self):
         self.matrix(list(pair_edges()), 1080, 72)
 
+    @unittest.skipUnless(BUILT.is_file(), "Requires lake build Laiu.ShortReply")
+    def test_warm_matrix(self):
+        self.matrix(list(warm_pairs()), 816, 12)
+
+    def test_warm_replies(self):
+        pairs = [
+            ("мил и эм?", "мил.", "и мил а."),
+            ("арун, мэло и эм?", "вимун, мэло.", "вимун, и мэло а."),
+            ("нулун, а рэл и эм?", "рэл, арун!", "и рэл а, арун!"),
+            ("тим и эм?", "тим.", "и тим а."),
+            ("а ро и эм?", "ро.", "и ро а."),
+            ("арун, ал мэмиам куа а!", "на мэмиам!", "ал мэмиам куа а!"),
+            ("сим мэмиам куа а!", "нулун, на мэмиам!", "нулун, сим мэмиам куа а!"),
+            ("вимун, сим мэмиам куа а.", "на мэмиам, арун.", "сим мэмиам куа а, арун."),
+        ]
+        self.check_cost(pairs, [47, 26, 45])
+
+    def test_warm_spoken_name(self):
+        pairs = [
+            ("мэмилун, мил и эм?", "мэралун, мил.", "мэралун, и мил а."),
+            ("мэралун, мэло и эм?", "мэло, мэмилун.", "и мэло а, мэмилун."),
+            ("ал мэмиам куа а!", "мэмилун, на мэмиам!", "мэмилун, ал мэмиам куа а!"),
+            ("мил и эм?", "пувалун, мил.", "пувалун, и мил а."),
+        ]
+        self.check_cost(pairs, [23, 20, 29])
+        for (q, short, full), rows in zip(pairs, speech([(q + "\n" + s,) for q, s, _ in pairs]), strict=True):
+            kind = "statement" if q.endswith("?") else "wish"
+            self.assertEqual(rows[-1][:4], ["ok", full, None, kind], (q, short))
+        self.check_pairs([("ал мэмиам куа а!", "Мэмилун, на мэмиам!", "Мэмилун, ал мэмиам куа а!")])
+        refused = [
+            ("мил и эм?", "мэмилун мил."), ("мил и эм?", "мил мэмилун."),
+            ("мил и эм?", "мэмилун, мил, мэралун."), ("мил мэмилун эм?", "мил."),
+            ("мил и эм?", "и мил мэмилун."), ("мэмилун мил и эм?", "мил."),
+        ]
+        for pair, row in zip(refused, surface(refused), strict=True):
+            self.assertEqual(row, [None, None, 0], pair)
+
+    def test_warm_boundaries(self):
+        # Independent of the grammar, try every word and every possible
+        # first cut after vowel/consonant length and pauses are lost.
+        profiles = {}
+        for word in stock():
+            profiles.setdefault(re.sub(r"(.)\1+", r"\1", word), set()).add(word)
+        readings = []
+        for word in ("мил", "мэло", "тим", "рэл", "ро"):
+            self.assertEqual(profiles[word], {word})
+            for cut in range(1, len(word) + 1):
+                for left in profiles.get(word[:cut], ()):
+                    # Identical sounds at a seam can coalesce. Include the
+                    # case where the second word disappears completely.
+                    for start in (cut, cut - 1):
+                        for right in profiles.get(word[start:], ()):
+                            readings.append((word, left, right))
+        self.assertCountEqual(readings, [
+            ("мил", "ми", "ил"), ("мил", "мии", "ил"), ("тим", "ти", "им"),
+            ("мэло", "мэло", "о"), ("мэло", "мэло", "оо"), ("ро", "ро", "о"), ("ро", "ро", "оо"),
+        ])
+        self.assertEqual(profiles["на"], {"на", "наа"})
+        scenes = [f"{v} и эм?\n{a} {b}." for v, a, b in readings]
+        scenes.append("ал мэмиам куа а!\nнаа мэмиам!")
+        for text, row in zip(scenes, conversation([[s, True, True] for s in scenes]), strict=True):
+            self.assertEqual(row[:2], ["outside", None], text)
+
+    def test_warm_standalone(self):
+        # A command needs «мо». A word out of context cannot supply the two roles.
+        cases = [[v + end, True, True] for v in ("мил", "мэло", "тим", "рэл", "ро", "на мэмиам")
+                 for end in (".", "!")]
+        for case, row in zip(cases, conversation(cases), strict=True):
+            self.assertNotEqual(row[0], "ok", case)
+            self.assertIsNone(row[1], case)
+        commands = [f"мо {v}!" for v in ("мил", "мэло", "тим", "рэл", "ро")]
+        for full, row in zip(commands, conversation([[s, True] for s in commands]), strict=True):
+            self.assertEqual(row[:2], ["ok", "а " + full])
+
+    def test_warm_retain_full(self):
+        blocked = [
+            ("мил и эм?", "и мил о."), ("мил и эм?", "и ли мил а."), ("мил и эм?", "и мил ло а."),
+            ("мил и эм?", "ла. и мил а."), ("мил и эм?", "и мил а бу."), ("мил и эм?", "мо мил!"),
+            ("мил и эм?", "мил?"), ("мил и лам?", "мил."), ("мил и лим?", "мил."),
+            ("мил ас и эм?", "мил."), ("мэло и эм?", "мо мэло."), ("мил и эм?", "мил а."),
+            ("мил и эм? мэло и эм?", "мил."), ("мил и эм?", "мил. мил."),
+            ("мил и эм?", "нулун, мил, арун."), ("мил и эм?", "«мил»."),
+            ("ал мэмиам куа а!", "сим мэмиам куа а!"), ("сим мэмиам куа а!", "ал мэмиам куа а!"),
+            ("ал мэмиам куа а!", "наа мэмиам!"), ("ал мэмиам куа а!", "на мэмиам куа и!"),
+            ("ал мэмиам куа а!", "на мэмиам?"), ("ал мэмиам куа а эм?", "на мэмиам!"),
+        ]
+        for pair, row in zip(blocked, surface(blocked), strict=True):
+            self.assertEqual(row, [None, None, 0], pair)
+
     def test_pair_edges(self):
         pairs = [
             ("вимун, эмир би эмир?", "ила наа, нулун.", "ила би наа, нулун."),
@@ -306,6 +408,8 @@ class TestInputReply(unittest.TestCase):
         for question, reply, full in [
             ("му ло ил куа и эм?", "ли, а кэ ло.", "ли, а кэ ло ил эн и."),
             ("эмир мил эмир?", "ила наа.", "ила мил наа."),
+            ("мил и эм?", "мил.", "и мил а."),
+            ("ал мэмиам куа а!", "на мэмиам!", "ал мэмиам куа а!"),
         ]:
             q = "Mia → Lia: " + question
             a = "Lia → Mia: " + reply
@@ -481,7 +585,11 @@ class TestInputReply(unittest.TestCase):
             reciprocal = {75, 78} if n == 100 else {75, 78, 112}
             for i in reciprocal:
                 self.assertEqual(offers[i-1], [None, "ли, а кэ ло.", 3] if i == 75 else [None, "ила наа.", 1])
-            contact_turns = {43, n} | reciprocal
+            new_replies = {77} if n == 100 else {77, 100}
+            self.assertEqual(offers[76], [None, "мил.", 2])
+            if n == 117:
+                self.assertEqual(offers[99], [None, "на мэмиам!", 3])
+            contact_turns = {43, n} | reciprocal | new_replies
             existing = [result for i, result in enumerate(offers, 1)
                         if i not in (new | described | personal | contact_turns) and result[1]]
             self.assertEqual(len(existing), 17 if n == 100 else 19)
@@ -497,9 +605,11 @@ class TestInputReply(unittest.TestCase):
             warm = [result for i, result in enumerate(offers, 1) if i not in contact_turns and result[1]]
             self.assertEqual(len(warm), 31 if n == 100 else 34)
             self.assertEqual(sum(saved for _, _, saved in warm), gain + 9)
-            legacy = [r for i, r in enumerate(offers, 1) if i not in reciprocal]
+            legacy = [r for i, r in enumerate(offers, 1) if i not in reciprocal | new_replies]
             self.assertEqual(sum(saved for _, _, saved in legacy), gain + 11)
-            self.assertEqual(sum(saved for _, _, saved in offers), 55 if n == 100 else 62)
+            legacy = [r for i, r in enumerate(offers, 1) if i not in new_replies]
+            self.assertEqual(sum(saved for _, _, saved in legacy), 55 if n == 100 else 62)
+            self.assertEqual(sum(saved for _, _, saved in offers), 57 if n == 100 else 67)
             replay = conversation([[q + "\n" + full, True, True, shared] for q, full, shared in pairs])
             comparisons = []
             for (q, raw, shared), full, (read, short, _), reply in zip(pairs, targets, offers, replay, strict=True):
@@ -510,7 +620,7 @@ class TestInputReply(unittest.TestCase):
                                          short.split(". ")[-1], full.split(". ")[-1]], q)
                 comparisons.append((q, short, shared))
             expected = [full for full, (_, short, _) in zip(targets, offers, strict=True) if short]
-            self.assertEqual(len(expected), 35 if n == 100 else 39)
+            self.assertEqual(len(expected), 36 if n == 100 else 41)
             if BUILT.is_file():
                 self.assertEqual(formal(comparisons), expected)
             separate = surface([(q, raw, False, full) for (q, raw, _), full in zip(pairs, targets, strict=True)])
@@ -521,8 +631,11 @@ class TestInputReply(unittest.TestCase):
             warm = [result for i, result in enumerate(separate, 1) if i not in contact_turns and result[1]]
             self.assertEqual(len(warm), 24 if n == 100 else 27)
             self.assertEqual(sum(saved for _, _, saved in warm), 40 if n == 100 else 46)
-            self.assertEqual(sum(bool(short) for _, short, _ in separate), 28 if n == 100 else 32)
-            self.assertEqual(sum(saved for _, _, saved in separate), 46 if n == 100 else 53)
+            legacy = [r for i, r in enumerate(separate, 1) if i not in new_replies]
+            self.assertEqual(sum(bool(short) for _, short, _ in legacy), 28 if n == 100 else 32)
+            self.assertEqual(sum(saved for _, _, saved in legacy), 46 if n == 100 else 53)
+            self.assertEqual(sum(bool(short) for _, short, _ in separate), 29 if n == 100 else 34)
+            self.assertEqual(sum(saved for _, _, saved in separate), 48 if n == 100 else 58)
             self.assertEqual({i for i, (a, b) in enumerate(zip(offers, separate, strict=True), 1) if a != b},
                              {9,38,73,74,79,93,98} if n == 100 else {73,74,79,93,103,108,116})
 

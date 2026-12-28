@@ -1,6 +1,8 @@
 import Laiu.WarmTurns
 import Laiu.DialogueDetails
 import Laiu.DialogueTrial
+import Laiu.ActionPair
+import Laiu.PairReplyTrial
 
 /-! Additional two-speaker readings. A boundary after an answer must already
     have been heard. The outer answer and the nested clause never share a
@@ -623,5 +625,108 @@ theorem personal_here {previous : History} {now : Turn} {spoken full : Words}
   · rename_i ok
     rcases here with rfl | rfl <;> cases shared <;> simp [ownReport] at ok ⊢
   · contradiction
+
+/-! The shared pair distinguishes “each other” from a change of initiative.
+    Keep the reciprocal marker or the correcting actor and verb audible.
+    Test all two-word boundaries of these short cores for alternate cuts. -/
+private def clearJoins : Words → Bool
+  | x :: y :: rest => ActionPair.seam ShortJoin.occupied x y && clearJoins (y :: rest)
+  | _ => true
+
+private def directedVerb (v : String) : Option Voice.Verb := do
+  let a ← Voice.readVerb v
+  if a == .build then none else some a
+
+def pairVerb : Words → Option Voice.Verb
+  | ["и",v,"а","эм"] | ["и",v,"ас","а","эм"]
+  | ["а",v,"и","эм"] | ["а",v,"ас","и","эм"]
+  | [v,"и","эм"] | [v,"ас","и","эм"] => directedVerb v
+  | ws => DialogueTrial.askPair ws
+
+def both (previous : History) (now : Turn) (spoken : Words) : Option Words := do
+  let q ← WarmTurns.single previous now
+  let v ← pairVerb q
+  if spoken == ["ила","наа"] && clearJoins spoken then
+    some ["ила",v.word,"наа"]
+  else none
+
+/-- Parse the restored clause independently. Its truth on just this
+    pair requires the two directed facts, including the converse. -/
+theorem both_edges {history : History} {now : Turn} {w full : Words}
+    (ok : both history now w = some full) (facts : Voice.Verb → Nat → Nat → Prop) :
+    ∃ q v, WarmTurns.single history now = some q ∧ pairVerb q = some v ∧
+      w = ["ила","наа"] ∧ Binding.parse full = some (PairReplyTrial.reciprocal v) ∧
+      (Binding.relates (PairReplyTrial.reciprocal v).link
+        (fun p => p = now.speaker ∨ p = now.listener) (facts v) ↔
+        facts v now.speaker now.listener ∧ facts v now.listener now.speaker) := by
+  obtain ⟨q, single, ok⟩ := Option.bind_eq_some_iff.mp ok
+  obtain ⟨v, action, ok⟩ := Option.bind_eq_some_iff.mp ok
+  split at ok
+  · rename_i h
+    obtain ⟨_, _, ne, hs, hl, _⟩ := WarmTurns.single_roles single
+    have distinct : now.speaker ≠ now.listener := by rw [hs, hl]; exact ne.symm
+    refine ⟨q,v,single,action,?_,?_,Binding.reciprocal_pair distinct _⟩
+    · exact eq_of_beq (Bool.and_eq_true_iff.mp h).1
+    · rw [← Option.some.inj ok]
+      cases v <;> decide
+  · contradiction
+
+private def offer (q : Words) : Option (Time × String) := do
+  let "му" :: rest := (if q.head? == some "а" then q.tail else q) | none
+  let (t, [item,"куа","и","эм"]) := splitTime rest | none
+  if noun item then some (t,item) else none
+
+private theorem offered_words {q : Words} {t : Time} {item : String}
+    (seen : offer q = some (t,item)) :
+    (if q.head? == some "а" then q.tail else q) =
+      ["му"] ++ t.words ++ [item,"куа","и","эм"] ∧ noun item = true := by
+  unfold offer at seen
+  split at seen <;> try contradiction
+  rename_i rest src
+  split at seen <;> try contradiction
+  rename_i time obj parsed
+  split at seen <;> try contradiction
+  rename_i allowed
+  cases Option.some.inj seen
+  have join : (splitTime rest).1.words ++ (splitTime rest).2 = rest := by
+    unfold splitTime; split <;> rfl
+  rw [parsed] at join
+  exact ⟨by rw [src]; simpa using congrArg (List.cons "му") join.symm,allowed⟩
+
+def taking (previous : History) (now : Turn) (spoken : Words) : Option Words := do
+  let q ← WarmTurns.single previous now
+  let info ← offer q
+  let "ли" :: stop :: body := spoken | none
+  if [",","."].contains stop && body == ["а","кэ"] ++ info.1.words && clearJoins body then
+    some (spoken ++ [info.2,"эн","и"])
+  else none
+
+/-- The earlier speaker takes from the new one. The question's item,
+    the time at which it was transferred and the denial all survive. -/
+theorem taking_roles {history : History} {now : Turn} {spoken full : Words}
+    (ok : taking history now spoken = some full) :
+    ∃ before q, ∃ t : Time, ∃ item stop, history = [(before,q)] ∧
+      ((if q.head? == some "а" then q.tail else q) =
+        ["му"] ++ t.words ++ [item,"куа","и","эм"] ∧ noun item = true) ∧
+      before.speaker = now.listener ∧ before.listener = now.speaker ∧
+      before.referenceTime = now.referenceTime ∧
+      spoken = ["ли",stop,"а","кэ"] ++ t.words ∧ full = spoken ++ [item,"эн","и"] := by
+  obtain ⟨q, single, rest⟩ := Option.bind_eq_some_iff.mp ok
+  obtain ⟨⟨t,item⟩, seen, matched⟩ := Option.bind_eq_some_iff.mp rest
+  clear ok rest
+  obtain ⟨before, history, _, hs, hl, ht⟩ := WarmTurns.single_roles single
+  split at matched
+  · rename_i stop body
+    split at matched
+    · rename_i h
+      have same := eq_of_beq (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp h).1).2
+      refine ⟨before,q,t,item,stop,history,offered_words seen,hl.symm,hs.symm,ht.symm,
+        ?_,(Option.some.inj matched).symm⟩
+      rw [same]; rfl
+    · contradiction
+  · contradiction
+
+#guard clearJoins ["а","кэ","ло"] && !clearJoins ["а","кэ","лу"] &&
+    !clearJoins ["а","му","ло"]
 
 end Laiu.ShortReply

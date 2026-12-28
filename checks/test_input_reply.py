@@ -225,6 +225,20 @@ def contact():
         yield f"и мэу тэ а {old} лу{closing}!", f"мэу тэ {actor} {new} лу{closing}!", False
 
 
+def pair_edges():
+    """Only the live dyad, with one verb and explicit direction."""
+    for action in ["пи", "би", "бис", "мил", "та", "ко"]:
+        for question in (f"эмир {action} эмир?", f"эмир {action} а?", f"эмир {action} эмас?"):
+            for short in ("ила наа.", "ила сии.", "ии наа.", "наа."):
+                yield question, short, False
+        for who, link, patient in product(["", "и", "а", "о"], ["", "ас"], ["и", "а", "у"]):
+            yield phrase(who, action, link, patient, "эм?"), "ила наа.", False
+    for who, date, item, to, stop, tense in product(
+            ["", "а", "о"], ["", "ло", "лэ", "лу"], ["вус", "ил", "ти"],
+            ["и", "а"], ["ли,", "ли.", "ла,"], ["", "ло", "лэ", "лу"]):
+        yield phrase(who, "му", date, item, "куа", to, "эм?"), phrase(stop, "а кэ", tense) + ".", False
+
+
 def speech(cases):
     # Keep the regular reader setup, enable quotation analysis, and inspect
     # which question each statement actually closed.
@@ -270,6 +284,68 @@ class TestInputReply(unittest.TestCase):
     @unittest.skipUnless(BUILT.is_file(), "Requires lake build Laiu.ShortReply")
     def test_contact(self):
         self.matrix(list(contact()), 1080, 370)
+
+    @unittest.skipUnless(BUILT.is_file(), "Requires lake build Laiu.ShortReply")
+    def test_pair_matrix(self):
+        self.matrix(list(pair_edges()), 1080, 72)
+
+    def test_pair_edges(self):
+        pairs = [
+            ("вимун, эмир би эмир?", "ила наа, нулун.", "ила би наа, нулун."),
+            ("эмир бис эмир?", "вимун, ила наа.", "вимун, ила бис наа."),
+            ("та и эм?", "ила наа.", "ила та наа."),
+            ("и пи ас а эм?", "ила наа!", "ила пи наа!"),
+            ("а му вус куа и эм?", "ли, а кэ.", "ли, а кэ вус эн и."),
+            ("му лэ пува куа и эм?", "ли, а кэ лэ.", "ли, а кэ лэ пува эн и."),
+            ("а му ло нэпу куа и эм?", "ли, а кэ ло, арилун.", "ли, а кэ ло нэпу эн и, арилун."),
+            ("нулун, а му ло вус куа и эм?", "вимун, ли, а кэ ло.", "вимун, ли, а кэ ло вус эн и."),
+        ]
+        self.check_cost(pairs, [54, 40, 58])
+
+    def test_pair_scene_and_listener(self):
+        for question, reply, full in [
+            ("му ло ил куа и эм?", "ли, а кэ ло.", "ли, а кэ ло ил эн и."),
+            ("эмир мил эмир?", "ила наа.", "ила мил наа."),
+        ]:
+            q = "Mia → Lia: " + question
+            a = "Lia → Mia: " + reply
+            turns = [
+                q + "\n" + a,
+                q + "\nLia → Rin: " + reply,
+                q + "\n\n" + a,
+                q + "\nRin → Lia: мали.\n" + a,
+                q + "\nRin → Lia: мали.\nLia → Mia: #1 " + reply,
+            ]
+            first, *blocked = speech([(text, "group") for text in turns])
+            self.assertEqual(first[-1][:2], ["ok", full])
+            for text, scene in zip(turns[1:], blocked, strict=True):
+                self.assertIsNone(scene[-1][1], text)
+                self.assertNotEqual(scene[-1][0], "ok", text)
+
+    def test_pair_edges_do_not_drop_roles(self):
+        bad = [
+            ("му ло ил куа и эм?", "ли, а кэ."), ("му ло ил куа и эм?", "ли, а кэ лу."),
+            ("му лу ил куа и эм?", "ли, а кэ лу."),  # кэ лу → кэ элу
+            ("му ло ил куа и эм?", "ли, а кэ ло вус эн и."),
+            ("му ло ил куа и эм?", "ли, а кэ ло ил эн у."),
+            ("а му ло ил куа и эм?", "ли а кэ ло."), ("му ло ил куа и эм?", "а кэ ло."),
+            ("му ло ил куа и эм?", "ли, кэ ло."), ("му ло ил куа и эм?", "ли, и кэ ло."),
+            ("му ло ил куа и эм?", "ли, а кэ ло эм?"),
+            ("му ло ил куа а эм?", "ли, а кэ ло."), ("и му ло ил куа а эм?", "ли, а кэ ло."),
+            ("а му ло ил сули куа и эм?", "ли, а кэ ло."), ("му ло нар ил куа и эм?", "ли, а кэ ло."),
+            ("а му ло ил бу куа и эм?", "ли, а кэ ло."), ("му ло ил на вус куа и эм?", "ли, а кэ ло."),
+            ("ли му ло ил куа и эм?", "ли, а кэ ло."), ("му ло ил куа и эм?", "ла, а кэ ло."),
+            ("кэ ло вус эн и эм?", "ли, а му ло."),  # а му → ааму
+            ("а мил и эм?", "ила пи наа."), ("а мил и эм?", "ила мил сии."),
+            ("мил и эм?", "ила на а."), ("мил и эм?", "ила наа эм?"), ("мил и эм?", "наа."),
+            ("мил и эм?", "ила."), ("мил и эм?", "ила сии."), ("мил и эм?", "ли, ила наа."),
+            ("ли мил и эм?", "ила наа."), ("мил и лим?", "ила наа."), ("а мил у эм?", "ила наа."),
+            ("о мил а эм?", "ила наа."), ("мил ло и эм?", "ила наа."), ("мил и эм?", "ила мил ло наа."),
+            ("эмир мил эмир?", "ии наа."), ("эмир мил эмир?", "ила наау."),
+            ("эмир мил эмир? эмир пи эмир?", "ила наа."), ("а мил и эм?", "ила наа. и пи а."),
+        ]
+        for pair, row in zip(bad, surface(bad), strict=True):
+            self.assertEqual(row, [None, None, 0], pair)
 
     def test_contact_examples(self):
         pairs = [
@@ -402,7 +478,10 @@ class TestInputReply(unittest.TestCase):
             new = {12,47,49,66,67,79} if n == 100 else {12,18,49,66,67,79,109}
             described = {13,46,73} if n == 100 else {46,73,104}
             personal = {65,69,90,93,98} if n == 100 else {65,69,90,93,116}
-            contact_turns = {43, n}
+            reciprocal = {75, 78} if n == 100 else {75, 78, 112}
+            for i in reciprocal:
+                self.assertEqual(offers[i-1], [None, "ли, а кэ ло.", 3] if i == 75 else [None, "ила наа.", 1])
+            contact_turns = {43, n} | reciprocal
             existing = [result for i, result in enumerate(offers, 1)
                         if i not in (new | described | personal | contact_turns) and result[1]]
             self.assertEqual(len(existing), 17 if n == 100 else 19)
@@ -418,7 +497,9 @@ class TestInputReply(unittest.TestCase):
             warm = [result for i, result in enumerate(offers, 1) if i not in contact_turns and result[1]]
             self.assertEqual(len(warm), 31 if n == 100 else 34)
             self.assertEqual(sum(saved for _, _, saved in warm), gain + 9)
-            self.assertEqual(sum(saved for _, _, saved in offers), gain + 11)
+            legacy = [r for i, r in enumerate(offers, 1) if i not in reciprocal]
+            self.assertEqual(sum(saved for _, _, saved in legacy), gain + 11)
+            self.assertEqual(sum(saved for _, _, saved in offers), 55 if n == 100 else 62)
             replay = conversation([[q + "\n" + full, True, True, shared] for q, full, shared in pairs])
             comparisons = []
             for (q, raw, shared), full, (read, short, _), reply in zip(pairs, targets, offers, replay, strict=True):
@@ -429,7 +510,7 @@ class TestInputReply(unittest.TestCase):
                                          short.split(". ")[-1], full.split(". ")[-1]], q)
                 comparisons.append((q, short, shared))
             expected = [full for full, (_, short, _) in zip(targets, offers, strict=True) if short]
-            self.assertEqual(len(expected), 33 if n == 100 else 36)
+            self.assertEqual(len(expected), 35 if n == 100 else 39)
             if BUILT.is_file():
                 self.assertEqual(formal(comparisons), expected)
             separate = surface([(q, raw, False, full) for (q, raw, _), full in zip(pairs, targets, strict=True)])
@@ -440,8 +521,8 @@ class TestInputReply(unittest.TestCase):
             warm = [result for i, result in enumerate(separate, 1) if i not in contact_turns and result[1]]
             self.assertEqual(len(warm), 24 if n == 100 else 27)
             self.assertEqual(sum(saved for _, _, saved in warm), 40 if n == 100 else 46)
-            self.assertEqual(sum(bool(short) for _, short, _ in separate), 26 if n == 100 else 29)
-            self.assertEqual(sum(saved for _, _, saved in separate), 42 if n == 100 else 48)
+            self.assertEqual(sum(bool(short) for _, short, _ in separate), 28 if n == 100 else 32)
+            self.assertEqual(sum(saved for _, _, saved in separate), 46 if n == 100 else 53)
             self.assertEqual({i for i, (a, b) in enumerate(zip(offers, separate, strict=True), 1) if a != b},
                              {9,38,73,74,79,93,98} if n == 100 else {73,74,79,93,103,108,116})
 

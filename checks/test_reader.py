@@ -27,21 +27,16 @@ class Reader(unittest.TestCase):
 
     def test_same_messages_with_and_without_the_everyday_list(self):
         glossary = handout.meanings(self.reader)
-        for extended, practical, friendly, company, moments, living, daily, scenes, together, discovery, kindness, expected in [
-            (False, False, False, False, False, False, False, False, False, False, False, (6931, 3, 3)),
-            (True, False, False, False, False, False, False, False, False, False, False, (4883, 62, 45)),
-            (True, True, False, False, False, False, False, False, False, False, False, (4000, 89, 63)),
-            (True, True, True, False, False, False, False, False, False, False, False, (3847, 90, 63)),
-            (True, True, True, True, False, False, False, False, False, False, False, (3690, 91, 63)),
-            (True, True, True, True, True, False, False, False, False, False, False, (3406, 124, 85)),
-            (True, True, True, True, True, True, False, False, False, False, False, (2974, 166, 115)),
-            (True, True, True, True, True, True, True, False, False, False, False, (2656, 171, 117)),
-            (True, True, True, True, True, True, True, True, False, False, False, (2286, 195, 135)),
-            (True, True, True, True, True, True, True, True, True, False, False, (2095, 205, 141)),
-            (True, True, True, True, True, True, True, True, True, True, False, (1873, 217, 150)),
-            (True, True, True, True, True, True, True, True, True, True, True, (1736, 236, 164)),
-        ]:
-            scope = standard.reading_scope(glossary, extended=extended, practical=practical, friendly=friendly, company=company, moments=moments, living=living, daily=daily, scenes=scenes, together=together, discovery=discovery, kindness=kindness)
+        slices = ("extended", "practical", "friendly", "company", "moments", "living",
+                  "daily", "scenes", "together", "discovery", "kindness", "cozy", "cuddly")
+        totals = [(6931, 3, 3), (4883, 62, 45), (4000, 89, 63), (3847, 90, 63),
+                  (3690, 91, 63), (3406, 124, 85), (2974, 166, 115), (2656, 171, 117),
+                  (2286, 195, 135), (2095, 205, 141), (1873, 217, 150), (1736, 236, 164),
+                  (1648, 246, 171), (1648, 246, 171)]
+        self.assertEqual(len(totals), len(slices) + 1)
+        for size, expected in enumerate(totals):
+            options = {name: index < size for index, name in enumerate(slices)}
+            scope = standard.reading_scope(glossary, **options)
             needs = {c.digest[:16]: {w for w in c.words if scope[w] != "standard"}
                      for c in self.reader}
             direct = {key for key, words in needs.items() if not words}
@@ -92,7 +87,9 @@ class Reader(unittest.TestCase):
         self.assertEqual(Counter(with_together.values()), {"standard": 1051, "context": 10, "local": 712})
         with_discovery = standard.reading_scope(self.data["words"], kindness=False)
         self.assertEqual(Counter(with_discovery.values()), {"standard": 1151, "context": 10, "local": 612})
-        self.assertEqual(Counter(scope.values()), {"standard": 1215, "context": 10, "local": 548})
+        with_kindness = standard.reading_scope(self.data["words"], cozy=False)
+        self.assertEqual(Counter(with_kindness.values()), {"standard": 1215, "context": 10, "local": 548})
+        self.assertEqual(Counter(scope.values()), {"standard": 1272, "context": 10, "local": 491})
         self.assertEqual({(prior[w], scope[w]) for w in scope if prior[w] != scope[w]},
                          {("local", "standard")})
         self.assertEqual(set(scope), {word for c in self.reader for word in c.words})

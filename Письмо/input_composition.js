@@ -104,12 +104,14 @@ window.inputComposition = (() => {
   const modals = set('ми мэру лип тал тил');
   const thoughts = set('та мит ра тим ро нэм мэу ми мэло рис тэпо мэти мэрис мэво тэмис пэсон');
   const simple = set('но ки ру роки вэри нэпо буван витус нэсу киран вукон викис нобэр норэс нэлис бакэр пунат мэпэн ровун налут вэпук лавок нумок вэми микапо мупор');
-  const needsObject = set('сум му кэ бис вэл тун пум рувэ лэром пунар рупан вэма мэла мэба мопэр кунус попут нэрэ кусил мэпу рибапо мэрис бивос пубарэ кэнис кэрот каман рэтан нэрук мэво сэкур тусэ корус рулак ронат субоми миполу супир вэпис килот кобон нэлэр мэки кубир мэбиру рэбат руком посэко вэпо нэкути помэ пэсон рупэс лирок кулэр тикот лувату рэкону лорик соват нувапо кубэна паку вэкато вилэс суколэ');
+  const needsObject = set('сум му кэ бис вэл тун пум рувэ лэром пунар рупан вэма мэла мэба мопэр кунус попут нэрэ кусил мэпу рибапо мэрис бивос пубарэ кэнис кэрот каман рэтан нэрук мэво сэкур тусэ корус рулак ронат субоми миполу супир вэпис килот кобон нэлэр мэки кубир мэбиру рэбат руком посэко вэпо нэкути помэ пэсон рупэс лирок кулэр тикот лувату рэкону лорик соват нувапо кубэна паку вэкато вилэс суколэ бусэр тэсэр');
   const requiredTarget = {
     рупэс:['куа','Замена',2], лирок:['куа','К чему подключают',2],
     тикот:['эн','От чего отличают',1], микапо:['куа','На чём сосредотачиваются',2],
     мупор:['лэм','О чём речь',3]
   };
+  // A shipment has a route, but it does not license a chain of motion verbs.
+  const takesRoute = v => motion.has(v) || v==='бусэр';
   const transfer = set('кэ му мит мэба бэрэ бипун бэкис бэран мэкэс тэлон тавэр лэку минок мукос мэтэл рибапо');
   const comparison = set('ув ов нал');
   const quantity = set('ам иам нэ мэви');
@@ -246,11 +248,11 @@ window.inputComposition = (() => {
         while (pos<words.length) {
           const w=peek();
           let order,role;
-          if (w==='эн' && (motion.has(action.verb) || transfer.has(action.verb) || ['варэ','пи','би','бис'].includes(action.verb)))
+          if (w==='эн' && (takesRoute(action.verb) || transfer.has(action.verb) || ['варэ','пи','би','бис'].includes(action.verb)))
             [order,role]=[1,'Источник'];
           else if (w==='куа' && action.verb==='мэпу') [order,role]=[2,'Направление'];
-          else if (w==='куа' && (motion.has(action.verb) || transfer.has(action.verb)))
-            [order,role]=[2,motion.has(action.verb)?'Направление':'Получатель'];
+          else if (w==='куа' && (takesRoute(action.verb) || transfer.has(action.verb)))
+            [order,role]=[2,takesRoute(action.verb)?'Направление':'Получатель'];
           else if (w==='лэм' && ['мит','бипун','тэнус','мэба','бэран'].includes(action.verb))
             [order,role]=[3,'О чём речь'];
           else if (spatial.has(w)) [order,role]=[5,'Место'];
@@ -473,7 +475,7 @@ window.inputComposition = (() => {
         if (v==='кубир') require(action.inside);
         if (ctx.open==='эмкуа' || ctx.open==='эмэн') {
           const marker=ctx.open==='эмкуа' ? 'куа' : 'эн';
-          require(motion.has(v)||transfer.has(v)||v==='мэпу' && marker==='куа');
+          require(takesRoute(v)||transfer.has(v)||v==='мэпу' && marker==='куа');
           require(!words.slice(beforeLinks,pos).includes(marker) && !(marker==='куа' && action.recipient));
         }
         if (peek()===',' && peek(1)==='пору') {

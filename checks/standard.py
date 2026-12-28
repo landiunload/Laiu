@@ -79,6 +79,14 @@ def kindness():
     return _entries("kindness.tsv")
 
 
+def cozy():
+    return _entries('cozy.tsv')
+
+
+def cuddly():
+    return _entries('cuddly.tsv')
+
+
 def _entries(name):
     header, *rows = (ROOT / 'Корпус' / name).read_text(encoding='utf-8').splitlines()
     if header.split('\t') != ['form', 'group', 'ru', 'en', 'base']:
@@ -120,10 +128,17 @@ def expletives():
 
 
 def vocabulary(*, extended=True, practical=True, friendly=True, company=True,
-               moments=True, living=True, daily=True, scenes=True, together=True, discovery=True, kindness=True, strong=True):
+               moments=True, living=True, daily=True, scenes=True, together=True, discovery=True, kindness=True, strong=True, cozy=True, cuddly=True):
     meanings = additions() | additions(precise=True)
     words = {w: (group, *meanings[w]) for group, forms in (*GROUPS.items(), *PRECISE.items())
              for w in forms.split()}
+
+    def extend(name):
+        more = _entries(name)
+        if more.keys() & words.keys():
+            raise ValueError('Duplicate dictionary entry')
+        words.update(more)
+
     # Each course slice is a prefix. Later entries may depend on earlier roots.
     for enabled, name in ((extended, 'everyday.tsv'), (practical, 'practical.tsv'),
                           (friendly, 'friendly.tsv'), (company, 'company.tsv'),
@@ -131,29 +146,30 @@ def vocabulary(*, extended=True, practical=True, friendly=True, company=True,
                           (daily, 'daily.tsv'), (scenes, 'scenes.tsv'), (together, 'together.tsv'),
                           (discovery, 'discovery.tsv'), (kindness, 'kindness.tsv')):
         if not enabled:
-            break
-        more = _entries(name)
-        if more.keys() & words.keys():
-            raise ValueError('Duplicate dictionary entry')
-        words.update(more)
-    else:
-        if strong:
-            for word, (ru, en, level, _) in expletives().items():
-                if word in words:
-                    raise ValueError('Duplicate dictionary entry ' + word)
-                ru_level, en_level = LEVELS[level]
-                words[word] = (STRONG, f'{ru} · {ru_level}', f'{en} · {en_level}', '')
+            return words
+        extend(name)
+    # The register is optional even with the whole everyday vocabulary.
+    if strong:
+        for word, (ru, en, level, _) in expletives().items():
+            if word in words:
+                raise ValueError('Duplicate dictionary entry ' + word)
+            ru_level, en_level = LEVELS[level]
+            words[word] = (STRONG, f'{ru} · {ru_level}', f'{en} · {en_level}', '')
+    if cozy:
+        extend('cozy.tsv')
+        if cuddly:
+            extend('cuddly.tsv')
     return words
 
 
 def atlas(*, extended=True, practical=True, friendly=True, company=True,
-          moments=True, living=True, daily=True, scenes=True, together=True, discovery=True, kindness=True, strong=True):
+          moments=True, living=True, daily=True, scenes=True, together=True, discovery=True, kindness=True, strong=True, cozy=True, cuddly=True):
     data = (ROOT / 'Атлас/data.js').read_text(encoding='utf-8-sig')
     prefix = 'window.LAIU = '
     d = json.loads(data.removeprefix(prefix).strip().removesuffix(';'))
     expanded = vocabulary(extended=extended, practical=practical, friendly=friendly,
                           company=company, moments=moments, living=living, daily=daily,
-                          scenes=scenes, together=together, discovery=discovery, kindness=kindness, strong=strong)
+                          scenes=scenes, together=together, discovery=discovery, kindness=kindness, strong=strong, cozy=cozy, cuddly=cuddly)
     lexical_only = expanded.keys() - vocabulary(extended=False).keys() if extended else set()
     interjections = expletives() if strong and any(x[0] == STRONG for x in expanded.values()) else {}
     if interjections:
@@ -184,11 +200,11 @@ def atlas(*, extended=True, practical=True, friendly=True, company=True,
 
 
 def reading_scope(glossary, *, extended=True, practical=True, friendly=True, company=True,
-                  moments=True, living=True, daily=True, scenes=True, together=True, discovery=True, kindness=True, strong=True):
+                  moments=True, living=True, daily=True, scenes=True, together=True, discovery=True, kindness=True, strong=True, cozy=True, cuddly=True):
     """Distinguish an outside form from a different cue on a familiar spelling."""
     raw = atlas(extended=extended, practical=practical, friendly=friendly,
                 company=company, moments=moments, living=living, daily=daily,
-                scenes=scenes, together=together, discovery=discovery, kindness=kindness, strong=strong)
+                scenes=scenes, together=together, discovery=discovery, kindness=kindness, strong=strong, cozy=cozy, cuddly=cuddly)
     words = json.loads(raw.decode().removeprefix('window.LAIU = ').strip().removesuffix(';'))['words']
     return {word: ('local' if word not in words else
                    'standard' if words[word]['d'] == hint else 'context')

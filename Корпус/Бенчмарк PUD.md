@@ -167,9 +167,9 @@ py -3 checks/report_pud_baseline.py PATH/TO/PUD
 
 | Набор · Set | Текст · Body | Пояснения оборотов RU / EN · Phrase notes | Всего с общим словником RU / EN · Shared | Всего с отдельными словниками RU / EN · Separate |
 | --- | ---: | ---: | ---: | ---: |
-| 20 | 1 809 | 155 / 157 | 3 528 / 3 393 | 3 528 / 3 393 |
-| 413 | 41 902 | 17 069 / 16 200 | 69 283 / 67 231 | 80 360 / 78 114 |
-| 1 000 | 95 350 | 17 069 / 16 200 | 128 634 / 125 789 | 157 343 / 153 372 |
+| 20 | 1 809 | 155 / 157 | 3 413 / 3 289 | 3 413 / 3 289 |
+| 413 | 41 902 | 17 069 / 16 200 | 68 282 / 66 390 | 79 178 / 77 115 |
+| 1 000 | 95 350 | 17 069 / 16 200 | 127 069 / 124 452 | 155 161 / 151 478 |
 
 В самих 413 фразах 16 442 гласные доли без внешних имён. Местный словарь и разъяснения требуют времени. Из счёта знаков не следует скорость понимания. Для проверки `python checks/reading_cost.py --reader`. При сдаче работы отмечай подсказки и переспросы отдельно.
 
@@ -177,7 +177,7 @@ py -3 checks/report_pud_baseline.py PATH/TO/PUD
 
 ### Какие слова знает читатель
 
-К 859 основным формам курс добавляет одиннадцать подборок. В одном сообщении могут встретиться слова из разных подборок.
+К 859 основным формам курс добавляет двенадцать подборок из текстов PUD. В одном сообщении могут встретиться слова из разных подборок.
 
 | Подборка | Форм | Сообщений с этими словами |
 | --- | ---: | ---: |
@@ -192,6 +192,7 @@ py -3 checks/report_pud_baseline.py PATH/TO/PUD
 | [Общие впечатления, рассказы и занятия](together.tsv) | 100 | 167 |
 | [Самочувствие, занятия и природа](discovery.tsv) | 100 | 176 |
 | [Близкие, занятия и календарь](kindness.tsv) | 64 | 124 |
+| [Природа, наблюдения и люди](cozy.tsv) | 57 | 81 |
 
 В следующей таблице читатель осваивает подборки в этом порядке. Пояснение к слову передаётся один раз на сообщение.
 
@@ -210,14 +211,16 @@ py -3 checks/report_pud_baseline.py PATH/TO/PUD
 | 1 722 | 1 873 | 217 | 150 |
 | 1 786 | 1 736 | 236 | 164 |
 | 1 800 | 1 736 | 236 | 164 |
+| 1 857 | 1 648 | 246 | 171 |
+| 1 873 | 1 648 | 246 | 171 |
 
-Четырнадцать [бранных междометий](strong.tsv) служат разговору. В этих текстах они не встречаются, поэтому затраты на пояснения совпадают. / The fourteen expletives serve spoken exchanges. They do not appear in these texts and leave the glossary cost unchanged.
+Четырнадцать [бранных междометий](strong.tsv) и шестнадцать [слов об уюте](cuddly.tsv) встречаются в разговорных примерах. В этих текстах PUD их нет, поэтому оба набора сохраняют прежнюю стоимость пояснений. / The fourteen [expletives](strong.tsv) and sixteen [words for cosy moments](cuddly.tsv) appear in conversation examples. Neither set occurs in these PUD texts, so glossary costs stay the same.
 
-В 124 сообщениях встречаются все [64 формы о близких, занятиях и календаре](kindness.tsv). На 141 употребление приходится 137 отдельных пояснений к словам. Например, в сообщении 603 слово «вэкато» («вводить дикое растение в культуру») встречается дважды. Пояснение к нему отправляется один раз. Знание подборки позволяет обойтись без словника ещё в 19 сообщениях. Четырнадцать из них обходятся и без разъяснения оборота.
+В 81 сообщении встречаются все [57 форм о природе, наблюдениях и людях](cozy.tsv). На 100 употреблений приходится 88 отдельных пояснений. Например, в сообщении 953 «саром» («плита земной коры») и «сукопи» («геологический разлом») встречаются по два раза. Достаточно двух пояснений на четыре употребления. Знание подборки позволяет обойтись без словника ещё в десяти сообщениях. Семь из них обходятся и без разъяснения оборота.
 
-В [короткой записи целых](Сравнение%20длины.md) тексты занимают 92 065 знаков. Если читатель знает все 1 800 форм, один общий словник и пояснения к оборотам доводят сумму до **125 349** знаков на русском или **122 504** на английском. При отдельных словниках для каждого сообщения получится 154 058 или 150 087 знаков соответственно.
+В [короткой записи целых](Сравнение%20длины.md) тексты занимают 92 065 знаков. Если читатель знает все 1 873 формы, один общий словник и пояснения к оборотам доводят сумму до **123 784** знаков на русском или **121 167** на английском. При отдельных словниках для каждого сообщения получится 151 876 или 148 193 знаков соответственно.
 
-**English** · All [64 forms for family, activities and the calendar](kindness.tsv) occur in the corpus. Across 124 messages, 141 occurrences require 137 glosses. Message 603 uses **vekato** (domesticate a wild plant) twice and needs only one gloss for it. Knowing all 1,800 course forms leaves 1,736 glosses to send. Of the 236 messages that need no vocabulary sheet, 164 also need no phrase notes.
+**English** · All [57 forms for nature, observation and people](cozy.tsv) occur in the corpus. Across 81 messages, 100 occurrences require 88 glosses. Message 953 uses **sarom** (tectonic plate) and **sukopi** (geological fault) twice each. Two glosses cover all four occurrences. Knowing all 1,873 course forms leaves 1,648 glosses to send. Of the 246 messages that need no vocabulary sheet, 171 also need no phrase notes.
 
 With compact numbers, one shared glossary and all phrase notes, the total is **126,990** non-space code points in Russian or **123,976** in English. Separate glossaries bring those totals to 156,842 and 152,570. These counts exclude the time spent learning the vocabulary.
 

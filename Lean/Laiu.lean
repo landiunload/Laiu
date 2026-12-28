@@ -187,6 +187,9 @@ import Laiu.SharedExperience
 import Laiu.EpisodeAnswer
 import Laiu.ObjectSlot
 import Laiu.Discovery
+import Laiu.Kindness
+import Laiu.Tender
+import Laiu.Strong
 import Laiu.Together
 import Laiu.ImplicitClause
 import Laiu.ConversationRoute

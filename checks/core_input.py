@@ -40,6 +40,8 @@ LABELS = {
         "Only words and frame boundaries were checked here. The thought map shows an example with this word.",
     "Открыть карту мысли ↗": "Open thought map ↗",
     "Эта конструкция не входит в основной разбор.": "This pattern is outside the basic parser.",
+    "Ласковое обращение. В начале фразы отдели его паузой.":
+        "A term of affection. Pause after it at the start of a sentence.",
     "Этого слова нет в словаре. Проверьте написание и границы слов.":
         "This word is missing from the dictionary. Check the spelling and word boundaries.",
     "Слов из Атласа {0} · По правилу {1} · Без разбора {2} · Долей {3}":

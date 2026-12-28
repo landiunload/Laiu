@@ -10,6 +10,20 @@ window.inputCheck = (() => {
   // @end
   const reduce = s => s.replace(/(.)\1+/gu, '$1');
 
+  // Undo the connecting л only after a vowel. A real stem ending in л
+  // must be checked as well. Never let a derivation replace a dictionary word.
+  function nickname(stock, form) {
+    if (!form?.endsWith('ун')) return;
+    if (stock[form]) return stock[form].op === '-ун' ? stock[form].base : undefined;
+    const stem = form.slice(0,-2);
+    const singular = w => stock[w]?.group === 'Существительные' ||
+      (stock[w] && window.inputNumbers?.noun(stock,w)?.plural === false);
+    const direct = /[пбтквсмнрл]$/u.test(stem) && singular(stem);
+    const linked = /[аиоуэ]л$/u.test(stem) && singular(stem.slice(0,-1));
+    if (direct && !linked) return stem;
+    if (linked && !direct) return stem.slice(0,-1);
+  }
+
   function refusal(s) {
     if (!valid.test(s)) {
       if (/^\d+$/u.test(s)) return 'Здесь число. Для проверки запишите его словами.';
@@ -75,11 +89,16 @@ window.inputCheck = (() => {
       const error = refusal(w);
       if (error) return Object.assign(t, {error});
       const canonical = stock[w];
+      const base = !canonical && nickname(stock,w);
       // @study
       const trial = trials[w];
       const extra = pud.get(w);
       // @end
       if (canonical) Object.assign(t, {source:'Атлас', gloss:canonical.d, parts:canonical.parts});
+      else if (base) {
+        Object.assign(t,{source:'Грамматика',gloss:stock[base].d,parts:[base,'-ун']});
+        t.notes.push('Ласковое обращение. В начале фразы отдели его паузой.');
+      }
       // @study
       else if (trial) Object.assign(t, {source:trial[0], gloss:trial[1]});
       else if (extra) Object.assign(t, {source:'PUD', gloss:extra});
@@ -196,7 +215,7 @@ window.inputCheck = (() => {
     return check;
   }
   // @study
-  return {alphabet, prepare, readTerms, maxFile, refusal};
+  return {alphabet, nickname, prepare, readTerms, maxFile, refusal};
   // @end
-  // @core return {alphabet, prepare, refusal};
+  // @core return {alphabet, nickname, prepare, refusal};
 })();

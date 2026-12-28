@@ -401,7 +401,8 @@
   // @core     const {parts, kind, notes} = found.result;
   // @core     title.dataset.state = kind==='group' ? 'group' : 'ok';
   // @core     title.textContent = {group:'Группа без контекста',open:'Открытый вопрос',answer:'Короткий ответ',
-  // @core       sequence:'Несколько предложений',question:'Вопрос',directive:'Побуждение'}[kind] || 'Сообщение';
+  // @core       sequence:'Несколько предложений',question:'Вопрос',directive:'Побуждение',
+  // @core       interjection:'Бранное междометие',greeting:'Обращение'}[kind] || 'Сообщение';
   // @core     box.replaceChildren(roleRow(tokens,parts));
   // @core     for (const note of notes) box.append(node('p',note));
   // @core     if (recognised?.restored || found.result.expanded)

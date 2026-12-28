@@ -181,13 +181,13 @@ window.inputExperience = (() => {
       const {prefix,suffix}=wanted;
       const lead=marker?.marker || [], offset=lead.length || prefix.length;
       const parts=[];
-      if(prefix.length) parts.push([stock[prefix[0]]?.op==='-ун'?'Обращение':'Приветствие',0,0]);
+      if(prefix.length) parts.push([prefix.length>2 || window.inputCheck.nickname(stock,prefix[0])?'Обращение':'Приветствие',0,prefix.length-2]);
       if(lead.length) parts.push(['Подсказка к событию',prefix.length,offset-2]);
       parts.push(['Время нового действия',offset,offset]);
       if(wanted.negative) parts.push(['Отрицание',offset+1,offset+1]);
       const last=lead.length+row.tokens.length-1, end=last-suffix.length;
       parts.push(['Повтор',end-2,end-2],['Вопрос',end-1,suffix.length?end-1:end]);
-      if(suffix.length) parts.push([stock[suffix[1]]?.op==='-ун'?'Обращение':'Вежливая реплика',last-1,last-1]);
+      if(suffix.length) parts.push([window.inputCheck.nickname(stock,suffix[1])?'Обращение':'Вежливая реплика',last-1,last-1]);
       const notes=['Сохраняются участники и детали события. Время задано в вопросе.'];
       if(reverse && event.body.some(x=>x==='и' || x==='а')) notes.push('Роли «я» и «ты» даны со стороны того, кто сейчас спрашивает.');
       return {...answer,memory:event.key,reading:'ok',kind:'question',question:true,gap:'polar',

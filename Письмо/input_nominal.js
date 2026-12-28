@@ -195,7 +195,19 @@ window.inputNominal = (() => {
         notes:['Между двумя именами можно восстановить «си».',...first.notes,...second.notes]};
     }
 
-    return {read, group};
+    // A comma alone does not turn a subject, time or clause into an address.
+    // Share the sentence reader's five-word limit with the conversation reader.
+    function address(words,start=0) {
+      const comma=words.indexOf(',',start);
+      if (comma<=start || comma-start>5) return 0;
+      const w=words[start], d=stock[w];
+      if (comma===start+1 && (['Местоимения','Ясные формы'].includes(d?.group) ||
+          window.inputCheck.nickname(stock,w))) return 2;
+      if (!(noun(stock,w) || d?.group==='Прилагательные' || d?.op==='долгота')) return 0;
+      return group(words,start,comma) ? comma-start+1 : 0;
+    }
+
+    return {read, group, address};
   }
   return {prepare, labels};
 })();

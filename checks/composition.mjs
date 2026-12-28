@@ -26,7 +26,7 @@ const profiles={
   'Вопросительные слова':[174,12,18,17],
   'Обладание и передача':[59,32,6,12],
   'Чувства и короткая речь':[101,12,32,12],
-  'lesson':[98,71,0,3],
+  'lesson':[99,70,0,3],
   'precise':[14,0,0,0],
   'keys':[23,8,0,0],
   'dialogues':[132,22,46,0]
@@ -127,6 +127,7 @@ try {
           shorter++;
         }
       }
+      if (await read('ирун')!=='ok') fail('ирун','standalone address');
       for (const t of invalid)
         if (!['outside','check'].includes(await read(t))) fail(t,'false positive');
       for (const t of listener) if (await read(t)!=='listener') fail(t,'confirm listener');

@@ -85,9 +85,9 @@ Each block of a whole number can use digits when they save space. A block holds 
 
 ## Границы словаря · Dictionary scope
 
-В словаре **1 800 форм**. К 830 базовым записям и 29 формам на этой странице добавлены 927 форм из одиннадцати подборок и 14 бранных междометий. Словарь охватывает учебные ситуации. Он не перечисляет все возможные производные. Нормативную форму сначала ищи в этом разделе и в [Атласе](docs/Атлас/index.html). При расхождении с исследовательской разметкой исходных текстов действует стандарт. Согласованные примеры, написание, долгота и значения доступны на русском и английском в [комплекте](Комплект.md).
+В словаре **1 873 формы**. К 830 базовым записям и 29 формам на этой странице добавлены 1 000 форм из тринадцати подборок и 14 бранных междометий. Словарь охватывает учебные ситуации. Он не перечисляет все возможные производные. Нормативную форму сначала ищи в этом разделе и в [Атласе](docs/Атлас/index.html). При расхождении с исследовательской разметкой исходных текстов действует стандарт. Согласованные примеры, написание, долгота и значения доступны на русском и английском в [комплекте](Комплект.md).
 
-The **1,800 forms** comprise 830 base entries, 29 forms on this page, 927 forms from eleven sets and 14 expletives. Regular derivation can produce further words. Use this standard and the [Atlas](docs/Атлас/index.html?lang=en) when research annotations differ from classroom usage.
+The **1,873 forms** comprise 830 base entries, 29 forms on this page, 1,000 forms from thirteen sets and 14 expletives. Regular derivation can produce further words. Use this standard and the [Atlas](docs/Атлас/index.html?lang=en) when research annotations differ from classroom usage.
 
 | Подборка | Set | Форм · Forms |
 | --- | --- | ---: |
@@ -102,15 +102,17 @@ The **1,800 forms** comprise 830 base entries, 29 forms on this page, 927 forms 
 | [Общие впечатления, рассказы и занятия](Корпус/together.tsv) | Shared experiences, storytelling and work | 100 |
 | [Наблюдения, самочувствие, материалы и природа](Корпус/discovery.tsv) | Observations, health, materials and nature | 100 |
 | [Близкие, занятия и календарь](Корпус/kindness.tsv) | Family, activities and the calendar | 64 |
+| [Природа, наблюдения и люди](Корпус/cozy.tsv) | Nature, observation and people | 57 |
+| [Питомцы и уют](Корпус/cuddly.tsv) | Pets and comforts | 16 |
 | [Бранные междометия](Корпус/strong.tsv) | Expletives | 14 |
 
 **[Что меняем и на что](Деривация.md#выбор-и-выбранный-вариант)** · «и рупэс санак куа саток.» — Я заменяю джинсы платьем. «и рупэс саток куа санак.» — Я заменяю платье джинсами. После `куа` называй замену. При подключении там же укажи, к чему подключаешь устройство. «и лирок тукэра куа пибом.» — Я подключаю клавиатуру к ноутбуку.
 
 **What replaces what** · “i rupes sanak kua satok.” means “I replace the jeans with a dress.” In “i rupes satok kua sanak.” the jeans replace the dress. With **rupes**, the replacement comes after **kua**. With **lirok**, that position names the connection target. “i lirok tukera kua pibom.” means “I connect the keyboard to the laptop.”
 
-**[Чтение PUD](Корпус/Бенчмарк%20PUD.md#стоимость-словаря)** · Если читатель знает все 1 800 форм, для 1 000 сообщений нужно объяснить ещё 548 форм и 10 особых значений. Отдельно даны пояснения к 413 оборотам. В 164 сообщениях не нужны ни словник, ни фразовая подсказка. Это расчёт объёма подсказок. Понимание предстоит проверить с людьми.
+**[Чтение PUD](Корпус/Бенчмарк%20PUD.md#стоимость-словаря)** · Если читатель знает все 1 873 формы, для 1 000 сообщений нужно объяснить ещё 491 форму и 10 особых значений. Отдельно даны пояснения к 413 оборотам. В 171 сообщении не нужны ни словник, ни фразовая подсказка. Это расчёт объёма подсказок. Понимание предстоит проверить с людьми.
 
-**Reading PUD** · A reader who knows all 1,800 forms still needs a glossary of 548 outside forms and 10 special senses for the 1,000 messages. The set also includes 413 phrase notes. Of the 1,000 messages, 164 need neither kind of help. These counts measure the amount of explanation. Human comprehension still needs testing.
+**Reading PUD** · A reader who knows all 1,873 forms still needs a glossary of 491 outside forms and 10 special senses for the 1,000 messages. The set also includes 413 phrase notes. Of the 1,000 messages, 171 need neither kind of help. These counts measure the amount of explanation. Human comprehension still needs testing.
 
 **[После паузы](docs/Письмо/Проверка.html?lang=ru#implicit)** · Если между вопросом и ответом вклинился другой разговор, вернись к тому, кто спрашивал. Сохрани в ответе предлог места, направления или источника, слово времени либо число повторений. «Ин тив» означает «в саду», «куа тив» — «в сад». Подходит ровно один вопрос той же пары без ответа в этой сцене. Если осталось два вопроса о месте, назови тему или ответь полностью.
 
@@ -132,6 +134,14 @@ The **1,800 forms** comprise 830 base entries, 29 forms on this page, 927 forms 
 **[Ласковое обращение](docs/Краткость.html?lang=ru#tender)** · «Вимун, а мил и эм?» — «Мил.» Сердце моё, ты меня любишь? — Люблю. Ответ раскрывается в «и мил а». Нежное слово произнёс первый собеседник. Если хочется ответить с нежностью, можно сказать «пувалун, мил». «Ила наа» выражает взаимность, это уже другая мысль.
 
 **[Terms of endearment](docs/Краткость.html?lang=en#tender)** · “Vimun, a mil i em?” — “Mil.” Sweetheart, do you love me? — I do. The reply expands to “i mil a”. The first speaker chose the name. The second can choose a different one, as in “puvalun, mil” (I do, honey bun). “Ila naa” expresses mutual love.
+
+**[Как Лия назвала Мию?](docs/Краткость.html?lang=ru#little)** · «Эмас а пи?» — «Ви ари, пувалун.» Что ты видишь? — Маленькую звезду, Булочка. Можно поменять местами две части ответа. «Пувалун, ви ари» передаёт ту же мысль. А вот «арилун, ви пува» означает «Маленькую булочку, Звёздочка». В ответе сохраняются и размер, и обращение.
+
+**[What did Lia call Mia?](docs/Краткость.html?lang=en#little)** · “Emas a pi?” — “Vi ari, puvalun.” What do you see? — A little star, Sweet Bun. You can also say “Puvalun, vi ari.” Change which word takes the ending and “Arilun, vi puva” means “A little bun, Star.”
+
+**[Сказка перед сном](docs/Краткость.html?lang=ru#conversation)** · «А мо мит мэра куа и.» — «Лэм вумипо эм?» Расскажи мне сказку. — Про котёнка? Действие и участники ясны из просьбы. «Лэм» вводит тему. При смене рассказчика назови участников заново.
+
+**[A bedtime story](docs/Краткость.html?lang=en#conversation)** · “A mo mit mera kua i.” — “Lem vumipo em?” Tell me a story. — About a kitten? The request supplies the action and the two roles. “Lem” introduces the topic. Say who does what again if the storyteller changes.
 
 **[Бранная речь](docs/Тетрадь.html?lang=ru#strong)** · «Паксэ!» вырывается от боли, «бэрпо!» от восторга. Оба выкрика матерные. На вопрос о любви ни один не даёт определённого ответа. [Значения и границы употребления](Лексика.md#бранные-междометия).
 

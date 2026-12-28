@@ -27,7 +27,7 @@ class DiscoveryTest(unittest.TestCase):
     def setUpClass(cls):
         cls.words = standard.discovery()
         cls.old = inventory(discovery=False)
-        cls.new = inventory()
+        cls.new = inventory(kindness=False)
         cls.protected = set(cls.old["words"]).union(LOCAL, course.SHORT, {"вэну"})
         cls.trial = trial_lexicon.build()["entries"]
         cls.origins = defaultdict(list)
@@ -39,7 +39,7 @@ class DiscoveryTest(unittest.TestCase):
     def test_slices(self):
         self.assertEqual(len(self.words), 100)
         self.assertEqual(len(self.new["words"]), 1722)
-        self.assertEqual(standard.vocabulary(), standard.vocabulary(discovery=False) | self.words)
+        self.assertEqual(standard.vocabulary(kindness=False), standard.vocabulary(discovery=False) | self.words)
         for key in ("words", "en"):
             self.assertEqual(self.new[key].keys() - self.old[key].keys(), self.words.keys())
             self.assertEqual({w: d for w, d in self.new[key].items() if w not in self.words}, self.old[key])
@@ -89,7 +89,7 @@ class DiscoveryTest(unittest.TestCase):
         cards, phrases = precision.prepare()
         glossary = pud_handout.meanings(cards)
         before = standard.reading_scope(glossary, discovery=False)
-        after = standard.reading_scope(glossary)
+        after = standard.reading_scope(glossary, kindness=False)
         changed = {w for w in glossary if before[w] != after[w]}
         self.assertEqual(changed, self.words.keys())
         for w in changed:

@@ -318,6 +318,19 @@ if(process.argv.includes('--check')){
   assert.equal(activeInv.length,1722);
   assert.equal(nodes.size,1959);
   assert.equal(edges.length,13944);
+  // Check clearance at both scales, including the radius changes between
+  // a group of word families and the single entries that follow it.
+  function checkSpacing(items,minDistance){
+    for(let i=0;i<items.length;i++){
+      const a=items[i];
+      for(let j=0;j<i;j++){
+        const b=items[j],distance=minDistance(a,b)-.001001;
+        assert((a.x-b.x)**2+(a.y-b.y)**2 >= distance**2);
+      }
+    }
+  }
+  checkSpacing(layout.base.disks,(a,b)=>a.r+b.r+12);
+  for(const disk of layout.base.disks)checkSpacing(disk.points,()=>28);
   const checkEnglish=(html,source)=>{
     const text=html.replace(/<b class="glyph [^"]+"[^>]*>[^<]*<\/b>/g,'').replace(/<[^>]+>/g,'');
     assert(!/[а-яё]/i.test(text),'Cyrillic text in '+source+': '+text.slice(0,120));

@@ -27,17 +27,28 @@ globalThis.atlasLayout=(()=>{
   }
   // Place large disks first. A bounded sequence of tangent candidates avoids
   // a physics simulation and prevents one busy hub from swallowing its neighbours.
+  const angles=Array.from({length:32},(_,i)=>[Math.cos(i*tau/32),Math.sin(i*tau/32)]);
   function pack(items,gap,aspect){
     const placed=[];
+    const blocked=new Uint8Array(items.length*angles.length);
     items.sort((a,b)=>b.r-a.r);
     for(const item of items){
       let best=Infinity,bx=0,by=0;
-      for(const pivot of placed){
-        const d=item.r+pivot.r+gap;
-        for(let i=0;i<32;i++){
-          const x=pivot.x+d*Math.cos(i*tau/32),y=pivot.y+d*Math.sin(i*tau/32);
+      // Pivots stay put and disks only accumulate. At the same radius an
+      // overlap is permanent, but a candidate skipped on score can still win.
+      if(item.r!==placed.at(-1)?.r)blocked.fill(0);
+      for(let j=0;j<placed.length;j++){
+        const pivot=placed[j],d=item.r+pivot.r+gap;
+        for(let i=0;i<angles.length;i++){
+          const slot=j*angles.length+i;
+          if(blocked[slot])continue;
+          const x=pivot.x+d*angles[i][0],y=pivot.y+d*angles[i][1];
           const score=(x/aspect)**2+y*y;
-          if(score>=best||placed.some(p=>(p.x-x)**2+(p.y-y)**2<(p.r+item.r+gap-.001)**2))continue;
+          if(score>=best)continue;
+          if(placed.some(p=>(p.x-x)**2+(p.y-y)**2<(p.r+item.r+gap-.001)**2)){
+            blocked[slot]=1;
+            continue;
+          }
           best=score;bx=x;by=y;
         }
       }

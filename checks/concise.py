@@ -58,6 +58,21 @@ CHATS = [
     ("арун, ал мэмиам куа а!", "ал мэмиам куа а!", "на мэмиам!",
      "Солнышко, добрых тебе снов! — И тебе добрых снов!",
      "Sweet dreams, sunshine! — Sweet dreams to you too!"),
+    ("ми ки эм?", "ла, ила мо ки!", "ла, ила мо!",
+     "Хочешь пойти пешком? — Да, пойдём вместе!",
+     "Want to walk? — Yes, let's go together!"),
+    ("а мо мит мэра куа и.", "и мит мэра куа а лэм ну эм?", "лэм ну эм?",
+     "Расскажи мне сказку. — Про луну?",
+     "Tell me a story. — About the moon?"),
+    ("эмас а пи?", "пипулун, и пи ви вумипо.", "пипулун, ви вумипо.",
+     "Что ты видишь? — Крольчонок, маленького котёнка.",
+     "What do you see? — Bunny, a little kitten."),
+    ("эмас а би?", "и би муром.", "муром.",
+     "Что ты слышишь? — Мурлыканье кошки.",
+     "What do you hear? — A cat’s purr."),
+    ("эмас а ми?", "и ми мэбим, вумиполун.", "мэбим, вумиполун.",
+     "Чего тебе хочется? — Поцелуя, котёнок.",
+     "What would you like? — A kiss, Kitten."),
 ]
 
 TOPIC = [
@@ -99,6 +114,26 @@ EPISODES = [
     ("эмас и му ло куа а?", "а му ло ил куа и.", "ил.", "и ролу му лу ил куа а эм?",
      "Мия снова даёт Лии воду", "Mia gives Lia water again"),
 ]
+
+
+# Cross the name and the object independently. Varying the word order keeps
+# the hearer from identifying the object simply by its position after a pause.
+LITTLE = (
+    ('арилун', 'ари', 'Назвала Звёздочкой, видит звезду', 'Calls her Star, sees a star'),
+    ('арилун', 'пува', 'Назвала Звёздочкой, видит булочку', 'Calls her Star, sees a bun'),
+    ('пувалун', 'ари', 'Назвала Булочкой, видит звезду', 'Calls her Sweet Bun, sees a star'),
+    ('пувалун', 'пува', 'Назвала Булочкой, видит булочку', 'Calls her Sweet Bun, sees a bun'),
+)
+
+
+def little_audio():
+    def phrase(name, noun, first, full):
+        what = ('и пи ' if full else '') + 'ви ' + noun
+        parts = (name, what) if first else (what, name)
+        return 'эмас а пи? ' + ', '.join(parts) + '.'
+
+    return [[[phrase(name, noun, first, full) for full in (True, False)]
+             for name, noun, *_ in LITTLE] for first in (True, False)]
 
 
 def episode_audio():
@@ -201,14 +236,36 @@ def render():
     for line, ru, en in MEMORY:
         count = compact_speech.profile(line).beats
         memory.append(f'<div class="turn"><span>{local(ru, en)}</span>{spoken(line)}<b>{count}</b></div>')
-    choices = [f'<button type="button" value="{i}">{local(ru, en)}</button>'
-               for i, (*_, ru, en) in enumerate(EPISODES, 1)]
+    def panel(prefix, panel_id, stories, prompts):
+        fields = dict(prompts, PREFIX=prefix, PANEL=panel_id)
+        fields['ANSWERS'] = '\n'.join(
+            f'<button type="button" value="{i}">{local(ru, en)}</button>'
+            for i, (*_, ru, en) in enumerate(stories, 1))
+        return re.sub(r"__(\w+)__", lambda m: fields[m[1]], interface.read('checks/paired.html'))
+
+    events = panel('trial', 'pairTrial', EPISODES, {
+        'RECALL': '{{Вспомни, кто что сделает и где.|Recall who will do what and where.}}',
+        'WRITE': '{{Скажи своими словами, о чём договорились. Запиши пересказ для себя или оставь поле пустым.|Say what they agreed to do in your own words. Jot down your retelling or leave the box empty.}}',
+        'CHOOSE': '{{Что произойдёт дальше?|What happens next?}}',
+        'REVIEW': '{{Сравни пересказ с последним вопросом каждой пары. Первое и второе прослушивание одной истории могут давать разные результаты.|Compare your retelling with the last question in each exchange. Hearing the same story a second time can change your answer.}}',
+    })
+    names = panel('role', 'littleTrial', LITTLE, {
+        'RECALL': '{{Вспомни прозвище и предмет.|Recall the name and the object.}}',
+        'WRITE': '{{Как Лия назвала Мию? Что она видит? Запиши ответ для себя или оставь поле пустым.|What did Lia call Mia? What can she see? Write your answer or leave this blank.}}',
+        'CHOOSE': '{{Какое имя и какой предмет ты услышал?|Which name and object did you hear?}}',
+        'REVIEW': '{{Сравни прозвище и предмет в каждой паре. Второй раз ты уже знаешь ситуацию.|Compare the name and object in each pair. The second time, you already know the situation.}}',
+    })
+    first, last = little_audio()
     pair = alternatives(*episode_audio()[0])
     template = interface.read("checks/concise.html")
+    template = template.replace("__EVENT_TRIAL__", events).replace("__LITTLE_TRIAL__", names)
     page = re.sub(r"\{\{([^{}|]+)\|([^{}|]+)\}\}", lambda m: local(*m.groups()), template)
     fields = {
         'ENDEARMENTS': json.dumps(endearments.names()),
-        'EVENT_PAIR': pair, 'TRIAL_CLIPS': json.dumps(episode_audio()), 'EVENT_CHOICES': '\n'.join(choices),
+        'EVENT_PAIR': pair, 'TRIAL_CLIPS': json.dumps(episode_audio()),
+        'NAME_FIRST': json.dumps(first), 'NAME_LAST': json.dumps(last),
+        'LITTLE_EXAMPLE': alternatives(*last[2]),
+        'LITTLE_LINK': quote(last[2][0].replace('? ', '?\n'), safe=''),
         'PAST': '\n'.join(memory[:2]), 'AGAIN': '\n'.join(memory[2:]),
         'SPEECH': interface.read('checks/compact_speech.js'),
         'RULES': speech_rules(),

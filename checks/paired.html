@@ -1,0 +1,40 @@
+<article class="exchange paired" id="__PANEL__">
+<div class="cap"><span>{{Беседа|Conversation}}</span><b id="__PREFIX__Index">1 / 8</b></div>
+<progress id="__PREFIX__Progress" value="0" max="8" aria-labelledby="__PREFIX__Heading"></progress>
+<div id="__PREFIX__Active">
+<div class="presets">
+<button type="button" id="__PREFIX__Play" aria-pressed="false">{{Послушать беседу|Play conversation}}</button>
+<button type="button" id="__PREFIX__Clarify" aria-pressed="false" disabled>{{Попросить полный ответ|Ask for the full exchange}}</button>
+</div>
+<p role="status" id="__PREFIX__Status"><span id="__PREFIX__Ready">{{Восемь бесед. Полные и короткие записи чередуются в случайном порядке.|Eight conversations mix longer and shorter recordings in random order.}}</span>
+<span id="__PREFIX__Listening" hidden>{{Слушай до конца. Чтобы прервать, нажми ещё раз.|Listen to the end. Press again to stop.}}</span>
+<span id="__PREFIX__Heard" hidden>__RECALL__</span>
+<span id="__PREFIX__Fail" hidden>{{Не удалось воспроизвести запись. Попробуй ещё раз.|Playback failed. Try again.}}</span>
+<span id="__PREFIX__Stopped" hidden>{{Запись остановлена. Можно начать заново.|Playback stopped. You can try again.}}</span></p>
+<div id="__PREFIX__Free" hidden>
+<label for="__PREFIX__Words">__WRITE__</label>
+<textarea id="__PREFIX__Words" maxlength="400" rows="2" autocomplete="off"></textarea>
+<label for="__PREFIX__Sound">{{Насколько приятно это звучит?|How pleasant does it sound?}}</label>
+<select id="__PREFIX__Sound" autocomplete="off">
+<option value="">{{Без оценки|No rating}}</option>
+<option value="1">{{1 · неприятно|1 · unpleasant}}</option><option value="2">2</option><option value="3">{{3 · нейтрально|3 · neutral}}</option><option value="4">4</option><option value="5">{{5 · очень приятно|5 · very pleasant}}</option>
+</select>
+<button type="button" id="__PREFIX__Reveal">{{Перейти к выбору|Show choices}}</button>
+</div>
+<div id="__PREFIX__Choices" hidden>
+<h3 tabindex="-1">__CHOOSE__</h3>
+__ANSWERS__
+<button type="button" value="0">{{Не удалось определить|I couldn’t tell}}</button>
+</div>
+</div>
+<div id="__PREFIX__End" hidden>
+<h3 tabindex="-1">{{Совпадения по смыслу|Matching choices}}</h3>
+<p><span>{{Полные беседы|Full exchanges}}</span> <b id="__PREFIX__Long"></b> · <span>{{Краткие|Short exchanges}}</span> <b id="__PREFIX__Short"></b></p>
+<p>{{Просьбы повторить полностью|Requests for the full exchange}} <b id="__PREFIX__Repairs"></b></p>
+<p>__REVIEW__</p>
+<div id="__PREFIX__Review"></div>
+<button type="button" id="__PREFIX__Reset">{{Начать заново|Start over}}</button>
+</div>
+<footer><span>{{Пересказы остаются во вкладке. В TSV попадут только номера бесед, варианты, оценки и измерения.|Retellings stay in this tab. The TSV contains only conversation numbers, choices, ratings and measurements.}}</span>
+<button type="button" id="__PREFIX__Export" disabled>{{Сохранить ответы TSV|Save responses as TSV}}</button></footer>
+</article>

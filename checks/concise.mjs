@@ -20,13 +20,13 @@ print(json.dumps({"pairs":[[c.form, compact(c.form)] for c in prepare()[0]], "ch
 const {pairs,chats} = JSON.parse(fixture);
 assert.equal(pairs.length, 1000);
 assert.equal(pairs.filter(([a,b]) => a !== b).length, 369);
-assert.equal(chats.length, 15);
+assert.equal(chats.length, 20);
 
 async function checkTender(page,lang) {
   const expect=(ru,en)=>lang==='ru'?ru:en;
   const call=page.locator('#petCall .form'), results=page.locator('#petResult');
   const choices=await page.locator('#petSelect option').evaluateAll(nodes=>nodes.map(el=>el.value));
-  assert.equal(new Set(choices).size,811);
+  assert.equal(new Set(choices).size,866);
   const missing=await page.evaluate(keys=>keys.filter(word=>!Object.hasOwn(laiuClips,word)),choices);
   assert.deepEqual(missing,[]);
   for(const name of ['савакун','пэкатун','тусарун','тусколун'])assert.ok(!choices.includes(name));
@@ -147,6 +147,65 @@ async function listening(page,lang) {
   assert.equal(await panel.locator('#trialIndex').innerText(),'1 / 8');
   assert.equal(await panel.locator('#trialReview details').count(),0);
 }
+// Derive the target independently from the audible words. The pet name
+// can come first or last and may have the same stem as the thing seen.
+async function littleListening(page,lang) {
+  const panel=page.locator('#littleTrial');
+  const orders=[],shorts=[],ids=[];
+  for(let i=0;i<8;i++){
+    await panel.locator('#rolePlay').click();
+    await panel.locator('#roleHeard').waitFor();
+    assert.ok(!await panel.locator('#roleChoices').isVisible());
+    const clip=await page.evaluate(()=>window.trialClips.at(-1));
+    const reply=clip.replace(/^эмас а пи\? /u,'').replace(/\.$/u,'');
+    const parts=reply.split(', ');
+    const call=parts.find(w=>w.endsWith('лун'));
+    const object=parts.find(w=>w.includes('ви '));
+    assert.deepEqual(new Set(parts),new Set([call,object]));
+    assert.match(call,/^(арилун|пувалун)$/u);
+    assert.match(object,/^(и пи )?ви (пува|ари)$/u);
+    const id=(call==='арилун'?1:3)+Number(object.endsWith('пува'));
+    ids.push(id);
+    orders.push(parts[0]===call?'first':'last');
+    shorts.push(object.startsWith('ви '));
+    if(i===1){
+      await panel.locator('#roleClarify').click();
+      await panel.locator('#roleHeard').waitFor();
+      const long=await page.evaluate(()=>window.trialClips.at(-1));
+      assert.ok(long.includes('и пи ви '));
+      assert.equal(long.replace('и пи ви ','ви '),clip.replace('и пи ви ','ви '));
+    }
+    await page.fill('#roleWords','private <i>0</i>');
+    await panel.locator('#roleReveal').click();
+    const answer=panel.locator('#roleChoices button').nth(id-1);
+    const meaning=await answer.innerText();
+    assert.ok(meaning.includes(call==='арилун'?(lang==='ru'?'Звёздочкой':'Star'):(lang==='ru'?'Булочкой':'Sweet Bun')));
+    assert.ok(meaning.endsWith(object.endsWith('пува')?(lang==='ru'?'булочку':'bun'):(lang==='ru'?'звезду':'star')));
+    await answer.click();
+  }
+  assert.equal(new Set(ids.slice(0,4)).size,4);
+  assert.deepEqual(ids.slice(0,4),ids.slice(4));
+  assert.deepEqual(orders.slice(0,4),orders.slice(4));
+  assert.deepEqual(shorts.slice(0,4),shorts.slice(4).map(n=>!n));
+  assert.equal(new Set(orders.slice(0,4).map((w,i)=>w+shorts[i])).size,4);
+  assert.deepEqual(await panel.locator('#roleLong,#roleShort').allTextContents(),['4 / 4','4 / 4']);
+  assert.equal(await panel.locator('#roleReview details').count(),8);
+  assert.equal(await panel.locator('#roleReview i').count(),0);
+  assert.equal(await panel.locator('#roleRepairs').innerText(),'1');
+  if(lang==='en') assert.doesNotMatch(await panel.textContent(),/[а-яё]/iu);
+  const event=page.waitForEvent('download');
+  await panel.locator('#roleExport').click();
+  const file=await event;
+  assert.equal(file.suggestedFilename(),'Laiu-names.tsv');
+  const data=await readFile(await file.path(),'utf8');
+  await file.delete();
+  assert.doesNotMatch(data,/private|<i>/);
+  assert.deepEqual(data.trim().split('\n').map(line=>line.split('\t').at(-1)),['address_position',...orders]);
+  assert.ok(await page.locator('#trialExport').isDisabled());
+  await panel.locator('#roleReset').click();
+  assert.ok(await panel.locator('#roleExport').isDisabled());
+  assert.equal(await panel.locator('#roleReview details').count(),0);
+}
 const browser = await chromium.launch({channel: 'chrome', headless: true});
 try {
   for (const [lang, width] of [['en', 320], ['ru', 1100]]) {
@@ -160,7 +219,7 @@ try {
     await page.evaluate(() => document.fonts.ready);
     assert.equal(await page.inputValue('#scriptFace'), 'FlowNarrow');
     assert.equal(await page.innerText('#written'), lang === 'en' ? '2025 tumo' : '2025 тумо');
-    assert.equal(await page.locator('.listen').count(), 18+3*chats.length+26+2);
+    assert.equal(await page.locator('.listen').count(), 18+3*chats.length+26+2+2);
     const hear=page.locator('#blindPlay'), bun=page.locator('#bunFirst'), place=page.locator('#marketFirst');
     assert.ok(await bun.isDisabled() && await place.isDisabled());
     await page.evaluate(()=>{
@@ -278,6 +337,7 @@ try {
     assert.equal(error, null);
     await checkTender(page,lang);
     await listening(page,lang);
+    await littleListening(page,lang);
     await page.fill('#entry', '‹Ada-12› 12');
     await page.click('.laiu-bar button');
     assert.equal(await page.innerText('#petCall .form'),lang==='ru'?'vimun':'вимун');
@@ -287,7 +347,7 @@ try {
     assert.equal(await page.innerText('#oral'), lang === 'ru' ? '‹Ada-12› katim kiti' : '‹Ada-12› катим кити');
     assert.deepEqual(errors, []);
     await page.close();
-    console.log(lang, width, '· 9 spoken pairs · 15 conversations + a return to a topic · 1000 exact conversions · invalid inputs rejected');
+    console.log(lang, width, '· 9 spoken pairs · 20 conversations + a return to a topic · 1000 exact conversions · invalid inputs rejected');
   }
 } finally {
   await browser.close();

@@ -50,24 +50,27 @@ textarea{display:block;width:100%;margin:.5rem 0 1rem;resize:vertical}
 [data-words]{font-weight:600;color:var(--pine)}
 [hidden]{display:none!important}
 @media(max-width:650px){.pair{grid-template-columns:1fr}.cap{gap:.4rem}nav{align-items:flex-start}}
-#pairTrial{background:#edf5ee}
-#recallExample summary{cursor:pointer;font-size:1.13rem;color:var(--pine)}
-#pairTrial progress{width:100%;height:.5rem;accent-color:var(--pine);display:block;margin:.5rem 0 1.25rem}
-#pairTrial button{border-radius:1rem}
-#trialPlay,#trialReveal,#trialChoices button:hover{background:var(--pine);color:white}
-#pairTrial button[aria-pressed=true]{background:var(--copper);color:white}
-#pairTrial button:disabled{opacity:.55;cursor:default}
-#trialChoices button{display:block;width:100%;text-align:left;margin:.5rem 0}
-#trialFree select,#trialFree label{display:block;margin:.5rem 0 .85rem}
-#trialReview details{padding:.75rem 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
-#trialReview summary{color:var(--pine);cursor:pointer}
-#trialReview b{display:block}
-#trialReview p{margin:.5rem 0}
-#trialFail{color:var(--copper)}
+.paired{background:#edf5ee}
+#littleTrial{background:#fff5e9;border-color:#ecdac6}
+.littleGuide{margin:1rem 0 2rem}
+#recallExample summary,.littleGuide summary{cursor:pointer;font-size:1.13rem;color:var(--pine)}
+.paired progress{width:100%;height:.5rem;accent-color:var(--pine);display:block;margin:.5rem 0 1.25rem}
+.paired button{border-radius:1rem}
+:is(#trialPlay,#rolePlay),:is(#trialReveal,#roleReveal),:is(#trialChoices,#roleChoices) button:hover{background:var(--pine);color:white}
+.paired button[aria-pressed=true]{background:var(--copper);color:white}
+.paired button:disabled{opacity:.55;cursor:default}
+:is(#trialChoices,#roleChoices) button{display:block;width:100%;text-align:left;margin:.5rem 0}
+:is(#trialFree,#roleFree) select,:is(#trialFree,#roleFree) label{display:block;margin:.5rem 0 .85rem}
+:is(#trialReview,#roleReview) details{padding:.75rem 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+:is(#trialReview,#roleReview) summary{color:var(--pine);cursor:pointer}
+:is(#trialReview,#roleReview) b{display:block}
+:is(#trialReview,#roleReview) p{margin:.5rem 0}
+:is(#trialFail,#roleFail){color:var(--copper)}
 .pet{border-color:#d6e5d8;background:linear-gradient(160deg,#f5faf1,var(--card) 65%)}
 .petHead,.petLinks{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.45rem;color:var(--pine)}
 .petHead b{max-width:65%;font:normal 1.4rem/1.2 var(--display)}
 .petHead svg{max-width:31%;height:auto}
+#roleHeading{max-width:65%;margin:0}
 .pet .presets{gap:.4rem;margin:.9rem 0}
 .pet .presets button{border-radius:1.3rem}
 .pet .presets button[aria-pressed=true]{color:white;background:var(--pine)}
@@ -82,7 +85,7 @@ textarea{display:block;width:100%;margin:.5rem 0 1rem;resize:vertical}
 <body><main>
 <h1>{{Сказать короче|Say it in fewer words}}</h1>
 <p>{{Сравни две фразы на слух. После «на» можно назвать следующий предмет, если о каждом верно одно и то же. Каждая гласная буква даёт одну долю.|Listen to both versions. After “na”, give just the next object when the same claim holds for each one. Count one beat per vowel letter.}}</p>
-<nav><a href="#speech">{{Проверить свою фразу ↓|Try a phrase ↓}}</a><a href="#tender">{{Ласковые имена ↓|Pet names ↓}}</a><a href="#conversation">{{Вдвоём ↓|Two speakers ↓}}</a><a href="#topics">{{Вернуться к теме ↓|Return to a topic ↓}}</a><a href="#threads">{{Два вопроса ↓|Two questions ↓}}</a><a href="#setting">{{Место и жест ↓|Place and gesture ↓}}</a><a href="#memory">{{Общее прошлое ↓|Shared memories ↓}}</a><a href="#recall">{{На слух ↓|Listening ↓}}</a><a href="#numbers">{{Перейти к числам ↓|Skip to numbers ↓}}</a>__SELECT__</nav>
+<nav><a href="#speech">{{Проверить свою фразу ↓|Try a phrase ↓}}</a><a href="#tender">{{Ласковые имена ↓|Pet names ↓}}</a><a href="#little">{{Узнать имя на слух ↓|Listen for the name ↓}}</a><a href="#conversation">{{Вдвоём ↓|Two speakers ↓}}</a><a href="#topics">{{Вернуться к теме ↓|Return to a topic ↓}}</a><a href="#threads">{{Два вопроса ↓|Two questions ↓}}</a><a href="#setting">{{Место и жест ↓|Place and gesture ↓}}</a><a href="#memory">{{Общее прошлое ↓|Shared memories ↓}}</a><a href="#recall">{{На слух ↓|Listening ↓}}</a><a href="#numbers">{{Перейти к числам ↓|Skip to numbers ↓}}</a>__SELECT__</nav>
 __ROWS__
 <h2>{{Когда лучше повторить|When repetition helps}}</h2>
 <p>{{«Ила пи ло там на пи тив» означает, что дом мы видели раньше, а сад видим сейчас. Убери второе «пи», и оба события окажутся в прошлом.|“Ila pi lo tam na pi tiv” means we saw the house earlier and see the garden now. Drop the second “pi” and both events move into the past.}}</p>
@@ -119,6 +122,9 @@ __ROWS__
 <path d="M51 34v3m29-3v3m-20 1q5 7 10 0M115 7v11m-5-6h10M11 30v8m-4-4h8"/>
 <path d="M42 41h5m37 0h5" stroke="#e9a293" stroke-width="5"/><path d="M19 11C11 2 5 13 19 20C33 10 25 3 19 11Z" fill="#edb39c"/></svg></div>
 <div class="presets" id="petQuick">
+<button type="button" value="вумиполун">{{Котёнок|Kitten}}</button>
+<button type="button" value="пипулун">{{Крольчонок|Bunny}}</button>
+<button type="button" value="мибомун">{{Мишка|Teddy}}</button>
 <button type="button" value="пувалун">{{Булочка|Sweet bun}}</button>
 <button type="button" value="арун">{{Солнышко|Sunshine}}</button>
 <button type="button" value="арилун">{{Звёздочка|Little star}}</button>
@@ -139,6 +145,23 @@ __ROWS__
 </div>
 </div>
 <p>{{«Ви вэви» говорит о размере зверька, «мэли вэви» — о том, что он тебе дорог. «Вэвилун!» можно сказать прямо ему. Список показывает, как образуется слово. Выбирай прозвище, которое нравится и собеседнику.|“Vi vevi” describes a small animal. “Meli vevi” says the animal is dear to you. “Vevilun!” is what you can call it. The list shows how to build a name. Pick one your listener likes too.}}</p>
+</section>
+<section id="little" aria-labelledby="roleHeading">
+<div class="petHead"><h2 id="roleHeading">{{Как Лия назвала Мию?|What did Lia call Mia?}}</h2>
+<svg viewBox="0 0 124 64" width="124" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+<path fill="#ffe5ab" d="M27 8Q30 2 34 8L41 20L55 22Q62 23 57 29L47 39L49 53Q50 60 43 57L30 51L17 57Q10 59 12 52L14 39L4 29Q0 23 7 22L20 20Z"/>
+<path fill="#ffdbbd" d="M64 46Q64 18 92 18T120 46Q120 58 92 58T64 46Z"/>
+<path stroke="#b86940" d="M77 28Q79 23 84 21M89 28Q92 20 98 19M102 29Q104 25 109 23"/>
+<path d="M22 33v2m16-2v2m-11 3q3 4 6 0M82 40v2m20-2v2m-13 3q3 4 6 0M66 5v9m-4-5h8"/>
+<path stroke="#e99189" stroke-width="4" d="M18 38h3m18 0h3m35 7h3m24 0h3"/>
+</svg></div>
+<p>{{«Что ты видишь?» — спрашивает Мия. Послушай ответ Лии. Что она увидела и как ласково обратилась к Мие? Имя может прозвучать в начале или в конце.|“What do you see?” asks Mia. Listen to Lia’s answer. What does she see, and what name does she use for Mia? The name can come first or last.}}</p>
+__LITTLE_TRIAL__
+<details class="littleGuide"><summary>{{Как различить имя и предмет|How to tell a name from an object}}</summary>
+<p>{{«Пува» — булочка, «пувалун» — обращение к Мие. «Ви» указывает на размер. В «ви ари» речь о маленькой звезде. В «арилун» слышна ласка. Лия обращается к Мие. Обе части важны, даже когда у слов общая основа.|“Puva” means bun. “Puvalun” calls Mia Sweet Bun. “Vi” indicates size. “Vi ari” describes a small star. “Arilun” is an affectionate name for Mia. Keep both parts even when they share the same root.}}</p>
+__LITTLE_EXAMPLE__
+<a href="Письмо/Проверка.html?conversation=1#example=__LITTLE_LINK__">{{Разобрать ответ →|Check the reply →}}</a>
+</details>
 </section>
 <section id="conversation" aria-labelledby="conversation-title">
 <h2 id="conversation-title">{{Вдвоём|Two speakers}}</h2>
@@ -233,46 +256,7 @@ __AGAIN__
 <section id="recall" aria-labelledby="trialHeading">
 <h2 id="trialHeading">{{Что решили вдвоём?|What did they agree to do?}}</h2>
 <p>{{Сначала Мия задаёт вопрос. Лия отвечает. Мия предлагает что-то повторить, Лия соглашается. Один синтетический голос читает все четыре реплики по порядку.|Mia asks a question. Lia answers. Mia suggests doing something again and Lia agrees. One synthetic voice reads all four turns in order.}}</p>
-<article class="exchange" id="pairTrial">
-<div class="cap"><span>{{Беседа|Conversation}}</span><b id="trialIndex">1 / 8</b></div>
-<progress id="trialProgress" value="0" max="8" aria-labelledby="trialHeading"></progress>
-<div id="trialActive">
-<div class="presets">
-<button type="button" id="trialPlay" aria-pressed="false">{{Послушать беседу|Play conversation}}</button>
-<button type="button" id="trialClarify" aria-pressed="false" disabled>{{Попросить полный ответ|Ask for the full exchange}}</button>
-</div>
-<p role="status" id="trialStatus"><span id="trialReady">{{Восемь бесед. Полные и короткие записи чередуются в случайном порядке.|Eight conversations mix longer and shorter recordings in random order.}}</span>
-<span id="trialListening" hidden>{{Слушай до конца. Чтобы прервать, нажми ещё раз.|Listen to the end. Press again to stop.}}</span>
-<span id="trialHeard" hidden>{{Вспомни, кто что сделает и где.|Recall who will do what and where.}}</span>
-<span id="trialFail" hidden>{{Не удалось воспроизвести запись. Попробуй ещё раз.|Playback failed. Try again.}}</span>
-<span id="trialStopped" hidden>{{Запись остановлена. Можно начать заново.|Playback stopped. You can try again.}}</span></p>
-<div id="trialFree" hidden>
-<label for="trialWords">{{Скажи своими словами, о чём договорились. Запиши пересказ для себя или оставь поле пустым.|Say what they agreed to do in your own words. Jot down your retelling or leave the box empty.}}</label>
-<textarea id="trialWords" maxlength="400" rows="2" autocomplete="off"></textarea>
-<label for="trialSound">{{Насколько приятно это звучит?|How pleasant does it sound?}}</label>
-<select id="trialSound" autocomplete="off">
-<option value="">{{Без оценки|No rating}}</option>
-<option value="1">{{1 · неприятно|1 · unpleasant}}</option><option value="2">2</option><option value="3">{{3 · нейтрально|3 · neutral}}</option><option value="4">4</option><option value="5">{{5 · очень приятно|5 · very pleasant}}</option>
-</select>
-<button type="button" id="trialReveal">{{Перейти к выбору|Show choices}}</button>
-</div>
-<div id="trialChoices" hidden>
-<h3 tabindex="-1">{{Что произойдёт дальше?|What happens next?}}</h3>
-__EVENT_CHOICES__
-<button type="button" value="0">{{Не удалось определить|I couldn’t tell}}</button>
-</div>
-</div>
-<div id="trialEnd" hidden>
-<h3 tabindex="-1">{{Совпадения по смыслу|Matching choices}}</h3>
-<p><span>{{Полные беседы|Full exchanges}}</span> <b id="trialLong"></b> · <span>{{Краткие|Short exchanges}}</span> <b id="trialShort"></b></p>
-<p>{{Просьбы повторить полностью|Requests for the full exchange}} <b id="trialRepairs"></b></p>
-<p>{{Сравни пересказ с последним вопросом каждой пары. Первое и второе прослушивание одной истории могут давать разные результаты.|Compare your retelling with the last question in each exchange. Hearing the same story a second time can change your answer.}}</p>
-<div id="trialReview"></div>
-<button type="button" id="trialReset">{{Начать заново|Start over}}</button>
-</div>
-<footer><span>{{Пересказы остаются во вкладке. В TSV попадут только номера бесед, варианты, оценки и измерения.|Retellings stay in this tab. The TSV contains only conversation numbers, choices, ratings and measurements.}}</span>
-<button type="button" id="trialExport" disabled>{{Сохранить ответы TSV|Save responses as TSV}}</button></footer>
-</article>
+__EVENT_TRIAL__
 <article class="exchange topic">
 <details id="recallExample"><summary>{{Как две реплики становятся одним воспоминанием|How two turns establish a shared memory}}</summary>
 <p>{{Мия назвала сад, Лия добавила чай. «Лу ролу эм?» сохраняет все названные детали. Обе снова пьют чай именно в саду. Если одна давала другой воду, при повторе воду даёт та же участница.|Mia mentioned the garden and Lia named the drink. “Lu rolu em?” keeps every stated detail. They will have tea together in that same garden. If one gave the other water, the same person gives it again.}}</p>
@@ -416,9 +400,11 @@ __CODEC__
   quiz(get('hear-memory'),__QUESTIONS__);
   // Randomise order and counterbalance lengths within a session.
   // The retelling is never inserted as HTML or included in the export.
-  function pairedListening(clips) {
-    const play=get('trialPlay'), clarify=get('trialClarify'), reveal=get('trialReveal');
-    const words=get('trialWords'), sound=get('trialSound'), choices=get('trialChoices');
+  function pairedListening(prefix,clips,filename,finalClips) {
+    const field=key=>get(prefix+key);
+    const recording=t=>(t.last?finalClips:clips)[t.id];
+    const play=field('Play'), clarify=field('Clarify'), reveal=field('Reveal');
+    const words=field('Words'), sound=field('Sound'), choices=field('Choices');
     const options=Array.from(choices.querySelectorAll('button'));
     const records=[];
     let turns, item, active;
@@ -434,21 +420,27 @@ __CODEC__
       const order=shuffle(clips.map((_,i)=>i));
       const lengths=shuffle(order.map((_,i)=>i%2));
       const first=order.map((id,i)=>({id,short:lengths[i]}));
-      turns=first.concat(first.map(t=>({id:t.id,short:1-t.short})));
-      get('trialReview').replaceChildren();
-      get('trialExport').disabled=get('trialEnd').hidden=true;
-      get('trialActive').hidden=false;
+      // Balance the position of the nickname for each length and keep it
+      // constant across a pair, including when a listener asks for a repeat.
+      if(finalClips) {
+        const positions=[shuffle([0,1]),shuffle([0,1])];
+        for(const t of first)t.last=positions[t.short].pop();
+      }
+      turns=first.concat(first.map(t=>({...t,short:1-t.short})));
+      field('Review').replaceChildren();
+      field('Export').disabled=field('End').hidden=true;
+      field('Active').hidden=false;
       next();
     }
     function status(name) {
-      for(const el of get('trialStatus').children) el.hidden=el.id!=='trial'+name;
+      for(const el of field('Status').children) el.hidden=el.id!==prefix+name;
     }
     function next() {
       item={...turns[records.length],played:0,repairs:0,stops:0};
-      get('trialProgress').value=records.length;
-      get('trialIndex').textContent=(records.length+1)+' / '+turns.length;
+      field('Progress').value=records.length;
+      field('Index').textContent=(records.length+1)+' / '+turns.length;
       words.value=sound.value='';
-      get('trialFree').hidden=choices.hidden=clarify.disabled=true;
+      field('Free').hidden=choices.hidden=clarify.disabled=true;
       play.disabled=false;
       status('Ready');
     }
@@ -464,14 +456,14 @@ __CODEC__
       play.disabled=repair;
       clarify.disabled=!repair;
       reveal.disabled=true;
-      window.laiuVoice.playBlind(clips[item.id][repair?0:item.short],state=>{
+      window.laiuVoice.playBlind(recording(item)[repair?0:item.short],state=>{
         active=null;
         button.setAttribute('aria-pressed','false');
         play.disabled=false;
         if(state==='ended') {
           if(repair) item.repairs++; else item.played++;
           item.heard=performance.now();
-          get('trialFree').hidden=false;
+          field('Free').hidden=false;
           status('Heard');
         } else {
           item.stops++;
@@ -487,7 +479,7 @@ __CODEC__
       item.think=Math.round(performance.now()-item.heard);
       item.rating=sound.value;
       item.retelling=words.value.trim();
-      get('trialFree').hidden=play.disabled=clarify.disabled=true;
+      field('Free').hidden=play.disabled=clarify.disabled=true;
       choices.hidden=false;
       choices.querySelector('h3').focus();
     };
@@ -498,26 +490,26 @@ __CODEC__
       item.correct=Number(item.choice===item.id+1);
       item.lang=document.documentElement.lang;
       records.push(item);
-      get('trialExport').disabled=false;
+      field('Export').disabled=false;
       if(records.length<turns.length) {
         next();
         play.focus();
         return;
       }
-      get('trialProgress').value=records.length;
+      field('Progress').value=records.length;
       words.value='';
-      get('trialActive').hidden=choices.hidden=true;
-      get('trialEnd').hidden=false;
-      for(const [len,id] of ['trialLong','trialShort'].entries()){
+      field('Active').hidden=choices.hidden=true;
+      field('End').hidden=false;
+      for(const [len,id] of ['Long','Short'].entries()){
         const rows=records.filter(t=>t.short===len);
-        get(id).textContent=rows.filter(t=>t.correct).length+' / '+rows.length;
+        field(id).textContent=rows.filter(t=>t.correct).length+' / '+rows.length;
       }
-      get('trialRepairs').textContent=records.reduce((n,t)=>n+t.repairs,0);
+      field('Repairs').textContent=records.reduce((n,t)=>n+t.repairs,0);
       review();
-      get('trialEnd').querySelector('h3').focus();
+      field('End').querySelector('h3').focus();
     };
     function review() {
-      const result=get('trialReview');
+      const result=field('Review');
       result.replaceChildren();
       for(const [i,t] of records.entries()) {
         const d=document.createElement('details');
@@ -528,31 +520,36 @@ __CODEC__
           d.append(el);
         };
         line('summary',(i+1)+' · '+(t.correct?'✓ ':'✗ ')+options[t.id].textContent);
-        line('b',display(clips[t.id][t.short]));
+        line('b',display(recording(t)[t.short]));
         if(t.retelling) line('p',t.retelling);
         line('small','→ '+options.find(o=>Number(o.value)===t.choice).textContent);
         result.append(d);
       }
     }
     window.addEventListener('laiu-language',()=>{
-      if(!get('trialEnd').hidden) review();
+      if(!field('End').hidden) review();
     });
-    get('trialReset').onclick=()=>{start();play.focus();};
-    get('trialExport').onclick=()=>{
+    field('Reset').onclick=()=>{start();play.focus();};
+    field('Export').onclick=()=>{
       if(!records.length) return;
       const columns='round lang story length choice correct pleasant_1_5 plays full_replays interrupted after_audio_ms total_ms'.split(' ');
       const rows=records.map((t,i)=>[i+1,t.lang,t.id+1,t.short?'short':'full',t.choice,t.correct,
         t.rating,t.played,t.repairs,t.stops,t.think,t.total]);
+      if(finalClips) {
+        columns.push('address_position');
+        rows.forEach((row,i)=>row.push(records[i].last?'last':'first'));
+      }
       const data=[columns,...rows].map(r=>r.join('\t')).join('\n')+'\n';
       const link=document.createElement('a');
       link.href=URL.createObjectURL(new Blob([data],{type:'text/tab-separated-values;charset=utf-8'}));
-      link.download='Laiu-dialogues.tsv';
+      link.download=filename;
       link.click();
       setTimeout(()=>URL.revokeObjectURL(link.href),1000);
     };
     start();
   }
-  pairedListening(__TRIAL_CLIPS__);
+  pairedListening('trial',__TRIAL_CLIPS__,'Laiu-dialogues.tsv');
+  pairedListening('role',__NAME_FIRST__,'Laiu-names.tsv',__NAME_LAST__);
   const shorten = window.speechCodec(__RULES__);
   const source = get('source');
   const phrases = document.querySelectorAll('[data-phrase]');

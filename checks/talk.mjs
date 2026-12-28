@@ -232,8 +232,8 @@ try {
     console.log(lang,result.totals,result.wrong.slice(0,12));
     assert.deepEqual(result.wrong,[]);
     assert.deepEqual(result.totals,[
-      {restored:94,spoken:912,saved:88,choices:51,context:0,outside:0},
-      {restored:102,spoken:1110,saved:103,choices:58,context:0,outside:0}
+      {restored:94,spoken:912,saved:90,choices:53,context:0,outside:0},
+      {restored:102,spoken:1110,saved:113,choices:62,context:0,outside:0}
     ]);
     await page.goto(pathToFileURL(resolve(root,'index.html')).href+'?lang='+lang);
     await page.locator('a[href$="#conversation"]').click();
@@ -243,7 +243,7 @@ try {
     await page.goto(pathToFileURL(resolve(root,'Краткость.html')).href+'?lang='+lang+'#conversation');
     const samples=await page.locator('#conversation .exchange').evaluateAll(cards=>cards.map(c=>[
       c.querySelector('a').href,...[...c.querySelectorAll('[data-utterance]')].map(e=>e.textContent)]));
-    assert.equal(samples.length,15);
+    assert.equal(samples.length,20);
     for(const [url,ask,full,short] of samples) {
       await page.goto('about:blank');
       await page.goto(url);
@@ -293,6 +293,10 @@ try {
       await trial('Mia → Rin: ‹Lia›, эмкуа а ки лу?','context');
       await trial('Mia → Rin: ‹Lia›, эмкуа а ки лу?\nRin → Mia: тив.','context');
       await trial('Mia: а ки лу эм?','context');
+      await trial('Mia: вимун, и ки, пувалун.','context');
+      await trial('Mia → Lia: мупси… ‹Rin›, а мил и эм?','context');
+      await trial(ask+'эмас а пи?'+ans+'ви ари, пувалун.','ok','и пи ви ари, пувалун.');
+      await trial(ask+'а мил и эм?'+ans+'вим сули, ла, вимун.','ok','вим сули, и мил а, вимун.');
       await trial('Mia: а ки лу эм?\nRin: ла.','context');
       await trial(ask+'а ки лу эм?\nRin → Dana: а мил и эм?'+ans+'ла.','ok','и ки лу.');
       await trial(ask+'а ки лу эм?\nRin → Lia: а мил и эм?'+ans+'ла.','context');
@@ -361,7 +365,7 @@ try {
       }
       return counts;
     },{lang,pairs:scenes[0]});
-    assert.deepEqual(groupCost,[[912,79,[9,58]],[912,88,[]]]);
+    assert.deepEqual(groupCost,[[912,81,[9,58]],[912,90,[]]]);
     // A reference crosses intervening replies but never a change of scene.
     await page.goto(pathToFileURL(resolve(root,'Краткость.html')).href+'?lang='+lang+'#topics');
     assert.equal(await page.locator('#topics .listen').count(),5);

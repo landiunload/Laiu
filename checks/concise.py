@@ -73,6 +73,12 @@ CHATS = [
     ("эмас а ми?", "и ми мэбим, вумиполун.", "мэбим, вумиполун.",
      "Чего тебе хочется? — Поцелуя, котёнок.",
      "What would you like? — A kiss, Kitten."),
+    ("арун, пи ну эм?", "ла. ну ри сим!", "ла. ну сим!",
+     "Солнышко, видишь луну? — Да. Луна красивая!",
+     "Sunshine, can you see the moon? — Yes. The moon is beautiful!"),
+    ("пи коур эм?", "ла, коур ри ин тив.", "ла, коур ин тив.",
+     "Видишь мастера? — Да, мастер в саду.",
+     "Can you see the craftsperson? — Yes, the craftsperson is in the garden."),
 ]
 
 TOPIC = [
@@ -126,6 +132,47 @@ LITTLE = (
 )
 
 
+PICNIC_NAMES = [('', '', ''), ('арун', 'Солнышко', 'Sunshine'), ('вумиполун', 'Котёнок', 'Kitten')]
+PICNIC_MENU = [
+    ('нэпу', 'чай', 'чаю', 'some tea'),
+    ('пувир', 'какао', 'какао', 'some cocoa'),
+    ('пулика', 'печенье', 'печенья', 'a cookie'),
+    ('вимису', 'клубнику', 'клубники', 'some strawberries'),
+    ('нубон', 'сок', 'сока', 'some juice'),
+    ('ви пува', 'маленькую булочку', 'маленькую булочку', 'a little bun'),
+]
+
+
+def picnic():
+    def address(name, words):
+        return name + ', ' + words if name else words
+
+    def sentence(name, words):
+        text = address(name, words)
+        return text[0].upper() + text[1:]
+
+    for name, ru, en in PICNIC_NAMES:
+        for item, obj, want, english in PICNIC_MENU:
+            for intent in ('choose', 'yes', 'no'):
+                choice, no = intent == 'choose', intent == 'no'
+                ask = address(name, 'эмас а ми?' if choice else f'ми {item} эм?')
+                answer = f'и ли ми {item}, малу.' if no else f'и ми {item}, малэ.'
+                brief = f'{item}, малэ.' if choice else 'ли, малу.' if no else 'ла, малэ.'
+                qru = sentence(ru, 'чего тебе хочется?' if choice else f'хочешь {want}?')
+                qen = sentence(en, 'what would you like?' if choice else f'would you like {english}?')
+                aru = sentence('', obj + ', пожалуйста.') if choice else 'Нет, спасибо.' if no else 'Да, пожалуйста.'
+                aen = sentence('', english + ', please.') if choice else 'No, thank you.' if no else 'Yes, please.'
+                costs = [compact_speech.profile(ask + ' ' + s).beats for s in (answer, brief)]
+                yield dict(name=name, item=item, intent=intent, ask=ask, full=answer, short=brief,
+                           ru=qru+' — '+aru, en=qen+' — '+aen, costs=costs)
+
+
+def picnic_audio():
+    for scene in picnic():
+        for key in ('full', 'short'):
+            yield scene['ask'] + ' ' + scene[key]
+
+
 def little_audio():
     def phrase(name, noun, first, full):
         what = ('и пи ' if full else '') + 'ви ' + noun
@@ -143,13 +190,13 @@ def episode_audio():
 
 def examples():
     source = (standard.ROOT / 'Корпус/Краткая речь.md').read_text(encoding="utf-8")
-    rows = re.findall(r"^\| `([^`]+\.)` \| `([^`]+\.)` \| ([^|]+) \| ([^|]+) \|$", source, re.M)
+    rows = re.findall(r"^\| `([^`]+\.)` \| `([^`]+\.)` \| ([^`|]+) \| ([^`|]+) \|$", source, re.M)
     if len(rows) != 5:
         raise ValueError("Check the spoken examples")
     for full, short, *_ in rows:
         if compact_speech.shorten(full) != short or compact_speech.expand(short) != full:
             raise ValueError(short)
-    actions = re.findall(r"^\| \d+ \| `([^`]+\.)` \| `([^`]+\.)` \| ([^|]+) \| ([^|]+) \|$", source, re.M)
+    actions = re.findall(r"^\| \d+ \| `([^`]+\.)` \| `([^`]+\.)` \| ([^`|]+) \| ([^`|]+) \|$", source, re.M)
     if len(actions) != 4:
         raise ValueError("Check the shared action examples")
     for full, short, *_ in actions:
@@ -261,7 +308,7 @@ def render():
     template = template.replace("__EVENT_TRIAL__", events).replace("__LITTLE_TRIAL__", names)
     page = re.sub(r"\{\{([^{}|]+)\|([^{}|]+)\}\}", lambda m: local(*m.groups()), template)
     fields = {
-        'ENDEARMENTS': json.dumps(endearments.names()),
+        'ENDEARMENTS': json.dumps(endearments.names()), 'PICNIC': json.dumps(list(picnic())),
         'EVENT_PAIR': pair, 'TRIAL_CLIPS': json.dumps(episode_audio()),
         'NAME_FIRST': json.dumps(first), 'NAME_LAST': json.dumps(last),
         'LITTLE_EXAMPLE': alternatives(*last[2]),

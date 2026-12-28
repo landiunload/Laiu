@@ -54,7 +54,10 @@ def surface(cases):
 def formal(cases):
     words = stock()
     nouns = (w for w, entry in words.items() if entry["group"] == "Существительные")
-    records = ["@topics|" + " ".join(nouns) + "|" + " ".join(words)]
+    agents = (w for w, entry in words.items() if entry.get("op") == "-ур")
+    qualities = (w for w, entry in words.items() if entry["group"] == "Прилагательные")
+    records = ["@topics|" + " ".join(nouns) + "|" + " ".join(words),
+               "@sight|" + " ".join(agents) + "|" + " ".join(qualities)]
     for question, reply, shared in cases:
         # A nickname stays in the opening turn. Lean compares the clause;
         # the letter-for-letter replay below checks the address and punctuation.
@@ -273,6 +276,33 @@ def story_topics():
         yield opening, question, False
 
 
+def sight_reports():
+    # Keep both the subject and the place marker audible, even after "yes".
+    for who, verb, topic, cue, rest in product(
+            ["", "а", "и"], ["пи", "би"], ["ну", "коур", "вумипо", "пипу", "ар"],
+            ["ла,", "ла.", "ли,", ""], ["сим", "ал", "ин тив", "куа тив", "воу", "ло сим"]):
+        yield phrase(who, verb, topic, "эм?"), phrase(cue, topic, rest) + ".", False
+
+
+def sight_inventory():
+    for word, entry in stock().items():
+        if entry["group"] == "Существительные" or entry.get("op") == "-ур":
+            yield f"пи {word} эм?", f"ла, {word} ин там.", False
+        if entry["group"] == "Прилагательные":
+            yield "пи тив эм?", f"ла. тив {word}.", False
+
+
+def presence_reports():
+    for who, verb, person, mark, here in product(
+            ["", "а", "и"], ["тун", "тун лу", "тун ло", "пум лу"], ["и", "о"],
+            ["ла,", "ли,", ""], [False, True]):
+        yield phrase(who, verb, person, "эм?"), phrase(mark, "ри тоу."), here
+    for who, marker, person, when, mark, here in product(
+            ["", "а", "о"], ["лан", "куа"], ["и", "а"], ["", "рэв пур", "рэв там"],
+            ["", "ла,"], [False, True]):
+        yield phrase(who, "мо ри", marker, person, when) + ".", phrase(mark, "ри тоу."), here
+
+
 def speech(cases):
     # Keep the regular reader setup, enable quotation analysis, and inspect
     # which question each statement actually closed.
@@ -425,7 +455,58 @@ class TestInputReply(unittest.TestCase):
         # The eight examples in the matrix above already cover this frame.
         cases = [("а мо мит мэра куа и.", f"лэм {w} эм?", False)
                  for w, entry in stock().items() if entry["group"] == "Существительные" and w not in TOPICS]
-        self.matrix(cases, 584, 430)
+        self.matrix(cases, 605, 442)
+
+    @unittest.skipUnless(BUILT.is_file(), "Requires lake build Laiu.ShortReply")
+    def test_sight_reports(self):
+        self.matrix(list(sight_reports()), 720, 48)
+
+    @unittest.skipUnless(BUILT.is_file(), "Requires lake build Laiu.ShortReply")
+    def test_sight_inventory(self):
+        self.matrix(list(sight_inventory()), 766, 696)
+
+    @unittest.skipUnless(BUILT.is_file(), "Requires lake build Laiu.ShortReply")
+    def test_presence_reports(self):
+        self.matrix(list(presence_reports()), 288, 5)
+
+    def test_sight_and_presence_cost(self):
+        samples = [
+            ("вимун, пи вумипо эм?", "ла, вумипо сим!", "ла, вумипо ри сим!", False),
+            ("пи пипу эм?", "ла, пипу ин тив.", "ла, пипу ри ин тив.", False),
+            ("пи вилум эм?", "ла, вилум ин тив.", "ла, вилум ри ин тив.", False),
+            ("пи випуна эм?", "ла, випуна ин там.", "ла, випуна ри ин там.", False),
+            ("а пи пипу эм?", "ла, пипу мэли.", "ла, пипу ри мэли.", False),
+            ("арун, тун и эм?", "ла, ри тоу.", "ла, и ри тоу.", True),
+            ("тун лу и эм?", "ла, ри тоу, нулун.", "ла, и ри тоу, нулун.", True),
+            ("вимун, а мо ри лан и рэв пур.", "ри тоу, арун.", "и ри тоу, арун.", True),
+        ]
+        replay = conversation([[q + "\n" + full, True, True, here] for q, _, full, here in samples])
+        for (q, short, full, _), row in zip(samples, replay, strict=True):
+            self.assertEqual(row, ["ok", None, short, full], (q, full))
+        beats = [sum(len(re.findall("[аиоуэ]", pair[i])) for pair in samples) for i in range(3)]
+        self.assertEqual(beats, [43, 41, 49])
+
+    def test_sight_and_presence_boundaries(self):
+        blocked = [
+            ("пи ар эм?", "ла, ар сим."), ("пи ну эм?", "ла, ар сим."),
+            ("пи ти эм?", "ла, ти ин тив."), ("пи ти эм?", "ла, ти ри ин тив."),
+            ("пи вубан эм?", "ла, вубан нар."), ("пи вубан эм?", "ла, вубан ри нар."),
+            ("пи ну эм?", "ла, ну ин тив эм?"), ("пи ну эм?", "ла, ну ли сим."),
+            ("пи ну эм?", "ла, ну ри сим бу."), ("пи ну эм?", "ла, ну ри ло сим."),
+            ("пи ну эм?", "ла, сим ну."), ("пи ну эм?", "ла ну сим."),
+            ("пи ну эм?", "ла, ну сим на ар сим."), ("пи ну эм?", "ла, ну ло сим."),
+            ("пи ну эм?", "ла, ну ри ин тив сула."), ("пи ну эм?", "ла, а ри сим."),
+            ("пи ну эм?", "ла, ну ри ин тив бу."), ("пи ну эм?", "ла, ну ри куа тив."),
+            ("пи ну лам?", "ла, ну сим."), ("пи ло ну эм?", "ла, ну сим."),
+            ("пи ну на ар эм?", "ла, ну сим."), ("пи ну эм? пи ар эм?", "ла, ну сим."),
+            ("а тун лу и эм?", "ла, ри тоу."), ("а тун лу и эм?", "ла, и ри тоу."),
+            ("а тун лу и эм?", "ла, и ри лу тоу.", True), ("а тун лу и эм?", "ри тоу.", True),
+            ("а мо ри лан и рэв пур.", "ри тоу."), ("а мо ри лан и рэв пур.", "и ри тоу."),
+            ("а мо ри лан и рэв пур.", "и ри тоу рэв пур.", True),
+            ("а мо ри лан и рэв пур.", "ла, ри тоу.", True),
+        ]
+        for pair, row in zip(blocked, surface(blocked), strict=True):
+            self.assertEqual(row, [None, None, 0], pair)
 
     def test_proposal_kind_and_turn(self):
         pairs = [
@@ -691,7 +772,13 @@ class TestInputReply(unittest.TestCase):
             if n == 117:
                 self.assertEqual(offers[93], [None, "лэм ну эм?", 7])
                 self.assertEqual(offers[106], [None, "ла, ила мо.", 1])
-            contact_turns = {43, n} | reciprocal | new_replies | proposals
+            reports = {37, 84} if n == 100 else {9, 37, 84, 98}
+            self.assertEqual(offers[36], [None, "ла. ну сим!", 1])
+            self.assertEqual(offers[83], [None, "ла, коур ин тив.", 1])
+            if n == 117:
+                self.assertEqual(offers[8], [None, "ла, ри тоу.", 1])
+                self.assertEqual(offers[97], [None, "ри тоу.", 1])
+            contact_turns = {43, n} | reciprocal | new_replies | proposals | reports
             existing = [result for i, result in enumerate(offers, 1)
                         if i not in (new | described | personal | contact_turns) and result[1]]
             self.assertEqual(len(existing), 17 if n == 100 else 19)
@@ -707,13 +794,16 @@ class TestInputReply(unittest.TestCase):
             warm = [result for i, result in enumerate(offers, 1) if i not in contact_turns and result[1]]
             self.assertEqual(len(warm), 31 if n == 100 else 34)
             self.assertEqual(sum(saved for _, _, saved in warm), gain + 9)
-            legacy = [r for i, r in enumerate(offers, 1) if i not in reciprocal | new_replies | proposals]
+            earlier = [r for i, r in enumerate(offers, 1) if i not in reports]
+            self.assertEqual(sum(bool(short) for _, short, _ in earlier), 38 if n == 100 else 45)
+            self.assertEqual(sum(saved for _, _, saved in earlier), 59 if n == 100 else 77)
+            legacy = [r for i, r in enumerate(offers, 1) if i not in reciprocal | new_replies | proposals | reports]
             self.assertEqual(sum(saved for _, _, saved in legacy), gain + 11)
-            legacy = [r for i, r in enumerate(offers, 1) if i not in new_replies | proposals]
+            legacy = [r for i, r in enumerate(offers, 1) if i not in new_replies | proposals | reports]
             self.assertEqual(sum(saved for _, _, saved in legacy), 55 if n == 100 else 62)
-            legacy = [r for i, r in enumerate(offers, 1) if i not in proposals]
+            legacy = [r for i, r in enumerate(offers, 1) if i not in proposals | reports]
             self.assertEqual(sum(saved for _, _, saved in legacy), 57 if n == 100 else 67)
-            self.assertEqual(sum(saved for _, _, saved in offers), 59 if n == 100 else 77)
+            self.assertEqual(sum(saved for _, _, saved in offers), 61 if n == 100 else 81)
             replay = conversation([[q + "\n" + full, True, True, shared] for q, full, shared in pairs])
             comparisons = []
             for (q, raw, shared), full, (read, short, _), reply in zip(pairs, targets, offers, replay, strict=True):
@@ -724,7 +814,7 @@ class TestInputReply(unittest.TestCase):
                                          short.split(". ")[-1], full.split(". ")[-1]], q)
                 comparisons.append((q, short, shared))
             expected = [full for full, (_, short, _) in zip(targets, offers, strict=True) if short]
-            self.assertEqual(len(expected), 38 if n == 100 else 45)
+            self.assertEqual(len(expected), 40 if n == 100 else 49)
             if BUILT.is_file():
                 self.assertEqual(formal(comparisons), expected)
             separate = surface([(q, raw, False, full) for (q, raw, _), full in zip(pairs, targets, strict=True)])
@@ -735,16 +825,19 @@ class TestInputReply(unittest.TestCase):
             warm = [result for i, result in enumerate(separate, 1) if i not in contact_turns and result[1]]
             self.assertEqual(len(warm), 24 if n == 100 else 27)
             self.assertEqual(sum(saved for _, _, saved in warm), 40 if n == 100 else 46)
-            legacy = [r for i, r in enumerate(separate, 1) if i not in new_replies | proposals]
+            legacy = [r for i, r in enumerate(separate, 1) if i not in new_replies | proposals | reports]
             self.assertEqual(sum(bool(short) for _, short, _ in legacy), 28 if n == 100 else 32)
             self.assertEqual(sum(saved for _, _, saved in legacy), 46 if n == 100 else 53)
-            legacy = [r for i, r in enumerate(separate, 1) if i not in proposals]
+            legacy = [r for i, r in enumerate(separate, 1) if i not in proposals | reports]
             self.assertEqual(sum(bool(short) for _, short, _ in legacy), 29 if n == 100 else 34)
             self.assertEqual(sum(saved for _, _, saved in legacy), 48 if n == 100 else 58)
-            self.assertEqual(sum(bool(short) for _, short, _ in separate), 31 if n == 100 else 38)
-            self.assertEqual(sum(saved for _, _, saved in separate), 50 if n == 100 else 68)
+            earlier = [r for i, r in enumerate(separate, 1) if i not in reports]
+            self.assertEqual(sum(bool(short) for _, short, _ in earlier), 31 if n == 100 else 38)
+            self.assertEqual(sum(saved for _, _, saved in earlier), 50 if n == 100 else 68)
+            self.assertEqual(sum(bool(short) for _, short, _ in separate), 33 if n == 100 else 40)
+            self.assertEqual(sum(saved for _, _, saved in separate), 52 if n == 100 else 70)
             self.assertEqual({i for i, (a, b) in enumerate(zip(offers, separate, strict=True), 1) if a != b},
-                             {9,38,73,74,79,93,98} if n == 100 else {73,74,79,93,103,108,116})
+                             {9,38,73,74,79,93,98} if n == 100 else {9,73,74,79,93,98,103,108,116})
 
     def test_personal_cost(self):
         pairs = [

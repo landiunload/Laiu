@@ -225,6 +225,30 @@ class TalkAnswers(unittest.TestCase):
                 self.assertNotEqual(row[0], "ok", fragment)
                 self.assertIsNone(row[1], fragment)
 
+    def test_sight_needs_the_same_visible_subject(self):
+        for question in ("пи ну эм?", "арун, пи ну эм?"):
+            forms = ["ла. ну сим!", "ла. ар сим!", "ла. сим ну!", "ла ну сим!",
+                     "ла. ну ин тив!", "ла. ну куа тив!", "ла. ну сим эм?"]
+            rows = browser([[question + "\n" + form, True, True] for form in forms])
+            self.assertEqual(rows[0][:2], ["ok", "ну ри сим!"])
+            self.assertEqual(rows[4][:2], ["ok", "ну ри ин тив!"])
+            for index in (1, 2, 3, 5, 6):
+                self.assertNotEqual(rows[index][0], "ok", forms[index])
+                self.assertIsNone(rows[index][1], forms[index])
+
+    def test_presence_is_current_and_local(self):
+        for opening, short, full in [
+            ("а мо ри лан и рэв пур.", "ри тоу.", "и ри тоу."),
+            ("а тун лу и эм?", "ла, ри тоу.", "ла, и ри тоу."),
+        ]:
+            cases = [[opening + "\n" + short, True, True, shared] for shared in (True, False)]
+            cases.append([opening + "\n" + full, True, True, False])
+            accepted, unknown, keep = browser(cases)
+            self.assertEqual(accepted[:2], ["ok", full])
+            self.assertNotEqual(unknown[0], "ok")
+            self.assertIsNone(unknown[1])
+            self.assertIsNone(keep[2])
+
     def test_story_topic_requires_a_new_answer(self):
         # The request assigned the storyteller. It did not supply the topic,
         # so a third turn may still accept or reject the proposed topic.

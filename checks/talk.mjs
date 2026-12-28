@@ -110,6 +110,8 @@ try {
         ['эмас а нум?','и нум мупу.','мупу.'],
         ['эмас а пи?','и пи мулом пува.','мулом пува.'],
         ['эмас а пи?','и пи кити пува.','кити пува.'],
+        ['пи коур эм?','ла, коур ри ин тив.','ла, коур ин тив.'],
+        ['вимун, пи вумипо эм?','ла, вумипо ри сим!','ла, вумипо сим!'],
         ['эмбо пулэ ри?','пулэ ри ба сэпату.','ба сэпату.'],
         ['эмбо вэс ри?','вэс ри ин сув.','сув.'],
         ['эмбо а ри?','и ри ин тив, нулун.','тив, нулун.'],
@@ -232,8 +234,8 @@ try {
     console.log(lang,result.totals,result.wrong.slice(0,12));
     assert.deepEqual(result.wrong,[]);
     assert.deepEqual(result.totals,[
-      {restored:94,spoken:912,saved:90,choices:53,context:0,outside:0},
-      {restored:102,spoken:1110,saved:113,choices:62,context:0,outside:0}
+      {restored:94,spoken:912,saved:92,choices:55,context:0,outside:0},
+      {restored:102,spoken:1110,saved:117,choices:66,context:0,outside:0}
     ]);
     await page.goto(pathToFileURL(resolve(root,'index.html')).href+'?lang='+lang);
     await page.locator('a[href$="#conversation"]').click();
@@ -243,7 +245,7 @@ try {
     await page.goto(pathToFileURL(resolve(root,'Краткость.html')).href+'?lang='+lang+'#conversation');
     const samples=await page.locator('#conversation .exchange').evaluateAll(cards=>cards.map(c=>[
       c.querySelector('a').href,...[...c.querySelectorAll('[data-utterance]')].map(e=>e.textContent)]));
-    assert.equal(samples.length,20);
+    assert.equal(samples.length,22);
     for(const [url,ask,full,short] of samples) {
       await page.goto('about:blank');
       await page.goto(url);
@@ -365,7 +367,7 @@ try {
       }
       return counts;
     },{lang,pairs:scenes[0]});
-    assert.deepEqual(groupCost,[[912,81,[9,58]],[912,90,[]]]);
+    assert.deepEqual(groupCost,[[912,83,[9,58]],[912,92,[]]]);
     // A reference crosses intervening replies but never a change of scene.
     await page.goto(pathToFileURL(resolve(root,'Краткость.html')).href+'?lang='+lang+'#topics');
     assert.equal(await page.locator('#topics .listen').count(),5);

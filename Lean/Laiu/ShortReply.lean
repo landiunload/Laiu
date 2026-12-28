@@ -559,10 +559,12 @@ private def ownReport (q spoken : Words) (shared : Bool) : Bool :=
   | "мэу" :: "тэ" :: "а" :: v :: "лу" :: ending =>
     action v && (ending.isEmpty || ending == ["эт"]) && q == "и" :: spoken ++ ["."]
   | ["ри","тоу"] =>
-    shared && (addressed == ["мо","ри","тоу","."] || addressed == ["мо","ри","ри","тоу","."])
+    shared && (addressed == ["мо","ри","тоу","."] || addressed == ["мо","ри","ри","тоу","."] ||
+      q == ["а","мо","ри","лан","и","рэв","пур","."])
   | ["ла",",","ри","тоу"] =>
-    shared && addressed.head? == some "бис" && (addressed.tail == ["эм"] ||
-      addressed.tail == ["бис","эм"] || addressed.tail == ["и","эм"])
+    shared && ((addressed.head? == some "бис" && (addressed.tail == ["эм"] ||
+      addressed.tail == ["бис","эм"] || addressed.tail == ["и","эм"])) ||
+      addressed == ["тун","и","эм"] || addressed == ["тун","лу","и","эм"])
   | _ => false
 
 def personal (previous : History) (now : Turn) (spoken : Words) (shared : Bool) :
@@ -624,6 +626,22 @@ theorem personal_here {previous : History} {now : Turn} {spoken full : Words}
   split at got
   · rename_i ok
     rcases here with rfl | rfl <;> cases shared <;> simp [ownReport] at ok ⊢
+  · contradiction
+
+/-- The only new assertion is the respondent's presence now. A bare
+    location does not promise to stay until the requested deadline. -/
+theorem personal_presence {previous : History} {now : Turn} {spoken full : Words}
+    {shared : Bool} (got : personal previous now spoken shared = some full)
+    (here : spoken = ["ри","тоу"] ∨ spoken = ["ла",",","ри","тоу"]) :
+    shared = true ∧ ∃ before q, previous = [(before,q)] ∧ before.speaker ≠ before.listener ∧
+      now.speaker = before.listener ∧ now.listener = before.speaker ∧
+      now.referenceTime = before.referenceTime ∧ full = spoken.dropLast.dropLast ++ ["и","ри","тоу"] := by
+  refine ⟨personal_here got here,?_⟩
+  obtain ⟨q, single, got⟩ := Option.bind_eq_some_iff.mp got
+  obtain ⟨before, history, ne, hs, hl, ht⟩ := WarmTurns.single_roles single
+  refine ⟨before,q,history,ne,hs,hl,ht,?_⟩
+  split at got
+  · rcases here with rfl | rfl <;> exact (Option.some.inj got).symm
   · contradiction
 
 /-! The shared pair distinguishes “each other” from a change of initiative.
@@ -862,6 +880,66 @@ theorem story_roles {lex : Topics} {history : History} {now : Turn} {spoken full
       obtain ⟨source, clear⟩ := Bool.and_eq_true_iff.mp h
       refine ⟨before,q,topic,history,ne,hs,hl,ht,?_,clear,rfl,(Option.some.inj ok).symm⟩
       simpa using source
+    · contradiction
+  · contradiction
+
+/-! A positive answer about what is in sight can add a separate fact.
+    Keep the referent overt in both turns, even in the shortest form. -/
+structure Sight where
+  topics : Topics
+  agents : Std.HashSet String
+  qualities : Std.HashSet String
+
+def Sight.ofWords (lex : Topics) (agents qualities : Words) : Sight :=
+  ⟨lex, Std.HashSet.ofList agents, Std.HashSet.ofList qualities⟩
+
+private def Sight.property (lex : Sight) (topic : String) : Words → Bool
+  | [adj] => lex.qualities.contains adj && ActionPair.seam lex.topics.occupied topic adj
+  | ["ин",place] =>
+    lex.topics.nouns.contains place && ActionPair.seam lex.topics.occupied topic "ин" &&
+      ActionPair.seam lex.topics.occupied "ин" place
+  | _ => false
+
+private def Sight.clear (lex : Sight) (topic : String) (suffix : Words) : Bool :=
+  let pool := lex.topics.occupied
+  let body := topic :: suffix
+  (lex.topics.nouns.contains topic || lex.agents.contains topic) && lex.property topic suffix &&
+    topic.toList.head? != some 'а' &&
+    !pool.contains (Phonology.withoutSoundLength ("ла" ++ topic)) &&
+    !pool.contains (Phonology.withoutSoundLength (String.join body)) &&
+    !pool.contains (Phonology.withoutSoundLength ("ла" ++ String.join body)) &&
+    (Phonology.unwantedResemblance ("ла" :: body)).isNone
+
+def sightReport (lex : Sight) (previous : History) (now : Turn) (spoken : Words) :
+    Option Words := do
+  let q ← WarmTurns.single previous now
+  let "ла" :: pause :: topic :: description := spoken | none
+  if (q == ["а","пи",topic,"эм"] || q == ["пи",topic,"эм"]) &&
+      (pause == "," || pause == ".") && lex.clear topic description then
+    return "ла" :: pause :: topic :: "ри" :: description
+  else none
+
+/-- The answer still affirms the perception, and the added statement has
+    the exact object of that perception as its subject. -/
+theorem sight_report_scope {lex : Sight} {history : History} {now : Turn} {spoken full : Words}
+    (ok : sightReport lex history now spoken = some full) :
+    ∃ before q pause topic description, history = [(before,q)] ∧ before.speaker ≠ before.listener ∧
+      now.speaker = before.listener ∧ now.listener = before.speaker ∧
+      now.referenceTime = before.referenceTime ∧
+      (q = ["а","пи",topic,"эм"] ∨ q = ["пи",topic,"эм"]) ∧
+      (pause = "," ∨ pause = ".") ∧ lex.clear topic description = true ∧
+      spoken = "ла" :: pause :: topic :: description ∧
+      full = "ла" :: pause :: topic :: "ри" :: description := by
+  obtain ⟨q, single, ok⟩ := Option.bind_eq_some_iff.mp ok
+  obtain ⟨before, history, ne, hs, hl, ht⟩ := WarmTurns.single_roles single
+  split at ok
+  · rename_i pause topic description _
+    split at ok
+    · rename_i h
+      obtain ⟨source, clear⟩ := Bool.and_eq_true_iff.mp h
+      refine ⟨before,q,pause,topic,description,history,ne,hs,hl,ht,?_,?_,clear,rfl,(Option.some.inj ok).symm⟩
+      · simpa using (Bool.and_eq_true_iff.mp source).1
+      · simpa using (Bool.and_eq_true_iff.mp source).2
     · contradiction
   · contradiction
 

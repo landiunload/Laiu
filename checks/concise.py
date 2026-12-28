@@ -77,6 +77,25 @@ THREAD = ("эмбо а ри? эмлу а ки?", "тумлу и ки. и ри и
 RETURN = ("и пи ло ви вэви ин тив.", "лэм вэви, тив.")
 
 
+# In each conversation Mia and Lia alternate. The middle two turns
+# change length, the opening question and acceptance stay the same.
+EPISODES = [
+    ("эмас ила нум ло ин тив?", MEMORY[0][0], "нэпу.", MEMORY[2][0],
+     "Обе снова пьют чай в саду", "Both have tea in the garden again"),
+    ("эмбо ила нум ло нэпу?", MEMORY[1][0], "мэпон.", "ила ролу нум лу нэпу ин мэпон эм?",
+     "Обе снова пьют чай на рынке", "Both have tea at the market again"),
+    ("эмас а му ло куа и?", "и му ло ил куа а.", "ил.", "а ролу му лу ил куа и эм?",
+     "Лия снова даёт Мие воду", "Lia gives Mia water again"),
+    ("эмас и му ло куа а?", "а му ло ил куа и.", "ил.", "и ролу му лу ил куа а эм?",
+     "Мия снова даёт Лии воду", "Mia gives Lia water again"),
+]
+
+
+def episode_audio():
+    return [(" ".join((ask, answer, full, "ла.")), " ".join((ask, brief, "лу ролу эм?", "ла.")))
+            for ask, answer, brief, full, *_ in EPISODES]
+
+
 def examples():
     source = (standard.ROOT / 'Корпус/Краткая речь.md').read_text(encoding="utf-8")
     rows = re.findall(r"^\| `([^`]+\.)` \| `([^`]+\.)` \| ([^|]+) \| ([^|]+) \|$", source, re.M)
@@ -172,9 +191,13 @@ def render():
     for line, ru, en in MEMORY:
         count = compact_speech.profile(line).beats
         memory.append(f'<div class="turn"><span>{local(ru, en)}</span>{spoken(line)}<b>{count}</b></div>')
+    choices = [f'<button type="button" value="{i}">{local(ru, en)}</button>'
+               for i, (*_, ru, en) in enumerate(EPISODES, 1)]
+    pair = alternatives(*episode_audio()[0])
     template = interface.read("checks/concise.html")
     page = re.sub(r"\{\{([^{}|]+)\|([^{}|]+)\}\}", lambda m: local(*m.groups()), template)
     fields = {
+        'EVENT_PAIR': pair, 'TRIAL_CLIPS': json.dumps(episode_audio()), 'EVENT_CHOICES': '\n'.join(choices),
         'PAST': '\n'.join(memory[:2]), 'AGAIN': '\n'.join(memory[2:]),
         'SPEECH': interface.read('checks/compact_speech.js'),
         'RULES': speech_rules(),

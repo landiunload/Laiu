@@ -85,9 +85,9 @@ Each block of a whole number can use digits when they save space. A block holds 
 
 ## Границы словаря · Dictionary scope
 
-В словаре **1 622 формы**. К 830 базовым записям и 29 формам на этой странице добавлены 763 формы из девяти подборок. Словарь охватывает учебные ситуации. Он не перечисляет все возможные производные. Нормативную форму сначала ищи в этом разделе и в [Атласе](docs/Атлас/index.html). При расхождении с исследовательской разметкой исходных текстов действует стандарт. Согласованные примеры, написание, долгота и значения доступны на русском и английском в [комплекте](Комплект.md).
+В словаре **1 722 формы**. К 830 базовым записям и 29 формам на этой странице добавлены 863 формы из десяти подборок. Словарь охватывает учебные ситуации. Он не перечисляет все возможные производные. Нормативную форму сначала ищи в этом разделе и в [Атласе](docs/Атлас/index.html). При расхождении с исследовательской разметкой исходных текстов действует стандарт. Согласованные примеры, написание, долгота и значения доступны на русском и английском в [комплекте](Комплект.md).
 
-The **1,622 forms** comprise 830 base entries, 29 forms on this page and 763 forms from nine sets. Regular derivation can produce further words. Use this standard and the [Atlas](docs/Атлас/index.html?lang=en) when research annotations differ from classroom usage.
+The **1,722 forms** comprise 830 base entries, 29 forms on this page and 863 forms from ten sets. Regular derivation can produce further words. Use this standard and the [Atlas](docs/Атлас/index.html?lang=en) when research annotations differ from classroom usage.
 
 | Подборка | Set | Форм · Forms |
 | --- | --- | ---: |
@@ -100,14 +100,15 @@ The **1,622 forms** comprise 830 base entries, 29 forms on this page and 763 for
 | [Повседневные разговоры](Корпус/daily.tsv) | Daily conversations | 81 |
 | [Поездки, учёба, работа и новости](Корпус/scenes.tsv) | Travel, school, work and news | 97 |
 | [Общие впечатления, рассказы и занятия](Корпус/together.tsv) | Shared experiences, storytelling and work | 100 |
+| [Наблюдения, самочувствие, материалы и природа](Корпус/discovery.tsv) | Observations, health, materials and nature | 100 |
 
 **[Что меняем и на что](Деривация.md#выбор-и-выбранный-вариант)** · «и рупэс санак куа саток.» — Я заменяю джинсы платьем. «и рупэс саток куа санак.» — Я заменяю платье джинсами. После `куа` называй замену. При подключении там же укажи, к чему подключаешь устройство. «и лирок тукэра куа пибом.» — Я подключаю клавиатуру к ноутбуку.
 
 **What replaces what** · “i rupes sanak kua satok.” means “I replace the jeans with a dress.” In “i rupes satok kua sanak.” the jeans replace the dress. With **rupes**, the replacement comes after **kua**. With **lirok**, that position names the connection target. “i lirok tukera kua pibom.” means “I connect the keyboard to the laptop.”
 
-**[Чтение PUD](Корпус/Бенчмарк%20PUD.md#стоимость-словаря)** · Если читатель знает все 1 622 формы, для 1 000 сообщений нужно объяснить ещё 712 форм и 10 особых значений. Отдельно даны пояснения к 413 оборотам. В 141 сообщении не нужны ни словник, ни фразовая подсказка. Это расчёт объёма подсказок. Понимание предстоит проверить с людьми.
+**[Чтение PUD](Корпус/Бенчмарк%20PUD.md#стоимость-словаря)** · Если читатель знает все 1 722 формы, для 1 000 сообщений нужно объяснить ещё 612 форм и 10 особых значений. Отдельно даны пояснения к 413 оборотам. В 150 сообщениях не нужны ни словник, ни фразовая подсказка. Это расчёт объёма подсказок. Понимание предстоит проверить с людьми.
 
-**Reading PUD** · A reader who knows all 1,622 forms still needs a glossary of 712 outside forms and 10 special senses for the 1,000 messages. The set also includes 413 phrase notes. Of the 1,000 messages, 141 need neither kind of help. These counts measure the amount of explanation. Human comprehension still needs testing.
+**Reading PUD** · A reader who knows all 1,722 forms still needs a glossary of 612 outside forms and 10 special senses for the 1,000 messages. The set also includes 413 phrase notes. Of the 1,000 messages, 150 need neither kind of help. These counts measure the amount of explanation. Human comprehension still needs testing.
 
 **[После паузы](docs/Письмо/Проверка.html?lang=ru#implicit)** · Если между вопросом и ответом вклинился другой разговор, вернись к тому, кто спрашивал. Сохрани в ответе предлог места, направления или источника, слово времени либо число повторений. «Ин тив» означает «в саду», «куа тив» — «в сад». Подходит ровно один вопрос той же пары без ответа в этой сцене. Если осталось два вопроса о месте, назови тему или ответь полностью.
 
@@ -120,6 +121,15 @@ The **1,622 forms** comprise 830 base entries, 29 forms on this page and 763 for
 **[Место и жест](docs/Краткость.html?lang=ru#setting)** · «То» указывает на предмет рядом с говорящим, «тоу» — на его место. Чтобы ответить «то. тоу.», собеседник должен знать, на что ты показываешь и где находишься. Назови предмет и место, если хотя бы одно указание непонятно. В ответе «ла.» на «а ри тоу эм?» слово «здесь» относится к месту, где находится задавший вопрос.
 
 **[Place and gesture](docs/Краткость.html?lang=en#setting)** · “To” points to a nearby object and “tou” to the speaker’s location. Use “to. tou.” only when your listener can identify both. Otherwise name what you mean. In “a ri tou em?” (Are you here?), the person asking sets the meaning of “here”. Saying “la” (yes) preserves that location.
+
+
+**[Событие из ответа](docs/Письмо/Проверка.html?lang=ru#recall)** · «Эмас ила нум ло ин тив?» — «Нэпу.» Место уже прозвучало в вопросе. В полном ответе предмет встанет перед ним. «Ила нум ло нэпу ин тив.» К этому событию можно вернуться словами «лу ролу эм?». В четырёх репликах с заключительным «ла.» получится 15 гласных долей вместо 28. Если ответ оспорили, задай полный вопрос.
+
+**[An event from an answer](docs/Письмо/Проверка.html?lang=en#recall)** · “Emas ila num lo in tiv?” asks what we drank in the garden. “Nepu.” supplies tea. It comes before the place in the full reply. Now “lu rolu em?” asks if we should do it again. With a final “la.” the exchange takes 15 vowel beats instead of 28. If the answer is disputed, ask in full.
+
+**О двоих** · «А мил и эм?» — «Ила наа.» Здесь двое любят друг друга. Для другого времени, большего числа участников или смены действия скажи всю фразу. В ответе «ли, а кэ ло.» на «му ло ил куа и эм?» сохраняется вода, меняется способ передачи. Собеседник взял её сам. При втором возможном предмете уточни, о чём речь.
+
+**Two people** · “A mil i em?” — “Ila naa.” The two love each other. State the verb for another time, more participants or a change of action. In “mu lo il kua i em?” — “li, a ke lo.” the speaker corrects the action. The other person took the water. Name the object again whenever two are possible.
 
 **Когда можно сократить ответ.** В [разговоре вдвоём](docs/Письмо/Проверка.html#conversation) оставь только нужную часть, если слушатель сможет вернуть все остальные слова по предыдущей реплике. Для ответа на вопрос о месте «в миске» достаточно «сув». Для «на столе» сохрани «ба сэпату». Взаимное чувство допускает «вимун, на мил» в ответ на «нулун, и мил а». Ласковые обращения сохраняются. При смене сцены назови действие заново. Вопрос о лице, количестве, времени или месте должен получить ответ того же типа. При двух возможных чтениях уточни, о чём речь.
 

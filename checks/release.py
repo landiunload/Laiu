@@ -33,6 +33,7 @@ def materials():
     phrases.update(concise.THREAD)
     phrases.update(line for _, line, *_ in concise.SETTING)
     phrases.update(line for line, *_ in concise.MEMORY)
+    phrases.update(clip for pair in concise.episode_audio() for clip in pair)
     phrases.update(concise.INDICATE)
     phrases.add(concise.REVERSED_REPLY)
     phrases.update(line for line, *_ in core_guide.precision_examples())

@@ -1,4 +1,5 @@
 // Exercise the shipped application with the independent Python encoder as a reference.
+import {readFile} from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {createRequire} from 'node:module';
@@ -45,6 +46,79 @@ async function checkConversation(page, lang) {
     assert.equal(link.hash, '#example='+encodeURIComponent(question+'\n'+full));
   }
 }
+async function listening(page,lang) {
+  const panel=page.locator('#pairTrial'), play=panel.locator('#trialPlay');
+  const repair=panel.locator('#trialClarify'), reveal=panel.locator('#trialReveal');
+  const choose=panel.locator('#trialChoices button');
+  assert.equal(await choose.count(),5);
+  assert.ok(await repair.isDisabled() && !await reveal.isVisible());
+  assert.equal(await page.locator('#trialExport').isEnabled(),false);
+  await page.evaluate(()=>{
+    const original=HTMLMediaElement.prototype.play;
+    window.trialClips=[];
+    // Exercise the real media bank. A missing recording must not advance.
+    HTMLMediaElement.prototype.play=function(){
+      const key=Object.keys(window.laiuClips).find(k=>this.src==='data:audio/mpeg;base64,'+window.laiuClips[k]);
+      window.trialClips.push(key);
+      this.playbackRate=8;
+      return original.call(this);
+    };
+  });
+  const starts=['эмас ила нум ло ин тив?', 'эмбо ила нум ло нэпу?', 'эмас а му ло куа и?', 'эмас и му ло куа а?'];
+  const ids=[], lengths=[];
+  await play.click();
+  await page.keyboard.press('Escape');
+  assert.ok(!await reveal.isVisible() && await panel.locator('#trialStopped').isVisible());
+  for(let i=0;i<8;i++){
+    await play.click();
+    await panel.locator('#trialHeard').waitFor();
+    assert.ok(!await choose.first().isVisible());
+    const clip=await page.evaluate(()=>window.trialClips.at(-1));
+    if(i===0) assert.equal(clip,await page.evaluate(()=>window.trialClips[0]));
+    const id=starts.findIndex(line=>clip.startsWith(line));
+    assert.ok(id>=0);
+    ids.push(id);
+    lengths.push(clip.includes('лу ролу эм?'));
+    if(!i) {
+      await repair.click();
+      await panel.locator('#trialHeard').waitFor();
+      const long=await page.evaluate(()=>window.trialClips.at(-1));
+      assert.ok(long.startsWith(starts[id]) && !long.includes('лу ролу эм?'));
+    }
+    await page.fill('#trialWords','private text <b>0</b> =test');
+    await page.selectOption('#trialSound','4');
+    await reveal.click();
+    assert.ok(await play.isDisabled() && await repair.isDisabled());
+    await choose.nth(i===7?4:id).click();
+  }
+  assert.equal(new Set(ids.slice(0,4)).size,4);
+  assert.deepEqual(ids.slice(0,4),ids.slice(4));
+  assert.deepEqual(lengths.slice(0,4),lengths.slice(4).map(n=>!n));
+  assert.equal(lengths.slice(0,4).filter(Boolean).length,2);
+  assert.deepEqual((await panel.locator('#trialLong,#trialShort').allTextContents()).sort(),['3 / 4','4 / 4']);
+  assert.equal(await panel.locator('#trialRepairs').innerText(),'1');
+  assert.equal(await panel.locator('#trialReview details').count(),8);
+  assert.equal(await panel.locator('#trialReview p b').count(),0);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  if(lang==='en') assert.doesNotMatch(await panel.textContent(),/[а-яё]/iu);
+  const event=page.waitForEvent('download');
+  await panel.locator('#trialExport').click();
+  const file=await event;
+  const rows=(await readFile(await file.path(),'utf8')).trim().split('\n');
+  await file.delete();
+  assert.equal(rows.length,9);
+  assert.doesNotMatch(rows.join('\n'),/private|test|<b>/);
+  for(const [i,row] of rows.slice(1).entries()){
+    const data=row.split('\t');
+    assert.deepEqual(data.slice(0,10),[i+1,lang,ids[i]+1,lengths[i]?'short':'full',i===7?0:ids[i]+1,
+      i===7?0:1,4,1,i===0?1:0,i===0?1:0].map(String));
+    assert.ok(Number(data[11])>=Number(data[10]));
+  }
+  await panel.locator('#trialReset').click();
+  assert.ok(await page.locator('#trialExport').isDisabled());
+  assert.equal(await panel.locator('#trialIndex').innerText(),'1 / 8');
+  assert.equal(await panel.locator('#trialReview details').count(),0);
+}
 const browser = await chromium.launch({channel: 'chrome', headless: true});
 try {
   for (const [lang, width] of [['en', 320], ['ru', 1100]]) {
@@ -58,7 +132,7 @@ try {
     await page.evaluate(() => document.fonts.ready);
     assert.equal(await page.inputValue('#scriptFace'), 'FlowNarrow');
     assert.equal(await page.innerText('#written'), lang === 'en' ? '2025 tumo' : '2025 тумо');
-    assert.equal(await page.locator('.listen').count(), 18+3*chats.length+24);
+    assert.equal(await page.locator('.listen').count(), 18+3*chats.length+26);
     const hear=page.locator('#blindPlay'), bun=page.locator('#bunFirst'), place=page.locator('#marketFirst');
     assert.ok(await bun.isDisabled() && await place.isDisabled());
     await page.evaluate(()=>{
@@ -174,6 +248,7 @@ try {
       return null;
     }, pairs);
     assert.equal(error, null);
+    await listening(page,lang);
     await page.fill('#entry', '‹Ada-12› 12');
     await page.click('.laiu-bar button');
     await checkConversation(page,lang==='ru'?'en':'ru');

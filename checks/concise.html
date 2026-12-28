@@ -50,11 +50,25 @@ textarea{display:block;width:100%;margin:.5rem 0 1rem;resize:vertical}
 [data-words]{font-weight:600;color:var(--pine)}
 [hidden]{display:none!important}
 @media(max-width:650px){.pair{grid-template-columns:1fr}.cap{gap:.4rem}nav{align-items:flex-start}}
+#pairTrial{background:#edf5ee}
+#recallExample summary{cursor:pointer;font-size:1.13rem;color:var(--pine)}
+#pairTrial progress{width:100%;height:.5rem;accent-color:var(--pine);display:block;margin:.5rem 0 1.25rem}
+#pairTrial button{border-radius:1rem}
+#trialPlay,#trialReveal,#trialChoices button:hover{background:var(--pine);color:white}
+#pairTrial button[aria-pressed=true]{background:var(--copper);color:white}
+#pairTrial button:disabled{opacity:.55;cursor:default}
+#trialChoices button{display:block;width:100%;text-align:left;margin:.5rem 0}
+#trialFree select,#trialFree label{display:block;margin:.5rem 0 .85rem}
+#trialReview details{padding:.75rem 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+#trialReview summary{color:var(--pine);cursor:pointer}
+#trialReview b{display:block}
+#trialReview p{margin:.5rem 0}
+#trialFail{color:var(--copper)}
 </style></head>
 <body><main>
 <h1>{{Сказать короче|Say it in fewer words}}</h1>
 <p>{{Сравни две фразы на слух. После «на» можно назвать следующий предмет, если о каждом верно одно и то же. Каждая гласная буква даёт одну долю.|Listen to both versions. After “na”, give just the next object when the same claim holds for each one. Count one beat per vowel letter.}}</p>
-<nav><a href="#speech">{{Проверить свою фразу ↓|Try a phrase ↓}}</a><a href="#conversation">{{Вдвоём ↓|Two speakers ↓}}</a><a href="#topics">{{Вернуться к теме ↓|Return to a topic ↓}}</a><a href="#threads">{{Два вопроса ↓|Two questions ↓}}</a><a href="#setting">{{Место и жест ↓|Place and gesture ↓}}</a><a href="#memory">{{Общее прошлое ↓|Shared memories ↓}}</a><a href="#numbers">{{Перейти к числам ↓|Skip to numbers ↓}}</a>__SELECT__</nav>
+<nav><a href="#speech">{{Проверить свою фразу ↓|Try a phrase ↓}}</a><a href="#conversation">{{Вдвоём ↓|Two speakers ↓}}</a><a href="#topics">{{Вернуться к теме ↓|Return to a topic ↓}}</a><a href="#threads">{{Два вопроса ↓|Two questions ↓}}</a><a href="#setting">{{Место и жест ↓|Place and gesture ↓}}</a><a href="#memory">{{Общее прошлое ↓|Shared memories ↓}}</a><a href="#recall">{{На слух ↓|Listening ↓}}</a><a href="#numbers">{{Перейти к числам ↓|Skip to numbers ↓}}</a>__SELECT__</nav>
 __ROWS__
 <h2>{{Когда лучше повторить|When repetition helps}}</h2>
 <p>{{«Ила пи ло там на пи тив» означает, что дом мы видели раньше, а сад видим сейчас. Убери второе «пи», и оба события окажутся в прошлом.|“Ila pi lo tam na pi tiv” means we saw the house earlier and see the garden now. Drop the second “pi” and both events move into the past.}}</p>
@@ -170,6 +184,57 @@ __AGAIN__
 </p>
 </article>
 </section>
+<section id="recall" aria-labelledby="trialHeading">
+<h2 id="trialHeading">{{Что решили вдвоём?|What did they agree to do?}}</h2>
+<p>{{Сначала Мия задаёт вопрос. Лия отвечает. Мия предлагает что-то повторить, Лия соглашается. Один синтетический голос читает все четыре реплики по порядку.|Mia asks a question. Lia answers. Mia suggests doing something again and Lia agrees. One synthetic voice reads all four turns in order.}}</p>
+<article class="exchange" id="pairTrial">
+<div class="cap"><span>{{Беседа|Conversation}}</span><b id="trialIndex">1 / 8</b></div>
+<progress id="trialProgress" value="0" max="8" aria-labelledby="trialHeading"></progress>
+<div id="trialActive">
+<div class="presets">
+<button type="button" id="trialPlay" aria-pressed="false">{{Послушать беседу|Play conversation}}</button>
+<button type="button" id="trialClarify" aria-pressed="false" disabled>{{Попросить полный ответ|Ask for the full exchange}}</button>
+</div>
+<p role="status" id="trialStatus"><span id="trialReady">{{Восемь бесед. Полные и короткие записи чередуются в случайном порядке.|Eight conversations mix longer and shorter recordings in random order.}}</span>
+<span id="trialListening" hidden>{{Слушай до конца. Чтобы прервать, нажми ещё раз.|Listen to the end. Press again to stop.}}</span>
+<span id="trialHeard" hidden>{{Вспомни, кто что сделает и где.|Recall who will do what and where.}}</span>
+<span id="trialFail" hidden>{{Не удалось воспроизвести запись. Попробуй ещё раз.|Playback failed. Try again.}}</span>
+<span id="trialStopped" hidden>{{Запись остановлена. Можно начать заново.|Playback stopped. You can try again.}}</span></p>
+<div id="trialFree" hidden>
+<label for="trialWords">{{Скажи своими словами, о чём договорились. Запиши пересказ для себя или оставь поле пустым.|Say what they agreed to do in your own words. Jot down your retelling or leave the box empty.}}</label>
+<textarea id="trialWords" maxlength="400" rows="2" autocomplete="off"></textarea>
+<label for="trialSound">{{Насколько приятно это звучит?|How pleasant does it sound?}}</label>
+<select id="trialSound" autocomplete="off">
+<option value="">{{Без оценки|No rating}}</option>
+<option value="1">{{1 · неприятно|1 · unpleasant}}</option><option value="2">2</option><option value="3">{{3 · нейтрально|3 · neutral}}</option><option value="4">4</option><option value="5">{{5 · очень приятно|5 · very pleasant}}</option>
+</select>
+<button type="button" id="trialReveal">{{Перейти к выбору|Show choices}}</button>
+</div>
+<div id="trialChoices" hidden>
+<h3 tabindex="-1">{{Что произойдёт дальше?|What happens next?}}</h3>
+__EVENT_CHOICES__
+<button type="button" value="0">{{Не удалось определить|I couldn’t tell}}</button>
+</div>
+</div>
+<div id="trialEnd" hidden>
+<h3 tabindex="-1">{{Совпадения по смыслу|Matching choices}}</h3>
+<p><span>{{Полные беседы|Full exchanges}}</span> <b id="trialLong"></b> · <span>{{Краткие|Short exchanges}}</span> <b id="trialShort"></b></p>
+<p>{{Просьбы повторить полностью|Requests for the full exchange}} <b id="trialRepairs"></b></p>
+<p>{{Сравни пересказ с последним вопросом каждой пары. Первое и второе прослушивание одной истории могут давать разные результаты.|Compare your retelling with the last question in each exchange. Hearing the same story a second time can change your answer.}}</p>
+<div id="trialReview"></div>
+<button type="button" id="trialReset">{{Начать заново|Start over}}</button>
+</div>
+<footer><span>{{Пересказы остаются во вкладке. В TSV попадут только номера бесед, варианты, оценки и измерения.|Retellings stay in this tab. The TSV contains only conversation numbers, choices, ratings and measurements.}}</span>
+<button type="button" id="trialExport" disabled>{{Сохранить ответы TSV|Save responses as TSV}}</button></footer>
+</article>
+<article class="exchange topic">
+<details id="recallExample"><summary>{{Как две реплики становятся одним воспоминанием|How two turns establish a shared memory}}</summary>
+<p>{{Сначала прозвучало место, потом напиток. В следующем вопросе можно опустить оба. Если Лия оспорила ответ, снова назови всё событие.|The place comes first, then the drink. The next question can leave out both. If Lia disputes the answer, describe the whole event again.}}</p>
+__EVENT_PAIR__
+<footer><span>{{Гласные доли во всех четырёх репликах|Vowel beats across all four turns}}</span><b>28 → 15</b>
+<a href="Письмо/Проверка.html#recall">{{Разобрать четыре реплики →|Check all four turns →}}</a></footer></details>
+</article>
+</section>
 <h2 id="numbers">{{Короче на письме|Shorter on the page}}</h2>
 <p>{{Введи целое число или строку на Laiu. Слова остаются, когда они короче цифр или равны им по длине. При чтении вслух всегда возвращай слова.|Enter a whole number or a line of Laiu. Keep words when they take as few characters as the digits or fewer. Read every number aloud in words.}}</p>
 <section class="pad">
@@ -253,6 +318,145 @@ __CODEC__
   }
   quiz(get('hear-setting'),__ORDERS__);
   quiz(get('hear-memory'),__QUESTIONS__);
+  // Randomise order and counterbalance lengths within a session.
+  // The retelling is never inserted as HTML or included in the export.
+  function pairedListening(clips) {
+    const play=get('trialPlay'), clarify=get('trialClarify'), reveal=get('trialReveal');
+    const words=get('trialWords'), sound=get('trialSound'), choices=get('trialChoices');
+    const options=Array.from(choices.querySelectorAll('button'));
+    const records=[];
+    let turns, item, active;
+    const shuffle=items=>{
+      for(let i=items.length-1;i>0;i--){
+        const j=Math.floor(Math.random()*(i+1));
+        [items[i],items[j]]=[items[j],items[i]];
+      }
+      return items;
+    };
+    function start() {
+      records.length=0;
+      const order=shuffle(clips.map((_,i)=>i));
+      const lengths=shuffle(order.map((_,i)=>i%2));
+      const first=order.map((id,i)=>({id,short:lengths[i]}));
+      turns=first.concat(first.map(t=>({id:t.id,short:1-t.short})));
+      get('trialReview').replaceChildren();
+      get('trialExport').disabled=get('trialEnd').hidden=true;
+      get('trialActive').hidden=false;
+      next();
+    }
+    function status(name) {
+      for(const el of get('trialStatus').children) el.hidden=el.id!=='trial'+name;
+    }
+    function next() {
+      item={...turns[records.length],played:0,repairs:0,stops:0};
+      get('trialProgress').value=records.length;
+      get('trialIndex').textContent=(records.length+1)+' / '+turns.length;
+      words.value=sound.value='';
+      get('trialFree').hidden=choices.hidden=clarify.disabled=true;
+      play.disabled=false;
+      status('Ready');
+    }
+    function listen(button) {
+      if(active) { window.laiuVoice.stop(); return; }
+      if(item.choice!==undefined || !choices.hidden || button.disabled) return;
+      if(!window.laiuVoice) {status('Fail'); return;}
+      active=button;
+      const repair=button===clarify;
+      item.start??=performance.now();
+      status('Listening');
+      button.setAttribute('aria-pressed','true');
+      play.disabled=repair;
+      clarify.disabled=!repair;
+      reveal.disabled=true;
+      window.laiuVoice.playBlind(clips[item.id][repair?0:item.short],state=>{
+        active=null;
+        button.setAttribute('aria-pressed','false');
+        play.disabled=false;
+        if(state==='ended') {
+          if(repair) item.repairs++; else item.played++;
+          item.heard=performance.now();
+          get('trialFree').hidden=false;
+          status('Heard');
+        } else {
+          item.stops++;
+          status(state==='failed'?'Fail':'Stopped');
+        }
+        reveal.disabled=clarify.disabled=!item.played;
+      });
+    }
+    play.onclick=()=>listen(play);
+    clarify.onclick=()=>listen(clarify);
+    reveal.onclick=()=>{
+      if(active || !item.played || !choices.hidden) return;
+      item.think=Math.round(performance.now()-item.heard);
+      item.rating=sound.value;
+      item.retelling=words.value.trim();
+      get('trialFree').hidden=play.disabled=clarify.disabled=true;
+      choices.hidden=false;
+      choices.querySelector('h3').focus();
+    };
+    for(const answer of options) answer.onclick=()=>{
+      if(choices.hidden || active || item.choice!==undefined) return;
+      item.choice=Number(answer.value);
+      item.total=Math.round(performance.now()-item.start);
+      item.correct=Number(item.choice===item.id+1);
+      item.lang=document.documentElement.lang;
+      records.push(item);
+      get('trialExport').disabled=false;
+      if(records.length<turns.length) {
+        next();
+        play.focus();
+        return;
+      }
+      get('trialProgress').value=records.length;
+      words.value='';
+      get('trialActive').hidden=choices.hidden=true;
+      get('trialEnd').hidden=false;
+      for(const [len,id] of ['trialLong','trialShort'].entries()){
+        const rows=records.filter(t=>t.short===len);
+        get(id).textContent=rows.filter(t=>t.correct).length+' / '+rows.length;
+      }
+      get('trialRepairs').textContent=records.reduce((n,t)=>n+t.repairs,0);
+      review();
+      get('trialEnd').querySelector('h3').focus();
+    };
+    function review() {
+      const result=get('trialReview');
+      result.replaceChildren();
+      for(const [i,t] of records.entries()) {
+        const d=document.createElement('details');
+        const line=(tag,text)=>{
+          const el=document.createElement(tag);
+          el.translate=false;
+          el.textContent=text;
+          d.append(el);
+        };
+        line('summary',(i+1)+' · '+(t.correct?'✓ ':'✗ ')+options[t.id].textContent);
+        line('b',display(clips[t.id][t.short]));
+        if(t.retelling) line('p',t.retelling);
+        line('small','→ '+options.find(o=>Number(o.value)===t.choice).textContent);
+        result.append(d);
+      }
+    }
+    window.addEventListener('laiu-language',()=>{
+      if(!get('trialEnd').hidden) review();
+    });
+    get('trialReset').onclick=()=>{start();play.focus();};
+    get('trialExport').onclick=()=>{
+      if(!records.length) return;
+      const columns='round lang story length choice correct pleasant_1_5 plays full_replays interrupted after_audio_ms total_ms'.split(' ');
+      const rows=records.map((t,i)=>[i+1,t.lang,t.id+1,t.short?'short':'full',t.choice,t.correct,
+        t.rating,t.played,t.repairs,t.stops,t.think,t.total]);
+      const data=[columns,...rows].map(r=>r.join('\t')).join('\n')+'\n';
+      const link=document.createElement('a');
+      link.href=URL.createObjectURL(new Blob([data],{type:'text/tab-separated-values;charset=utf-8'}));
+      link.download='Laiu-dialogues.tsv';
+      link.click();
+      setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+    };
+    start();
+  }
+  pairedListening(__TRIAL_CLIPS__);
   const shorten = window.speechCodec(__RULES__);
   const source = get('source');
   const phrases = document.querySelectorAll('[data-phrase]');

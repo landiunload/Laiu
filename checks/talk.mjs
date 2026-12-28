@@ -222,8 +222,8 @@ try {
     console.log(lang,result.totals,result.wrong.slice(0,12));
     assert.deepEqual(result.wrong,[]);
     assert.deepEqual(result.totals,[
-      {restored:94,spoken:912,saved:82,choices:48,context:0,outside:0},
-      {restored:102,spoken:1110,saved:93,choices:53,context:0,outside:0}
+      {restored:94,spoken:912,saved:86,choices:50,context:0,outside:0},
+      {restored:102,spoken:1110,saved:98,choices:56,context:0,outside:0}
     ]);
     await page.goto(pathToFileURL(resolve(root,'index.html')).href+'?lang='+lang);
     await page.locator('a[href$="#conversation"]').click();
@@ -351,7 +351,7 @@ try {
       }
       return counts;
     },{lang,pairs:scenes[0]});
-    assert.deepEqual(groupCost,[[912,73,[9,58]],[912,82,[]]]);
+    assert.deepEqual(groupCost,[[912,77,[9,58]],[912,86,[]]]);
     // A reference crosses intervening replies but never a change of scene.
     await page.goto(pathToFileURL(resolve(root,'Краткость.html')).href+'?lang='+lang+'#topics');
     assert.equal(await page.locator('#topics .listen').count(),5);
@@ -455,6 +455,23 @@ try {
     await input.fill(market.replace(await roman('и ри ин мэпон.'),await roman('и ри ло ин мэпон.')));
     assert.equal(await last.getAttribute('data-reading'),'context');
     if(lang==='en') assert.doesNotMatch(await page.innerText('#talkControls')+await scene.innerText(),/[а-яё]/iu);
+    await page.goto(pathToFileURL(resolve(root,'Краткость.html')).href+'?lang='+lang+'#recall');
+    await page.locator('#recallExample summary').click();
+    await page.locator('#recallExample a').click();
+    assert.equal(await scene.locator('.scene-total b').innerText(),'28 → 15');
+    assert.equal(await page.inputValue('#past'),'');
+    await scene.locator('.use-short').click();
+    const chat=await input.inputValue();
+    assert.match(chat,/Lia → Mia: (?:нэпу|nepu)\.\nMia → Lia: (?:лу ролу эм|lu rolu em)\?/);
+    assert.deepEqual(await scene.locator('.restored').allTextContents(),
+      await Promise.all(['ила нум ло нэпу ин тив.','ила ролу нум лу нэпу ин тив эм?','ила ролу нум лу нэпу ин тив.'].map(roman)));
+    assert.match(await scene.locator('.memory-link').innerText(),/ 2$/);
+    if(lang==='en') assert.doesNotMatch(await scene.innerText(),/[а-яё]/iu);
+    await scene.locator('.memory-link').click();
+    assert.ok(await scene.locator(':scope > .turn').nth(1).evaluate(el=>el===document.activeElement));
+    await input.fill(chat.split('\n').slice(0,2).join('\n')+'\nMia → Lia: #2 '+await roman('ли.')+'\nLia → Mia: '+await roman('лу ролу эм?'));
+    assert.equal(await scene.locator('.memory-link').count(),0);
+    assert.equal(await last.getAttribute('data-reading'),'context');
     await page.goto(pathToFileURL(resolve(root,'Краткость.html')).href+'?lang='+lang+'#memory');
     assert.equal(await page.locator('#memory .listen').count(),7);
     assert.deepEqual(await page.locator('#memory .turn b').allTextContents(),['8','9','11','4','6','7','1']);
@@ -486,6 +503,13 @@ try {
     assert.equal(await scene.locator('.scene-total b').innerText(),'12 → 5');
     await scene.locator('.use-short').click();
     assert.equal(await input.inputValue(),simpleTea);
+    const vocative='Lia: ‹Mia›, ';
+    await input.fill(fullTea.replace('Lia → Mia: ',vocative));
+    assert.equal(await scene.locator('.scene-total b').innerText(),'12 → 5');
+    await scene.locator('.use-short').click();
+    assert.equal(await input.inputValue(),simpleTea.replace('Lia → Mia: ',vocative));
+    assert.equal(await scene.locator('.restored').first().innerText(),'‹Mia›, '+await roman('ила ролу нум лу нэпу ин тив эм?'));
+    await input.fill(simpleTea);
     await past.fill(tea+'\n???');
     assert.equal(await linkBack.count(),0);
     assert.equal(await scene.locator('.past-warning').count(),1);

@@ -290,6 +290,8 @@ window.numberCodec = function numberCodec(places) {
 // dictionary lookup or the other grammars. Links are added after parsing.
 window.inputComplete = (() => {
   const labels = {
+    "Бранное междометие":"Expletive",
+    "Пожелание":"Wish",
     "Полный ответ":"Full reply",
     "Развёртка написанной фразы":"Expansion of the written phrase",
     "Краткая форма для речи":"Spoken alternative",
@@ -379,9 +381,9 @@ window.inputComplete = (() => {
     const brief = optional(()=>window.inputBrief.prepare(stock));
     function listener(tokens) {
       const phrase=tokens.map(t=>t.word || t.raw);
-      const vocative=stock[phrase[0]]?.op==='-ун' && phrase[1]===',';
+      const vocative=nominal?.address(phrase);
       const previous=phrase.slice(0,-1).indexOf('?');
-      const start=vocative ? 2 : previous+1;
+      const start=vocative || previous+1;
       const first=phrase[start], command=first==='мо';
       const end=phrase.at(-1)==='?' ? phrase.at(-2) : phrase.at(-1);
       const open=['эмкуа','эмэн','эмбо'].includes(first) && phrase.at(-1)==='?';
@@ -403,7 +405,24 @@ window.inputComplete = (() => {
     function withListener(tokens) {
       return optional(()=>brief?.(tokens,true)) || optional(()=>listener(tokens));
     }
+    function interjection(tokens) {
+      const word=tokens[0]?.word;
+      const act=stock[word]?.act || (word==='кэс'?'startle':word==='вэкта'?'disaster':null);
+      if (!act || tokens.length>4 || tokens[0].source!=='Атлас' || tokens.some(t=>t.error)) return;
+      const marks=tokens.slice(1);
+      if (marks.some((t,i)=>i && marks[i-1].end!==t.start)) return;
+      const tail=marks.map(t=>t.raw).join('');
+      // A rhetorical protest may look like a question but does not open a question slot.
+      if (tail && !/^(?:!{1,3}|[.…])$/u.test(tail) && !(act==='protest' && /^\?!{0,2}$/u.test(tail))) return;
+      return {kind:'interjection',act,register:stock[word].register || 'taboo',
+        parts:[['Бранное междометие',0,0]],notes:[]};
+    }
     function recognise(tokens,single=false) {
+      const reaction=interjection(tokens);
+      if (reaction) return reaction;
+      if ((tokens.length===1 || tokens.length===2 && ['.','!'].includes(tokens[1].raw)) &&
+          !tokens.some(t=>t.error) && window.inputCheck.nickname(stock,tokens[0].word))
+        return {kind:'greeting',parts:[['Обращение',0,0]],notes:[]};
       const decimal=optional(()=>numbers(tokens));
       if (decimal) return decimal;
       const result=single ? withListener(tokens) : optional(()=>brief?.(tokens));
@@ -416,7 +435,7 @@ window.inputComplete = (() => {
       }
       return result;
     }
-    return {parse,recognise,brief,withListener};
+    return {parse,recognise,brief,withListener,interjection,address:nominal?.address};
   }
   return {prepare,labels};
 })();

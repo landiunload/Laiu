@@ -351,7 +351,8 @@
       const {parts, kind, notes} = found.result;
       title.dataset.state = kind==='group' ? 'group' : 'ok';
       title.textContent = {group:'Группа без контекста',open:'Открытый вопрос',answer:'Короткий ответ',
-        sequence:'Несколько предложений',question:'Вопрос',directive:'Побуждение'}[kind] || 'Сообщение';
+        sequence:'Несколько предложений',question:'Вопрос',directive:'Побуждение',
+        interjection:'Бранное междометие',greeting:'Обращение'}[kind] || 'Сообщение';
       box.replaceChildren(roleRow(tokens,parts));
       for (const note of notes) box.append(node('p',note));
       if (recognised?.restored || found.result.expanded)

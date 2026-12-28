@@ -104,7 +104,7 @@ window.inputComposition = (() => {
   const modals = set('ми мэру лип тал тил');
   const thoughts = set('та мит ра тим ро нэм мэу ми мэло рис тэпо мэти мэрис мэво тэмис пэсон');
   const simple = set('но ки ру роки вэри нэпо буван витус нэсу киран вукон викис нобэр норэс нэлис бакэр пунат мэпэн ровун налут вэпук лавок нумок вэми микапо мупор');
-  const needsObject = set('сум му кэ бис вэл тун пум рувэ лэром пунар рупан вэма мэла мэба мопэр кунус попут нэрэ кусил мэпу рибапо мэрис бивос пубарэ кэнис кэрот каман рэтан нэрук мэво сэкур тусэ корус рулак ронат субоми миполу супир вэпис килот кобон нэлэр мэки кубир мэбиру рэбат руком посэко вэпо нэкути помэ пэсон рупэс лирок кулэр тикот лувату рэкону лорик соват нувапо кубэна паку');
+  const needsObject = set('сум му кэ бис вэл тун пум рувэ лэром пунар рупан вэма мэла мэба мопэр кунус попут нэрэ кусил мэпу рибапо мэрис бивос пубарэ кэнис кэрот каман рэтан нэрук мэво сэкур тусэ корус рулак ронат субоми миполу супир вэпис килот кобон нэлэр мэки кубир мэбиру рэбат руком посэко вэпо нэкути помэ пэсон рупэс лирок кулэр тикот лувату рэкону лорик соват нувапо кубэна паку вэкато вилэс суколэ');
   const requiredTarget = {
     рупэс:['куа','Замена',2], лирок:['куа','К чему подключают',2],
     тикот:['эн','От чего отличают',1], микапо:['куа','На чём сосредотачиваются',2],
@@ -142,7 +142,8 @@ window.inputComposition = (() => {
     return tokens => {
       if (!tokens.length || tokens.length > limit || tokens.some(t => t.error)) return null;
       const words = tokens.map(t => t.word || t.raw);
-      if (tokens.some((t,i) => t.word ? t.source !== 'Атлас' :
+      if (tokens.some((t,i) => t.word ? t.source !== 'Атлас' &&
+          !(t.source==='Грамматика' && window.inputCheck.nickname(stock,t.word)) :
           !t.quote && !(t.raw===':' && tokens[i+1]?.quote) && !/^[,.!?]$/.test(t.raw))) return null;
       const parts = [], notes = new Set(), owners = [];
       const fail = Symbol();
@@ -638,13 +639,9 @@ window.inputComposition = (() => {
           argument('Источник сообщения',false);
           require(eat(',','Источник сообщения'));
         }
-        if ((person(peek()) || noun(peek()) || adjective(peek()) || stock[peek()]?.op==='-ун') &&
-            words.indexOf(',',pos)>pos && words.indexOf(',',pos)-pos<=5) {
-          const comma=words.indexOf(',',pos);
-          if (comma===pos+1 && (person(peek())||stock[peek()]?.op==='-ун') || nominal.group(words,pos,comma))
-            take('Обращение',comma-pos+1);
-        }
-        if (['ла','ли'].includes(peek()) && peek(1)===',' && stock[peek(2)]?.op==='-ун' &&
+        const prefix=nominal.address(words,pos);
+        if (prefix) take('Обращение',prefix);
+        if (['ла','ли'].includes(peek()) && peek(1)===',' && window.inputCheck.nickname(stock,peek(2)) &&
             (!peek(3) || peek(3)==='.')) {
           take('Слова ответа',2);
           take('Обращение');

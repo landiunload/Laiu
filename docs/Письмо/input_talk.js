@@ -112,10 +112,13 @@ window.inputTalk = (() => {
       const end=endMark.has(ws.at(-1))?ws.at(-1):'';
       const body=ws.slice(0,ws.length-Number(!!end));
       const prefix=[];
-      if (body[1]===',' && (greetings.has(body[0]) || stock[body[0]]?.op==='-ун'))
-        prefix.push(...body.splice(0,2));
+      // In "тив, нулун." the overt ending belongs to the nickname.
+      // The unmarked noun before it can still answer the question "where?".
+      const lastCall=body.at(-2)===',' && window.inputCheck.nickname(stock,body.at(-1));
+      const size=body[1]===',' && greetings.has(body[0]) ? 2 : !lastCall && complete.address?.(body);
+      if (size) prefix.push(...body.splice(0,size));
       const suffix=body.length>=3 && body.at(-2)===',' &&
-        (stock[body.at(-1)]?.op==='-ун' || ['малэ','малу'].includes(body.at(-1))) ? body.splice(-2) : [];
+        (lastCall || ['малэ','малу'].includes(body.at(-1))) ? body.splice(-2) : [];
       return {end,body,prefix,suffix};
     }
     function legacyParts(r,tokens) {
@@ -172,13 +175,28 @@ window.inputTalk = (() => {
     // A final address belongs to the reply, including in an ellipsis.
     // Analyse only the proposition; restore the address at the same end.
     function analyse(tokens,one) {
-      const ws=tokens.map(word), {suffix,end}=strip(ws);
+      const ws=tokens.map(word), {prefix,suffix,end}=strip(ws);
+      // A nominal address belongs to the speaker who actually said it.
+      // Keep it outside the proposition when changing perspective.
+      if (prefix.length && !greetings.has(prefix[0]) && !suffix.length &&
+          !tokens.slice(0,prefix.length).some(t=>t.error)) {
+        const at=prefix.length;
+        const tail=tokens.slice(at);
+        if (tail.length && !strip(ws.slice(at)).prefix.length) {
+          const row=plain(tail,one);
+          if (row.reading!=='outside') {
+            const parts=[['Обращение',0,at-2],...row.parts.map(([label,i,j])=>[label,i+at,j+at])];
+            const expanded=row.expanded && spell(prefix)+' '+row.expanded;
+            return {...row,tokens,ws,parts,expanded,text:spell(ws)};
+          }
+        }
+      }
       if(suffix.length && !tokens.at(end?-2:-1).error) {
         const at=ws.length-suffix.length-Number(!!end);
         const row=plain([...tokens.slice(0,at),...tokens.slice(at+2)],one);
         if(row.reading!=='outside') {
           if(row.expanded) row.expanded=row.expanded.replace(/[.?!]$/u,'')+spell(suffix)+end;
-          row.parts.push([stock[suffix[1]]?.op==='-ун'?'Обращение':'Вежливая реплика',at+1,at+1]);
+          row.parts.push([window.inputCheck.nickname(stock,suffix[1])?'Обращение':'Вежливая реплика',at+1,at+1]);
           return {...row,tokens,ws,text:spell(ws)};
         }
       }
@@ -230,6 +248,10 @@ window.inputTalk = (() => {
         return row;
       }
       if(found.kind==='group') row.reading='context';
+      if(found.kind==='interjection') {
+        const end=ws.slice(1).join('');
+        return {...row,act:found.act,register:found.register,body:[ws[0]],end,text:ws[0]+end,question:false};
+      }
       row.gap=prior?.gap;
       const {prefix,body,end}=strip(ws);
       if(tokens.some(t=>/^\d+$/u.test(t.word))) {
@@ -645,7 +667,8 @@ window.inputTalk = (() => {
       const tail=tokens.slice(last+2);
       if(tail.some(t=>['‹','›'].includes(t.raw))) return;
       const clause=tail.some(t=>t.quote)?quotation(tail,text,speech):analyse(tail,one);
-      const addressedReply=clause.reading==='context' && clause.kind==='group' &&
+      const addressedReply=(clause.kind==='answer' && clause.body?.length===1 &&
+        ['ла','ли'].includes(clause.body[0])) || clause.reading==='context' && clause.kind==='group' &&
         (slotFor(clause.body?.[0]) || slotFor(clause.body?.at(-1))==='times');
       if(!addressedReply && (clause.reading!=='ok' ||
           !['question','open','statement','directive','request'].includes(clause.kind))) return;
@@ -661,7 +684,9 @@ window.inputTalk = (() => {
         const c=tokens[i].raw;
         if(c==='«'||c==='‹') depth++;
         if((c==='»'||c==='›') && depth) depth--;
-        if(!depth && endMark.has(c)) {
+        if(!depth && (endMark.has(c) || c==='…' && i===start+1 && complete.interjection?.(tokens.slice(start,i+1)))) {
+          // A single call may end in ?! or !!!. Keep the written emphasis with its word.
+          if(i-start<=2 && tokens[i+1]?.raw==='!' && complete.interjection?.(tokens.slice(start,i+2))) continue;
           blocks.push(tokens.slice(start,i+1));
           start=i+1;
         }
@@ -729,7 +754,7 @@ window.inputTalk = (() => {
     // named vocative before it outside every proposed edit.
     function topicStart(raw) {
       let i=raw[1]?.raw===',' && (greetings.has(raw[0].word) ||
-        stock[raw[0].word]?.op==='-ун') ? 2:0;
+        window.inputCheck.nickname(stock,raw[0].word)) ? 2:0;
       const name=i+Number(raw[i]?.word==='мэли');
       if(raw[name]?.raw==='‹') {
         const close=raw.findIndex((t,k)=>k>name && t.raw==='›');
@@ -1140,7 +1165,8 @@ window.inputTalk = (() => {
             const restored=analyse(check(full),true);
             if(rows.length===2) explain(previous.rows,first);
             Object.assign(last,{reading:'ok',expanded:full,notes:match.notes,
-              kind:restored.question?'question':match.personal?'statement':'reply',question:restored.question,gap:restored.gap,
+              kind:restored.question?'question':restored.kind==='wish'?'wish':match.personal?'statement':'reply',
+              question:restored.question,gap:restored.gap,
               body:restored.body,parts:[['Ответ собеседника',0,part.length-1]]});
             linked=true;
           } else if(offer) {
@@ -1306,7 +1332,7 @@ window.inputTalk = (() => {
       question:'Вопрос',open:'Открытый вопрос',answer:'Ответ собеседника',accept:'Согласие с просьбой',
       decline:'Отказ от просьбы',group:'Только часть мысли',directive:'Побуждение',request:'Побуждение',
       sequence:'Связанные события',courtesy:'Вежливая реплика',contrast:'Противопоставление',
-      pair:'Два действия',outside:'За границей разбора'};
+      interjection:'Бранное междометие',wish:'Пожелание',pair:'Два действия',outside:'За границей разбора'};
     const heading=$('conversation'), intro=heading.nextElementSibling;
     const hint=intro.textContent;
     const speech=$('speech'), speechLabel=speech.closest('label');
@@ -1467,7 +1493,8 @@ window.inputTalk = (() => {
         blocks.set(number,block);
         for(const row of turn.rows) {
           const line=node('div','','line');
-          line.append(node('small',kindNames[row.kind] || 'Реплика'));
+          const called=row.kind==='greeting' && row.parts.some(([role])=>role==='Обращение');
+          line.append(node('small',called?'Обращение':kindNames[row.kind] || 'Реплика'));
           if(byPart && row.target) {
             const [n,j]=row.target;
             const sourceLine=blocks.get(n)?.querySelectorAll(':scope > .line')[j-1];

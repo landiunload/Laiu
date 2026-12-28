@@ -52,19 +52,21 @@ window.inputEcho = (() => {
   // from the previous sentence, or silently drop one on the current turn.
   function lines(tokens, stock) {
     if (!Array.isArray(tokens) || !tokens.length || tokens.some(t=>!t || t.error)) return null;
+    const nickname = t => window.inputCheck.nickname(stock,t.word);
     const out = [];
     let start = 0;
     for (let i=0;i<tokens.length;i++) {
       const t = tokens[i], end = ['.','?','!'].includes(t.raw);
-      if (!end && t.raw!==',' && (t.source!=='Атлас' || !Object.hasOwn(stock,t.word))) return null;
+      if (!end && t.raw!==',' && !(t.source==='Грамматика' && nickname(t)) &&
+          (t.source!=='Атлас' || !Object.hasOwn(stock,t.word))) return null;
       if (!end && i+1<tokens.length) continue;
       const body = tokens.slice(start,end ? i : i+1);
       start = i+1;
       let prefix='', suffix='';
-      if (body[1]?.raw===',' && stock[body[0].word]?.op==='-ун') {
+      if (body[1]?.raw===',' && nickname(body[0])) {
         prefix = body[0].raw+', ';
         body.splice(0,2);
-      } else if (body.at(-2)?.raw===',' && stock[body.at(-1).word]?.op==='-ун') {
+      } else if (body.at(-2)?.raw===',' && nickname(body.at(-1))) {
         suffix = ', '+body.at(-1).raw;
         body.splice(-2);
       }

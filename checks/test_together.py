@@ -31,7 +31,7 @@ class TogetherTest(unittest.TestCase):
     def setUpClass(cls):
         cls.words = standard.together()
         cls.old = inventory(together=False)
-        cls.new = inventory()
+        cls.new = inventory(discovery=False)
         cls.protected = set(cls.old["words"]).union(LOCAL, course.SHORT, {"вэну"})
         cls.trial = trial_lexicon.build()["entries"]
         cls.origins = defaultdict(list)
@@ -43,7 +43,7 @@ class TogetherTest(unittest.TestCase):
     def test_slices(self):
         self.assertEqual(len(self.words), 100)
         self.assertEqual(len(self.new["words"]), 1622)
-        self.assertEqual(standard.vocabulary(), standard.vocabulary(together=False) | self.words)
+        self.assertEqual(standard.vocabulary(discovery=False), standard.vocabulary(together=False) | self.words)
         for key in ("words", "en"):
             self.assertEqual(self.new[key].keys() - self.old[key].keys(), self.words.keys())
             self.assertEqual({w: d for w, d in self.new[key].items() if w not in self.words}, self.old[key])
@@ -93,7 +93,7 @@ class TogetherTest(unittest.TestCase):
         cards, phrases = precision.prepare()
         glossary = pud_handout.meanings(cards)
         before = standard.reading_scope(glossary, together=False)
-        after = standard.reading_scope(glossary)
+        after = standard.reading_scope(glossary, discovery=False)
         changed = {w for w in glossary if before[w] != after[w]}
         self.assertEqual(changed, self.words.keys())
         for w in changed:

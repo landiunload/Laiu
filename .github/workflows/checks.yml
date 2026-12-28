@@ -44,9 +44,21 @@ jobs:
           node checks/reader.mjs docs
           node checks/book.mjs docs
           node checks/concise.mjs docs
-          node checks/lexicon_browser.mjs docs
           node checks/composition.mjs docs
           node checks/talk.mjs docs
+  lexicon:
+    name: Dictionary and Atlas in offline Chrome
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check both languages against the published word cards and graph
+        run: |
+          npm install --prefix "$RUNNER_TEMP/atlas" --no-save --ignore-scripts --no-audit --no-fund playwright-core@1.66.1
+          export PLAYWRIGHT_CORE="$RUNNER_TEMP/atlas/node_modules/playwright-core"
+          node checks/lexicon_browser.mjs docs
           node checks/atlas_browser.mjs
   verify:
     name: Lean, notes and fonts

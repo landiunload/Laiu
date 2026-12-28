@@ -115,13 +115,25 @@ window.inputTalk = (() => {
       // In "тив, нулун." the overt ending belongs to the nickname.
       // The unmarked noun before it can still answer the question "where?".
       const lastCall=body.at(-2)===',' && window.inputCheck.nickname(stock,body.at(-1));
-      // Two different commas can enclose an answer with an address on
-      // either side. Never spend the same comma on both functions.
-      const singlePause=lastCall && body.indexOf(',')===body.length-2;
+      // Mark the whole tail once. Stripping the address and the courtesy
+      // in separate readers used to lose the inner one on reconstruction.
+      const courtesy=w=>w==='малэ' || w==='малу';
+      const hasTail=(at)=>at>=2 && body[at-1]===',' &&
+        (courtesy(body[at]) || window.inputCheck.nickname(stock,body[at]));
+      let count=lastCall || hasTail(body.length-1) ? 2 : 0;
+      if(count && hasTail(body.length-3)) {
+        if(courtesy(body.at(-1))===courtesy(body.at(-3)) || hasTail(body.length-5))
+          return {end,body,prefix,suffix:[]};
+        count=4;
+      }
+      // A nominal before “please” can fill an open choice. A call alone
+      // never supplies the object. Leave “мэли ир, малу” as personal thanks.
+      const core=body.slice(0,body.length-count);
+      const singlePause=count && !core.includes(',') && (lastCall || count===4 ||
+        body.at(-1)==='малэ' && !window.inputCheck.nickname(stock,body[0]) && nominal.group(core));
       const size=body[1]===',' && greetings.has(body[0]) ? 2 : !singlePause && complete.address?.(body);
       if (size) prefix.push(...body.splice(0,size));
-      const suffix=body.length>=3 && body.at(-2)===',' &&
-        (lastCall || ['малэ','малу'].includes(body.at(-1))) ? body.splice(-2) : [];
+      const suffix=count && body.length>count ? body.splice(-count) : [];
       return {end,body,prefix,suffix};
     }
     function legacyParts(r,tokens) {
@@ -194,12 +206,13 @@ window.inputTalk = (() => {
           }
         }
       }
-      if(suffix.length && !tokens.at(end?-2:-1).error) {
+      if(suffix.length && !tokens.slice(ws.length-suffix.length-Number(!!end)).some(t=>t.error)) {
         const at=ws.length-suffix.length-Number(!!end);
-        const row=plain([...tokens.slice(0,at),...tokens.slice(at+2)],one);
+        const row=plain([...tokens.slice(0,at),...tokens.slice(at+suffix.length)],one);
         if(row.reading!=='outside') {
           if(row.expanded) row.expanded=row.expanded.replace(/[.?!]$/u,'')+spell(suffix)+end;
-          row.parts.push([window.inputCheck.nickname(stock,suffix[1])?'Обращение':'Вежливая реплика',at+1,at+1]);
+          for(let k=1;k<suffix.length;k+=2)
+            row.parts.push([window.inputCheck.nickname(stock,suffix[k])?'Обращение':'Вежливая реплика',at+k,at+k]);
           return {...row,tokens,ws,text:spell(ws)};
         }
       }
@@ -483,6 +496,12 @@ window.inputTalk = (() => {
       const polarity=['ла','ли'].includes(row.body[0]);
       const fragment=row.reading==='context' || polarity && row.body.length===1;
       if(!fragment) return;
+      // Do not turn a bare polite request into evidence of what somebody
+      // saw or did. Require one current, unquoted question about a desire.
+      if(!polarity && strip(row.ws).suffix.includes('малэ') && nominal.group(row.body) &&
+         (row.body.includes('мэли') || row.body.includes('ир') ||
+          row.end!=='.' || pending.length!==1 || pending[0].quotes ||
+          pending[0].body?.join(' ')!=='эмас а ми')) return;
       if(pending.some(q=>q.quotes)) {
         const match=pending.length===1 && quotedAnswer(pending[0],row);
         return match || {missing:true,notes:['Уточните, к какой реплике относится ответ.']};
@@ -533,7 +552,14 @@ window.inputTalk = (() => {
         row.notes=match.notes;
         if(match.expanded) row.kind='reply';
       } else if(row.body && ['ла','ли'].includes(row.body[0]) && row.body.length===1) {
-        if(previous?.length===1 && previous[0].reading==='ok' && ['request','directive'].includes(previous[0].kind))
+        // In “ла. ила мо …!” the first sentence already answered a question.
+        // Only the joint invitation remains open. A reaction or another
+        // request in the same turn does not grant this inference.
+        const last=previous?.at(-1);
+        const afterAnswer=previous?.length===2 && previous[0].reading==='ok' && previous[0].kind==='reply' &&
+          previous[0].body?.length===1 && ['ла','ли'].includes(previous[0].body[0]) &&
+          last.body?.[0]==='ила' && last.body[1]==='мо';
+        if((previous?.length===1 || afterAnswer) && last.reading==='ok' && ['request','directive'].includes(last.kind))
           row.kind=row.body[0]==='ла'?'accept':'decline';
         else {
           row.reading='context';
@@ -554,6 +580,13 @@ window.inputTalk = (() => {
       const options=[],tail=row.body.slice(v+1);
       for(const q of previous) {
         if(!q.question || !q.body) continue;
+        // In a direct offer preserve the speaker's own marker of courtesy.
+        // resolve() below checks the complete proposition, including the item.
+        if(previous.length===1 && q.gap==='polar' && q.body[0]==='а' && q.body[1]==='ми' &&
+           nominal.group(q.body.slice(2,-1)) && q.body.at(-1)==='эм' && row.body[v]==='ми') {
+          if(suffix.includes('малэ') && v===1) options.push(['ла']);
+          if(suffix.includes('малу') && v===2 && row.body[1]==='ли') options.push(['ли']);
+        }
         if(q.gap==='polar' && row.body[1]==='ли' && row.body[v]==='ми' &&
            prefix.length && q.body.includes('ми') && !q.body.includes('ли')) options.push(['ли']);
         if(q.gap==='polar' && motion.has(row.body[v]) && person(row.body[0])) {

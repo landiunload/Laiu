@@ -15,7 +15,9 @@
 
 Сравни **и ки.** и **ии ки.** на первой странице. Нажми «Слушать» у обеих фраз и попробуй повторить их без ударения. Выбери **Рукописный сжатый · Flow Narrow**, чтобы увидеть дугу над первой гласной.
 
-**[Start learning in English](https://landiunload.github.io/Laiu/?lang=en)** · To study offline, open **`docs/index.html`** in a browser and select **EN**. The entire folder works offline. Start with the two recordings and switch to **Narrow handwriting · Flow Narrow**. The [standard](Стандарт%20Laiu.md) covers 1,873 forms, 100 conversations and 17 extra scenes. Audio is synthetic. Listening tests with people are still needed.
+**[Start learning in English](https://landiunload.github.io/Laiu/?lang=en)** · To study offline, open **`docs/index.html`** in a browser and select **EN**. The entire folder works offline. Start with the two recordings and switch to **Narrow handwriting · Flow Narrow**. The [standard](Стандарт%20Laiu.md) covers 1,916 forms, 100 conversations and 17 extra scenes. Audio is synthetic. Listening tests with people are still needed.
+
+[Чай в саду](https://landiunload.github.io/Laiu/Краткость.html?lang=ru#picnic) · [Tea in the garden](https://landiunload.github.io/Laiu/Краткость.html?lang=en#picnic)
 
 [Чьё это прозвище? Слуховая проба](https://landiunload.github.io/Laiu/Краткость.html?lang=ru#little) · [Listen for the pet name](https://landiunload.github.io/Laiu/Краткость.html?lang=en#little)
 

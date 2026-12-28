@@ -3,6 +3,7 @@
 window.inputReply = (() => {
   'use strict';
   const labels = {
+    "После «ла» повторяется то, что видно. Признак или место относятся к нему.": "After “la”, repeat what is in sight. The description or location refers to it.",
     "«Ла» отвечает на вопрос. «Ила мо» приглашает сделать это вдвоём.": "“La” answers the question. “Ila mo” invites the other person to join in.",
     "Вопрос уточняет тему сказки. Рассказчиком станет тот, кого об этом попросили.": "The question asks about the story’s topic. The person asked to tell it is the proposed storyteller.",
     "Отвечающий повторяет слово о своём чувстве к собеседнику. Взаимность не утверждается.": "The reply repeats the verb about the speaker’s own feeling towards the listener. It does not imply mutual feelings.",
@@ -65,6 +66,7 @@ window.inputReply = (() => {
   const beats = s => (s.match(/[аиоуэ]/giu)||[]).length;
   const profile = s => s.replace(/(.)\1+/gu,'$1');
   const note = {
+    seen:"После «ла» повторяется то, что видно. Признак или место относятся к нему.",
     invite:"«Ла» отвечает на вопрос. «Ила мо» приглашает сделать это вдвоём.",
     topicAsk:"Вопрос уточняет тему сказки. Рассказчиком станет тот, кого об этом попросили.",
     feeling:"Отвечающий повторяет слово о своём чувстве к собеседнику. Взаимность не утверждается.",
@@ -410,6 +412,10 @@ window.inputReply = (() => {
       }
       if (x!=='ри' || y!=='тоу' || short.length!==2 || !sharedPlace()) return;
       const body=q[0]==='а' ? q.slice(1) : q;
+      // «Here» reports the respondent’s location now. It does not import
+      // the request’s duration or the tense of a question about waiting.
+      if (!cue && !old.question && q.join(' ')==='а мо ри лан и рэв пур') return 'present';
+      if (cue==='ла' && stop===',' && old.question && ['тун и эм','тун лу и эм'].includes(body.join(' '))) return 'present';
       if (!cue && !old.question && body[0]==='мо' && body[1]==='ри' && body.at(-1)==='тоу' &&
           (body.length===3 || body.length===4 && body[2]==='ри')) return 'present';
       if (cue==='ла' && stop===',' && body.at(-1)==='эм' && body[0]==='бис' &&
@@ -428,6 +434,21 @@ window.inputReply = (() => {
             !(short.length===6 || short.length===7 && times.has(t))) return;
       }
       return ['и',short[0],...frame.core.slice(1),...short.slice(1)];
+    }
+
+    // The explicit subject in the second clause repeats the visible object.
+    // The pause keeps the answer apart from the new fact about that object.
+    function seen(old,reply,short) {
+      if (!seams || !old.question || reply.question || reply.setting || reply.cue!=='ла') return;
+      const q=old.words[0]==='а' ? old.words.slice(1) : old.words;
+      const [topic,property,place]=short;
+      if (q.length!==3 || q[0]!=='пи' || q[1]!==topic || q[2]!=='эм' ||
+          !(stock[topic]?.group==='Существительные' || stock[topic]?.op==='-ур')) return;
+      const describes=short.length===2 && quality(property);
+      const locates=short.length===3 && property==='ин' && stock[place]?.group==='Существительные';
+      if (!(describes || locates) || !audible(short) ||
+          !short.every((w,i)=>!i || seams.nounLink(short[i-1],w))) return;
+      return {kind:'seen',full:[topic,'ри',...short.slice(1)]};
     }
 
     function proposal(old,reply,short) {
@@ -502,7 +523,7 @@ window.inputReply = (() => {
     function recover(frame,old,reply,short) {
       if (!audible(reply.cue ? [reply.cue,...short] : short)) return;
       if (old.allowPersonal) {
-        const pair=proposal(old,reply,short) || pairAnswer(old,reply,short);
+        const pair=seen(old,reply,short) || proposal(old,reply,short) || pairAnswer(old,reply,short);
         if (pair) return {...pair,personal:true,detail:true};
         const full=contact(frame,old,reply,short);
         if (full) return {kind:'perceive',personal:true,detail:true,full};
@@ -575,6 +596,7 @@ window.inputReply = (() => {
         const candidates=[[w.at(-1)],[w[0]],w.slice(-2),[w[0],w.at(-1)],['на','и'],['на','эм']];
         if (w.length===3 && w[0]==='и' && w[2]==='а') candidates.push([w[1]]);
         if (goodWish(w)) candidates.push(['на',w[1]]);
+        if (reply.cue==='ла' && w.length===4 && w[1]==='ри') candidates.push([w[0],...w.slice(2)]);
         if (reply.cue==='ла' && w.length===3 && w[0]==='ила') candidates.push(w.slice(0,2));
         if (reply.question && w.length===8 && w.at(-3)==='лэм') candidates.push(w.slice(-3));
         if (old.item?.offer && reply.question && (w.length===4 || w.length===5))

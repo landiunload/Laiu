@@ -5,6 +5,8 @@ window.inputComposition = (() => {
   'use strict';
   const labels = {
     "Объект действия":"Patient",
+    "На чём сосредотачиваются":"Focus of attention",
+    "От чего отличают":"What it is distinguished from",
     "Дополнение к сказанному":"Addition to a previous statement",
     "Действие нужно уточнить по предыдущей реплике.":"The action must be recovered from the previous turn.",
     "Группа сравнения":"Comparison phrase",
@@ -101,9 +103,13 @@ window.inputComposition = (() => {
   const time = set('ло лэ лу'), question = set('эм лам лим'), motion = set('ки ру роки пунат');
   const modals = set('ми мэру лип тал тил');
   const thoughts = set('та мит ра тим ро нэм мэу ми мэло рис тэпо мэти мэрис мэво тэмис пэсон');
-  const simple = set('но ки ру роки вэри нэпо буван витус нэсу киран вукон викис нобэр норэс нэлис бакэр пунат мэпэн ровун налут вэпук лавок нумок');
-  const needsObject = set('сум му кэ бис вэл тун пум рувэ лэром пунар рупан вэма мэла мэба мопэр кунус попут нэрэ кусил мэпу рибапо мэрис бивос пубарэ кэнис кэрот каман рэтан нэрук мэво сэкур тусэ корус рулак ронат субоми миполу супир вэпис килот кобон нэлэр мэки кубир мэбиру рэбат руком посэко вэпо нэкути помэ пэсон рупэс лирок');
-  const requiredTarget = {рупэс:'Замена', лирок:'К чему подключают'};
+  const simple = set('но ки ру роки вэри нэпо буван витус нэсу киран вукон викис нобэр норэс нэлис бакэр пунат мэпэн ровун налут вэпук лавок нумок вэми микапо мупор');
+  const needsObject = set('сум му кэ бис вэл тун пум рувэ лэром пунар рупан вэма мэла мэба мопэр кунус попут нэрэ кусил мэпу рибапо мэрис бивос пубарэ кэнис кэрот каман рэтан нэрук мэво сэкур тусэ корус рулак ронат субоми миполу супир вэпис килот кобон нэлэр мэки кубир мэбиру рэбат руком посэко вэпо нэкути помэ пэсон рупэс лирок кулэр тикот лувату рэкону лорик соват нувапо кубэна паку');
+  const requiredTarget = {
+    рупэс:['куа','Замена',2], лирок:['куа','К чему подключают',2],
+    тикот:['эн','От чего отличают',1], микапо:['куа','На чём сосредотачиваются',2],
+    мупор:['лэм','О чём речь',3]
+  };
   const transfer = set('кэ му мит мэба бэрэ бипун бэкис бэран мэкэс тэлон тавэр лэку минок мукос мэтэл рибапо');
   const comparison = set('ув ов нал');
   const quantity = set('ам иам нэ мэви');
@@ -450,13 +456,14 @@ window.inputComposition = (() => {
             notes.add('Желание относится к названному предложению.');
           }
         }
-        // These verbs require a second participant even in a passive clause.
-        // The thing replaced or connected is the direct object, never the куа group.
-        const targetRole=at(requiredTarget,v);
-        if (targetRole) {
-          require(eat('куа',targetRole));
+        // A required relation survives the passive. Its landmark can
+        // never fill the direct object, even when both are nouns.
+        const relation=at(requiredTarget,v);
+        if (relation) {
+          const [marker,role,rank]=relation;
+          require(eat(marker,role));
           argument('Ориентир');
-          action.adjunctRank=2;
+          action.adjunctRank=rank;
           restrict(ctx);
         }
         const beforeLinks=pos;

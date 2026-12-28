@@ -58,6 +58,20 @@ textarea{display:block;width:100%;margin:.5rem 0 1rem;resize:vertical}
 [data-words]{font-weight:600;color:var(--pine)}
 [hidden]{display:none!important}
 @media(max-width:650px){.pair{grid-template-columns:1fr}.cap{gap:.4rem}nav{align-items:flex-start}}
+#pairTrial{background:#edf5ee}
+#recallExample summary{cursor:pointer;font-size:1.13rem;color:var(--pine)}
+#pairTrial progress{width:100%;height:.5rem;accent-color:var(--pine);display:block;margin:.5rem 0 1.25rem}
+#pairTrial button{border-radius:1rem}
+#trialPlay,#trialReveal,#trialChoices button:hover{background:var(--pine);color:white}
+#pairTrial button[aria-pressed=true]{background:var(--copper);color:white}
+#pairTrial button:disabled{opacity:.55;cursor:default}
+#trialChoices button{display:block;width:100%;text-align:left;margin:.5rem 0}
+#trialFree select,#trialFree label{display:block;margin:.5rem 0 .85rem}
+#trialReview details{padding:.75rem 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+#trialReview summary{color:var(--pine);cursor:pointer}
+#trialReview b{display:block}
+#trialReview p{margin:.5rem 0}
+#trialFail{color:var(--copper)}
 
 /* Shared screen and print theme for the offline reader and the Atlas. */
 :root, :root.network {
@@ -155,7 +169,7 @@ html body .sample button.listen{display:flex;margin:.45rem auto 0}
 @media(max-width:760px){html body #inspector .head button.listen::after{content:none}}
 @media print{.laiu-bar,button.listen{display:none!important}html body{background:white}}
 </style>
-<script>window.laiuEnglish={"«Ила пи ло там на пи тив» означает, что дом мы видели раньше, а сад видим сейчас. Убери второе «пи», и оба события окажутся в прошлом.":"“Ila pi lo tam na pi tiv” means we saw the house earlier and see the garden now. Drop the second “pi” and both events move into the past.","«Мэпон» возвращает нас на рынок.":"“Mepon” takes us back to the market.","«Тив» возвращает нас в сад.":"“Tiv” takes us back to the garden.","«То» означает «вот это», «тоу» — «здесь». Между ответами нужна пауза. При разговоре по телефону собеседник может не видеть жест. Тогда назови булочку. Если Мия ушла с рынка, назови новое место.":"“To” means “this” and “tou” means “here”. Pause between the replies. On a voice call, name the bun if Lia cannot see the gesture. Give the new location if Mia has left the market.","А в саду повторим?":"How about the garden again?","А если спросили «где» всего раз?":"What if there was only one “where” question?","А на рынке повторим?":"How about the market again?","Булочку":"The bun","В «вимун, на мил» оставь паузу после ласкового обращения. «На мил» возвращает чувство собеседнику. Одно «на и» меняет только того, кто любит. Если важно само признание, скажи «вимун, и мил а».":"Pause after the term of endearment in “vimun, na mil”. “Na mil” returns the feeling. “Na i” alone changes only who loves. If you want to say the words in full, say “vimun, i mil a”.","В доме.":"In the house.","В наушниках или через динамик послушай ответ без текста. Порядок выбирается случайно.":"Listen to the reply without seeing the words. The order is random.","В разборе нажми на номер вопроса рядом с ответом. Попробуй поменять ответы местами. Если оба вопроса о месте, уточни, о чём речь.":"In the checker, tap the question number next to each reply. Try swapping the replies. If both questions ask where, identify the topic.","В разборе удали вторую строку общего прошлого и попробуй сократить вопрос ещё раз. Чтобы сослаться на разговор без предыстории, сначала задай вопрос о прошлом и дождись «ла».":"In the checker, remove the second memory and shorten the question again. To build shared context from scratch, ask about the past and wait for “la”.","В сад":"The garden","В сад.":"To the garden.","Введи полную фразу с двумя, тремя или четырьмя разными прямыми дополнениями. Для ограничения «бу» оставь явную рамку. Если для ясности понадобится другая форма местоимения, проверь её в развёрнутой фразе.":"Write a full sentence with two, three or four different direct objects. Keep an explicit frame when using “bu” to limit the list. If the short form uses a clearer pronoun, check it in the expanded sentence.","Введи целое число или строку на Laiu. Слова остаются, когда они короче цифр или равны им по длине. При чтении вслух всегда возвращай слова.":"Enter a whole number or a line of Laiu. Keep words when they take as few characters as the digits or fewer. Read every number aloud in words.","Вдвоём":"Two speakers","Вдвоём ↓":"Two speakers ↓","Верно.":"Correct.","Вернуться к теме ↓":"Return to a topic ↓","Вот мягкая булочка.":"This is a soft bun.","Вслух":"Read aloud","Вспомнить вместе →":"Recall an event together →","Вы доверяете нам и им. К собеседнику обращаются вежливо, вторая группа состоит из женщин.":"You trust us and them. The address is polite and the second group consists of women.","Выбери ответ.":"Choose an answer.","Выбери, что услышал первым.":"Choose what you heard first.","Выпьем снова чаю в саду?":"Shall we have tea in the garden again?","Выпьем снова чаю?":"Tea again?","Где ты видел гитару?":"Where did you see the guitar?","Где ты видела зверька?":"Where did you see the little animal?","Где ты пьёшь чай? Чего хочешь?":"Where are you having tea? What do you want?","Где ты? Когда пойдёшь?":"Where are you? When will you go?","Глаголы — мил, рэл, мэло, тим, ро, нэм, пи. После глагола ставь личное местоимение или одно из слов там, тив, ти, ар, ну, мон, ир, ари. Время ставь сразу после глагола.":"Use mil, rel, melo, tim, ro, nem or pi. Follow the verb with a personal pronoun or tam, tiv, ti, ar, nu, mon, ir or ari. If you mark time, put it directly after the verb.","Гласные доли":"Vowel beats","Гласные доли в вопросе и ответе":"Vowel beats in the question and reply","Гласные доли в ответе":"Vowel beats in the reply","Гласные доли во всей беседе":"Vowel beats in the whole conversation","Да, в саду.":"Yes, in the garden.","Да.":"Yes.","Да. А ты по мне?":"Yes. Do you miss me too?","Два вопроса за раз":"Two questions at once","Два вопроса ↓":"Two questions ↓","Два действия":"Two actions","Десять миллионов":"Ten million","До семи цифр в группе. Каждые следующие семь разрядов отделяй словом «па». Здесь проверяются только числа и границы записи.":"Use up to seven digits per block. Separate successive blocks of seven places with “pa”. Only numbers and spelling boundaries are checked here.","Другой порядок.":"The order was different.","Если Мия ждёт два ответа о месте, уточни тему. Одно «тив» после смены собеседника тоже требует пояснения.":"If Mia is waiting for two places, name the topic. After a change of speaker, “tiv” alone also needs clarification.","Если обе помнят одно чаепитие, хватает «лу ролу эм?». Если два, скажи «лэм тив» и сделай паузу. Чай был в обоих местах, поэтому одного слова «чай» мало. Если Мия забыла тот день, лучше сразу спросить полностью. С напоминанием о саде короткий разговор займёт 13 долей.":"If they both remember just one tea, “lu rolu em?” is enough. If they remember two, say “lem tiv” and pause. Both occasions involved tea, so “tea” alone won’t help. If Mia has forgotten that day, ask in full. With a reminder about the garden the short exchange costs 13 beats.","Ещё раз":"New round","Завтра. Я дома.":"Tomorrow. I’m at home.","Знаки без пробелов":"Characters excluding spaces","И я тебя, сердечко.":"I love you too, sweetheart.","Как вернуться к вопросу":"Returning to an earlier question","Когда лучше повторить":"When repetition helps","Короче на письме":"Shorter on the page","Кратко":"Short form","Куда зовёт Лия?":"Where does Lia want to go?","Куда ты отправишься?":"Where will you go?","Куда ты побежишь?":"Where will you run?","Леденец.":"A lollipop.","Лия выбирает вопрос, Мия отвечает":"Lia chooses a question and Mia replies","Лия на минуту отвлеклась на Рина. Мии она отвечает в обратном порядке. Сначала скажи, когда Лия пойдёт, потом назови место.":"After a moment with Rin, Lia answers Mia’s questions in reverse order. First say when Lia will go, then say where she is.","Лия отвечает Рину, затем вспоминает вопрос Мии. Послушай, как «лэм вэви» возвращает разговор к зверьку. После темы сделай паузу.":"Lia answers Rin, then comes back to Mia’s question. Listen for “lem vevi” to bring the little animal back into focus. Pause after the topic.","Лия хочет повторить летнее чаепитие с Мией. Что им обеим запомнилось? Попробуй сначала послушать только первую строку, потом обе.":"Lia wants to have tea with Mia again, just like last summer. What do they both remember? Try listening to just the first line, then both.","Луночка, что ты видишь?":"Little moon, what do you see?","Лунушка, я люблю тебя.":"Moonbeam, I love you.","Маленького зверька.":"A little animal.","Место":"The place","Место и жест":"Place and gesture","Место и жест ↓":"Place and gesture ↓","Местоимения":"Pronouns","Миллион":"One million","Мия ещё ждёт ответа о месте. Рин спрашивал о другом. Лия может повернуться к Мии и ответить «в саду». Предлог «ин» подсказывает, какой вопрос она услышала.":"Mia is still waiting for a place. Rin asked about something else. Lia can turn to Mia and say “in the garden”. The preposition “in” tells us which question she heard.","Мия и Лия помнят оба чаепития. Послушай вопрос. Если места не слышно, попроси уточнить.":"Mia and Lia remember both occasions. Listen to the question. If you hear no place, ask which one.","Мия показывает Лии булочку по видеосвязи. Когда Лия задаёт два вопроса, Мия всё ещё на рынке и показывает на ту же булочку. Сначала она отвечает, чего хочет, затем говорит, где пьёт чай.":"Mia shows Lia a bun on a video call. When Lia asks two questions, Mia is still at the market and pointing to the same bun. She answers what she wants first, then says where she is having tea.","Можно ли убрать повтор?":"Can you drop the repetition?","Мы будем скучать по дому и саду и помнить голос.":"We will miss the house and the garden and remember the voice.","Мы будем скучать по дому, саду и дереву.":"We will miss the house, the garden and the tree.","Мы с тобой видим солнце и луну.":"You and I see the sun and the moon.","Мы с тобой любим дом и сад.":"You and I love the house and the garden.","Мы с тобой пили чай в саду.":"We had tea together in the garden.","Мы с тобой пили чай на рынке.":"We had tea together at the market.","Мы с тобой увидим солнце и луну, а дом и сад будем помнить.":"You and I will see the sun and the moon and remember the house and the garden.","Мы скучаем по дому, саду и дереву и помним голос.":"We miss the house, the garden and the tree and remember the voice.","Мы увидим солнце и луну, будем помнить сад и скучать по дому.":"We will see the sun and the moon, remember the garden and miss the house.","Мы, без тебя, будем помнить сад и дом.":"We, excluding you, will remember the garden and the house.","На берег реки.":"To the riverbank.","На остров.":"To the island.","На письме":"In writing","На рынок":"The market","Назови участника один раз перед «тэ». Время первого действия относится ко всей рамке. После «на» глагол начинает новое действие, а дополнение продолжает предыдущий ряд. Закрой рамку словом «эт».":"Name the subject once before “te”. The first verb sets the tense throughout the frame. After “na”, a verb starts a new action and an object continues the current list. Close the frame with “et”.","Найти оба вопроса →":"Find both questions →","Не удалось воспроизвести запись. Попробуй ещё раз.":"Playback failed. Try again.","Несколько действий, общее время":"Several actions in one tense","Нет, луну.":"No, the moon.","Обратный разбор":"Expanded again","Общее прошлое ↓":"Shared memories ↓","Оставь полную фразу. Не удалось подтвердить, что короткая форма экономит доли и даёт одно чтение в пределах этой схемы.":"Keep the full sentence. The checker could not confirm a shorter reading with only one interpretation in this pattern.","Открыть в режиме «Вдвоём» →":"Open in Two speakers →","Открыть карту мысли →":"Explore the thought map →","Перейти к числам ↓":"Skip to numbers ↓","По вопросам":"From the questions","Повторим?":"Shall we do it again?","Подходят оба события.":"Both events fit.","Полная фраза":"Full sentence","Полностью":"In full","Послушай ещё раз.":"Listen again.","Послушай реплику A и ответь за B. Сначала произнеси ответ полностью, потом коротко. Здесь считаются только гласные доли ответа.":"Listen to A and reply as B. Say the full reply first, then try the short version. Only the vowel beats in the reply count here.","Послушать вопрос":"Play question","Послушать ответ":"Play reply","При смене участника назови его. Отрицания вырази по отдельности. Если важна пара как целое, назови пару. Простой перечень не задаёт точной одновременности.":"Name a new subject when it changes. Express negatives separately. If two things matter only as a pair, name the pair. A list alone leaves exact simultaneity open.","Привет! Куда пойдёшь?":"Hi! Where are you going?","Проверить место и жест →":"Check place and gesture →","Проверить ответ в беседе →":"Check the reply in context →","Проверить свою фразу ↓":"Try a phrase ↓","Проверь алфавит и пробелы. Внутри группы используй либо цифры без начальных нулей, либо слова по убыванию разрядов. Для восьми цифр раздели число справа после седьмой цифры.":"Check spelling and spaces. In each block use either digits with no leading zeroes or words in descending place order. For eight digits, split after the seventh digit from the right.","Программа проверяет, что получится, если стереть пробелы и долготу. Она не оценивает правдоподобие мысли или реакцию слушателя.":"The checker tests what happens if spacing and sound length disappear. It cannot judge plausibility or predict what a listener will understand.","Разобрать разговор →":"Parse this conversation →","С опорой на место и жест":"With the place and gesture","С учётом темы":"Including the topic","Сказать короче":"Say it in fewer words","Сказать короче · Laiu":"Say it in fewer words · Laiu","Скучаешь по мне?":"Do you miss me?","Слова или цифры":"Words or digits","Смена времени":"Change of time","Сначала булочка, затем место.":"First the bun, then the place.","Сначала место, затем булочка.":"First the place, then the bun.","Сравни две фразы на слух. После «на» можно назвать следующий предмет, если о каждом верно одно и то же. Каждая гласная буква даёт одну долю.":"Listen to both versions. After “na”, give just the next object when the same claim holds for each one. Count one beat per vowel letter.","Сравниваем с полным ответом без подсказки. В коротком ответе считаем и «лэм вэви». Если о зверьке спрашивали дважды, повтори вопрос или уточни, к какой реплике возвращаешься.":"The full reply stands on its own. The short reply includes the cost of saying “lem vevi”. If the animal came up twice, repeat the question or point to the exact turn.","Три действия":"Three actions","Три предмета":"Three objects","Ты видел солнце?":"Did you see the sun?","Утешения.":"A little comfort.","Уточнить":"Ask which one","Хочешь погулять?":"Would you like to go for a walk?","Хочу мягкую булочку. Пью чай на рынке.":"I want a soft bun. I’m having tea at the market.","Чай.":"Tea.","Чего тебе хочется?":"What would you like?","Числа в текстах →":"Numbers in context →","Число и слово":"Number and noun","Число рядом с ответом учитывает всю беседу в гласных долях.":"The count beside each reply includes the whole conversation in vowel beats.","Что Мия назвала сначала?":"What did Mia name first?","Что пьёшь?":"What are you drinking?","Что уже известно обеим":"What they already share","Я видела зверька в саду.":"I saw the little animal in the garden.","Я на рынке.":"I’m at the market."};
+<script>window.laiuEnglish={"1 · неприятно":"1 · unpleasant","3 · нейтрально":"3 · neutral","5 · очень приятно":"5 · very pleasant","«Ила пи ло там на пи тив» означает, что дом мы видели раньше, а сад видим сейчас. Убери второе «пи», и оба события окажутся в прошлом.":"“Ila pi lo tam na pi tiv” means we saw the house earlier and see the garden now. Drop the second “pi” and both events move into the past.","«Мэпон» возвращает нас на рынок.":"“Mepon” takes us back to the market.","«Тив» возвращает нас в сад.":"“Tiv” takes us back to the garden.","«То» означает «вот это», «тоу» — «здесь». Между ответами нужна пауза. При разговоре по телефону собеседник может не видеть жест. Тогда назови булочку. Если Мия ушла с рынка, назови новое место.":"“To” means “this” and “tou” means “here”. Pause between the replies. On a voice call, name the bun if Lia cannot see the gesture. Give the new location if Mia has left the market.","А в саду повторим?":"How about the garden again?","А если спросили «где» всего раз?":"What if there was only one “where” question?","А на рынке повторим?":"How about the market again?","Без оценки":"No rating","Беседа":"Conversation","Булочку":"The bun","В «вимун, на мил» оставь паузу после ласкового обращения. «На мил» возвращает чувство собеседнику. Одно «на и» меняет только того, кто любит. Если важно само признание, скажи «вимун, и мил а».":"Pause after the term of endearment in “vimun, na mil”. “Na mil” returns the feeling. “Na i” alone changes only who loves. If you want to say the words in full, say “vimun, i mil a”.","В доме.":"In the house.","В наушниках или через динамик послушай ответ без текста. Порядок выбирается случайно.":"Listen to the reply without seeing the words. The order is random.","В разборе нажми на номер вопроса рядом с ответом. Попробуй поменять ответы местами. Если оба вопроса о месте, уточни, о чём речь.":"In the checker, tap the question number next to each reply. Try swapping the replies. If both questions ask where, identify the topic.","В разборе удали вторую строку общего прошлого и попробуй сократить вопрос ещё раз. Чтобы сослаться на разговор без предыстории, сначала задай вопрос о прошлом и дождись «ла».":"In the checker, remove the second memory and shorten the question again. To build shared context from scratch, ask about the past and wait for “la”.","В сад":"The garden","В сад.":"To the garden.","Введи полную фразу с двумя, тремя или четырьмя разными прямыми дополнениями. Для ограничения «бу» оставь явную рамку. Если для ясности понадобится другая форма местоимения, проверь её в развёрнутой фразе.":"Write a full sentence with two, three or four different direct objects. Keep an explicit frame when using “bu” to limit the list. If the short form uses a clearer pronoun, check it in the expanded sentence.","Введи целое число или строку на Laiu. Слова остаются, когда они короче цифр или равны им по длине. При чтении вслух всегда возвращай слова.":"Enter a whole number or a line of Laiu. Keep words when they take as few characters as the digits or fewer. Read every number aloud in words.","Вдвоём":"Two speakers","Вдвоём ↓":"Two speakers ↓","Верно.":"Correct.","Вернуться к теме ↓":"Return to a topic ↓","Восемь бесед. Полные и короткие записи чередуются в случайном порядке.":"Eight conversations mix longer and shorter recordings in random order.","Вот мягкая булочка.":"This is a soft bun.","Вслух":"Read aloud","Вспомни, кто что сделает и где.":"Recall who will do what and where.","Вспомнить вместе →":"Recall an event together →","Вы доверяете нам и им. К собеседнику обращаются вежливо, вторая группа состоит из женщин.":"You trust us and them. The address is polite and the second group consists of women.","Выбери ответ.":"Choose an answer.","Выбери, что услышал первым.":"Choose what you heard first.","Выпьем снова чаю в саду?":"Shall we have tea in the garden again?","Выпьем снова чаю?":"Tea again?","Где ты видел гитару?":"Where did you see the guitar?","Где ты видела зверька?":"Where did you see the little animal?","Где ты пьёшь чай? Чего хочешь?":"Where are you having tea? What do you want?","Где ты? Когда пойдёшь?":"Where are you? When will you go?","Глаголы — мил, рэл, мэло, тим, ро, нэм, пи. После глагола ставь личное местоимение или одно из слов там, тив, ти, ар, ну, мон, ир, ари. Время ставь сразу после глагола.":"Use mil, rel, melo, tim, ro, nem or pi. Follow the verb with a personal pronoun or tam, tiv, ti, ar, nu, mon, ir or ari. If you mark time, put it directly after the verb.","Гласные доли":"Vowel beats","Гласные доли в вопросе и ответе":"Vowel beats in the question and reply","Гласные доли в ответе":"Vowel beats in the reply","Гласные доли во всей беседе":"Vowel beats in the whole conversation","Гласные доли во всех четырёх репликах":"Vowel beats across all four turns","Да, в саду.":"Yes, in the garden.","Да.":"Yes.","Да. А ты по мне?":"Yes. Do you miss me too?","Два вопроса за раз":"Two questions at once","Два вопроса ↓":"Two questions ↓","Два действия":"Two actions","Десять миллионов":"Ten million","До семи цифр в группе. Каждые следующие семь разрядов отделяй словом «па». Здесь проверяются только числа и границы записи.":"Use up to seven digits per block. Separate successive blocks of seven places with “pa”. Only numbers and spelling boundaries are checked here.","Другой порядок.":"The order was different.","Если Мия ждёт два ответа о месте, уточни тему. Одно «тив» после смены собеседника тоже требует пояснения.":"If Mia is waiting for two places, name the topic. After a change of speaker, “tiv” alone also needs clarification.","Если обе помнят одно чаепитие, хватает «лу ролу эм?». Если два, скажи «лэм тив» и сделай паузу. Чай был в обоих местах, поэтому одного слова «чай» мало. Если Мия забыла тот день, лучше сразу спросить полностью. С напоминанием о саде короткий разговор займёт 13 долей.":"If they both remember just one tea, “lu rolu em?” is enough. If they remember two, say “lem tiv” and pause. Both occasions involved tea, so “tea” alone won’t help. If Mia has forgotten that day, ask in full. With a reminder about the garden the short exchange costs 13 beats.","Ещё раз":"New round","Завтра. Я дома.":"Tomorrow. I’m at home.","Запись остановлена. Можно начать заново.":"Playback stopped. You can try again.","Знаки без пробелов":"Characters excluding spaces","И я тебя, сердечко.":"I love you too, sweetheart.","Как вернуться к вопросу":"Returning to an earlier question","Как две реплики становятся одним воспоминанием":"How two turns establish a shared memory","Когда лучше повторить":"When repetition helps","Короче на письме":"Shorter on the page","Краткие":"Short exchanges","Кратко":"Short form","Куда зовёт Лия?":"Where does Lia want to go?","Куда ты отправишься?":"Where will you go?","Куда ты побежишь?":"Where will you run?","Леденец.":"A lollipop.","Лия выбирает вопрос, Мия отвечает":"Lia chooses a question and Mia replies","Лия на минуту отвлеклась на Рина. Мии она отвечает в обратном порядке. Сначала скажи, когда Лия пойдёт, потом назови место.":"After a moment with Rin, Lia answers Mia’s questions in reverse order. First say when Lia will go, then say where she is.","Лия отвечает Рину, затем вспоминает вопрос Мии. Послушай, как «лэм вэви» возвращает разговор к зверьку. После темы сделай паузу.":"Lia answers Rin, then comes back to Mia’s question. Listen for “lem vevi” to bring the little animal back into focus. Pause after the topic.","Лия снова даёт Мие воду":"Lia gives Mia water again","Лия хочет повторить летнее чаепитие с Мией. Что им обеим запомнилось? Попробуй сначала послушать только первую строку, потом обе.":"Lia wants to have tea with Mia again, just like last summer. What do they both remember? Try listening to just the first line, then both.","Луночка, что ты видишь?":"Little moon, what do you see?","Лунушка, я люблю тебя.":"Moonbeam, I love you.","Маленького зверька.":"A little animal.","Место":"The place","Место и жест":"Place and gesture","Место и жест ↓":"Place and gesture ↓","Местоимения":"Pronouns","Миллион":"One million","Мия ещё ждёт ответа о месте. Рин спрашивал о другом. Лия может повернуться к Мии и ответить «в саду». Предлог «ин» подсказывает, какой вопрос она услышала.":"Mia is still waiting for a place. Rin asked about something else. Lia can turn to Mia and say “in the garden”. The preposition “in” tells us which question she heard.","Мия и Лия помнят оба чаепития. Послушай вопрос. Если места не слышно, попроси уточнить.":"Mia and Lia remember both occasions. Listen to the question. If you hear no place, ask which one.","Мия показывает Лии булочку по видеосвязи. Когда Лия задаёт два вопроса, Мия всё ещё на рынке и показывает на ту же булочку. Сначала она отвечает, чего хочет, затем говорит, где пьёт чай.":"Mia shows Lia a bun on a video call. When Lia asks two questions, Mia is still at the market and pointing to the same bun. She answers what she wants first, then says where she is having tea.","Мия снова даёт Лии воду":"Mia gives Lia water again","Можно ли убрать повтор?":"Can you drop the repetition?","Мы будем скучать по дому и саду и помнить голос.":"We will miss the house and the garden and remember the voice.","Мы будем скучать по дому, саду и дереву.":"We will miss the house, the garden and the tree.","Мы с тобой видим солнце и луну.":"You and I see the sun and the moon.","Мы с тобой любим дом и сад.":"You and I love the house and the garden.","Мы с тобой пили чай в саду.":"We had tea together in the garden.","Мы с тобой пили чай на рынке.":"We had tea together at the market.","Мы с тобой увидим солнце и луну, а дом и сад будем помнить.":"You and I will see the sun and the moon and remember the house and the garden.","Мы скучаем по дому, саду и дереву и помним голос.":"We miss the house, the garden and the tree and remember the voice.","Мы увидим солнце и луну, будем помнить сад и скучать по дому.":"We will see the sun and the moon, remember the garden and miss the house.","Мы, без тебя, будем помнить сад и дом.":"We, excluding you, will remember the garden and the house.","На берег реки.":"To the riverbank.","На остров.":"To the island.","На письме":"In writing","На рынок":"The market","На слух ↓":"Listening ↓","Назови участника один раз перед «тэ». Время первого действия относится ко всей рамке. После «на» глагол начинает новое действие, а дополнение продолжает предыдущий ряд. Закрой рамку словом «эт».":"Name the subject once before “te”. The first verb sets the tense throughout the frame. After “na”, a verb starts a new action and an object continues the current list. Close the frame with “et”.","Найти оба вопроса →":"Find both questions →","Насколько приятно это звучит?":"How pleasant does it sound?","Начать заново":"Start over","Не удалось воспроизвести запись. Попробуй ещё раз.":"Playback failed. Try again.","Не удалось определить":"I couldn’t tell","Несколько действий, общее время":"Several actions in one tense","Нет, луну.":"No, the moon.","Обе снова пьют чай в саду":"Both have tea in the garden again","Обе снова пьют чай на рынке":"Both have tea at the market again","Обратный разбор":"Expanded again","Общее прошлое ↓":"Shared memories ↓","Оставь полную фразу. Не удалось подтвердить, что короткая форма экономит доли и даёт одно чтение в пределах этой схемы.":"Keep the full sentence. The checker could not confirm a shorter reading with only one interpretation in this pattern.","Открыть в режиме «Вдвоём» →":"Open in Two speakers →","Открыть карту мысли →":"Explore the thought map →","Перейти к выбору":"Show choices","Перейти к числам ↓":"Skip to numbers ↓","Пересказы остаются во вкладке. В TSV попадут только номера бесед, варианты, оценки и измерения.":"Retellings stay in this tab. The TSV contains only conversation numbers, choices, ratings and measurements.","По вопросам":"From the questions","Повторим?":"Shall we do it again?","Подходят оба события.":"Both events fit.","Полная фраза":"Full sentence","Полностью":"In full","Полные беседы":"Full exchanges","Попросить полный ответ":"Ask for the full exchange","Послушай ещё раз.":"Listen again.","Послушай реплику A и ответь за B. Сначала произнеси ответ полностью, потом коротко. Здесь считаются только гласные доли ответа.":"Listen to A and reply as B. Say the full reply first, then try the short version. Only the vowel beats in the reply count here.","Послушать беседу":"Play conversation","Послушать вопрос":"Play question","Послушать ответ":"Play reply","При смене участника назови его. Отрицания вырази по отдельности. Если важна пара как целое, назови пару. Простой перечень не задаёт точной одновременности.":"Name a new subject when it changes. Express negatives separately. If two things matter only as a pair, name the pair. A list alone leaves exact simultaneity open.","Привет! Куда пойдёшь?":"Hi! Where are you going?","Проверить место и жест →":"Check place and gesture →","Проверить ответ в беседе →":"Check the reply in context →","Проверить свою фразу ↓":"Try a phrase ↓","Проверь алфавит и пробелы. Внутри группы используй либо цифры без начальных нулей, либо слова по убыванию разрядов. Для восьми цифр раздели число справа после седьмой цифры.":"Check spelling and spaces. In each block use either digits with no leading zeroes or words in descending place order. For eight digits, split after the seventh digit from the right.","Программа проверяет, что получится, если стереть пробелы и долготу. Она не оценивает правдоподобие мысли или реакцию слушателя.":"The checker tests what happens if spacing and sound length disappear. It cannot judge plausibility or predict what a listener will understand.","Просьбы повторить полностью":"Requests for the full exchange","Разобрать разговор →":"Parse this conversation →","Разобрать четыре реплики →":"Check all four turns →","С опорой на место и жест":"With the place and gesture","С учётом темы":"Including the topic","Скажи своими словами, о чём договорились. Запиши пересказ для себя или оставь поле пустым.":"Say what they agreed to do in your own words. Jot down your retelling or leave the box empty.","Сказать короче":"Say it in fewer words","Сказать короче · Laiu":"Say it in fewer words · Laiu","Скучаешь по мне?":"Do you miss me?","Слова или цифры":"Words or digits","Слушай до конца. Чтобы прервать, нажми ещё раз.":"Listen to the end. Press again to stop.","Смена времени":"Change of time","Сначала Мия задаёт вопрос. Лия отвечает. Мия предлагает что-то повторить, Лия соглашается. Один синтетический голос читает все четыре реплики по порядку.":"Mia asks a question. Lia answers. Mia suggests doing something again and Lia agrees. One synthetic voice reads all four turns in order.","Сначала булочка, затем место.":"First the bun, then the place.","Сначала место, затем булочка.":"First the place, then the bun.","Сначала прозвучало место, потом напиток. В следующем вопросе можно опустить оба. Если Лия оспорила ответ, снова назови всё событие.":"The place comes first, then the drink. The next question can leave out both. If Lia disputes the answer, describe the whole event again.","Совпадения по смыслу":"Matching choices","Сохранить ответы TSV":"Save responses as TSV","Сравни две фразы на слух. После «на» можно назвать следующий предмет, если о каждом верно одно и то же. Каждая гласная буква даёт одну долю.":"Listen to both versions. After “na”, give just the next object when the same claim holds for each one. Count one beat per vowel letter.","Сравни пересказ с последним вопросом каждой пары. Первое и второе прослушивание одной истории могут давать разные результаты.":"Compare your retelling with the last question in each exchange. Hearing the same story a second time can change your answer.","Сравниваем с полным ответом без подсказки. В коротком ответе считаем и «лэм вэви». Если о зверьке спрашивали дважды, повтори вопрос или уточни, к какой реплике возвращаешься.":"The full reply stands on its own. The short reply includes the cost of saying “lem vevi”. If the animal came up twice, repeat the question or point to the exact turn.","Три действия":"Three actions","Три предмета":"Three objects","Ты видел солнце?":"Did you see the sun?","Утешения.":"A little comfort.","Уточнить":"Ask which one","Хочешь погулять?":"Would you like to go for a walk?","Хочу мягкую булочку. Пью чай на рынке.":"I want a soft bun. I’m having tea at the market.","Чай.":"Tea.","Чего тебе хочется?":"What would you like?","Числа в текстах →":"Numbers in context →","Число и слово":"Number and noun","Число рядом с ответом учитывает всю беседу в гласных долях.":"The count beside each reply includes the whole conversation in vowel beats.","Что Мия назвала сначала?":"What did Mia name first?","Что произойдёт дальше?":"What happens next?","Что пьёшь?":"What are you drinking?","Что решили вдвоём?":"What did they agree to do?","Что уже известно обеим":"What they already share","Я видела зверька в саду.":"I saw the little animal in the garden.","Я на рынке.":"I’m at the market."};
 // Text-only localisation. The learner's answers and Laiu examples are never rewritten.
 (() => {
   'use strict';
@@ -333,7 +347,7 @@ html body .sample button.listen{display:flex;margin:.45rem auto 0}
 <body><main>
 <h1>Сказать короче</h1>
 <p>Сравни две фразы на слух. После «на» можно назвать следующий предмет, если о каждом верно одно и то же. Каждая гласная буква даёт одну долю.</p>
-<nav><a href="#speech">Проверить свою фразу ↓</a><a href="#conversation">Вдвоём ↓</a><a href="#topics">Вернуться к теме ↓</a><a href="#threads">Два вопроса ↓</a><a href="#setting">Место и жест ↓</a><a href="#memory">Общее прошлое ↓</a><a href="#numbers">Перейти к числам ↓</a><select id="scriptFace" aria-label="Начертание Laiu"><option value="BloomNarrow">Печатный · Bloom Narrow</option><option value="FlowNarrow" selected>Рукописный сжатый · Flow Narrow</option><option value="MonoNarrow">Табличный · Mono Narrow</option></select></nav>
+<nav><a href="#speech">Проверить свою фразу ↓</a><a href="#conversation">Вдвоём ↓</a><a href="#topics">Вернуться к теме ↓</a><a href="#threads">Два вопроса ↓</a><a href="#setting">Место и жест ↓</a><a href="#memory">Общее прошлое ↓</a><a href="#recall">На слух ↓</a><a href="#numbers">Перейти к числам ↓</a><select id="scriptFace" aria-label="Начертание Laiu"><option value="BloomNarrow">Печатный · Bloom Narrow</option><option value="FlowNarrow" selected>Рукописный сжатый · Flow Narrow</option><option value="MonoNarrow">Табличный · Mono Narrow</option></select></nav>
 <article>
 <div class="cap">01 <span>Гласные доли</span> <b>9 → 6</b></div>
 <h3>Мы с тобой видим солнце и луну.</h3>
@@ -636,6 +650,62 @@ html body .sample button.listen{display:flex;margin:.45rem auto 0}
 <span data-answer hidden>Подходят оба события.</span>
 <span data-words translate="no"></span>
 </p>
+</article>
+</section>
+<section id="recall" aria-labelledby="trialHeading">
+<h2 id="trialHeading">Что решили вдвоём?</h2>
+<p>Сначала Мия задаёт вопрос. Лия отвечает. Мия предлагает что-то повторить, Лия соглашается. Один синтетический голос читает все четыре реплики по порядку.</p>
+<article class="exchange" id="pairTrial">
+<div class="cap"><span>Беседа</span><b id="trialIndex">1 / 8</b></div>
+<progress id="trialProgress" value="0" max="8" aria-labelledby="trialHeading"></progress>
+<div id="trialActive">
+<div class="presets">
+<button type="button" id="trialPlay" aria-pressed="false">Послушать беседу</button>
+<button type="button" id="trialClarify" aria-pressed="false" disabled>Попросить полный ответ</button>
+</div>
+<p role="status" id="trialStatus"><span id="trialReady">Восемь бесед. Полные и короткие записи чередуются в случайном порядке.</span>
+<span id="trialListening" hidden>Слушай до конца. Чтобы прервать, нажми ещё раз.</span>
+<span id="trialHeard" hidden>Вспомни, кто что сделает и где.</span>
+<span id="trialFail" hidden>Не удалось воспроизвести запись. Попробуй ещё раз.</span>
+<span id="trialStopped" hidden>Запись остановлена. Можно начать заново.</span></p>
+<div id="trialFree" hidden>
+<label for="trialWords">Скажи своими словами, о чём договорились. Запиши пересказ для себя или оставь поле пустым.</label>
+<textarea id="trialWords" maxlength="400" rows="2" autocomplete="off"></textarea>
+<label for="trialSound">Насколько приятно это звучит?</label>
+<select id="trialSound" autocomplete="off">
+<option value="">Без оценки</option>
+<option value="1">1 · неприятно</option><option value="2">2</option><option value="3">3 · нейтрально</option><option value="4">4</option><option value="5">5 · очень приятно</option>
+</select>
+<button type="button" id="trialReveal">Перейти к выбору</button>
+</div>
+<div id="trialChoices" hidden>
+<h3 tabindex="-1">Что произойдёт дальше?</h3>
+<button type="button" value="1">Обе снова пьют чай в саду</button>
+<button type="button" value="2">Обе снова пьют чай на рынке</button>
+<button type="button" value="3">Лия снова даёт Мие воду</button>
+<button type="button" value="4">Мия снова даёт Лии воду</button>
+<button type="button" value="0">Не удалось определить</button>
+</div>
+</div>
+<div id="trialEnd" hidden>
+<h3 tabindex="-1">Совпадения по смыслу</h3>
+<p><span>Полные беседы</span> <b id="trialLong"></b> · <span>Краткие</span> <b id="trialShort"></b></p>
+<p>Просьбы повторить полностью <b id="trialRepairs"></b></p>
+<p>Сравни пересказ с последним вопросом каждой пары. Первое и второе прослушивание одной истории могут давать разные результаты.</p>
+<div id="trialReview"></div>
+<button type="button" id="trialReset">Начать заново</button>
+</div>
+<footer><span>Пересказы остаются во вкладке. В TSV попадут только номера бесед, варианты, оценки и измерения.</span>
+<button type="button" id="trialExport" disabled>Сохранить ответы TSV</button></footer>
+</article>
+<article class="exchange topic">
+<details id="recallExample"><summary>Как две реплики становятся одним воспоминанием</summary>
+<p>Сначала прозвучало место, потом напиток. В следующем вопросе можно опустить оба. Если Лия оспорила ответ, снова назови всё событие.</p>
+<div class="pair"><div><small>Полностью</small><span class="talk"><span class="form" data-utterance="эмас ила нум ло ин тив? ила нум ло нэпу ин тив. ила ролу нум лу нэпу ин тив эм? ла.">эмас ила нум ло ин тив? ила нум ло нэпу ин тив. ила ролу нум лу нэпу ин тив эм? ла.</span></span></div>
+<div class="short"><small>Кратко</small><span class="talk"><span class="form" data-utterance="эмас ила нум ло ин тив? нэпу. лу ролу эм? ла.">эмас ила нум ло ин тив? нэпу. лу ролу эм? ла.</span></span>
+<div class="native" aria-hidden="true">эмас ила нум ло ин тив? нэпу. лу ролу эм? ла.</div></div></div>
+<footer><span>Гласные доли во всех четырёх репликах</span><b>28 → 15</b>
+<a href="Письмо/Проверка.html#recall">Разобрать четыре реплики →</a></footer></details>
 </article>
 </section>
 <h2 id="numbers">Короче на письме</h2>
@@ -1009,6 +1079,145 @@ window.numberCodec = function numberCodec(places) {
   }
   quiz(get('hear-setting'),["\u0442\u043e. \u0442\u043e\u0443.", "\u0442\u043e\u0443. \u0442\u043e."]);
   quiz(get('hear-memory'),["\u043b\u044d\u043c \u0442\u0438\u0432, \u043b\u0443 \u0440\u043e\u043b\u0443 \u044d\u043c?", "\u043b\u044d\u043c \u043c\u044d\u043f\u043e\u043d, \u043b\u0443 \u0440\u043e\u043b\u0443 \u044d\u043c?", "\u043b\u0443 \u0440\u043e\u043b\u0443 \u044d\u043c?"]);
+  // Randomise order and counterbalance lengths within a session.
+  // The retelling is never inserted as HTML or included in the export.
+  function pairedListening(clips) {
+    const play=get('trialPlay'), clarify=get('trialClarify'), reveal=get('trialReveal');
+    const words=get('trialWords'), sound=get('trialSound'), choices=get('trialChoices');
+    const options=Array.from(choices.querySelectorAll('button'));
+    const records=[];
+    let turns, item, active;
+    const shuffle=items=>{
+      for(let i=items.length-1;i>0;i--){
+        const j=Math.floor(Math.random()*(i+1));
+        [items[i],items[j]]=[items[j],items[i]];
+      }
+      return items;
+    };
+    function start() {
+      records.length=0;
+      const order=shuffle(clips.map((_,i)=>i));
+      const lengths=shuffle(order.map((_,i)=>i%2));
+      const first=order.map((id,i)=>({id,short:lengths[i]}));
+      turns=first.concat(first.map(t=>({id:t.id,short:1-t.short})));
+      get('trialReview').replaceChildren();
+      get('trialExport').disabled=get('trialEnd').hidden=true;
+      get('trialActive').hidden=false;
+      next();
+    }
+    function status(name) {
+      for(const el of get('trialStatus').children) el.hidden=el.id!=='trial'+name;
+    }
+    function next() {
+      item={...turns[records.length],played:0,repairs:0,stops:0};
+      get('trialProgress').value=records.length;
+      get('trialIndex').textContent=(records.length+1)+' / '+turns.length;
+      words.value=sound.value='';
+      get('trialFree').hidden=choices.hidden=clarify.disabled=true;
+      play.disabled=false;
+      status('Ready');
+    }
+    function listen(button) {
+      if(active) { window.laiuVoice.stop(); return; }
+      if(item.choice!==undefined || !choices.hidden || button.disabled) return;
+      if(!window.laiuVoice) {status('Fail'); return;}
+      active=button;
+      const repair=button===clarify;
+      item.start??=performance.now();
+      status('Listening');
+      button.setAttribute('aria-pressed','true');
+      play.disabled=repair;
+      clarify.disabled=!repair;
+      reveal.disabled=true;
+      window.laiuVoice.playBlind(clips[item.id][repair?0:item.short],state=>{
+        active=null;
+        button.setAttribute('aria-pressed','false');
+        play.disabled=false;
+        if(state==='ended') {
+          if(repair) item.repairs++; else item.played++;
+          item.heard=performance.now();
+          get('trialFree').hidden=false;
+          status('Heard');
+        } else {
+          item.stops++;
+          status(state==='failed'?'Fail':'Stopped');
+        }
+        reveal.disabled=clarify.disabled=!item.played;
+      });
+    }
+    play.onclick=()=>listen(play);
+    clarify.onclick=()=>listen(clarify);
+    reveal.onclick=()=>{
+      if(active || !item.played || !choices.hidden) return;
+      item.think=Math.round(performance.now()-item.heard);
+      item.rating=sound.value;
+      item.retelling=words.value.trim();
+      get('trialFree').hidden=play.disabled=clarify.disabled=true;
+      choices.hidden=false;
+      choices.querySelector('h3').focus();
+    };
+    for(const answer of options) answer.onclick=()=>{
+      if(choices.hidden || active || item.choice!==undefined) return;
+      item.choice=Number(answer.value);
+      item.total=Math.round(performance.now()-item.start);
+      item.correct=Number(item.choice===item.id+1);
+      item.lang=document.documentElement.lang;
+      records.push(item);
+      get('trialExport').disabled=false;
+      if(records.length<turns.length) {
+        next();
+        play.focus();
+        return;
+      }
+      get('trialProgress').value=records.length;
+      words.value='';
+      get('trialActive').hidden=choices.hidden=true;
+      get('trialEnd').hidden=false;
+      for(const [len,id] of ['trialLong','trialShort'].entries()){
+        const rows=records.filter(t=>t.short===len);
+        get(id).textContent=rows.filter(t=>t.correct).length+' / '+rows.length;
+      }
+      get('trialRepairs').textContent=records.reduce((n,t)=>n+t.repairs,0);
+      review();
+      get('trialEnd').querySelector('h3').focus();
+    };
+    function review() {
+      const result=get('trialReview');
+      result.replaceChildren();
+      for(const [i,t] of records.entries()) {
+        const d=document.createElement('details');
+        const line=(tag,text)=>{
+          const el=document.createElement(tag);
+          el.translate=false;
+          el.textContent=text;
+          d.append(el);
+        };
+        line('summary',(i+1)+' · '+(t.correct?'✓ ':'✗ ')+options[t.id].textContent);
+        line('b',display(clips[t.id][t.short]));
+        if(t.retelling) line('p',t.retelling);
+        line('small','→ '+options.find(o=>Number(o.value)===t.choice).textContent);
+        result.append(d);
+      }
+    }
+    window.addEventListener('laiu-language',()=>{
+      if(!get('trialEnd').hidden) review();
+    });
+    get('trialReset').onclick=()=>{start();play.focus();};
+    get('trialExport').onclick=()=>{
+      if(!records.length) return;
+      const columns='round lang story length choice correct pleasant_1_5 plays full_replays interrupted after_audio_ms total_ms'.split(' ');
+      const rows=records.map((t,i)=>[i+1,t.lang,t.id+1,t.short?'short':'full',t.choice,t.correct,
+        t.rating,t.played,t.repairs,t.stops,t.think,t.total]);
+      const data=[columns,...rows].map(r=>r.join('\t')).join('\n')+'\n';
+      const link=document.createElement('a');
+      link.href=URL.createObjectURL(new Blob([data],{type:'text/tab-separated-values;charset=utf-8'}));
+      link.download='Laiu-dialogues.tsv';
+      link.click();
+      setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+    };
+    start();
+  }
+  pairedListening([["\u044d\u043c\u0430\u0441 \u0438\u043b\u0430 \u043d\u0443\u043c \u043b\u043e \u0438\u043d \u0442\u0438\u0432? \u0438\u043b\u0430 \u043d\u0443\u043c \u043b\u043e \u043d\u044d\u043f\u0443 \u0438\u043d \u0442\u0438\u0432. \u0438\u043b\u0430 \u0440\u043e\u043b\u0443 \u043d\u0443\u043c \u043b\u0443 \u043d\u044d\u043f\u0443 \u0438\u043d \u0442\u0438\u0432 \u044d\u043c? \u043b\u0430.", "\u044d\u043c\u0430\u0441 \u0438\u043b\u0430 \u043d\u0443\u043c \u043b\u043e \u0438\u043d \u0442\u0438\u0432? \u043d\u044d\u043f\u0443. \u043b\u0443 \u0440\u043e\u043b\u0443 \u044d\u043c? \u043b\u0430."], ["\u044d\u043c\u0431\u043e \u0438\u043b\u0430 \u043d\u0443\u043c \u043b\u043e \u043d\u044d\u043f\u0443? \u0438\u043b\u0430 \u043d\u0443\u043c \u043b\u043e \u043d\u044d\u043f\u0443 \u0438\u043d \u043c\u044d\u043f\u043e\u043d. \u0438\u043b\u0430 \u0440\u043e\u043b\u0443 \u043d\u0443\u043c \u043b\u0443 \u043d\u044d\u043f\u0443 \u0438\u043d \u043c\u044d\u043f\u043e\u043d \u044d\u043c? \u043b\u0430.", "\u044d\u043c\u0431\u043e \u0438\u043b\u0430 \u043d\u0443\u043c \u043b\u043e \u043d\u044d\u043f\u0443? \u043c\u044d\u043f\u043e\u043d. \u043b\u0443 \u0440\u043e\u043b\u0443 \u044d\u043c? \u043b\u0430."], ["\u044d\u043c\u0430\u0441 \u0430 \u043c\u0443 \u043b\u043e \u043a\u0443\u0430 \u0438? \u0438 \u043c\u0443 \u043b\u043e \u0438\u043b \u043a\u0443\u0430 \u0430. \u0430 \u0440\u043e\u043b\u0443 \u043c\u0443 \u043b\u0443 \u0438\u043b \u043a\u0443\u0430 \u0438 \u044d\u043c? \u043b\u0430.", "\u044d\u043c\u0430\u0441 \u0430 \u043c\u0443 \u043b\u043e \u043a\u0443\u0430 \u0438? \u0438\u043b. \u043b\u0443 \u0440\u043e\u043b\u0443 \u044d\u043c? \u043b\u0430."], ["\u044d\u043c\u0430\u0441 \u0438 \u043c\u0443 \u043b\u043e \u043a\u0443\u0430 \u0430? \u0430 \u043c\u0443 \u043b\u043e \u0438\u043b \u043a\u0443\u0430 \u0438. \u0438 \u0440\u043e\u043b\u0443 \u043c\u0443 \u043b\u0443 \u0438\u043b \u043a\u0443\u0430 \u0430 \u044d\u043c? \u043b\u0430.", "\u044d\u043c\u0430\u0441 \u0438 \u043c\u0443 \u043b\u043e \u043a\u0443\u0430 \u0430? \u0438\u043b. \u043b\u0443 \u0440\u043e\u043b\u0443 \u044d\u043c? \u043b\u0430."]]);
   const shorten = window.speechCodec({"clear": {"и": "и", "а": "а", "у": "у", "о": "о", "э": "э", "ии": "имэ", "ила": "ила", "инэ": "инэ", "аа": "амэ", "ааа": "авэ", "уу": "умэ", "оо": "омэ", "ээ": "эмэ"}, "verbs": ["мил", "рэл", "мэло", "тим", "ро", "нэм", "пи"], "nouns": ["там", "тив", "ти", "ар", "ну", "мон", "ир", "ари"], "times": ["", "ло", "лэ", "лу"]});
   const source = get('source');
   const phrases = document.querySelectorAll('[data-phrase]');

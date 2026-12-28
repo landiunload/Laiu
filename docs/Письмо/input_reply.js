@@ -3,6 +3,8 @@
 window.inputReply = (() => {
   'use strict';
   const labels = {
+    "Оба участника действуют друг по отношению к другу. Действие названо в вопросе.":"The same action goes both ways between the two speakers. The question names the action.",
+    "Отвечающий отрицает, что дал этот предмет. По его словам, собеседник сам взял его.":"The respondent denies giving the item and says the person asking took it from them.",
     "Собеседник говорит о своём восприятии. Время вопроса относится только к первому действию ответа.": "The respondent describes their own perception. The tense of the question applies only to the first action in the reply.",
     "После «эна» действует тот же человек. «Ли» отрицает только вторую часть.": "The same person acts after “ena”. “Li” negates only the second clause.",
     "Надежда взаимна. В каждой реплике «а» называет того, к кому обращаются.": "The hope is mutual. In each turn, “a” refers to the person being addressed.",
@@ -59,6 +61,8 @@ window.inputReply = (() => {
   const beats = s => (s.match(/[аиоуэ]/giu)||[]).length;
   const profile = s => s.replace(/(.)\1+/gu,'$1');
   const note = {
+    mutual:"Оба участника действуют друг по отношению к другу. Действие названо в вопросе.",
+    takeBack:"Отвечающий отрицает, что дал этот предмет. По его словам, собеседник сам взял его.",
     perceive:'Собеседник говорит о своём восприятии. Время вопроса относится только к первому действию ответа.',
     reciprocate:'Надежда взаимна. В каждой реплике «а» называет того, к кому обращаются.',
     unsure:'Говорящий отвечает за себя. «Ли» без паузы отрицает следующий глагол. Сам вопрос остаётся открытым.',
@@ -413,9 +417,40 @@ window.inputReply = (() => {
       return ['и',short[0],...frame.core.slice(1),...short.slice(1)];
     }
 
+    // The pair is explicit in the answer. «Ила наа» supplies both
+    // directions; a correction keeps the taker, the verb and its time.
+    // Test alternative word splits too, e.g. кэ лу vs кэ элу.
+    function pairAnswer(old,reply,short) {
+      if (!old.question || reply.question || reply.setting || !seams) return;
+      const q=old.words;
+      if (!reply.cue && short.length===2 && short[0]==='ила' && short[1]==='наа') {
+        if (!seams.nounLink(short[0],short[1])) return;
+        const open=q.length===3 && q[0]==='эмир' && q[2]==='эмир';
+        const i=Number(['а','и'].includes(q[0]));
+        const action=open ? q[1] : q[i];
+        if (!perception.has(action) && !['мил','та'].includes(action) && !(open && action==='ко')) return;
+        if (!open) {
+          const j=i+1+Number(q[i+1]==='ас');
+          if (q.length!==j+2 || q[j]!==swap(i?q[0]:'а') || q[j+1]!=='эм') return;
+        }
+        return {kind:'mutual',full:['ила',action,'наа']};
+      }
+      if (reply.cue!=='ли' || short[0]!=='а' || short[1]!=='кэ') return;
+      const verb=Number(q[0]==='а');
+      const timed=times.has(q[verb+1]);
+      const item=verb+1+Number(timed);
+      if (q[verb]!=='му' || q.length!==item+4 || !noun(q[item]) || q[item+1]!=='куа' ||
+          q[item+2]!=='и' || q[item+3]!=='эм' || short.length!==2+Number(timed) ||
+          timed && short[2]!==q[verb+1] ||
+          !short.every((w,i)=>!i || seams.nounLink(short[i-1],w))) return;
+      return {kind:'takeBack',full:[...short,q[item],'эн','и']};
+    }
+
     function recover(frame,old,reply,short) {
       if (!audible(reply.cue ? [reply.cue,...short] : short)) return;
       if (old.allowPersonal) {
+        const pair=pairAnswer(old,reply,short);
+        if (pair) return {...pair,personal:true,detail:true};
         const full=contact(frame,old,reply,short);
         if (full) return {kind:'perceive',personal:true,detail:true,full};
         const kind=personal(old,reply,short);
@@ -489,6 +524,7 @@ window.inputReply = (() => {
           candidates.push([w.at(-4),w.at(-3),w.at(-1)]);
         if (old.item?.attribute && reply.cue==='ли' && w.length>=4)
           candidates.push([w[1+old.item.head.length]]);
+        if (reply.cue==='ли' && w[0]==='а' && w[1]==='кэ') candidates.push(w.slice(0,-3));
         if (w.length>2 && w.length<=8) candidates.push(w.slice(1),w.slice(2));
         if (reply.question && w.at(-1)==='ри') candidates.push(w.slice(0,-1));
         if (reply.cue==='ла' && w.at(-3)==='мо') candidates.push(w.slice(-3,-1));

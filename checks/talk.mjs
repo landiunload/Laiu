@@ -7,6 +7,16 @@ const {chromium}=createRequire(import.meta.url)(process.env.PLAYWRIGHT_CORE || '
 const root=resolve(process.argv[2]||'docs');
 const browser=await chromium.launch({channel:'chrome',headless:true});
 const errors=[];
+
+// The text fields exist before the deferred script fills them. Wait for the
+// destination's scripts before reading either the dialogue or its context.
+async function openExample(page, selector) {
+  const link=page.locator(selector);
+  const target=await link.evaluate(a=>a.href);
+  await link.click();
+  await page.waitForURL(target,{waitUntil:'domcontentloaded'});
+}
+
 const checks=[
   ['а ки лу эм? аа ки лу эм?','роки.',null],
   ['а ки лу эм?','тиа ки.','и тиа ки лу.'],
@@ -356,7 +366,7 @@ try {
     await page.goto(pathToFileURL(resolve(root,'Краткость.html')).href+'?lang='+lang+'#topics');
     assert.equal(await page.locator('#topics .listen').count(),5);
     assert.equal(await page.locator('#topics .cap b').innerText(),'8 → 4');
-    await page.locator('#topics a').click();
+    await openExample(page,'#topics a');
     assert.equal(await page.locator('#talkMode').inputValue(),'group');
     const roman=text=>page.evaluate(s=>document.documentElement.lang==='en'?window.laiuRoman(s):s,text);
     const opening='Mia → Lia: эмбо а пи ло ви вэви?\nRin → Lia: эмас а ми?\nLia → Rin: мэлут.';
@@ -393,7 +403,7 @@ try {
     await page.goto(pathToFileURL(resolve(root,'Краткость.html')).href+'?lang='+lang+'#implicit');
     assert.equal(await page.locator('#implicit .listen').count(),1);
     assert.equal(await page.locator('#implicit .cap b').innerText(),'8 → 2');
-    await page.locator('#implicit a').click();
+    await openExample(page,'#implicit a');
     assert.equal(await input.inputValue(),await roman(opening+final+'ин тив.'));
     assert.equal(await last.locator('.restored').innerText(),await roman(words));
     assert.equal(await scene.locator('.scene-total b').innerText(),'16');
@@ -410,7 +420,7 @@ try {
     await page.goto(pathToFileURL(resolve(root,'Краткость.html')).href+'?lang='+lang+'#threads');
     assert.equal(await page.locator('#threads .listen').count(),5);
     assert.equal(await page.locator('#threads .cap b').innerText(),'22 → 18');
-    await page.locator('#threads a').click();
+    await openExample(page,'#threads a');
     assert.equal(await scene.locator('.scene-total b').innerText(),'18');
     const answers=last.locator(':scope > .line');
     const twoQuestions=scene.locator(':scope > .turn').first().locator(':scope > .line');
@@ -429,7 +439,7 @@ try {
     await page.goto(pathToFileURL(resolve(root,'Краткость.html')).href+'?lang='+lang+'#setting');
     assert.equal(await page.locator('#setting .listen').count(),6);
     assert.deepEqual(await page.locator('#setting .turn b').allTextContents().then(s=>s.slice(-3)),['34','28','24']);
-    await page.locator('#setting a').click();
+    await openExample(page,'#setting a');
     const site=page.locator('#fixedSites'), focus=page.locator('#fixedFocus');
     assert.ok(await site.isChecked() && await focus.isChecked());
     assert.equal(await scene.locator('.scene-total b').innerText(),'24');
@@ -457,7 +467,7 @@ try {
     if(lang==='en') assert.doesNotMatch(await page.innerText('#talkControls')+await scene.innerText(),/[а-яё]/iu);
     await page.goto(pathToFileURL(resolve(root,'Краткость.html')).href+'?lang='+lang+'#recall');
     await page.locator('#recallExample summary').click();
-    await page.locator('#recallExample a').click();
+    await openExample(page,'#recallExample a');
     assert.equal(await scene.locator('.scene-total b').innerText(),'28 → 15');
     assert.equal(await page.inputValue('#past'),'');
     await scene.locator('.use-short').click();
@@ -475,9 +485,11 @@ try {
     await page.goto(pathToFileURL(resolve(root,'Краткость.html')).href+'?lang='+lang+'#memory');
     assert.equal(await page.locator('#memory .listen').count(),7);
     assert.deepEqual(await page.locator('#memory .turn b').allTextContents(),['8','9','11','4','6','7','1']);
-    await page.locator('#memory a').click();
+    await openExample(page,'#memory a');
     const past=page.locator('#past'), linkBack=scene.locator('.memory-link');
     const events=await past.inputValue(), tea=events.split('\n')[0], fullTea=await input.inputValue();
+    assert.equal(events,await roman('Mia → Lia: ила нум ло нэпу ин тив.\nMia → Lia: ила нум ло нэпу ин мэпон.'));
+    assert.equal(fullTea,await roman('Lia → Mia: ила ролу нум лу нэпу ин тив эм?\nMia → Lia: ла.'));
     const simpleTea=fullTea.replace(await roman('ила ролу нум лу нэпу ин тив эм?'),await roman('лу ролу эм?'));
     assert.equal(await scene.locator('.scene-total b').innerText(),'12 → 7');
     assert.match(await scene.locator('.past-cost').innerText(),/\+17$/);

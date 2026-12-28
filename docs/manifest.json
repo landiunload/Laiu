@@ -1,8 +1,8 @@
 {
-  "edition": "6131d110ae8e",
+  "edition": "652da3fc28dd",
   "schema": "laiu-learning/1",
   "sha256": {
-    "index.html": "1cb50f4156ef768417d1632e1d07a6585010cb713503f61fac1d39b561dd5423",
+    "index.html": "705599c4150a1fc2b62d301e11b6323dcec8b531abbd83a9ecd76c5b5cb3207e",
     "laiu.css": "2c81a7481fdfdc7830443dd1ff8ab609a817d19fc0795d0843cf832eba15c4f3",
     "laiu.js": "d64074e7fb5b1f93a4107ee2ccd48fa0fe25c79677fa88c281bcbc961c8596a6",
     "voice.js": "3b04991ab14fc571d84be6eee357d8b17182a45dfb96c2aaa5c87352a933d808",
@@ -18,7 +18,7 @@
     "Звучание/course.js": "f1642ff7d36aa0fca2ffaae77f355039ec049c099d5fbc02c5aa0c26518e439e",
     "Звучание/words.js": "ad8d43361e02999aea5d4301513029a308eb9aa8feea0ff91bd6828df91f1d5e",
     "Книга.html": "131413d1ff791e7e194d872bc170ad1218cd0d6e77b3d611cff69031000e89bd",
-    "Краткость.html": "4c0bef1b2593b7289318ae6bcc6df1338c2345431055a77bd91b8dc3ae79ddab",
+    "Краткость.html": "fcfc96f30619a84fea98c578a61c6d1c7539f91819cd4ba674f94c332e5b920a",
     "Пересказ.html": "50244ca1f1f004f487b4ebfe92437fa8b64ee0b88f90afdbc50365ef466b81f9",
     "Письмо/LaiuBloomNarrow-Regular.ttf": "6781b771cca171aa40283e4feec338fe981f919176e9221efb66fb6ed3c5336f",
     "Письмо/LaiuFlowNarrow-Regular.ttf": "583da1f9b61fe8a6bea24fcc4e65bc76fb9263a0b4fb0a0de0feefcfc2bd0ed5",

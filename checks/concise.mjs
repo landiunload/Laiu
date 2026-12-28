@@ -47,6 +47,8 @@ async function checkConversation(page, lang) {
   }
 }
 async function listening(page,lang) {
+  const lesson=await page.locator('#recallExample').textContent();
+  assert.ok(lesson.includes(lang==='ru'?'Ила ролу нум лу нэпу ин мэпон эм?':'Ila rolu num lu nepu in mepon em?'));
   const panel=page.locator('#pairTrial'), play=panel.locator('#trialPlay');
   const repair=panel.locator('#trialClarify'), reveal=panel.locator('#trialReveal');
   const choose=panel.locator('#trialChoices button');

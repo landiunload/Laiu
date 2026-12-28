@@ -150,6 +150,18 @@ process.stdout.write(JSON.stringify(inputs.map(window.inputExperience.decision))
         for c, (rows, *_) in zip(bad, run([group(S + TEA, s + AGAIN) for s in bad]), strict=True):
             self.assertIsNone(rows[0][2], c)
 
+    def test_repeat_keeps_spoken_place_and_transfer_direction(self):
+        # The venue in the question is as binding as the drink in the reply.
+        cases = []
+        for n, changed in [(1, FULL.replace("тив", "мэпон")), (1, FULL.replace(" ин тив", "")),
+                           (7, "и ролу му лу ил куа а эм?")]:
+            question, brief, *_ = CASES[n]
+            cases.append(group("", S + question, Q + brief, S + changed))
+        for c, (rows, short, *_) in zip(cases, run(cases), strict=True):
+            original = c[0].splitlines()[-1]
+            self.assertEqual(rows[-1], ["ok", original.removeprefix(S), None])
+            self.assertEqual(short.splitlines()[-1], original)
+
     def test_competing_events_need_a_spoken_clue(self):
         intro = [S + "эмбо ила нум ло нэпу?", Q + "ин тив.", S + "эмбо ила ву ло пува?", Q + "ин тив."]
         cases = [group("", *intro, S + prompt) for prompt in [AGAIN, "лэм тив, " + AGAIN, FULL, "лэм пува, " + AGAIN]]

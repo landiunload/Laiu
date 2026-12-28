@@ -3,6 +3,7 @@
 window.inputExperience = (() => {
   'use strict';
   const labels = {
+    "Событие из ответа":"Event from reply",
     "Что оба помнят":"What both remember",
     "Общие события до начала разговора":"Shared events before the conversation",
     "В группе подпиши обоих, например Mia → Lia. Вдвоём пиши от лица первого говорящего. По одному событию в прошедшем времени на строку.":"In a group, name both people, for example Mia → Lia. In a pair, write from the first speaker’s perspective. Use one past event per line.",
@@ -24,7 +25,15 @@ window.inputExperience = (() => {
   const actors=new Set(['и','а','ила']);
   const error='Проверь предысторию. Укажи обоих собеседников и по одному прошедшему действию на строку.';
   const clarify='Уточни, какое действие повторить. Назови предмет, место или всю фразу.';
-  function prepare(stock,{layout,check,analyse,decode,flip,topics,verb,spell,strip,beats,boundary}) {
+  // Input identity is checked before any claim is compared. The return
+  // value distinguishes an exact duplicate from a competing new action.
+  function decision({revoked,shared,addressed,denied,linked,same,complete}) {
+    if(revoked || !addressed) return 'skip';
+    if(denied) return 'withdraw';
+    if(shared) return !linked?'skip':same?'keep':'withdraw';
+    return complete?'confirm':'skip';
+  }
+  function prepare(stock,{layout,check,analyse,decode,flip,topics,fullAnswer,verb,spell,strip,beats,boundary}) {
     // Limit recall to literal, affirmative events whose roles can all
     // be reconstructed. Treat a malformed candidate as a competing one.
     function past(row) {
@@ -66,27 +75,47 @@ window.inputExperience = (() => {
       // does not refer to any background event at all.
       return events.some(e=>e.key && (!topic || !e.ok || e.topics.includes(topic)) && samePair(e,pair));
     }
+    // Only the proposition, without an address or courtesy, belongs
+    // to the common ground. Validate the entire answer before stripping it.
+    function statement(row) {
+      if(!row.ws || row.named || row.quotes || row.anchor || row.reading!=='ok') return;
+      const full=row.expanded?analyse(check(row.expanded),false):row;
+      if(full.reading!=='ok' || full.kind!=='statement' || full.end!=='.' || full.expanded) return;
+      const {prefix,suffix,body}=strip(full.ws);
+      if(prefix.length && suffix.length) return;
+      const claim=prefix.length || suffix.length?analyse(check(spell(body)+'.'),false):full;
+      if(past(claim)) return claim;
+    }
+    function answerEvent(events,history,turn,pair,valid) {
+      if(!events.length) return;
+      const substantive=turn.rows.filter(r=>r.kind!=='greeting' && r.kind!=='courtesy');
+      const row=substantive[0];
+      if(!row) return;
+      const ref=row.target?.[0] || turn.source;
+      const prior=history[ref-1]?.turn;
+      if(!prior) return;
+      const pending=events.find(e=>e.question===prior || e.answer===prior);
+      if(!pending) return;
+      const fromAnswer=pending.answer===prior;
+      const direction=layout.sharedEpisode([{...pending,ok:true}],pair.speaker,pair.listener);
+      const addressed=direction===(fromAnswer?1:-1);
+      const denied=substantive.some(r=>r.body?.length===1 && r.body[0]==='ли');
+      const claim=valid && substantive.length===1 && statement(row);
+      const body=claim && (fromAnswer?claim.body:flip(claim.body));
+      const q=pending.question.rows[0], polar=q.gap==='polar';
+      const linked=!!(row.target || turn.reference && !row.question);
+      const same=!!(body && pending.body && spell(body)===spell(pending.body));
+      const complete=polar?same:!!(body && row.target?.[1]===1 && fullAnswer(q,claim));
+      const action=decision({revoked:!!pending.revoked,shared:!!pending.key,addressed,denied,linked,same,complete});
+      if(action==='keep') return true;
+      if(action==='withdraw') Object.assign(pending,{ok:false,revoked:true});
+      if(action!=='confirm') return;
+      Object.assign(pending,{body,ok:true,answer:turn,topics:topics(claim),key:(polar?'t':'a')+turn.number});
+      return true;
+    }
     function record(events,history,turn,pair,valid) {
       if(!pair.speaker || !pair.listener) return;
-      const row=turn.rows[0];
-      // The question blocks older guesses immediately, even if an answer
-      // is distant, negative, polite, or embedded in a longer turn.
-      if(turn.source) {
-        const prior=history[turn.source-1]?.turn;
-        const pending=events.find(e=>e.question===prior && e.body);
-        if(pending && samePair(pending,pair)) {
-          const denied=turn.rows.some(r=>r.kind==='reply' && r.body?.[0]==='ли' && r.expanded);
-          const words=flip(pending.body);
-          if(denied) {
-            pending.ok=false;
-            pending.revoked=true;
-          } else if(valid && turn.rows.length===1 && row.text==='ла.' && !pending.revoked && !pending.key &&
-                    words && spell(words)+'.'===row.expanded) {
-            pending.ok=true;
-            pending.key='t'+turn.number;
-          }
-        }
-      }
+      if(answerEvent(events,history,turn,pair,valid)) return;
       for(const r of turn.rows) {
         if(r.quotes || r.memory || r.kind==='reply') continue;
         // An ordinary action can compete with the same "again?" even
@@ -96,10 +125,23 @@ window.inputExperience = (() => {
         const event={...pair,topics:topics(r),ok:false};
         events.push(event);
         const w=r.body;
-        if(!valid || turn.rows.length!==1 || turn.reference || r.named || r.expanded ||
-           r.gap!=='polar' || w?.[2]!=='ло' || w.at(-1)!=='эм' || r.text!==spell(w)+'?') continue;
-        const claim=analyse(check(spell(w.slice(0,-1))+'.'),false);
-        if(past(claim)) Object.assign(event,{question:turn,body:claim.body});
+        if(!valid || turn.rows.length!==1 || turn.reference || r.named ||
+           !r.question || r.end!=='?' || !w || !r.ws) continue;
+        const {prefix,suffix,body:said}=strip(r.ws);
+        if(prefix.length && suffix.length) continue;
+        if(r.expanded) {
+          // A direct "you" has a fixed listener. Never import an
+          // implicit date or other inferred material into the episode.
+          const i=r.gap==='polar'?0:1;
+          if(spell(w)!==spell([...said.slice(0,i),'а',...said.slice(i)])) continue;
+        }
+        if(r.gap==='polar' && w[2]==='ло' && w.at(-1)==='эм') {
+          const claim=analyse(check(spell(w.slice(0,-1))+'.'),false);
+          if(past(claim)) Object.assign(event,{question:turn,body:claim.body});
+        } else if(['object','place','goal','source'].includes(r.gap) &&
+                  actors.has(w[1]) && verb(w[2]) && w[3]==='ло') {
+          event.question=turn;
+        }
       }
     }
     function request(row,marker) {
@@ -177,5 +219,5 @@ window.inputExperience = (() => {
     }
     return {load,record,active,recover,shorten};
   }
-  return {labels,prepare};
+  return {labels,prepare,decision};
 })();

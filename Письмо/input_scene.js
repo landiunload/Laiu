@@ -89,20 +89,25 @@ window.inputScene = (() => {
     const start=line.length-body.length;
     return {start,number:Number(match[1]),skip:start+match[0].length};
   }
+  function vocative(tokens,i=0) {
+    let j=i;
+    if(tokens[j]?.word==='мали' && tokens[j+1]?.raw===',') j+=2;
+    if(tokens[j]?.word==='мэли') j++;
+    if(tokens[j]?.raw!=='‹') return;
+    const value=tokens[j+1]?.raw;
+    j+=2;
+    if(tokens[j]?.raw?.startsWith('[')) j++;
+    if(tokens[j]?.raw!=='›' || ![',','.','!'].includes(tokens[j+1]?.raw) || !name.test(value)) return;
+    return {value,end:j+2};
+  }
   function directed(head,tokens) {
     // At the start of a clause only a single name (with optional IPA)
     // can identify the listener. A quotation never supplies that name.
     let {speaker,listener}=head;
     for(let i=0;i<tokens.length;i++) {
       if(i && !['.','?','!'].includes(tokens[i-1].raw)) continue;
-      let j=i;
-      if(tokens[j]?.word==='мали' && tokens[j+1]?.raw===',') j+=2;
-      if(tokens[j]?.word==='мэли') j++;
-      if(tokens[j]?.raw!=='‹') continue;
-      const n=tokens[j+1]?.raw;
-      j+=2;
-      if(tokens[j]?.raw?.startsWith('[')) j++;
-      if(tokens[j]?.raw!=='›' || ![',','.','!'].includes(tokens[j+1]?.raw) || !name.test(n)) continue;
+      const n=vocative(tokens,i)?.value;
+      if(!n) continue;
       if(id(speaker)===id(n) || listener && id(listener)!==id(n)) return {...head,conflict:true};
       listener ||= n;
     }
@@ -276,5 +281,5 @@ window.inputScene = (() => {
     }
     return out;
   }
-  return {labels,header,pointer,directed,recall,implicit,implicitClause,reportedPlace,sharedEpisode,routing,innerMode,lines,lex,dashLength};
+  return {labels,header,pointer,vocative,directed,recall,implicit,implicitClause,reportedPlace,sharedEpisode,routing,innerMode,lines,lex,dashLength};
 })();

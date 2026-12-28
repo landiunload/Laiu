@@ -184,6 +184,9 @@ import Laiu.Daily
 import Laiu.Scenes
 import Laiu.ReportedPlace
 import Laiu.SharedExperience
+import Laiu.EpisodeAnswer
+import Laiu.ObjectSlot
+import Laiu.Discovery
 import Laiu.Together
 import Laiu.ImplicitClause
 import Laiu.ConversationRoute

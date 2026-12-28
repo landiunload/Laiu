@@ -20,13 +20,66 @@ print(json.dumps({"pairs":[[c.form, compact(c.form)] for c in prepare()[0]], "ch
 const {pairs,chats} = JSON.parse(fixture);
 assert.equal(pairs.length, 1000);
 assert.equal(pairs.filter(([a,b]) => a !== b).length, 369);
-assert.equal(chats.length, 20);
+assert.equal(chats.length, 22);
+
+async function checkPicnic(page,lang) {
+  const count=await page.evaluate(async () => {
+    const get=id=>document.getElementById(id);
+    const display=text=>document.documentElement.lang==='en'?window.laiuRoman(text):text;
+    const witnesses=new Set();
+    for(const name of get('teaGuest').options)for(const item of get('teaDish').options)
+      for(const b of get('teaReply').querySelectorAll('button')) {
+        get('teaGuest').value=name.value;
+        get('teaDish').value=item.value;
+        b.click();
+        await Promise.resolve();
+        const choice=b.value==='choose', yes=b.value==='yes';
+        const question=(name.value?name.value+', ':'')+(choice?'эмас а ми?':'ми '+item.value+' эм?');
+        const full=question+' '+(choice||yes?'и ми '+item.value+', малэ.':'и ли ми '+item.value+', малу.');
+        const short=question+' '+(choice?item.value+', малэ.':yes?'ла, малэ.':'ли, малу.');
+        for(const [id,line] of [['teaFull',full],['teaShort',short]]) {
+          const term=get(id).querySelector('.form');
+          if(!Object.hasOwn(laiuClips,line) || term.dataset.utterance!==line ||
+             term.firstChild.textContent!==display(line) || get(id+'Script').textContent!==line ||
+             get(id).querySelectorAll('.listen').length!==1)throw Error('Missing recording or text '+line);
+          witnesses.add(line);
+        }
+        const cost=[full,short].map(x=>x.match(/[аиоуэ]/gu).length).join(' → ');
+        if(get('teaBeats').textContent!==cost || b.getAttribute('aria-pressed')!=='true' ||
+           decodeURIComponent(new URL(get('teaTry').href).hash)!=='#example='+full.replace('? ','?\n'))
+          throw Error('Wrong reply '+short);
+      }
+    return witnesses.size;
+  });
+  assert.equal(count,108);
+  await page.selectOption('#teaGuest','вумиполун');
+  await page.selectOption('#teaDish','пулика');
+  assert.equal(await page.innerText('#teaMeaning'), lang==='ru'?'Котёнок, хочешь печенья? — Нет, спасибо.':
+    'Kitten, would you like a cookie? — No, thank you.');
+  await page.click('#teaShort .listen');
+  await page.waitForSelector('#teaShort .listen[aria-pressed=true]');
+  await page.keyboard.press('Escape');
+  const parser=await page.context().browser().newPage({viewport:page.viewportSize()});
+  parser.setDefaultTimeout(7500);
+  try {
+    await parser.goto(await page.locator('#teaTry').evaluate(a=>a.href));
+    const display=s=>parser.evaluate(t=>document.documentElement.lang==='en'?window.laiuRoman(t):t,s);
+    const full='и ли ми пулика, малу.';
+    const dialog='вумиполун, ми пулика эм?\n'+full;
+    assert.equal(await parser.inputValue('#phrase'),await display(dialog));
+    assert.equal(await parser.innerText('#syntax .turn:last-child [data-saved]'),await display('ли, малу.'));
+    await parser.click('#syntax .use-short');
+    assert.equal(await parser.innerText('#syntax .turn:last-child [data-expanded]'),await display(full));
+    await parser.click('#restore');
+    assert.equal(await parser.inputValue('#phrase'),await display(dialog));
+  } finally {await parser.close();}
+}
 
 async function checkTender(page,lang) {
   const expect=(ru,en)=>lang==='ru'?ru:en;
   const call=page.locator('#petCall .form'), results=page.locator('#petResult');
   const choices=await page.locator('#petSelect option').evaluateAll(nodes=>nodes.map(el=>el.value));
-  assert.equal(new Set(choices).size,866);
+  assert.equal(new Set(choices).size,887);
   const missing=await page.evaluate(keys=>keys.filter(word=>!Object.hasOwn(laiuClips,word)),choices);
   assert.deepEqual(missing,[]);
   for(const name of ['савакун','пэкатун','тусарун','тусколун'])assert.ok(!choices.includes(name));
@@ -219,7 +272,7 @@ try {
     await page.evaluate(() => document.fonts.ready);
     assert.equal(await page.inputValue('#scriptFace'), 'FlowNarrow');
     assert.equal(await page.innerText('#written'), lang === 'en' ? '2025 tumo' : '2025 тумо');
-    assert.equal(await page.locator('.listen').count(), 18+3*chats.length+26+2+2);
+    assert.equal(await page.locator('.listen').count(), 18+3*chats.length+26+2+2+2);
     const hear=page.locator('#blindPlay'), bun=page.locator('#bunFirst'), place=page.locator('#marketFirst');
     assert.ok(await bun.isDisabled() && await place.isDisabled());
     await page.evaluate(()=>{
@@ -336,18 +389,21 @@ try {
     }, pairs);
     assert.equal(error, null);
     await checkTender(page,lang);
+    await checkPicnic(page,lang);
     await listening(page,lang);
     await littleListening(page,lang);
     await page.fill('#entry', '‹Ada-12› 12');
     await page.click('.laiu-bar button');
     assert.equal(await page.innerText('#petCall .form'),lang==='ru'?'vimun':'вимун');
+    assert.equal(await page.innerText('#teaMeaning'),lang==='ru'?'Kitten, would you like a cookie? — No, thank you.':
+      'Котёнок, хочешь печенья? — Нет, спасибо.');
     await checkConversation(page,lang==='ru'?'en':'ru');
     assert.equal(await page.inputValue('#entry'), '‹Ada-12› 12');
     assert.equal(await page.innerText('#written'), '‹Ada-12› 12');
     assert.equal(await page.innerText('#oral'), lang === 'ru' ? '‹Ada-12› katim kiti' : '‹Ada-12› катим кити');
     assert.deepEqual(errors, []);
     await page.close();
-    console.log(lang, width, '· 9 spoken pairs · 20 conversations + a return to a topic · 1000 exact conversions · invalid inputs rejected');
+    console.log(lang, width, '· 9 spoken pairs · 22 conversations + a return to a topic · 1000 exact conversions · invalid inputs rejected');
   }
 } finally {
   await browser.close();

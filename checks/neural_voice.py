@@ -61,13 +61,18 @@ def schedule(text):
 def segments(text):
     """Reuse the timing grid, but don't ask the voice to pronounce a pause."""
     pieces = re.split(r"([,.?!] +)(?=[аэиоупбтквсмнрл])", text)
+    lead = 0
     for i in range(0, len(pieces), 2):
         part = pieces[i]
         # schedule() retains a short lead-in and a frame after the phrase.
         # Discard both at an internal join and leave the scheduled gap silent.
         trim = (1 if part[0] in VOWELS else 2) * FRAME if i else 0
         gap = pieces[i + 1] if i + 1 < len(pieces) else ""
-        yield part, trim, FRAME if gap else 0, sum(DURATIONS[c] for c in gap) * FRAME
+        # On a one-word yes/no after a question the /l/ starts in the
+        # lead-in. Take its two frames from the pause, keeping vowel timing.
+        trim -= lead
+        lead = 2 * FRAME if gap.startswith("?") and pieces[i + 2] in ("ла", "ли") else 0
+        yield part, trim, FRAME if gap else 0, sum(DURATIONS[c] for c in gap) * FRAME - lead
 
 
 def head(model_dir):

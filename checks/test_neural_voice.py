@@ -43,6 +43,20 @@ class NeuralSpeech(unittest.TestCase):
                 position += right - left - trim - release + pause
             self.assertEqual(position, end - start)
 
+    def test_answer_onset(self):
+        for reply in ('ла, малэ.', 'ли, малу.'):
+            text = 'ми нэпу эм? ' + reply
+            question, answer, courtesy = voice.segments(text)
+            self.assertEqual(answer[1], 0)
+            self.assertEqual(question[3], 10 * voice.FRAME)
+            self.assertEqual(courtesy[1], 2 * voice.FRAME)
+            _, _, start, end = voice.schedule(text)
+            duration = 0
+            for part, trim, release, pause in (question, answer, courtesy):
+                _, _, a, b = voice.schedule(part)
+                duration += b - a - trim - release + pause
+            self.assertEqual(duration, end - start)
+
     def test_neural_banks(self):
         pins = {
             "сулааа": "c2097c6dbd3e72f63db9e44f0691e5ecd9c4459d40495bcc9c519cf8a95d4a24",
@@ -64,6 +78,6 @@ class NeuralSpeech(unittest.TestCase):
                 expected = (end - start) / 24000 + 3100 / 22050
                 # 48 kbps mono. The MP3 encoder adds delay and whole-frame padding.
                 self.assertTrue(expected < len(sample) / 6000 < expected + .09, form)
-        self.assertEqual(total, 4083)
+        self.assertEqual(total, 4230)
         self.assertFalse(pins)
-        self.assertEqual(sum(map(len, release.materials().values())), 3279)
+        self.assertEqual(sum(map(len, release.materials().values())), 3453)

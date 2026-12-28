@@ -70,7 +70,7 @@ textarea{display:block;width:100%;margin:.5rem 0 1rem;resize:vertical}
 .petHead,.petLinks{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.45rem;color:var(--pine)}
 .petHead b{max-width:65%;font:normal 1.4rem/1.2 var(--display)}
 .petHead svg{max-width:31%;height:auto}
-#roleHeading{max-width:65%;margin:0}
+#roleHeading,#picnicTitle{max-width:65%;margin:0}
 .pet .presets{gap:.4rem;margin:.9rem 0}
 .pet .presets button{border-radius:1.3rem}
 .pet .presets button[aria-pressed=true]{color:white;background:var(--pine)}
@@ -80,12 +80,16 @@ textarea{display:block;width:100%;margin:.5rem 0 1rem;resize:vertical}
 .petAudio{display:flex;align-items:center;gap:.45rem;flex-wrap:wrap;overflow-wrap:anywhere}
 .petLinks{font-size:.96rem;border-top:1px solid var(--line);padding-top:.75rem}
 .petLinks a{color:inherit;text-underline-offset:.2rem}
+.teaFields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(13rem,100%),1fr));gap:0 .9rem}
+.teaFields select{margin-top:.3rem}
+#picnic .petHead{margin-top:2rem}
+#teaMeaning{font:normal 1.28rem/1.35 var(--display);color:var(--pine)}
 #petEmpty{color:var(--copper)}
 </style></head>
 <body><main>
 <h1>{{Сказать короче|Say it in fewer words}}</h1>
 <p>{{Сравни две фразы на слух. После «на» можно назвать следующий предмет, если о каждом верно одно и то же. Каждая гласная буква даёт одну долю.|Listen to both versions. After “na”, give just the next object when the same claim holds for each one. Count one beat per vowel letter.}}</p>
-<nav><a href="#speech">{{Проверить свою фразу ↓|Try a phrase ↓}}</a><a href="#tender">{{Ласковые имена ↓|Pet names ↓}}</a><a href="#little">{{Узнать имя на слух ↓|Listen for the name ↓}}</a><a href="#conversation">{{Вдвоём ↓|Two speakers ↓}}</a><a href="#topics">{{Вернуться к теме ↓|Return to a topic ↓}}</a><a href="#threads">{{Два вопроса ↓|Two questions ↓}}</a><a href="#setting">{{Место и жест ↓|Place and gesture ↓}}</a><a href="#memory">{{Общее прошлое ↓|Shared memories ↓}}</a><a href="#recall">{{На слух ↓|Listening ↓}}</a><a href="#numbers">{{Перейти к числам ↓|Skip to numbers ↓}}</a>__SELECT__</nav>
+<nav><a href="#speech">{{Проверить свою фразу ↓|Try a phrase ↓}}</a><a href="#tender">{{Ласковые имена ↓|Pet names ↓}}</a><a href="#little">{{Узнать имя на слух ↓|Listen for the name ↓}}</a><a href="#picnic">{{Чай в саду ↓|Tea in the garden ↓}}</a><a href="#conversation">{{Вдвоём ↓|Two speakers ↓}}</a><a href="#topics">{{Вернуться к теме ↓|Return to a topic ↓}}</a><a href="#threads">{{Два вопроса ↓|Two questions ↓}}</a><a href="#setting">{{Место и жест ↓|Place and gesture ↓}}</a><a href="#memory">{{Общее прошлое ↓|Shared memories ↓}}</a><a href="#recall">{{На слух ↓|Listening ↓}}</a><a href="#numbers">{{Перейти к числам ↓|Skip to numbers ↓}}</a>__SELECT__</nav>
 __ROWS__
 <h2>{{Когда лучше повторить|When repetition helps}}</h2>
 <p>{{«Ила пи ло там на пи тив» означает, что дом мы видели раньше, а сад видим сейчас. Убери второе «пи», и оба события окажутся в прошлом.|“Ila pi lo tam na pi tiv” means we saw the house earlier and see the garden now. Drop the second “pi” and both events move into the past.}}</p>
@@ -162,6 +166,47 @@ __LITTLE_TRIAL__
 __LITTLE_EXAMPLE__
 <a href="Письмо/Проверка.html?conversation=1#example=__LITTLE_LINK__">{{Разобрать ответ →|Check the reply →}}</a>
 </details>
+</section>
+<section id="picnic" aria-labelledby="picnicTitle">
+<div class="petHead"><h2 id="picnicTitle">{{Чай в саду|Tea in the garden}}</h2>
+<svg width="142" height="82" viewBox="0 0 142 82" aria-hidden="true" fill="none" stroke="#37594d" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+<ellipse cx="70" cy="72" rx="64" ry="7" stroke="none" fill="#dbe9d7"/>
+<path d="M75 36C105 21 104 60 74 55" stroke-width="6"/>
+<path d="M14 30Q15 70 47 70Q78 69 80 30" fill="#ffefdb"/>
+<ellipse cx="47" cy="30" rx="33" ry="7" fill="#d7a063"/>
+<path d="M37 18q3-4 0-7t0-7m15 15q3-3 0-6t0-6" stroke="#87aa93"/>
+<path d="M36 47v2m21-2v2m-14 3q4 5 8 0"/>
+<path d="M30 53h3m27 0h3" stroke="#e49a88" stroke-width="4"/>
+<path d="M126 45a8 8 0 0 1-10-10 20 20 0 1 0 15 18q-6-1-5-8" fill="#f3c58f"/>
+<path d="M102 47h1m9 15h1m-13-5h1m19-5h1" stroke="#986139" stroke-width="4"/>
+<path d="M110 21c-16-9-5-18 0-10 7-9 15 2 0 10Z" fill="#e69f92" stroke="none"/>
+</svg></div>
+<div class="pad pet">
+<div class="teaFields">
+<label>{{Кого угощаем?|Who’s having tea?}}<select id="teaGuest">
+<option value="арун">{{Солнышко|Sunshine}}</option>
+<option value="вумиполун">{{Котёнок|Kitten}}</option>
+<option value="">{{Без обращения|No pet name}}</option></select></label>
+<label>{{Что на столе?|What’s on the table?}}<select id="teaDish">
+<option value="нэпу">{{Чай|Tea}}</option><option value="пувир">{{Какао|Cocoa}}</option>
+<option value="пулика">{{Печенье|Cookie}}</option><option value="вимису">{{Клубника|Strawberries}}</option>
+<option value="нубон">{{Сок|Juice}}</option><option value="ви пува">{{Маленькая булочка|Little bun}}</option></select></label>
+</div>
+<div class="presets" id="teaReply" role="group" aria-label="{{Ответ гостя|The guest’s reply}}">
+<button type="button" value="choose">{{Попросить|Ask for it}}</button>
+<button type="button" value="yes">{{Согласиться|Accept}}</button>
+<button type="button" value="no">{{Отказаться|Decline}}</button>
+</div>
+<div aria-live="polite">
+<p id="teaMeaning"></p>
+<div class="pair">
+<div><small>{{Полностью|In full}}</small><div class="petAudio" id="teaFull"></div><div class="native" aria-hidden="true" id="teaFullScript"></div></div>
+<div class="short"><small>{{Короче|Shorter}}</small><div class="petAudio" id="teaShort"></div><div class="native" aria-hidden="true" id="teaShortScript"></div></div>
+</div>
+<div class="petLinks"><span>{{Доли с вопросом|Beats including the question}} <b id="teaBeats"></b></span>
+<a id="teaTry" href="Письмо/Проверка.html">{{Разобрать ответ →|Check the reply →}}</a></div>
+</div></div>
+<p>{{«Малэ» смягчает просьбу, «малу» благодарит. Если у тебя спросили, чего хочется, назови угощение. Когда его уже предложили, можно ответить «ла, малэ» или «ли, малу». Хочешь что-то другое? Назови это прямо.|“Male” makes a request polite. “Malu” says thanks. If someone asks what you’d like, name your treat. If they offer it first, you can say “la, male” or “li, malu”. Want something else? Say what it is.}}</p>
 </section>
 <section id="conversation" aria-labelledby="conversation-title">
 <h2 id="conversation-title">{{Вдвоём|Two speakers}}</h2>
@@ -297,6 +342,14 @@ __CODEC__
   const input = get('entry');
   const controls = document.querySelectorAll('[data-value]');
   const display = text => document.documentElement.lang === 'en' ? window.laiuRoman(text) : text;
+  function sound(id,text) {
+    const term=document.createElement('span');
+    term.className='form';
+    term.translate=false;
+    term.dataset.utterance=text;
+    term.textContent=display(text);
+    get(id).replaceChildren(term);
+  }
   function tender(terms) {
     const field=get('petSearch'), select=get('petSelect');
     const presets=get('petQuick').querySelectorAll('button');
@@ -305,14 +358,6 @@ __CODEC__
         .map(s=>s.toLowerCase().replaceAll('ё','е'))
     }));
     const byName=new Map(rows.map(row=>[row.name,row]));
-    function sound(id,text) {
-      const term=document.createElement('span');
-      term.className='form';
-      term.translate=false;
-      term.dataset.utterance=text;
-      term.textContent=display(text);
-      get(id).replaceChildren(term);
-    }
     function showName() {
       const choice=byName.get(select.value);
       get('petEmpty').hidden=!!choice;
@@ -346,6 +391,29 @@ __CODEC__
     filter('пувалун');
   }
   tender(__ENDEARMENTS__);
+  function picnic(rows) {
+    const guest=get('teaGuest'), dish=get('teaDish'), buttons=get('teaReply').querySelectorAll('button');
+    let intent='choose';
+    function serve() {
+      const row=rows.find(r=>r.name===guest.value && r.item===dish.value && r.intent===intent);
+      const lang=document.documentElement.lang;
+      for(const b of buttons)b.setAttribute('aria-pressed',String(b.value===intent));
+      get('teaMeaning').textContent=row[lang];
+      get('teaBeats').textContent=row.costs.join(' → ');
+      for(const [id,line] of [['teaFull',row.full],['teaShort',row.short]]) {
+        const words=row.ask+' '+line;
+        sound(id,words);
+        get(id+'Script').textContent=words;
+      }
+      get('teaTry').href='Письмо/Проверка.html?conversation=1&lang='+lang+'#example='+encodeURIComponent(row.ask+'\n'+row.full);
+    }
+    for(const b of buttons)b.onclick=()=>{intent=b.value;serve()};
+    guest.onchange=serve;
+    dish.onchange=serve;
+    window.addEventListener('laiu-language',serve);
+    serve();
+  }
+  picnic(__PICNIC__);
   // One choice per completed playback. Replay keeps the same target.
   // Any interruption, including another audio button, cancels playback.
   function quiz(root,items) {

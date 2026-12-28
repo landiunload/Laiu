@@ -120,7 +120,8 @@ __LESSONS__
 <h2>Слово и смысл</h2>
 <label for="meaning">Введи слово на Laiu или часть значения на русском или английском</label>
 <div class="actions"><input id="meaning" type="search" maxlength="70" spellcheck="false" placeholder="Например, слышать">
-<select id="scope" aria-label="Набор слов"><option value="0">Атлас</option><!--research--><option value="1">Пробы диалогов</option><!--/research--><option value="2">Все записи</option><option value="3">Краткие записи</option></select></div>
+<select id="scope" aria-label="Набор слов"><option value="0">Атлас</option><!--research--><option value="1">Пробы диалогов</option><!--/research--><option value="2">Все записи</option><option value="3">Краткие записи</option><!--core--><option value="4">Ругань и мат</option><!--/core--></select></div>
+<!--core--><p id="tone" class="hint" hidden>Грубую реплику можно выкрикнуть от боли. Если направить её на человека, она может обидеть.</p><!--/core-->
 <p class="hint" id="found" role="status"></p><div id="results"></div>
 <button type="button" id="more">Ещё слова</button>
 </section>
@@ -331,12 +332,15 @@ function more() {
 const dictionary = Object.entries(words).map(([w,[meaning,group,base]]) => ({
   w,base,category:<!--research-->group==='Проба'?1:<!--/research-->group==='Краткая запись'?3:0,
   ru:norm(meaning),en:norm(window.laiuTranslate(meaning)),
+  /* Register is an additional filter. Exact words remain searchable in the full dictionary. */
+  strong:group==='Бранные междометия' || group==='Обсценная лексика',
 }));
 function lookup() {
   const q = norm($('meaning').value), set = Number($('scope').value);
   const form = window.laiuInput(q);
-  hits = dictionary.filter(({w,base,category,ru,en}) =>
-    (set===2 || set===category) &&
+  if ($('tone')) $('tone').hidden = set!==4;
+  hits = dictionary.filter(({w,base,category,ru,en,strong}) =>
+    (set===4 ? strong : set===2 || set===category) &&
     (w.includes(form) || (form && base===form) || ru.includes(q) || en.includes(q))
   ).map(row=>row.w);
   hits.sort((a,b) => Number(b === form)-Number(a === form) || a.localeCompare(b,'ru'));
@@ -348,7 +352,13 @@ function start() {
   const extra = location.hash === '#extra' && scenes.length > 100;
   const practice = location.hash === '#dialogues' || extra;
   if (practice) $('scene').value = extra ? 101 : 1;
-  tab(practice ? 'play' : location.hash==='#dictionary' ? 'dict' : 'book');
+  const explicit = location.hash==='#strong' && $('tone');
+  if (explicit || location.hash==='#dictionary' && $('scope').value==='4') {
+    $('scope').value = explicit ? '4' : '0';
+    $('meaning').value='';
+    lookup();
+  }
+  tab(practice ? 'play' : location.hash==='#dictionary' || explicit ? 'dict' : 'book');
   if (/^#l[1-9]$/.test(location.hash)) show(+location.hash.slice(2)-1);
   if (practice) $('role').value = '3';
   scene();

@@ -200,6 +200,12 @@ def core_english(data):
     remove.update(("Проба", "Проба · требуется решение", "К следующей пробе", "Пробы диалогов"))
     result = {classroom(k): classroom(v) for k, v in interface.english("study").items()
               if (k not in remove or classroom(k) in needed) and not k.startswith("Пробная тетрадь")}
+    result[standard.STRONG] = 'Expletives'
+    result.update({
+        "Ругань и мат": "Swearing and profanity",
+        "Грубую реплику можно выкрикнуть от боли. Если направить её на человека, она может обидеть.":
+            "You can swear when something hurts. A remark directed at someone may be hurtful.",
+    })
     result.update({ru: en for _, ru, en, _ in standard.vocabulary().values()})
     result.update({"100 разговоров": "100 conversations", "17 дополнительных сцен": "17 more scenes",
                    "Укажи целое число от 1 до 117.": "Enter a whole number from 1 to 117."})

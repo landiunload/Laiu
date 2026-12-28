@@ -64,11 +64,25 @@ textarea{display:block;width:100%;margin:.5rem 0 1rem;resize:vertical}
 #trialReview b{display:block}
 #trialReview p{margin:.5rem 0}
 #trialFail{color:var(--copper)}
+.pet{border-color:#d6e5d8;background:linear-gradient(160deg,#f5faf1,var(--card) 65%)}
+.petHead,.petLinks{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.45rem;color:var(--pine)}
+.petHead b{max-width:65%;font:normal 1.4rem/1.2 var(--display)}
+.petHead svg{max-width:31%;height:auto}
+.pet .presets{gap:.4rem;margin:.9rem 0}
+.pet .presets button{border-radius:1.3rem}
+.pet .presets button[aria-pressed=true]{color:white;background:var(--pine)}
+.pet label{display:block;margin:.7rem 0 .25rem}
+.pet input,.pet select{width:100%;border-radius:.7rem;background:var(--card);border:1px solid var(--line);padding:.6rem;font:inherit;color:var(--pine)}
+.pet .pair{margin:.9rem 0}
+.petAudio{display:flex;align-items:center;gap:.45rem;flex-wrap:wrap;overflow-wrap:anywhere}
+.petLinks{font-size:.96rem;border-top:1px solid var(--line);padding-top:.75rem}
+.petLinks a{color:inherit;text-underline-offset:.2rem}
+#petEmpty{color:var(--copper)}
 </style></head>
 <body><main>
 <h1>{{Сказать короче|Say it in fewer words}}</h1>
 <p>{{Сравни две фразы на слух. После «на» можно назвать следующий предмет, если о каждом верно одно и то же. Каждая гласная буква даёт одну долю.|Listen to both versions. After “na”, give just the next object when the same claim holds for each one. Count one beat per vowel letter.}}</p>
-<nav><a href="#speech">{{Проверить свою фразу ↓|Try a phrase ↓}}</a><a href="#conversation">{{Вдвоём ↓|Two speakers ↓}}</a><a href="#topics">{{Вернуться к теме ↓|Return to a topic ↓}}</a><a href="#threads">{{Два вопроса ↓|Two questions ↓}}</a><a href="#setting">{{Место и жест ↓|Place and gesture ↓}}</a><a href="#memory">{{Общее прошлое ↓|Shared memories ↓}}</a><a href="#recall">{{На слух ↓|Listening ↓}}</a><a href="#numbers">{{Перейти к числам ↓|Skip to numbers ↓}}</a>__SELECT__</nav>
+<nav><a href="#speech">{{Проверить свою фразу ↓|Try a phrase ↓}}</a><a href="#tender">{{Ласковые имена ↓|Pet names ↓}}</a><a href="#conversation">{{Вдвоём ↓|Two speakers ↓}}</a><a href="#topics">{{Вернуться к теме ↓|Return to a topic ↓}}</a><a href="#threads">{{Два вопроса ↓|Two questions ↓}}</a><a href="#setting">{{Место и жест ↓|Place and gesture ↓}}</a><a href="#memory">{{Общее прошлое ↓|Shared memories ↓}}</a><a href="#recall">{{На слух ↓|Listening ↓}}</a><a href="#numbers">{{Перейти к числам ↓|Skip to numbers ↓}}</a>__SELECT__</nav>
 __ROWS__
 <h2>{{Когда лучше повторить|When repetition helps}}</h2>
 <p>{{«Ила пи ло там на пи тив» означает, что дом мы видели раньше, а сад видим сейчас. Убери второе «пи», и оба события окажутся в прошлом.|“Ila pi lo tam na pi tiv” means we saw the house earlier and see the garden now. Drop the second “pi” and both events move into the past.}}</p>
@@ -95,9 +109,41 @@ __ROWS__
 </div></div>
 <small>{{Программа проверяет, что получится, если стереть пробелы и долготу. Она не оценивает правдоподобие мысли или реакцию слушателя.|The checker tests what happens if spacing and sound length disappear. It cannot judge plausibility or predict what a listener will understand.}}</small>
 </section>
+<section id="tender" aria-labelledby="tenderTitle">
+<h2 id="tenderTitle">{{Как тебя позвать?|What shall I call you?}}</h2>
+<p>{{Выбери понятный вам обоим образ. К слову «ар» добавь «ун», к «ари» после гласной добавь «лун». Солнышко и звёздочка звучат по-разному. Ударения нет. Перед словами, которые идут дальше, сделай паузу.|Pick an image you both like. Add “un” to “ar” or “lun” after the last vowel of “ari”. That gives two different names, sunshine and little star. Use no word stress. Pause before you say the rest.}}</p>
+<div class="pad pet">
+<div class="petHead"><b>{{Ласковое обращение|A name for someone dear}}</b>
+<svg viewBox="0 0 124 64" width="116" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+<path fill="#fff4e2" d="M29 36Q19 27 33 22Q27 8 44 14Q52 2 65 14Q78 2 88 20Q107 16 103 34Q118 44 99 51Q89 63 76 56Q65 67 52 56Q35 63 31 51Q12 50 29 36Z"/>
+<path d="M51 34v3m29-3v3m-20 1q5 7 10 0M115 7v11m-5-6h10M11 30v8m-4-4h8"/>
+<path d="M42 41h5m37 0h5" stroke="#e9a293" stroke-width="5"/><path d="M19 11C11 2 5 13 19 20C33 10 25 3 19 11Z" fill="#edb39c"/></svg></div>
+<div class="presets" id="petQuick">
+<button type="button" value="пувалун">{{Булочка|Sweet bun}}</button>
+<button type="button" value="арун">{{Солнышко|Sunshine}}</button>
+<button type="button" value="арилун">{{Звёздочка|Little star}}</button>
+<button type="button" value="бавикун">{{Облачко|Little cloud}}</button>
+<button type="button" value="вимун">{{Сердечко|Sweetheart}}</button>
+</div>
+<label for="petSearch">{{Найди слово по смыслу или звучанию|Find a word by meaning or sound}}</label>
+<input id="petSearch" type="search" maxlength="70" autocomplete="off" spellcheck="false" placeholder="{{Луна, ну, нулун|Moon, nu, nulun}}">
+<label for="petSelect">{{Основа|Base word}}</label>
+<select id="petSelect"></select>
+<p id="petEmpty" hidden role="status">{{Такой основы нет. Выбери существительное в единственном числе.|No matching stem. Try a singular noun.}}</p>
+<div id="petResult" aria-live="polite">
+<div class="pair">
+<div><small>{{Образ|Image}}</small><div class="petAudio" id="petBase"></div><div class="native" aria-hidden="true" id="petBaseScript"></div></div>
+<div class="short"><small>{{Как позвать|Calling out}}</small><div class="petAudio" id="petCall"></div><div class="native" aria-hidden="true" id="petScript"></div></div>
+</div>
+<div class="petLinks"><span id="petParts" translate="no"></span><a id="petTry" href="Письмо/Проверка.html">{{Попробовать в разговоре →|Try it in conversation →}}</a></div>
+</div>
+</div>
+<p>{{«Ви вэви» говорит о размере зверька, «мэли вэви» — о том, что он тебе дорог. «Вэвилун!» можно сказать прямо ему. Список показывает, как образуется слово. Выбирай прозвище, которое нравится и собеседнику.|“Vi vevi” describes a small animal. “Meli vevi” says the animal is dear to you. “Vevilun!” is what you can call it. The list shows how to build a name. Pick one your listener likes too.}}</p>
+</section>
 <section id="conversation" aria-labelledby="conversation-title">
 <h2 id="conversation-title">{{Вдвоём|Two speakers}}</h2>
 <p>{{Послушай реплику A и ответь за B. Сначала произнеси ответ полностью, потом коротко. Здесь считаются только гласные доли ответа.|Listen to A and reply as B. Say the full reply first, then try the short version. Only the vowel beats in the reply count here.}}</p>
+<p>{{На «мил и эм?» ответ «мил.» называет моё чувство к тебе. «Ила наа.» говорит сразу о нас обоих. Если чувствуешь только за себя, выбери первый ответ. Ласковое обращение остаётся за тем, кто его произнёс.|After “mil i em?”, “mil.” tells you how I feel about you. “Ila naa.” speaks for both of us. Choose the first when speaking only for yourself. Each endearment stays with the person who said it.}}</p>
 __CHATS__
 <p>{{В «вимун, на мил» оставь паузу после ласкового обращения. «На мил» возвращает чувство собеседнику. Одно «на и» меняет только того, кто любит. Если важно само признание, скажи «вимун, и мил а».|Pause after the term of endearment in “vimun, na mil”. “Na mil” returns the feeling. “Na i” alone changes only who loves. If you want to say the words in full, say “vimun, i mil a”.}}</p>
 </section>
@@ -267,6 +313,55 @@ __CODEC__
   const input = get('entry');
   const controls = document.querySelectorAll('[data-value]');
   const display = text => document.documentElement.lang === 'en' ? window.laiuRoman(text) : text;
+  function tender(terms) {
+    const field=get('petSearch'), select=get('petSelect');
+    const presets=get('petQuick').querySelectorAll('button');
+    const rows=Object.entries(terms).map(([name,[stem,ru,en]])=>({
+      name,stem,ru,en,index:[stem,name,window.laiuRoman(stem),window.laiuRoman(name),ru,en]
+        .map(s=>s.toLowerCase().replaceAll('ё','е'))
+    }));
+    const byName=new Map(rows.map(row=>[row.name,row]));
+    function sound(id,text) {
+      const term=document.createElement('span');
+      term.className='form';
+      term.translate=false;
+      term.dataset.utterance=text;
+      term.textContent=display(text);
+      get(id).replaceChildren(term);
+    }
+    function showName() {
+      const choice=byName.get(select.value);
+      get('petEmpty').hidden=!!choice;
+      get('petResult').hidden=!choice;
+      select.disabled=!choice;
+      for(const b of presets)b.setAttribute('aria-pressed',String(select.value===b.value));
+      if(!choice)return;
+      const {stem,name}=choice;
+      sound('petBase',stem);
+      sound('petCall',name);
+      get('petBaseScript').textContent=stem;
+      get('petScript').textContent=name;
+      get('petParts').textContent=display(stem)+(name===stem+'лун'?' + '+display('л'):'')+' + '+display('ун');
+      const example='мил и эм?\n'+name+', и мил а.';
+      get('petTry').href='Письмо/Проверка.html?conversation=1&lang='+document.documentElement.lang+'#example='+encodeURIComponent(example);
+    }
+    function filter(preferred) {
+      const q=field.value.trim().toLowerCase().replaceAll('ё','е');
+      const lang=document.documentElement.lang;
+      const hits=rows.filter(r=>!q || r.index.some(key=>key.includes(q)));
+      hits.sort((a,b)=>Number(b.index.includes(q))-Number(a.index.includes(q)) ||
+        a[lang].localeCompare(b[lang],lang));
+      select.replaceChildren(...hits.map(r=>new Option(display(r.stem)+' · '+display(r[lang]),r.name)));
+      if(hits.some(r=>r.name===preferred))select.value=preferred;
+      showName();
+    }
+    field.oninput=()=>filter();
+    select.onchange=showName;
+    for(const b of presets)b.onclick=()=>{field.value='';filter(b.value);};
+    window.addEventListener('laiu-language',()=>filter(select.value));
+    filter('пувалун');
+  }
+  tender(__ENDEARMENTS__);
   // One choice per completed playback. Replay keeps the same target.
   // Any interruption, including another audio button, cancels playback.
   function quiz(root,items) {

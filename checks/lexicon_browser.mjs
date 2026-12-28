@@ -13,7 +13,7 @@ const url = (file, lang) => pathToFileURL(resolve(root, file)).href + '?lang=' +
 const entries = new Map();
 for (const [name, size] of [
   ['everyday',100],['practical',100],['friendly',63],['company',57],
-  ['moments',75],['living',90],['daily',81],['scenes',97],['together',100],['discovery',100]
+  ['moments',75],['living',90],['daily',81],['scenes',97],['together',100],['discovery',100],['kindness',64]
 ]) {
   const file = new URL('../Корпус/' + name + '.tsv', import.meta.url);
   const [header,...lines] = readFileSync(file,'utf8').trimEnd().split(/\r?\n/);
@@ -282,7 +282,9 @@ for (const [word, [verb,head]] of Object.entries({
   памус:['тувэл','бэрус'], бусу:['мэтэл','нэтос'],
   ватан:['тувэл','лэмун'], лабук:['тиром','лису'], босу:['пэнос','бипунум'], сэвос:['пи','вунос'],
   сутаво:['пи','ти'], рэкил:['кунус','кубонэ'], нэвик:['рэтан','са'], нупэр:['бис','биром'],
-  випэк:['тувэл','тапул'], вупул:['тиром','рувэри']
+  випэк:['тувэл','тапул'], вупул:['тиром','рувэри'],
+  лакот:['тувэл','лоран'], рэсуми:['пи','рури'], микон:['тукин','туми'],
+  тикан:['пи','кам'], тукабо:['пи','кам']
 })) {
   const phrase = word + ' ' + head;
   clause(word,'и',verb,phrase,object(phrase),property(word),['Имя',head]);
@@ -290,6 +292,20 @@ for (const [word, [verb,head]] of Object.entries({
 
 const adverb = word => ['Обстоятельство',word];
 const time = word => ['Время события',word];
+testObjects({
+  тути:'тупа тупол тупэн тибон турибэ тутал тупоси туроми тубом турику танэс таунис тубис тобум тапоки',
+  тувэл:'ритис випукэ тувипо вэбилэ нурэсу бавонам вэписри',
+  тиром:'кутэ марок тувикэ ротанам пуломам луватури',
+  пи:'вопу сарук булис локос сунику тавапо локосам вумакуам нобатуам',
+  тукин:'субар супим купэро мэтарам', кунус:'сутира', рэтан:'сэпубо',
+  вэл:'випорам мабэрам', кусил:'лирэам', лэпу:'кусилур вунопуам',
+  лэром:'пэтанам мэватуам', мэтэл:'лумусал сэсуам', пэнос:'лусопуам', ро:'ратуам'
+});
+clause('топу','и','тувэл','тумо си топу',object('тумо си топу'),['Что принадлежит','тумо'],['Владелец','си топу']);
+clause('вэкато','и','вэкато','вабупоам',object('вабупоам'));
+clause('вилэс','ила','вилэс','малон ин там',object('малон'),['Место','ин'],landmark('там'));
+clause('суколэ','ила','суколэ','тив',object('тив'));
+clause('руват','и','ки','руват',adverb('руват'));
 clause('кувис','и','тули','тулэ кувис бипо',object('тулэ'),adverb('кувис'),landmark('бипо'));
 clause('лупу','и','киран','лупу вэмаур',adverb('лупу'),landmark('вэмаур'));
 clause('нуку','и','ки','нуку бипо',adverb('нуку'),landmark('бипо'));
@@ -361,12 +377,14 @@ const invalid = [
   'и микапо.', 'и микапо эн бэ.', 'и микапо куа.', 'и сэ микапо куа мон.',
   'и мупор.', 'и мупор куа тутиум.', 'и тикот симис.', 'и тикот эн сурон.', 'симис сэ тикот.',
   'и тикот симис куа сурон.', 'и кулэр.', 'и рэкону.', 'и соват.', 'и лорик.', 'и лувату.',
-  'и кубэна.', 'и нувапо.', 'и паку.', 'и вэми а.', 'и пи кити сунэтам.'
+  'и кубэна.', 'и нувапо.', 'и паку.', 'и вэми а.', 'и пи кити сунэтам.',
+  'и вилэс.', 'и вэкато.', 'и суколэ.', 'и вилэс ин тив.', 'и сэ вилэс ир.',
+  'и суколэ ин тив.', 'и ми тэ вэкато эт.', 'ила вэл кити випорам.'
 ];
 
 const source = readFileSync(resolve(root,'Атлас/data.js'),'utf8').trim();
 const {words,en} = JSON.parse(source.replace(/^window\.LAIU = /,'').replace(/;$/,''));
-assert.equal(Object.keys(words).length,1722);
+assert.equal(Object.keys(words).length,1800);
 for (const [word,{group,ru,en:english,base}] of entries) {
   assert.equal(words[word]?.group,group,word);
   assert.equal(words[word].d,ru,word);
@@ -375,6 +393,7 @@ for (const [word,{group,ru,en:english,base}] of entries) {
 }
 const labels = {
   'Действующее лицо':'Actor', 'Сказуемое':'Predicate', 'Прямое дополнение':'Direct object',
+  'Что принадлежит':'What is owned', 'Владелец':'Owner',
   'Признак':'Property', 'Имя':'Noun', 'Ориентир':'Landmark', 'Получатель':'Recipient',
   'Время события':'Event time', 'Обстоятельство':'Adverbial', 'Место':'Place', 'Источник':'Source',
   'Пример':'Example', 'Количество':'Quantity', 'Количество · 2':'Quantity · 2',
@@ -404,7 +423,24 @@ async function audit(browser, lang) {
   const samples = cases.map(({word,text,roles}) => ({
     word,text:display(text),roles:roles.map(([role,span])=>[english ? labels[role] : role,display(span)])
   }));
+  await page.goto(url('Тетрадь.html',lang)+'#strong');
+  const list=page.locator('#results p');
+  assert.equal(await list.count(),19);
+  assert.equal(await page.locator('#results .listen').count(),19);
+  assert.ok(await page.locator('#tone').isVisible());
+  await page.fill('#meaning',english?'strong profanity':'мат');
+  assert.equal(await list.count(),7);
+  await page.fill('#meaning',english?'admiration':'восхищение');
+  assert.equal(await list.count(),1);
+  assert.equal(await list.locator('code').getAttribute('data-utterance'),'бэрпо');
+  await page.selectOption('#scope','0');
+  assert.ok(await page.locator('#tone').isHidden());
   await page.goto(url('Письмо/Проверка.html',lang));
+  for (const [word,title] of [['пувалун!',english?'Address':'Обращение'],['паксэ!',english?'Expletive':'Бранное междометие'],
+      ['виспу?!',english?'Expletive':'Бранное междометие']]) {
+    await page.fill('#phrase',display(word));
+    await page.waitForFunction(t=>document.getElementById('syntaxTitle').textContent===t,title);
+  }
   assert.equal(await page.getAttribute('html','lang'),lang);
   const inputs = await page.evaluate(async ({cards,samples,invalid,lang}) => {
     const input = document.getElementById('phrase');

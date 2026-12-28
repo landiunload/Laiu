@@ -20,8 +20,34 @@ print(json.dumps({"pairs":[[c.form, compact(c.form)] for c in prepare()[0]], "ch
 const {pairs,chats} = JSON.parse(fixture);
 assert.equal(pairs.length, 1000);
 assert.equal(pairs.filter(([a,b]) => a !== b).length, 369);
-assert.equal(chats.length, 12);
+assert.equal(chats.length, 15);
 
+async function checkTender(page,lang) {
+  const expect=(ru,en)=>lang==='ru'?ru:en;
+  const call=page.locator('#petCall .form'), results=page.locator('#petResult');
+  const choices=await page.locator('#petSelect option').evaluateAll(nodes=>nodes.map(el=>el.value));
+  assert.equal(new Set(choices).size,811);
+  const missing=await page.evaluate(keys=>keys.filter(word=>!Object.hasOwn(laiuClips,word)),choices);
+  assert.deepEqual(missing,[]);
+  for(const name of ['савакун','пэкатун','тусарун','тусколун'])assert.ok(!choices.includes(name));
+  assert.equal(await call.innerText(),expect('пувалун','puvalun'));
+  await page.fill('#petSearch',expect('облако','cloud'));
+  assert.equal(await call.innerText(),expect('бавикун','bavikun'));
+  await page.fill('#petSearch','arilun');
+  assert.equal(await page.innerText('#petParts'),expect('ари + л + ун','ari + l + un'));
+  await page.fill('#petSearch','уууууу');
+  assert.ok(await results.isHidden() && await page.isVisible('#petEmpty'));
+  await page.click('#petQuick [value="вимун"]');
+  assert.equal(await page.innerText('#petParts'),expect('вим + ун','vim + un'));
+  assert.equal(await page.locator('#petScript').textContent(),'вимун');
+  await page.locator('#petCall .listen').click();
+  await page.waitForSelector('#petCall .listen[aria-pressed=true]');
+  await page.keyboard.press('Escape');
+  const url=new URL(await page.getAttribute('#petTry','href'),page.url());
+  assert.equal(url.searchParams.get('lang'),lang);
+  assert.equal(decodeURIComponent(url.hash),'#example=мил и эм?\nвимун, и мил а.');
+  if(lang==='en') assert.doesNotMatch(await page.innerText('#petSelect'),/[а-яё]/iu);
+}
 async function checkConversation(page, lang) {
   const cards = page.locator('#conversation article');
   assert.equal(await cards.count(), chats.length);
@@ -134,7 +160,7 @@ try {
     await page.evaluate(() => document.fonts.ready);
     assert.equal(await page.inputValue('#scriptFace'), 'FlowNarrow');
     assert.equal(await page.innerText('#written'), lang === 'en' ? '2025 tumo' : '2025 тумо');
-    assert.equal(await page.locator('.listen').count(), 18+3*chats.length+26);
+    assert.equal(await page.locator('.listen').count(), 18+3*chats.length+26+2);
     const hear=page.locator('#blindPlay'), bun=page.locator('#bunFirst'), place=page.locator('#marketFirst');
     assert.ok(await bun.isDisabled() && await place.isDisabled());
     await page.evaluate(()=>{
@@ -250,16 +276,18 @@ try {
       return null;
     }, pairs);
     assert.equal(error, null);
+    await checkTender(page,lang);
     await listening(page,lang);
     await page.fill('#entry', '‹Ada-12› 12');
     await page.click('.laiu-bar button');
+    assert.equal(await page.innerText('#petCall .form'),lang==='ru'?'vimun':'вимун');
     await checkConversation(page,lang==='ru'?'en':'ru');
     assert.equal(await page.inputValue('#entry'), '‹Ada-12› 12');
     assert.equal(await page.innerText('#written'), '‹Ada-12› 12');
     assert.equal(await page.innerText('#oral'), lang === 'ru' ? '‹Ada-12› katim kiti' : '‹Ada-12› катим кити');
     assert.deepEqual(errors, []);
     await page.close();
-    console.log(lang, width, '· 9 spoken pairs · 12 conversations + a return to a topic · 1000 exact conversions · invalid inputs rejected');
+    console.log(lang, width, '· 9 spoken pairs · 15 conversations + a return to a topic · 1000 exact conversions · invalid inputs rejected');
   }
 } finally {
   await browser.close();

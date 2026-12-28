@@ -33,7 +33,7 @@ try{
     await open('index.html');
     assert.equal(await page.innerText('#edition'),manifest.edition);
     const dictionary = page.locator('a[href$="#dictionary"]');
-    assert.match(await dictionary.innerText(),lang==='en' ? /1,722 forms/ : /1 722 формы/);
+    assert.match(await dictionary.innerText(),lang==='en' ? /1,800 forms/ : /1 800 форм/);
     await page.click('#tryFlow');
     assert.equal(await page.inputValue('#scriptFace'),'FlowNarrow');
     assert.equal(await page.locator('.listen').count(),2);

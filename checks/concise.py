@@ -5,6 +5,7 @@ import re
 from urllib.parse import quote
 
 import compact_speech
+import endearments
 import interface
 import length_comparison
 import lettering
@@ -48,6 +49,15 @@ CHATS = [
     ("ми ки эм?", "ла, и ми ки ин тив.", "ла, ин тив.",
      "Хочешь погулять? — Да, в саду.",
      "Would you like to go for a walk? — Yes, in the garden."),
+    ("мил и эм?", "пувалун, и мил а.", "пувалун, мил.",
+     "Ты меня любишь? — Булочка, я тебя люблю.",
+     "Do you love me? — Sweet bun, I love you."),
+    ("арун, мэло и эм?", "вимун, и мэло а.", "вимун, мэло.",
+     "Солнышко, скучаешь по мне? — Сердечко, я по тебе скучаю.",
+     "Sunshine, do you miss me? — Sweetheart, I miss you."),
+    ("арун, ал мэмиам куа а!", "ал мэмиам куа а!", "на мэмиам!",
+     "Солнышко, добрых тебе снов! — И тебе добрых снов!",
+     "Sweet dreams, sunshine! — Sweet dreams to you too!"),
 ]
 
 TOPIC = [
@@ -197,6 +207,7 @@ def render():
     template = interface.read("checks/concise.html")
     page = re.sub(r"\{\{([^{}|]+)\|([^{}|]+)\}\}", lambda m: local(*m.groups()), template)
     fields = {
+        'ENDEARMENTS': json.dumps(endearments.names()),
         'EVENT_PAIR': pair, 'TRIAL_CLIPS': json.dumps(episode_audio()), 'EVENT_CHOICES': '\n'.join(choices),
         'PAST': '\n'.join(memory[:2]), 'AGAIN': '\n'.join(memory[2:]),
         'SPEECH': interface.read('checks/compact_speech.js'),

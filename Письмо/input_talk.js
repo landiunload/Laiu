@@ -115,7 +115,10 @@ window.inputTalk = (() => {
       // In "тив, нулун." the overt ending belongs to the nickname.
       // The unmarked noun before it can still answer the question "where?".
       const lastCall=body.at(-2)===',' && window.inputCheck.nickname(stock,body.at(-1));
-      const size=body[1]===',' && greetings.has(body[0]) ? 2 : !lastCall && complete.address?.(body);
+      // Two different commas can enclose an answer with an address on
+      // either side. Never spend the same comma on both functions.
+      const singlePause=lastCall && body.indexOf(',')===body.length-2;
+      const size=body[1]===',' && greetings.has(body[0]) ? 2 : !singlePause && complete.address?.(body);
       if (size) prefix.push(...body.splice(0,size));
       const suffix=body.length>=3 && body.at(-2)===',' &&
         (lastCall || ['малэ','малу'].includes(body.at(-1))) ? body.splice(-2) : [];
@@ -178,12 +181,12 @@ window.inputTalk = (() => {
       const ws=tokens.map(word), {prefix,suffix,end}=strip(ws);
       // A nominal address belongs to the speaker who actually said it.
       // Keep it outside the proposition when changing perspective.
-      if (prefix.length && !greetings.has(prefix[0]) && !suffix.length &&
+      if (prefix.length && !greetings.has(prefix[0]) &&
           !tokens.slice(0,prefix.length).some(t=>t.error)) {
         const at=prefix.length;
         const tail=tokens.slice(at);
         if (tail.length && !strip(ws.slice(at)).prefix.length) {
-          const row=plain(tail,one);
+          const row=suffix.length ? analyse(tail,one) : plain(tail,one);
           if (row.reading!=='outside') {
             const parts=[['Обращение',0,at-2],...row.parts.map(([label,i,j])=>[label,i+at,j+at])];
             const expanded=row.expanded && spell(prefix)+' '+row.expanded;
@@ -669,7 +672,8 @@ window.inputTalk = (() => {
       const clause=tail.some(t=>t.quote)?quotation(tail,text,speech):analyse(tail,one);
       const addressedReply=(clause.kind==='answer' && clause.body?.length===1 &&
         ['ла','ли'].includes(clause.body[0])) || clause.reading==='context' && clause.kind==='group' &&
-        (slotFor(clause.body?.[0]) || slotFor(clause.body?.at(-1))==='times');
+        (slotFor(clause.body?.[0]) || slotFor(clause.body?.at(-1))==='times' ||
+         clause.body?.length && nominal.group(clause.body));
       if(!addressedReply && (clause.reading!=='ok' ||
           !['question','open','statement','directive','request'].includes(clause.kind))) return;
       for(const [role,a,b] of clause.parts) parts.push([role,last+2+a,last+2+b]);
@@ -1165,7 +1169,8 @@ window.inputTalk = (() => {
             const restored=analyse(check(full),true);
             if(rows.length===2) explain(previous.rows,first);
             Object.assign(last,{reading:'ok',expanded:full,notes:match.notes,
-              kind:restored.question?'question':restored.kind==='wish'?'wish':match.personal?'statement':'reply',
+              kind:restored.question?'question':['wish','directive'].includes(restored.kind)?restored.kind:
+                match.personal?'statement':'reply',
               question:restored.question,gap:restored.gap,
               body:restored.body,parts:[['Ответ собеседника',0,part.length-1]]});
             linked=true;
@@ -1259,9 +1264,10 @@ window.inputTalk = (() => {
           }
         } else if(group && !listener) for(const row of rows) {
           const addressed=w=>canonical(owner(w)?stock[w].base:w)==='а';
-          if(row.reading==='ok' && (row.body || row.tokens.map(t=>t.word).filter(Boolean)).some(addressed)) {
+          const twoCalls=!greetings.has(row.ws?.[0]) && row.parts.filter(([role])=>role==='Обращение').length>1;
+          if(row.reading==='ok' && (twoCalls || (row.body || row.tokens.map(t=>t.word).filter(Boolean)).some(addressed))) {
             row.reading='context';
-            row.notes.push('Назови адресата. «Ты» здесь может относиться к разным людям.');
+            row.notes.push(twoCalls?'Неясный адресат':'Назови адресата. «Ты» здесь может относиться к разным людям.');
             delete row.short;
           }
         }

@@ -105,7 +105,8 @@ window.inputScene = (() => {
     // can identify the listener. A quotation never supplies that name.
     let {speaker,listener}=head;
     for(let i=0;i<tokens.length;i++) {
-      if(i && !['.','?','!'].includes(tokens[i-1].raw)) continue;
+      // An interjection can close on an ellipsis ("мупси… ‹Mia›, ...").
+      if(i && !['.','?','!','…'].includes(tokens[i-1].raw)) continue;
       const n=vocative(tokens,i)?.value;
       if(!n) continue;
       if(id(speaker)===id(n) || listener && id(listener)!==id(n)) return {...head,conflict:true};

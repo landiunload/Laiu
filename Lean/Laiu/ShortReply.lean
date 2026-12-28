@@ -786,4 +786,83 @@ theorem return_wish {history : History} {now : Turn} {spoken full : Words}
     exact ⟨before,wish,history,hs,hl,ht,by simpa using parsed,wording,eq_of_beq answer⟩
   · contradiction
 
+/-! Only the action is borrowed from a question about desire or permission.
+    Both the answer and the invitation remain overt. -/
+private def jointAction : Words → Option String
+  | ["ми",v,"эм"] | ["а","ми",v,"эм"]
+  | ["и","тал",v,"эм"] | ["и","тал",v,"лан","а","эм"] =>
+    if action v then some v else none
+  | _ => none
+
+def invitation (previous : History) (now : Turn) (spoken : Words) : Option Words := do
+  let q ← WarmTurns.single previous now
+  let v ← jointAction q
+  if spoken == ["ла",",","ила","мо"] || spoken == ["ла",".","ила","мо"] then
+    some (spoken ++ [v])
+  else none
+
+theorem invitation_keeps_both {history : History} {now : Turn} {spoken full : Words}
+    (ok : invitation history now spoken = some full) :
+    ∃ before q v pause, history = [(before,q)] ∧ before.speaker ≠ before.listener ∧
+      now.speaker = before.listener ∧ now.listener = before.speaker ∧
+      now.referenceTime = before.referenceTime ∧ jointAction q = some v ∧
+      spoken = ["ла",pause,"ила","мо"] ∧ full = ["ла",pause,"ила","мо",v] := by
+  obtain ⟨q, single, ok⟩ := Option.bind_eq_some_iff.mp ok
+  obtain ⟨v, action, ok⟩ := Option.bind_eq_some_iff.mp ok
+  obtain ⟨before, history, ne, hs, hl, ht⟩ := WarmTurns.single_roles single
+  split at ok
+  · rename_i h
+    obtain h | h := Bool.or_eq_true_iff.mp h
+    · obtain rfl := eq_of_beq h
+      exact ⟨before,q,v,",",history,ne,hs,hl,ht,action,rfl,(Option.some.inj ok).symm⟩
+    · obtain rfl := eq_of_beq h
+      exact ⟨before,q,v,".",history,ne,hs,hl,ht,action,rfl,(Option.some.inj ok).symm⟩
+  · contradiction
+
+/-- A new story topic is possible only at the two clear joins of the spoken
+    question. Keep the vocabulary explicit so the current Atlas can supply it. -/
+structure Topics where
+  nouns : Std.HashSet String
+  occupied : Std.HashSet String
+
+def Topics.ofWords (nouns words : Words) : Topics :=
+  ⟨Std.HashSet.ofList nouns, Std.HashSet.ofList (words.map Phonology.withoutSoundLength)⟩
+
+def Topics.clear (lex : Topics) (w : String) : Bool :=
+  lex.nouns.contains w && ActionPair.seam lex.occupied "лэм" w &&
+    ActionPair.seam lex.occupied w "эм" &&
+    !lex.occupied.contains (Phonology.withoutSoundLength ("лэм" ++ w ++ "эм")) &&
+    (Phonology.unwantedResemblance ["лэм",w,"эм"]).isNone
+
+def storyFollowUp (lex : Topics) (previous : History) (now : Turn) (spoken : Words) :
+    Option Words := do
+  let q ← WarmTurns.single previous now
+  let ["лэм",topic,"эм"] := spoken | none
+  if (q == ["а","мо","мит","мэра","куа","и","."] ||
+      q == ["мо","мит","мэра","куа","и","."]) && lex.clear topic then
+    some ["и","мит","мэра","куа","а","лэм",topic,"эм"]
+  else none
+
+/-- "About the moon?" leaves the story pending. The requester is the
+    recipient and the proposed storyteller is the new speaker. -/
+theorem story_roles {lex : Topics} {history : History} {now : Turn} {spoken full : Words}
+    (ok : storyFollowUp lex history now spoken = some full) :
+    ∃ before q topic, history = [(before,q)] ∧ before.speaker ≠ before.listener ∧
+      now.speaker = before.listener ∧ now.listener = before.speaker ∧
+      now.referenceTime = before.referenceTime ∧
+      (q = ["а","мо","мит","мэра","куа","и","."] ∨ q = ["мо","мит","мэра","куа","и","."]) ∧
+      lex.clear topic = true ∧ spoken = ["лэм",topic,"эм"] ∧
+      full = ["и","мит","мэра","куа","а","лэм",topic,"эм"] := by
+  obtain ⟨q, single, ok⟩ := Option.bind_eq_some_iff.mp ok
+  obtain ⟨before, history, ne, hs, hl, ht⟩ := WarmTurns.single_roles single
+  split at ok
+  · rename_i topic _
+    split at ok
+    · rename_i h
+      obtain ⟨source, clear⟩ := Bool.and_eq_true_iff.mp h
+      refine ⟨before,q,topic,history,ne,hs,hl,ht,?_,clear,rfl,(Option.some.inj ok).symm⟩
+      simpa using source
+    · contradiction
+  · contradiction
+
 end Laiu.ShortReply

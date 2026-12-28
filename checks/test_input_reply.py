@@ -52,15 +52,17 @@ def surface(cases):
 
 
 def formal(cases):
-    records = []
+    words = stock()
+    nouns = (w for w, entry in words.items() if entry["group"] == "Существительные")
+    records = ["@topics|" + " ".join(nouns) + "|" + " ".join(words)]
     for question, reply, shared in cases:
         # A nickname stays in the opening turn. Lean compares the clause;
         # the letter-for-letter replay below checks the address and punctuation.
         name, comma, clause = question.partition(", ")
-        if comma and stock().get(name, {}).get("op") == "-ун":
+        if comma and words.get(name, {}).get("op") == "-ун":
             question = clause
-        words = reply.rstrip(".?!").replace(",", " ,").replace(".", " .")
-        records.append(f"{question.rstrip('?')}|{words}|{int(shared)}")
+        spoken = reply.rstrip(".?!").replace(",", " ,").replace(".", " .")
+        records.append(f"{question.rstrip('?')}|{spoken}|{int(shared)}")
     executable = ["lake", "env", "lean", "-DwarningAsError=true", "--run", "../checks/reply.lean"]
     result = subprocess.run(executable, cwd=ROOT / "Lean", encoding="utf-8", capture_output=True,
                             timeout=90, input="\n".join(records))
@@ -252,6 +254,25 @@ def warm_pairs():
         yield f"{adj} {item} куа {to}!", short, False
 
 
+def invitation_pairs():
+    for who, kind, verb, role, start in product(
+            ["", "а", "и"], ["ми", "тал"], ["ки", "ру", "роки", "ву", "но", "нум"],
+            ["", "лан а", "лан и"], ["ла,", "ла.", "ли,", ""]):
+        yield phrase(who, kind, verb, role, "эм?"), phrase(start, "ила мо!"), False
+
+
+TOPICS = ["ну", "ар", "ти", "там", "тив", "ир", "сок", "ил"]
+
+
+def story_topics():
+    for who, request, listener, topic, suffix in product(
+            ["", "а", "и"], ["мо", ""], ["и", "а", "о"],
+            TOPICS, ["эм?", ".", "лам?"]):
+        opening = phrase(who, request, "мит мэра куа", listener) + "."
+        question = f"лэм {topic}" + ("." if suffix == "." else " " + suffix)
+        yield opening, question, False
+
+
 def speech(cases):
     # Keep the regular reader setup, enable quotation analysis, and inspect
     # which question each statement actually closed.
@@ -389,6 +410,81 @@ class TestInputReply(unittest.TestCase):
             ("ал мэмиам куа а!", "на мэмиам?"), ("ал мэмиам куа а эм?", "на мэмиам!"),
         ]
         for pair, row in zip(blocked, surface(blocked), strict=True):
+            self.assertEqual(row, [None, None, 0], pair)
+
+    @unittest.skipUnless(BUILT.is_file(), "Requires lake build Laiu.ShortReply")
+    def test_invitation_matrix(self):
+        self.matrix(list(invitation_pairs()), 432, 48)
+
+    @unittest.skipUnless(BUILT.is_file(), "Requires lake build Laiu.ShortReply")
+    def test_story_topic_matrix(self):
+        self.matrix(list(story_topics()), 432, 10)
+
+    @unittest.skipUnless(BUILT.is_file(), "Requires lake build Laiu.ShortReply")
+    def test_all_other_story_topics(self):
+        # The eight examples in the matrix above already cover this frame.
+        cases = [("а мо мит мэра куа и.", f"лэм {w} эм?", False)
+                 for w, entry in stock().items() if entry["group"] == "Существительные" and w not in TOPICS]
+        self.matrix(cases, 584, 430)
+
+    def test_proposal_kind_and_turn(self):
+        pairs = [
+            ("а ми ки эм?", "ла, ила мо!", "ла, ила мо ки!", "directive"),
+            ("и тал ру лан а эм?", "ла, ила мо.", "ла, ила мо ру.", "directive"),
+            ("мо мит мэра куа и.", "лэм ну эм?", "и мит мэра куа а лэм ну эм?", "question"),
+        ]
+        for q, short, full, kind in pairs:
+            first = "Mia → Lia: " + q
+            second = "Lia → Mia: " + short
+            cases = [first + "\n" + second, first + "\n\n" + second,
+                     first + "\nLia → Rin: " + short, first + "\nRin → Lia: мали.\n" + second,
+                     first + "\nRin → Lia: мали.\nLia → Mia: #1 " + short]
+            good, *bad = speech([(text, "group") for text in cases])
+            self.assertEqual(good[-1][:4], ["ok", full, None, kind], q)
+            for text, scene in zip(cases[1:], bad, strict=True):
+                self.assertIsNone(scene[-1][1], text)
+                self.assertNotEqual(scene[-1][0], "ok", text)
+
+    def test_opening_proposals(self):
+        examples = [
+            ("а ми ки эм?", "ла, ила мо!", "ла, ила мо ки!"),
+            ("и тал ки лан а эм?", "ла, ила мо.", "ла, ила мо ки."),
+            ("и тал ки эм?", "ла, ила мо.", "ла, ила мо ки."),
+            ("а мо мит мэра куа и.", "лэм ну эм?", "и мит мэра куа а лэм ну эм?"),
+        ]
+        self.check_cost(examples, [22, 15, 25])
+        transfer = [
+            ("вимун, ми роки эм?", "ла, ила мо, нулун!", "ла, ила мо роки, нулун!"),
+            ("и тал ру лан а эм?", "ла, арун, ила мо.", "ла, арун, ила мо ру."),
+            ("ми нум эм?", "ла, ила мо.", "ла, ила мо нум."),
+            ("и тал ву эм?", "ла, ила мо!", "ла, ила мо ву!"),
+            ("мо мит мэра куа и.", "лэм тив эм?", "и мит мэра куа а лэм тив эм?"),
+            ("а мо мит мэра куа и.", "лэм сок эм?", "и мит мэра куа а лэм сок эм?"),
+            ("мо мит мэра куа и.", "лэм ари эм?", "и мит мэра куа а лэм ари эм?"),
+            ("а мо мит мэра куа и.", "лэм ар эм, пувалун?", "и мит мэра куа а лэм ар эм, пувалун?"),
+        ]
+        self.check_cost(transfer, [49, 36, 69])
+
+    def test_proposal_limits(self):
+        refused = [
+            ("а ми нум эм?", "ла, ила мо ву."), ("а ми ки эм?", "ла, а мо ки!"),
+            ("и тал ки эм?", "ла, ила ки."), ("и тал ки эм?", "ла, ила мо ки лан о."),
+            ("и тал ки эм?", "ла, ила мо ки лу!"), ("а ми ки эм?", "ила мо!"),
+            ("ми ки эм?", "ла ила мо!"), ("а ми ки эм?", "ла, ила мо?"),
+            ("а ми ки эм?", "ли, ила мо!"), ("а ми ки эм?", "ла, ила ми!"),
+            ("а ми ки эм?", "ла, ила мо. а ки."), ("а ми ки эм? и тал ру эм?", "ла, ила мо!"),
+            ("а ми ли ки эм?", "ла, ила мо!"), ("а ми ки ло эм?", "ла, ила мо!"),
+            ("и тал ру лан о эм?", "ла, ила мо!"), ("а ми ки куа тив эм?", "ла, ила мо!"),
+            ("и тал ру куа а эм?", "ла, ила мо!"), ("а ми ву ил эм?", "ла, ила мо!"),
+            ("а мо мит мэра куа и.", "лэм ир эм?"), ("а мо мит мэра куа и.", "лэмир эм?"),
+            ("мо мит мэра куа и.", "лэм мэми эм?"), ("мо мит мэра куа и.", "лэм ну лам?"),
+            ("мо мит мэра куа и.", "лэм ну эм."), ("мо мит мэра куа и.", "ла, лэм ну эм?"),
+            ("мо мит мэра куа и.", "а мит мэра куа и лэм ну эм?"),
+            ("мо мит мэра куа и.", "и мит мэра куа о лэм ну эм?"),
+            ("мо мит мэра куа и лэм тив.", "лэм ну эм?"), ("и мит мэра куа а.", "лэм ну эм?"),
+            ("мо мит мэра куа а.", "лэм ну эм?"), ("мо мит мэра куа и.", "лэм ну бу эм?"),
+        ]
+        for pair, row in zip(refused, surface(refused), strict=True):
             self.assertEqual(row, [None, None, 0], pair)
 
     def test_pair_edges(self):
@@ -589,7 +685,13 @@ class TestInputReply(unittest.TestCase):
             self.assertEqual(offers[76], [None, "мил.", 2])
             if n == 117:
                 self.assertEqual(offers[99], [None, "на мэмиам!", 3])
-            contact_turns = {43, n} | reciprocal | new_replies
+            proposals = {10, 29} if n == 100 else {10, 29, 94, 107}
+            self.assertEqual(offers[9], [None, "ла, ила мо!", 1])
+            self.assertEqual(offers[28], [None, "ла, ила мо.", 1])
+            if n == 117:
+                self.assertEqual(offers[93], [None, "лэм ну эм?", 7])
+                self.assertEqual(offers[106], [None, "ла, ила мо.", 1])
+            contact_turns = {43, n} | reciprocal | new_replies | proposals
             existing = [result for i, result in enumerate(offers, 1)
                         if i not in (new | described | personal | contact_turns) and result[1]]
             self.assertEqual(len(existing), 17 if n == 100 else 19)
@@ -605,11 +707,13 @@ class TestInputReply(unittest.TestCase):
             warm = [result for i, result in enumerate(offers, 1) if i not in contact_turns and result[1]]
             self.assertEqual(len(warm), 31 if n == 100 else 34)
             self.assertEqual(sum(saved for _, _, saved in warm), gain + 9)
-            legacy = [r for i, r in enumerate(offers, 1) if i not in reciprocal | new_replies]
+            legacy = [r for i, r in enumerate(offers, 1) if i not in reciprocal | new_replies | proposals]
             self.assertEqual(sum(saved for _, _, saved in legacy), gain + 11)
-            legacy = [r for i, r in enumerate(offers, 1) if i not in new_replies]
+            legacy = [r for i, r in enumerate(offers, 1) if i not in new_replies | proposals]
             self.assertEqual(sum(saved for _, _, saved in legacy), 55 if n == 100 else 62)
-            self.assertEqual(sum(saved for _, _, saved in offers), 57 if n == 100 else 67)
+            legacy = [r for i, r in enumerate(offers, 1) if i not in proposals]
+            self.assertEqual(sum(saved for _, _, saved in legacy), 57 if n == 100 else 67)
+            self.assertEqual(sum(saved for _, _, saved in offers), 59 if n == 100 else 77)
             replay = conversation([[q + "\n" + full, True, True, shared] for q, full, shared in pairs])
             comparisons = []
             for (q, raw, shared), full, (read, short, _), reply in zip(pairs, targets, offers, replay, strict=True):
@@ -620,7 +724,7 @@ class TestInputReply(unittest.TestCase):
                                          short.split(". ")[-1], full.split(". ")[-1]], q)
                 comparisons.append((q, short, shared))
             expected = [full for full, (_, short, _) in zip(targets, offers, strict=True) if short]
-            self.assertEqual(len(expected), 36 if n == 100 else 41)
+            self.assertEqual(len(expected), 38 if n == 100 else 45)
             if BUILT.is_file():
                 self.assertEqual(formal(comparisons), expected)
             separate = surface([(q, raw, False, full) for (q, raw, _), full in zip(pairs, targets, strict=True)])
@@ -631,11 +735,14 @@ class TestInputReply(unittest.TestCase):
             warm = [result for i, result in enumerate(separate, 1) if i not in contact_turns and result[1]]
             self.assertEqual(len(warm), 24 if n == 100 else 27)
             self.assertEqual(sum(saved for _, _, saved in warm), 40 if n == 100 else 46)
-            legacy = [r for i, r in enumerate(separate, 1) if i not in new_replies]
+            legacy = [r for i, r in enumerate(separate, 1) if i not in new_replies | proposals]
             self.assertEqual(sum(bool(short) for _, short, _ in legacy), 28 if n == 100 else 32)
             self.assertEqual(sum(saved for _, _, saved in legacy), 46 if n == 100 else 53)
-            self.assertEqual(sum(bool(short) for _, short, _ in separate), 29 if n == 100 else 34)
-            self.assertEqual(sum(saved for _, _, saved in separate), 48 if n == 100 else 58)
+            legacy = [r for i, r in enumerate(separate, 1) if i not in proposals]
+            self.assertEqual(sum(bool(short) for _, short, _ in legacy), 29 if n == 100 else 34)
+            self.assertEqual(sum(saved for _, _, saved in legacy), 48 if n == 100 else 58)
+            self.assertEqual(sum(bool(short) for _, short, _ in separate), 31 if n == 100 else 38)
+            self.assertEqual(sum(saved for _, _, saved in separate), 50 if n == 100 else 68)
             self.assertEqual({i for i, (a, b) in enumerate(zip(offers, separate, strict=True), 1) if a != b},
                              {9,38,73,74,79,93,98} if n == 100 else {73,74,79,93,103,108,116})
 

@@ -215,6 +215,32 @@ class TalkAnswers(unittest.TestCase):
         (status, _, short, back), = browser([["а мил и эм?\nи мил а.", True, True]])
         self.assertEqual((status, short, back), ("ok", "мил.", "и мил а."))
 
+    def test_joint_invitation_keeps_the_pause_and_people(self):
+        for question in ("а ми ки эм?", "ми ки эм?", "и тал ки лан а эм?"):
+            forms = ["ла, ила мо!", "ла ила мо!", "ла, иламо!", "ла, илам о!", "ла, илам оо!",
+                     "ла, илам мо!", "ла, ил ам о!", "ила мо!", "ла, ила!"]
+            good, *bad = browser([[question + "\n" + form, True, True] for form in forms])
+            self.assertEqual(good[:2], ["ok", "ла, ила мо ки!"])
+            for fragment, row in zip(forms[1:], bad, strict=True):
+                self.assertNotEqual(row[0], "ok", fragment)
+                self.assertIsNone(row[1], fragment)
+
+    def test_story_topic_requires_a_new_answer(self):
+        # The request assigned the storyteller. It did not supply the topic,
+        # so a third turn may still accept or reject the proposed topic.
+        opening = "а мо мит мэра куа и.\n"
+        for topic in ("ну", "вумипо", "випуна"):
+            short = f"лэм {topic} эм?"
+            full = "и мит мэра куа а " + short
+            cases = [opening + question + "\n" + answer for question, answer in product((short, full), ("ла.", "ли."))]
+            rows = browser([[s, True, True] for s in cases])
+            self.assertEqual([r[:2] for r in rows], [
+                ["ok", f"а мит мэра куа и лэм {topic}."], ["ok", f"а ли мит мэра куа и лэм {topic}."]] * 2)
+        held = browser([["мо мит мэра куа и.\nи мит мэра куа а лэм " + w + " эм?", True, True]
+                        for w in ["ир", "ил", "ти", "вубан", "мибом"]])
+        for row in held:
+            self.assertEqual(row[:3], ["ok", None, None])
+
     def test_suggestions_keep_corrections(self):
         # A local grammatical contraction may still be safe, but stripping
         # the answer down to a slot would silently accept the wrong premise.

@@ -13,7 +13,7 @@ const url = (file, lang) => pathToFileURL(resolve(root, file)).href + '?lang=' +
 const entries = new Map();
 for (const [name, size] of [
   ['everyday',100],['practical',100],['friendly',63],['company',57],
-  ['moments',75],['living',90],['daily',81],['scenes',97],['together',100],['discovery',100],['kindness',64],['cozy',57],['cuddly',16],['nearby',27],['picnic',16],['meadow',31],['ripple',16],['bloom',29],['lantern',24],['orchard',24],['mochi',28],['nest',40],['petal',28]
+  ['moments',75],['living',90],['daily',81],['scenes',97],['together',100],['discovery',100],['kindness',64],['cozy',57],['cuddly',16],['nearby',27],['picnic',16],['meadow',31],['ripple',16],['bloom',29],['lantern',24],['orchard',24],['mochi',28],['nest',40],['petal',28],['stroll',32]
 ]) {
   const file = new URL('../Корпус/' + name + '.tsv', import.meta.url);
   const [header,...lines] = readFileSync(file,'utf8').trimEnd().split(/\r?\n/);
@@ -75,6 +75,11 @@ function testObjects(groups) {
   }
 }
 testObjects(objects);
+testObjects({
+  пи:'лонопу папон лутупу лонон лисису лувуку бубун нэлопо нубупо ролопу бопулу лубапо сисуну ливипу',
+  ми:'нупуну повэм понол пэмом пулипу липипо литусу саран нутуво понум мэмор рэнун сисопо сибопу савопо',
+  мил:'бапуну ророн', би:'бимипу'
+});
 testObjects({
   пи:'намом тапобо лунопо панан лакан синупу лобом тубопо толопо булуку мапуно лимом ласипо вэкупу бинопо вукубу вэбиво вупобо савупу ванаку',
   ми:'нопосо номипо ликупу нусопо тунипу субану сунуко моком тимусу мувэр кувоку кубимо ланапу линан',
@@ -463,7 +468,7 @@ const invalid = [
 
 const source = readFileSync(resolve(root,'Атлас/data.js'),'utf8').trim();
 const {words,en} = JSON.parse(source.replace(/^window\.LAIU = /,'').replace(/;$/,''));
-assert.equal(Object.keys(words).length,2136);
+assert.equal(Object.keys(words).length,2168);
 for (const [word,{group,ru,en:english,base}] of entries) {
   assert.equal(words[word]?.group,group,word);
   assert.equal(words[word].d,ru,word);

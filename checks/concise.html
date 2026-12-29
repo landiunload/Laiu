@@ -56,21 +56,21 @@ textarea{display:block;width:100%;margin:.5rem 0 1rem;resize:vertical}
 #recallExample summary,.littleGuide summary{cursor:pointer;font-size:1.13rem;color:var(--pine)}
 .paired progress{width:100%;height:.5rem;accent-color:var(--pine);display:block;margin:.5rem 0 1.25rem}
 .paired button{border-radius:1rem}
-:is(#trialPlay,#rolePlay,#kittenPlay),:is(#trialReveal,#roleReveal,#kittenReveal),:is(#trialChoices,#roleChoices,#kittenChoices) button:hover{background:var(--pine);color:white}
+.paired [id$="Play"],.paired [id$="Reveal"],.paired [id$="Choices"] button:hover{background:var(--pine);color:white}
 .paired button[aria-pressed=true]{background:var(--copper);color:white}
 .paired button:disabled{opacity:.55;cursor:default}
-:is(#trialChoices,#roleChoices,#kittenChoices) button{display:block;width:100%;text-align:left;margin:.5rem 0}
-:is(#trialFree,#roleFree,#kittenFree) select,:is(#trialFree,#roleFree,#kittenFree) label{display:block;margin:.5rem 0 .85rem}
-:is(#trialReview,#roleReview,#kittenReview) details{padding:.75rem 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
-:is(#trialReview,#roleReview,#kittenReview) summary{color:var(--pine);cursor:pointer}
-:is(#trialReview,#roleReview,#kittenReview) b{display:block}
-:is(#trialReview,#roleReview,#kittenReview) p{margin:.5rem 0}
-:is(#trialFail,#roleFail,#kittenFail){color:var(--copper)}
+.paired [id$="Choices"] button{display:block;width:100%;text-align:left;margin:.5rem 0}
+.paired [id$="Free"] select,.paired [id$="Free"] label{display:block;margin:.5rem 0 .85rem}
+.paired [id$="Review"] details{padding:.75rem 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.paired [id$="Review"] summary{color:var(--pine);cursor:pointer}
+.paired [id$="Review"] b{display:block}
+.paired [id$="Review"] p{margin:.5rem 0}
+.paired [id$="Fail"]{color:var(--copper)}
 .pet{border-color:#d6e5d8;background:linear-gradient(160deg,#f5faf1,var(--card) 65%)}
 .petHead,.petLinks{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.45rem;color:var(--pine)}
 .petHead b{max-width:65%;font:normal 1.4rem/1.2 var(--display)}
 .petHead svg{max-width:31%;height:auto}
-#roleHeading,#picnicTitle,#rainTitle,#mochiTitle,#nestTitle,#mutualTitle,#shoreTitle{max-width:65%;margin:0}
+#strollTitle,#oneObjectTitle,#qualityTitle,#roleHeading,#picnicTitle,#rainTitle,#mochiTitle,#nestTitle,#mutualTitle,#shoreTitle{max-width:65%;margin:0}
 .pet .presets{gap:.4rem;margin:.9rem 0}
 .pet .presets button{border-radius:1.3rem}
 .pet .presets button[aria-pressed=true]{color:white;background:var(--pine)}
@@ -85,17 +85,21 @@ textarea{display:block;width:100%;margin:.5rem 0 1rem;resize:vertical}
 #shore .pad{background:linear-gradient(160deg,#e9f8f6,var(--card) 64%)}
 #rain .pad{background:linear-gradient(145deg,#fff3da,var(--card) 55%);border-color:#e9dec6}
 #mochi .pad{background:linear-gradient(145deg,#ffece4,var(--card) 59%);border-color:#efd9cb}
+#stroll .pad{background:linear-gradient(145deg,#e1f4f3,var(--card) 67%);border-color:#cae2e5}
+#quality .pad{background:linear-gradient(145deg,#e9eafb,var(--card) 67%);border-color:#d6d9ed}
+#oneObject .pad{background:linear-gradient(145deg,#fff1da,var(--card) 67%);border-color:#efdfc3}
+#winterTrial{background:#e8f4f5;border-color:#cfe4e7}
 #nest .pad{background:linear-gradient(145deg,#f3ebfc,var(--card) 65%);border-color:#e3d8ef}
 #mutual .pad{background:linear-gradient(145deg,#e5f5ee,var(--card) 60%)}
-:is(#mochi,#nest) :is(.petAudio .form,.native){white-space:pre-line}
-#nest .petHead,#mutual .petHead,#mochi .petHead,#rain .petHead,#shore .petHead,#picnic .petHead{margin-top:2rem}
-#teaMeaning,#seaMeaning,#rainMeaning,#mochiMeaning,#nestMeaning,#mutualMeaning{font:normal 1.28rem/1.35 var(--display);color:var(--pine)}
+:is(#stroll,#quality,#mochi,#nest) :is(.petAudio .form,.native){white-space:pre-line}
+#stroll .petHead,#oneObject .petHead,#quality .petHead,#nest .petHead,#mutual .petHead,#mochi .petHead,#rain .petHead,#shore .petHead,#picnic .petHead{margin-top:2rem}
+#strollMeaning,#qualityMeaning,#oneObjectMeaning,#teaMeaning,#seaMeaning,#rainMeaning,#mochiMeaning,#nestMeaning,#mutualMeaning{font:normal 1.28rem/1.35 var(--display);color:var(--pine)}
 #petEmpty{color:var(--copper)}
 </style></head>
 <body><main>
 <h1>{{Сказать короче|Say it in fewer words}}</h1>
 <p>{{Сравни две фразы на слух. После «на» можно назвать следующий предмет, если о каждом верно одно и то же. Каждая гласная буква даёт одну долю.|Listen to both versions. After “na”, give just the next object when the same claim holds for each one. Count one beat per vowel letter.}}</p>
-<nav><a href="#speech">{{Проверить свою фразу ↓|Try a phrase ↓}}</a><a href="#tender">{{Ласковые имена ↓|Pet names ↓}}</a><a href="#little">{{Узнать имя на слух ↓|Listen for the name ↓}}</a><a href="#nest">{{А ты любишь? ↓|Do you love it too? ↓}}</a><a href="#kitten">{{Котёнок на слух ↓|Kitten listening quiz ↓}}</a><a href="#mutual">{{Друг друга ↓|Each other ↓}}</a><a href="#mochi">{{В кондитерской ↓|At the sweet shop ↓}}</a><a href="#rain">{{А ты? ↓|How about you? ↓}}</a><a href="#shore">{{Я тоже ↓|Me too ↓}}</a><a href="#picnic">{{Чай в саду ↓|Tea in the garden ↓}}</a><a href="#conversation">{{Вдвоём ↓|Two speakers ↓}}</a><a href="#topics">{{Вернуться к теме ↓|Return to a topic ↓}}</a><a href="#threads">{{Два вопроса ↓|Two questions ↓}}</a><a href="#setting">{{Место и жест ↓|Place and gesture ↓}}</a><a href="#memory">{{Общее прошлое ↓|Shared memories ↓}}</a><a href="#recall">{{На слух ↓|Listening ↓}}</a><a href="#numbers">{{Перейти к числам ↓|Skip to numbers ↓}}</a>__SELECT__</nav>
+<nav><a href="#speech">{{Проверить свою фразу ↓|Try a phrase ↓}}</a><a href="#stroll">{{На прогулке ↓|Out for a walk ↓}}</a><a href="#quality">{{Луна и звёзды ↓|Moon and stars ↓}}</a><a href="#winter">{{Узнать пару на слух ↓|Listen and choose ↓}}</a><a href="#oneObject">{{Два действия ↓|Two actions ↓}}</a><a href="#tender">{{Ласковые имена ↓|Pet names ↓}}</a><a href="#little">{{Узнать имя на слух ↓|Listen for the name ↓}}</a><a href="#nest">{{А ты любишь? ↓|Do you love it too? ↓}}</a><a href="#kitten">{{Котёнок на слух ↓|Kitten listening quiz ↓}}</a><a href="#mutual">{{Друг друга ↓|Each other ↓}}</a><a href="#mochi">{{В кондитерской ↓|At the sweet shop ↓}}</a><a href="#rain">{{А ты? ↓|How about you? ↓}}</a><a href="#shore">{{Я тоже ↓|Me too ↓}}</a><a href="#picnic">{{Чай в саду ↓|Tea in the garden ↓}}</a><a href="#conversation">{{Вдвоём ↓|Two speakers ↓}}</a><a href="#topics">{{Вернуться к теме ↓|Return to a topic ↓}}</a><a href="#threads">{{Два вопроса ↓|Two questions ↓}}</a><a href="#setting">{{Место и жест ↓|Place and gesture ↓}}</a><a href="#memory">{{Общее прошлое ↓|Shared memories ↓}}</a><a href="#recall">{{На слух ↓|Listening ↓}}</a><a href="#numbers">{{Перейти к числам ↓|Skip to numbers ↓}}</a>__SELECT__</nav>
 __ROWS__
 <h2>{{Когда лучше повторить|When repetition helps}}</h2>
 <p>{{«Ила пи ло там на пи тив» означает, что дом мы видели раньше, а сад видим сейчас. Убери второе «пи», и оба события окажутся в прошлом.|“Ila pi lo tam na pi tiv” means we saw the house earlier and see the garden now. Drop the second “pi” and both events move into the past.}}</p>
@@ -258,6 +262,101 @@ __RAIN_PANEL__
 <details class="littleGuide"><summary>{{Когда повторить вопрос целиком?|When do I need the whole question?}}</summary>
 <p>{{Если хочешь спросить о другом времени, другом предмете или другом действии, назови их. «Я вижу светлячка. А ты?» спрашивает, видишь ли ты светлячка сейчас. Для «Вчера тоже видел?» скажи полную фразу.|If you change the time, the object or the action, say so. “I see a firefly. How about you?” asks if you see one now. Ask in full if you mean “Did you see one yesterday too?”}}</p>
 <p>{{Задай вопрос в той же реплике, пока собеседник не ответил. Выговаривай обе гласные в «а эм» без ударения.|Ask within the same turn, before the other person replies. Pronounce both vowels in “a em” without stress.}}</p></details>
+</section>
+<section id="stroll" aria-labelledby="strollTitle">
+<div class="petHead"><h2 id="strollTitle">{{На прогулке|Out for a walk}}</h2>
+<svg viewBox="0 0 170 110" width="170" height="110" fill="none" stroke="#375955" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+<ellipse cx="86" cy="96" rx="74" ry="10" stroke="none" fill="#d2e8ec"/>
+<g fill="#e9f6fc" stroke="#8ab9c5" stroke-width="1.7"><path d="M25 25v17m-7-13 14 9m-14 0 14-9M144 8v17m-7-13 14 9m-14 0 14-9"/>
+<circle cx="13" cy="62" r="3"/><circle cx="143" cy="84" r="3"/><circle cx="46" cy="12" r="2"/></g>
+<path d="M61 79 32 61l-1-8m1 8-10 2M111 75l22-22 1-9m-1 9 10 1" stroke-width="3"/>
+<path d="M54 85q1-25 32-27 31 1 32 27 1 14-32 14T54 85Z" fill="#fffdf8"/>
+<path d="M61 61Q47 75 40 87l14 5q12-19 20-20" fill="#e58c88"/>
+<path d="M57 61q26 8 55-1l-1 11q-28 10-53 1Z" fill="#ffb5a5"/>
+<ellipse cx="84" cy="46" rx="32" ry="23" fill="#fffefa"/>
+<path d="M54 34Q56 13 83 11q24 0 29 20" fill="#92cfc6"/>
+<path d="M65 28q2-9 8-13m8 12q-1-8 2-12m12 13q0-9-3-12" stroke="#538d85"/>
+<circle cx="83" cy="10" r="7" fill="#fff6d5"/>
+<path d="M51 34q33-11 65-3l1 10q-29-7-65 3Z" fill="#bce9d7"/>
+<path d="M65 48q4-6 8 0m20-1q4-6 8 0m-23 9q5 5 10 0" />
+<path d="m81 49 12 1-12 3Z" fill="#ffc26c" stroke="#d18142"/>
+<path d="M63 54h6m29-1h6" stroke="#efaeae" stroke-width="5"/>
+<circle cx="86" cy="82" r="2" fill="#386963"/><circle cx="86" cy="91" r="2" fill="#386963"/>
+<path d="M132 45c-10-10-14 2 0 11 15-10 9-21 0-11Z" fill="#f3a5ab"/>
+</svg></div>
+<p>{{Спроси о чём-нибудь, что вы видите на прогулке. Если ответ совпал с твоим, скажи «мэсо» после «ла» и «мэсо ли» после «ли». Последнее «ли» важно. Так собеседник слышит, что твой ответ тоже отрицательный.|Ask about something on your walk. If you feel the same, say “meso” after “la” and “meso li” after “li”. Keep the final “li” so the other person hears that your answer is negative too.}}</p>
+<div class="pad pet">
+<div class="teaFields">
+<label>{{Что обсудим?|What shall we talk about?}}<select id="strollScene">
+<option>{{Снеговик|Snowman}}</option>
+<option>{{Розовая варежка|Pink mitten}}</option>
+<option>{{Бубенчик|Bell}}</option>
+<option>{{Санки|Sledge}}</option>
+<option>{{Мыльный пузырь|Soap bubble}}</option>
+<option>{{Голубой воздушный змей|Light blue kite}}</option>
+<option>{{Качели|Swing}}</option>
+<option>{{Тёплый свитер|Warm jumper}}</option>
+</select></label>
+<label>{{Как обратиться?|Pet name}}<select id="strollTone">
+<option>{{Без обращения|No pet name}}</option>
+<option>{{Солнышко, …|Sunshine, …}}</option>
+<option>{{…, помпончик|…, Pompom}}</option>
+</select></label>
+<label>{{Что ответил собеседник?|What was the reply?}}<select id="strollReply">
+<option>{{Да|Yes}}</option>
+<option selected>{{Нет|No}}</option>
+</select></label>
+</div>
+__STROLL_PANEL__
+</div>
+<details class="littleGuide"><summary>{{Когда проговорить всё?|When do I say it in full?}}</summary>
+<p>{{Сохрани предмет, его признак и того, к кому обращаешься. Если речь уже о другой варежке или вы говорите втроём и непонятно, чей ответ повторить, назови всё прямо.|Keep the same object, its description and the person you are talking to. If you mean another mitten or a third person joins and you are unsure whose answer to echo, say the whole sentence.}}</p>
+</details>
+</section>
+<section id="quality" aria-labelledby="qualityTitle">
+<div class="petHead"><h2 id="qualityTitle">{{Луна и звёзды|Moon and stars}}</h2></div>
+<p>{{Тебя спросили, красивая ли луна. Скажи «ла», сделай паузу и повтори «сим» рядом с каждым именем. Получится две короткие пары с одним ритмом.|Someone asks if the moon is beautiful. Say “la”, pause and repeat “sim” after each noun. The two short pairs follow the same rhythm.}}</p>
+<div class="pad pet">
+<label>{{Что у них общего?|What do they have in common?}}<select id="qualityScene">
+<option>{{Луна и звёзды|Moon and stars}}</option>
+<option>{{Котёнок и хомячок|Kitten and hamster}}</option>
+<option>{{Булочка и моти|Bun and mochi}}</option>
+<option>{{Чай и какао|Tea and cocoa}}</option>
+<option>{{Кролик и котёнок|Rabbit and kitten}}</option>
+<option>{{Свитер и шапка|Jumper and hat}}</option>
+<option>{{Варежка и помпон|Mitten and pompom}}</option>
+<option>{{Снеговик и котёнок|Snowman and kitten}}</option>
+<option>{{Варежка и бантик|Mitten and bow}}</option>
+<option>{{Снеговик и кролик|Snowman and rabbit}}</option>
+</select></label>
+__QUALITY_PANEL__
+</div>
+<p>{{Повтори сначала то, о чём спросили. Если второму предмету подходит другой признак, произнеси полную фразу.|Start with what the other person asked about. If the second item has a different quality, use the full sentence.}}</p>
+</section>
+<section id="winter" aria-labelledby="winterHeading">
+<h2 id="winterHeading">{{А что ещё?|What else?}}</h2>
+<p>{{В вопросе назван только один из двух предметов. Послушай ответ без текста и назови второй. Обе реплики читает один голос.|The question names just one of the two things. Listen to the reply without seeing the words and name the other one. A single voice reads both turns.}}</p>
+__WINTER_TRIAL__
+</section>
+<section id="oneObject" aria-labelledby="oneObjectTitle">
+<div class="petHead"><h2 id="oneObjectTitle">{{Один котёнок, два действия|One kitten, two actions}}</h2></div>
+<p>{{Я вижу пушистого котёнка и слышу его же. Назови два действия подряд и оставь описание котёнка в конце. Если видишь одного, а слышишь другого, назови каждого отдельно.|I see a fluffy kitten and hear that very kitten. Say the verbs together and describe the kitten once at the end. If you see one kitten and hear another, name each one separately.}}</p>
+<div class="pad pet">
+<label>{{О ком или о чём речь?|Who or what is it about?}}<select id="oneObjectScene">
+<option>{{Пушистый котёнок|A fluffy kitten}}</option>
+<option>{{Дорогой голос|A dear voice}}</option>
+<option>{{Уютный дом|Cosy house}}</option>
+<option>{{Тихое мяуканье|A quiet meow}}</option>
+<option>{{Голубой шарик|Light blue balloon}}</option>
+<option>{{Сад|Garden}}</option>
+<option>{{Попугай|Parrot}}</option>
+<option>{{Луна|Moon}}</option>
+</select></label>
+__ONEOBJECT_PANEL__
+</div>
+<details class="littleGuide"><summary>{{Где нужна полная форма?|When do I need the full form?}}</summary>
+<p>{{Для этих пар подходят «пи», «би», «бис», «мил», «ро», «мэло». Если нужно указать время, отрицание или выбор, сохрани «тэ … эт». В «и пи би мэлуми вумипо» слышны оба глагола. Без «мэлуми» граница слов «би вумипо» неясна, поэтому произнеси полную форму.|These pairs use “pi”, “bi”, “bis”, “mil”, “ro” or “melo”. Keep “te … et” for tense, negation or a choice. Both verbs are clear in “i pi bi melumi vumipo”. Without “melumi”, the boundary in “bi vumipo” is unclear, so keep the full form.}}</p>
+</details>
 </section>
 <section id="nest" aria-labelledby="nestTitle">
 <div class="petHead"><h2 id="nestTitle">{{А ты любишь?|Do you love it too?}}</h2>
@@ -599,10 +698,10 @@ __CODEC__
     const lang=document.documentElement.lang;
     get(prefix+'Meaning').textContent=row[lang];
     get(prefix+'Beats').textContent=row.costs.join(' → ');
-    const turns=line=>[row.ask,line,row.answer].filter(Boolean);
+    const turns=line=>[row.ask,row.reply,line,row.answer].filter(Boolean);
     for(const [suffix,line] of [['Full',row.full],['Short',row.short]]) {
       const dialogue=turns(line);
-      const visible=dialogue.join(dialogue.length===3?'\n':' ');
+      const visible=dialogue.join(dialogue.length===3 || prefix==='quality'?'\n':' ');
       sound(prefix+suffix,dialogue.join(' '),visible);
       get(prefix+suffix+'Script').textContent=visible;
     }
@@ -624,6 +723,9 @@ __CODEC__
   exchange('sea',__SHORE__);
   exchange('rain',__RAIN__);
   exchange('mochi',__MOCHI__);
+  exchange('stroll',__STROLL__);
+  exchange('quality',__QUALITY__);
+  exchange('oneObject',__ONE_OBJECT__);
   exchange('nest',__NEST__);
   exchange('mutual',__MUTUAL__);
   function picnic(rows) {
@@ -843,6 +945,7 @@ __CODEC__
     };
     start();
   }
+  pairedListening('winter',__WINTER_CLIPS__,'Laiu-winter.tsv');
   pairedListening('kitten',__KITTEN_CLIPS__,'Laiu-kitten.tsv');
   pairedListening('trial',__TRIAL_CLIPS__,'Laiu-dialogues.tsv');
   pairedListening('role',__NAME_FIRST__,'Laiu-names.tsv',__NAME_LAST__);

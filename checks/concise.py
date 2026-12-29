@@ -253,6 +253,104 @@ def nest():
                                ru=f'{ru} — {a} {back} — {b}', en=f'{en} — {one} {return_to} — {two}')
 
 
+STROLL = [
+    ('мил мэбини нэлопо', 'Любишь милого снеговика?', 'Do you love the cute snowman?'),
+    ('пи павивэ пулипу', 'Видишь розовую варежку?', 'Can you see the pink mitten?'),
+    ('би бимипу', 'Слышишь бубенчик?', 'Can you hear the bell?'),
+    ('мэло рэнун', 'Скучаешь по санкам?', 'Do you miss the sledge?'),
+    ('мил бопулу', 'Любишь мыльный пузырь?', 'Do you love the soap bubble?'),
+    ('пи нибопо лубапо', 'Видишь голубого воздушного змея?', 'Can you see the light blue kite?'),
+    ('ро бапуну', 'Помнишь качели?', 'Do you remember the swing?'),
+    ('ми пувими понол', 'Хочешь тёплый свитер?', 'Would you like a warm jumper?'),
+]
+
+
+def stroll():
+    negative_reply = {'мил': 'не люблю', 'пи': 'не вижу', 'би': 'не слышу', 'мэло': 'не скучаю',
+                      'ро': 'не помню', 'ми': 'не хочу'}
+    for tail, ru, en in STROLL:
+        for front, end, ru_call, en_call in (
+            ('', '', '', ''), ('арун, ', '', 'солнышко', 'sunshine'),
+            ('', ', папонун', 'помпончик', 'Pompom'),
+        ):
+            for negative in (False, True):
+                reply = 'ли.' if negative else 'ла.'
+                shared = 'мэсо ли' if negative else 'мэсо'
+                full = f'{front}и {shared} {tail}{end}.'
+                short = f'{front}{shared}{end}.'
+                ask = tail + ' эм?'
+                costs = [compact_speech.profile(' '.join((ask, reply, line))).beats for line in (full, short)]
+                a, b = ('Нет.', 'Я тоже ' + negative_reply[tail.split()[0]]) if negative else ('Да.', 'Я тоже')
+                c, d = ('No.', 'Me neither') if negative else ('Yes.', 'Me too')
+                if front:
+                    b = ru_call.capitalize() + ', ' + b.lower()
+                    d = en_call.capitalize() + ', ' + d.lower()
+                elif end:
+                    b += ', ' + ru_call
+                    d += ', ' + en_call
+                yield dict(ask=ask, reply=reply, full=full, short=short, costs=costs,
+                           ru=f'{ru} — {a} — {b}.', en=f'{en} — {c} — {d}.')
+
+
+QUALITY = [
+    ('ну', 'сим', 'ариам', 'Луна красивая? — Да. И луна, и звёзды красивые.',
+     'Is the moon beautiful? — Yes. Both the moon and the stars are beautiful.'),
+    ('вумипо', 'мэлуми', 'витупу', 'Котёнок пушистый? — Да. И котёнок, и хомячок пушистые.',
+     'Is the kitten fluffy? — Yes. Both the kitten and the hamster are fluffy.'),
+    ('пува', 'момос', 'мипуло', 'Булочка сладкая? — Да. И булочка, и моти сладкие.',
+     'Is the bun sweet? — Yes. Both the bun and the mochi are sweet.'),
+    ('нэпу', 'пувими', 'пувир', 'Чай тёплый? — Да. И чай, и какао тёплые.',
+     'Is the tea warm? — Yes. Both the tea and the cocoa are warm.'),
+    ('пипу', 'мэбини', 'вумипо', 'Кролик милый? — Да. И кролик, и котёнок милые.',
+     'Is the rabbit cute? — Yes. Both the rabbit and the kitten are cute.'),
+    ('понол', 'пувими', 'пэмом', 'Свитер тёплый? — Да. И свитер, и шапка тёплые.',
+     'Is the jumper warm? — Yes. Both the jumper and the hat are warm.'),
+    ('пулипу', 'павивэ', 'папон', 'Варежка розовая? — Да. И варежка, и помпон розовые.',
+     'Is the mitten pink? — Yes. Both the mitten and the pompom are pink.'),
+    ('нэлопо', 'мэбини', 'вумипо', 'Снеговик милый? — Да. И снеговик, и котёнок милые.',
+     'Is the snowman cute? — Yes. Both the snowman and the kitten are cute.'),
+    ('пулипу', 'павивэ', 'ласипо', 'Варежка розовая? — Да. И варежка, и бантик розовые.',
+     'Is the mitten pink? — Yes. Both the mitten and the bow are pink.'),
+    ('нэлопо', 'мэбини', 'пипу', 'Снеговик милый? — Да. И снеговик, и кролик милые.',
+     'Is the snowman cute? — Yes. Both the snowman and the rabbit are cute.'),
+]
+
+
+def quality():
+    for first, prop, other, ru, en in QUALITY:
+        ask = f'{first} ри {prop} эм?'
+        full = f'ла. {first} ри {prop} на {other} ри {prop}.'
+        short = f'ла. {first} {prop} {other} {prop}.'
+        yield dict(ask=ask, full=full, short=short, ru=ru, en=en,
+                   costs=[compact_speech.profile(ask + ' ' + line).beats for line in (full, short)])
+
+
+ONE_OBJECT = [
+    ('и', 'пи', 'би', 'мэлуми вумипо', 'Я вижу и слышу пушистого котёнка.',
+     'I can see and hear the fluffy kitten.'),
+    ('о', 'би', 'бис', 'мэли мон', 'Она слышит дорогой ей голос и прислушивается к нему.',
+     'She hears a voice dear to her and listens to it.'),
+    ('ила', 'пи', 'мил', 'мэмуни там', 'Мы с тобой видим и любим уютный дом.',
+     'You and I see the cosy house and love it.'),
+    ('и', 'би', 'ро', 'бусипо бэмусу', 'Я слышу и помню тихое мяуканье.',
+     'I hear and remember the quiet meow.'),
+    ('и', 'пи', 'ро', 'нибопо булуку', 'Я вижу и помню голубой шарик.',
+     'I see and remember the light blue balloon.'),
+    ('ила', 'ро', 'мэло', 'тив', 'Мы с тобой помним сад и скучаем по нему.',
+     'You and I remember the garden and miss it.'),
+    ('и', 'пи', 'би', 'бинопо', 'Я вижу и слышу попугая.', 'I can see and hear the parrot.'),
+    ('и', 'пи', 'мэло', 'ну', 'Я вижу луну и скучаю по ней.', 'I see the moon and miss it.'),
+]
+
+
+def one_object():
+    for who, first, second, obj, ru, en in ONE_OBJECT:
+        full = f'{who} тэ {first} на {second} эт {obj}.'
+        short = f'{who} {first} {second} {obj}.'
+        yield dict(full=full, short=short, ru=ru, en=en,
+                   costs=[compact_speech.profile(line).beats for line in (full, short)])
+
+
 MUTUAL = [
     ('ила пи наа на би наа.', 'ила пи би наа.',
      'Мы с тобой видим и слышим друг друга.', 'We can see and hear each other.'),
@@ -274,7 +372,7 @@ def mutual():
 def exchange_audio(rows):
     for row in rows:
         for key in ('full', 'short'):
-            yield ' '.join(filter(None, (row.get('ask'), row[key], row.get('answer'))))
+            yield ' '.join(filter(None, (row.get('ask'), row.get('reply'), row[key], row.get('answer'))))
 
 
 RAIN = [
@@ -525,17 +623,30 @@ def render():
         'CHOOSE': '{{Кто любит пушистого котёнка?|Who loves the fluffy kitten?}}',
         'REVIEW': '{{Лия отвечает первой, Мия последней. Сверь оба ответа. Повторное прослушивание может помочь вспомнить беседу.|Lia answers first and Mia last. Check both answers. Hearing the same exchange again may help you remember it.}}',
     })
+    # Each opening has two possible continuations. The question alone
+    # cannot identify the second object.
+    winter = panel('winter', 'winterTrial', [
+        ('Варежка и помпон', 'Mitten and pompom'), ('Снеговик и котёнок', 'Snowman and kitten'),
+        ('Варежка и бантик', 'Mitten and bow'), ('Снеговик и кролик', 'Snowman and rabbit'),
+    ], {
+        'RECALL': '{{Вспомни оба имени и их общий признак.|Recall both nouns and the quality they share.}}',
+        'WRITE': '{{Какие два слова ты услышал в ответе? Можно записать их для себя.|Which two things did the reply mention? You can jot them down for yourself.}}',
+        'CHOOSE': '{{Кого или что описали вместе?|Which pair was described?}}',
+        'REVIEW': '{{С одним и тем же вопросом возможны два разных ответа. Послушай, какое слово стоит перед последним признаком.|Each question has two possible replies. Listen for the word before the last adjective.}}',
+    })
+    winter_clips = [list(exchange_audio([row])) for row in quality()
+                    if row['ask'] in ('пулипу ри павивэ эм?', 'нэлопо ри мэбини эм?')]
     first, last = little_audio()
     pair = alternatives(*episode_audio()[0])
     template = interface.read("checks/concise.html")
     exchange = interface.read("checks/exchange.html").strip()
-    for name in ('sea', 'rain', 'mochi', 'nest', 'mutual'):
+    for name in ('sea', 'rain', 'mochi', 'nest', 'mutual', 'stroll', 'quality', 'oneObject'):
         panel = exchange.replace('__ID__', name)
-        if name == 'mutual':
+        if name in ('mutual', 'oneObject'):
             panel = panel.replace('Весь диалог в долях|Beats in the conversation', 'Доли в одной фразе|Beats in the sentence')
             panel = panel.replace('Разобрать диалог →|Check the dialogue →', 'Разобрать фразу →|Check the sentence →')
         template = template.replace('__' + name.upper() + '_PANEL__', panel)
-    template = template.replace("__KITTEN_TRIAL__", kitten)
+    template = template.replace("__KITTEN_TRIAL__", kitten).replace("__WINTER_TRIAL__", winter)
     template = template.replace("__EVENT_TRIAL__", events).replace("__LITTLE_TRIAL__", names)
     page = re.sub(r"\{\{([^{}|]+)\|([^{}|]+)\}\}", lambda m: local(*m.groups()), template)
     fields = {
@@ -543,7 +654,9 @@ def render():
         'SHORE': json.dumps(list(shore())), 'RAIN': json.dumps(list(rain())),
         'MOCHI': json.dumps(list(mochi())),
         'NEST': json.dumps(nest_rows), 'MUTUAL': json.dumps(list(mutual())),
-        'KITTEN_CLIPS': json.dumps(kitten_clips),
+        'STROLL': json.dumps(list(stroll())), 'QUALITY': json.dumps(list(quality())),
+        'ONE_OBJECT': json.dumps(list(one_object())),
+        'KITTEN_CLIPS': json.dumps(kitten_clips), 'WINTER_CLIPS': json.dumps(winter_clips),
         'EVENT_PAIR': pair, 'TRIAL_CLIPS': json.dumps(episode_audio()),
         'NAME_FIRST': json.dumps(first), 'NAME_LAST': json.dumps(last),
         'LITTLE_EXAMPLE': alternatives(*last[2]),

@@ -22,6 +22,106 @@ assert.equal(pairs.length, 1000);
 assert.equal(pairs.filter(([a,b]) => a !== b).length, 369);
 assert.equal(chats.length, 28);
 
+async function winterSpeech(page,lang) {
+  const sums=await page.evaluate(async()=>{
+    const get=id=>document.getElementById(id);
+    const results=[];
+    for(const prefix of ['stroll','quality','oneObject']) {
+      const scene=get(prefix+'Scene'),tone=get(prefix+'Tone'),reply=get(prefix+'Reply');
+      const heard=new Set(), totals=[0,0];
+      for(const example of scene.options)for(const call of tone?.options || [null])
+        for(const answer of reply?.options || [null]){
+          scene.selectedIndex=example.index;
+          if(tone)tone.selectedIndex=call.index;
+          if(reply)reply.selectedIndex=answer.index;
+          scene.dispatchEvent(new Event('change'));
+          await Promise.resolve();
+          const [full,short]=['Full','Short'].map((suffix,i)=>{
+            const box=get(prefix+suffix), words=box.querySelector('.form');
+            const clip=words.dataset.utterance;
+            if(!clip || !Object.hasOwn(laiuClips,clip) || box.querySelectorAll('.listen').length!==1)
+              throw Error('Missing audio '+prefix+suffix);
+            heard.add(clip);
+            totals[i]+=(clip.match(/[аиоуэ]/gu)||[]).length;
+            return clip;
+          });
+          const text=decodeURIComponent(new URL(get(prefix+'Try').href).hash).slice(9);
+          if(full!==text.replaceAll('\n',' ')) throw Error('Wrong example '+text);
+          if(prefix==='stroll'){
+            const q=full.split(' эм? ')[0], neg=answer.index===1;
+            const first=q+' эм? '+(neg?'ли. ':'ла. ')+(call.index===1?'арун, ':'');
+            const end=call.index===2?', папонун.':'.';
+            const phrase=neg?'мэсо ли':'мэсо';
+            if(short!==first+phrase+end || full!==first+'и '+phrase+' '+q+end)throw Error('Polarity '+short);
+          } else if(prefix==='quality'){
+            const [x,,a]=full.split(' '), y=full.split(' на ')[1].split(' ')[0];
+            if(short!==x+' ри '+a+' эм? ла. '+x+' '+a+' '+y+' '+a+'.')throw Error('Missing quality '+short);
+          } else if(short!==full.replace(' тэ ',' ').replace(' на ',' ').replace(' эт ',' ')){
+            throw Error('Object lost '+short);
+          }
+        }
+      results.push([heard.size,...totals]);
+    }
+    return results;
+  });
+  assert.deepEqual(sums,[[96,860,554],[20,215,185],[16,82,58]]);
+  const parser=await page.context().browser().newPage({offline:true,viewport:page.viewportSize()});
+  try {
+    const display=s=>page.evaluate(t=>document.documentElement.lang==='en'?window.laiuRoman(t):t,s);
+    for(const [id,index,full,short] of [
+      ['stroll',1,'пи павивэ пулипу эм?\nли.\nи мэсо ли пи павивэ пулипу, папонун.',
+        'пи павивэ пулипу эм?\nли.\nмэсо ли, папонун.'],
+      ['quality',0,'ну ри сим эм?\nла. ну ри сим на ариам ри сим.','ну ри сим эм?\nла. ну сим ариам сим.'],
+      ['oneObject',0,'и тэ пи на би эт мэлуми вумипо.','и пи би мэлуми вумипо.']
+    ]) {
+      await page.selectOption('#'+id+'Scene',{index});
+      // Each exercise link opens the checker as a separate document.
+      await parser.goto('about:blank');
+      await parser.goto(await page.locator('#'+id+'Try').evaluate(a=>a.href));
+      assert.equal(await parser.inputValue('#phrase'),await display(full));
+      if(id==='oneObject'){
+        assert.equal(await parser.innerText('#syntax p b'),await display(short));
+        await parser.fill('#phrase',await display(short));
+        assert.equal(await parser.innerText('#syntax > b'),await display(full));
+      }else{
+        await parser.click('#syntax .use-short');
+        assert.equal(await parser.inputValue('#phrase'),await display(short));
+        await parser.click('#restore');
+        assert.equal(await parser.inputValue('#phrase'),await display(full));
+      }
+      if(lang==='en') assert.doesNotMatch(await parser.innerText('#syntax'),/[а-яё]/iu);
+    }
+  } finally {await parser.close();}
+}
+
+async function winterListening(page,lang) {
+  const ids=[], lengths=[];
+  const names=lang==='ru'?['Варежка и помпон','Снеговик и котёнок','Варежка и бантик','Снеговик и кролик']:
+    ['Mitten and pompom','Snowman and kitten','Mitten and bow','Snowman and rabbit'];
+  for(let i=0;i<8;i++){
+    await page.click('#winterPlay');
+    await page.waitForSelector('#winterHeard');
+    assert.ok(!await page.locator('#winterChoices').isVisible());
+    const clip=await page.evaluate(()=>window.trialClips.at(-1));
+    const reply=clip.split(' ла. ')[1], parts=reply.split(' ');
+    const id=['папон','вумипо','ласипо','пипу'].findIndex(w=>parts.includes(w));
+    assert.ok(id>=0,reply);
+    assert.equal(parts[0],id%2?'нэлопо':'пулипу');
+    ids.push(id);
+    lengths.push(parts.length===4);
+    await page.click('#winterReveal');
+    const answer=page.locator('#winterChoices button').nth(id);
+    assert.equal(await answer.innerText(),names[id]);
+    await answer.click();
+  }
+  assert.equal(new Set(ids.slice(0,4)).size,4);
+  assert.deepEqual(ids.slice(0,4),ids.slice(4));
+  assert.deepEqual(lengths.slice(0,4),lengths.slice(4).map(n=>!n));
+  assert.deepEqual(await page.locator('#winterLong,#winterShort').allTextContents(),['4 / 4','4 / 4']);
+  if(lang==='en') assert.doesNotMatch(await page.innerText('#winter'),/[а-яё]/iu);
+  await page.click('#winterReset');
+}
+
 async function checkNest(page,lang) {
   const count=await page.evaluate(async () => {
     const get=id=>document.getElementById(id);
@@ -354,7 +454,7 @@ async function checkTender(page,lang) {
   const expect=(ru,en)=>lang==='ru'?ru:en;
   const call=page.locator('#petCall .form'), results=page.locator('#petResult');
   const choices=await page.locator('#petSelect option').evaluateAll(nodes=>nodes.map(el=>el.value));
-  assert.equal(new Set(choices).size,1030);
+  assert.equal(new Set(choices).size,1062);
   const missing=await page.evaluate(keys=>keys.filter(word=>!Object.hasOwn(laiuClips,word)),choices);
   assert.deepEqual(missing,[]);
   for(const name of ['савакун','пэкатун','тусарун','тусколун'])assert.ok(!choices.includes(name));
@@ -584,7 +684,7 @@ try {
     await page.evaluate(() => document.fonts.ready);
     assert.equal(await page.inputValue('#scriptFace'), 'FlowNarrow');
     assert.equal(await page.innerText('#written'), lang === 'en' ? '2025 tumo' : '2025 тумо');
-    assert.equal(await page.locator('.listen').count(), 18+3*chats.length+26+8*2);
+    assert.equal(await page.locator('.listen').count(), 18+3*chats.length+26+11*2);
     const hear=page.locator('#blindPlay'), bun=page.locator('#bunFirst'), place=page.locator('#marketFirst');
     assert.ok(await bun.isDisabled() && await place.isDisabled());
     await page.evaluate(()=>{
@@ -709,6 +809,8 @@ try {
     await listening(page,lang);
     await littleListening(page,lang);
     await kittenListening(page,lang);
+    await winterListening(page,lang);
+    await winterSpeech(page,lang);
     await page.fill('#entry', '‹Ada-12› 12');
     await page.click('.laiu-bar button');
     assert.equal(await page.innerText('#seaMeaning'),lang==='ru'?
@@ -729,7 +831,7 @@ try {
     assert.equal(await page.innerText('#oral'), lang === 'ru' ? '‹Ada-12› katim kiti' : '‹Ada-12› катим кити');
     assert.deepEqual(errors, []);
     await page.close();
-    console.log(lang, width, '· 9 spoken pairs · 28 conversations + 48 follow-up questions + 72 sweet shop exchanges + 96 replies + 4 reciprocal pairs + a return to a topic · 1000 exact conversions · invalid inputs rejected');
+    console.log(lang, width, '· 9 spoken pairs · 28 conversations + 48 follow-up questions + 72 sweet shop exchanges + 96 replies + 48 agreements + 10 paired qualities + 8 shared objects + 4 reciprocal pairs + a return to a topic · 1000 exact conversions · invalid inputs rejected');
   }
 } finally {
   await browser.close();

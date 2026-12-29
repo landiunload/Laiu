@@ -39,6 +39,7 @@ def materials():
     phrases.update(concise.picnic_audio())
     phrases.update(concise.shore_audio())
     phrases.update(concise.rain_audio())
+    phrases.update(concise.mochi_audio())
     phrases.update(endearments.names())
     phrases.update(concise.INDICATE)
     phrases.add(concise.REVERSED_REPLY)
@@ -106,8 +107,8 @@ SECTIONS = (
      "Раскрой общую часть, послушай обе формы и прочти граф самостоятельно.",
      "Expand a shared branch, listen to both forms and read the map yourself."),
     ("Краткость.html", "Сказать короче", "Say it in fewer words",
-     "Спроси «А ты?», подбери ласковое имя и попробуй ответить короче в 26 разговорах.",
-     "Ask “How about you?”, try a pet name and practise shorter replies in 26 conversations."),
+     "Загляни в кондитерскую, подбери ласковое имя и попробуй ответить короче в 28 разговорах.",
+     "Visit the sweet shop, try a pet name and practise shorter replies in 28 conversations."),
     ("Пересказ.html", "Независимый пересказ", "Independent retelling",
      "Начни с 20 сообщений. Доступны ещё 980 и подсказки к трудным оборотам.",
      "Start with 20 texts, then try 980 more. Reveal a tricky phrase when you need help."),

@@ -20,7 +20,81 @@ print(json.dumps({"pairs":[[c.form, compact(c.form)] for c in prepare()[0]], "ch
 const {pairs,chats} = JSON.parse(fixture);
 assert.equal(pairs.length, 1000);
 assert.equal(pairs.filter(([a,b]) => a !== b).length, 369);
-assert.equal(chats.length, 26);
+assert.equal(chats.length, 28);
+
+async function checkMochi(page,lang) {
+  const count=await page.evaluate(async () => {
+    const get=id=>document.getElementById(id);
+    const scenarios=[
+      ['ми','мипуло','мамусу'], ['мил','мэриму','порим'], ['пи','ви пэмису','палуку'],
+      ['ву','пусин','мубипу'], ['нум','нупуло','пубэн'], ['ми','ви моман','вэрэл'],
+      ['мэло','мулом пува','пунэм'], ['би','бибуку','муром']
+    ];
+    const records=new Set(), totals=[0,0];
+    for(const scene of get('mochiScene').options)for(const tone of get('mochiTone').options)
+      for(const choice of get('mochiReply').options) {
+        get('mochiScene').selectedIndex=scene.index;
+        get('mochiTone').selectedIndex=tone.index;
+        get('mochiReply').selectedIndex=choice.index;
+        get('mochiReply').dispatchEvent(new Event('change'));
+        await Promise.resolve();
+        const [v,item,alt]=scenarios[scene.index], fixed=choice.index!==2;
+        const ask='эмас а '+v+'?', answer=['ла','ли',alt][choice.index]+'.';
+        const question=words=>(tone.index===1?'восонун, ':'')+words+(tone.index===2?', вумиполун?':'?');
+        const long='и '+v+' '+item+'. '+question(fixed?'а '+v+' '+item+' эм':'эмас а '+v);
+        const short=item+'. '+question(fixed?'а эм':'эмас а');
+        const cost=[long,short].map((turn,i)=>{
+          const id=i?'mochiShort':'mochiFull';
+          const lines=[ask,turn,answer], clip=lines.join(' '), visible=lines.join('\n');
+          const form=get(id).querySelector('.form');
+          const display=document.documentElement.lang==='en'?window.laiuRoman(visible):visible;
+          if(!Object.hasOwn(laiuClips,clip) || form.dataset.utterance!==clip ||
+             form.firstChild.textContent!==display || get(id+'Script').textContent!==visible ||
+             get(id).querySelectorAll('.listen').length!==1)throw Error('Missing recording or text '+clip);
+          records.add(clip);
+          const n=clip.match(/[аиоуэ]/gu).length;
+          totals[i]+=n;
+          return n;
+        });
+        if(get('mochiBeats').textContent!==cost.join(' → ') ||
+           decodeURIComponent(new URL(get('mochiTry').href).hash)!=='#example='+[ask,long,answer].join('\n'))
+          throw Error('Wrong exchange '+long);
+      }
+    return [records.size,...totals];
+  });
+  assert.deepEqual(count,[144,1347,963]);
+  await page.selectOption('#mochiScene',{index:0});
+  await page.selectOption('#mochiTone',{index:1});
+  await page.selectOption('#mochiReply',{index:2});
+  assert.equal(await page.innerText('#mochiMeaning'),lang==='ru'?
+    'Чего хочется? — Моти. Персик, а тебе чего хочется? — Зефира.':
+    'What would you like? — Mochi. Peach, what would you like? — A fruit marshmallow.');
+  await page.click('#mochiShort .listen');
+  await page.waitForSelector('#mochiShort .listen[aria-pressed=true]');
+  await page.keyboard.press('Escape');
+  const parser=await page.context().browser().newPage({viewport:page.viewportSize()});
+  try {
+    parser.setDefaultTimeout(7500);
+    const display=s=>parser.evaluate(t=>document.documentElement.lang==='en'?window.laiuRoman(t):t,s);
+    for(const index of [1,2]) {
+      await page.selectOption('#mochiReply',{index});
+      await parser.goto('about:blank');
+      await parser.goto(await page.locator('#mochiTry').evaluate(a=>a.href));
+      const ask='эмас а ми?\n', answer=index===1?'\nли.':'\nмамусу.';
+      const q=index===1?'а ми мипуло эм?':'эмас а ми?';
+      const long='и ми мипуло. восонун, '+q;
+      const short='мипуло. восонун, '+(index===1?'а эм?':'эмас а?');
+      assert.equal(await parser.inputValue('#phrase'),await display(ask+long+answer));
+      assert.equal(await parser.locator('#syntax [data-saved]').count(),2);
+      await parser.click('#syntax .use-short');
+      assert.equal(await parser.inputValue('#phrase'),await display(ask+short+answer));
+      for(const t of ['и ми мипуло.','восонун, '+q,index===1?'и ли ми мипуло.':'и ми мамусу.'])
+        assert.ok((await parser.innerText('#syntax')).includes(await display(t)),t);
+      await parser.click('#restore');
+      assert.equal(await parser.inputValue('#phrase'),await display(ask+long+answer));
+    }
+  } finally {await parser.close();}
+}
 
 async function checkRain(page, lang) {
   const count=await page.evaluate(async () => {
@@ -195,7 +269,7 @@ async function checkTender(page,lang) {
   const expect=(ru,en)=>lang==='ru'?ru:en;
   const call=page.locator('#petCall .form'), results=page.locator('#petResult');
   const choices=await page.locator('#petSelect option').evaluateAll(nodes=>nodes.map(el=>el.value));
-  assert.equal(new Set(choices).size,938);
+  assert.equal(new Set(choices).size,990);
   const missing=await page.evaluate(keys=>keys.filter(word=>!Object.hasOwn(laiuClips,word)),choices);
   assert.deepEqual(missing,[]);
   for(const name of ['савакун','пэкатун','тусарун','тусколун'])assert.ok(!choices.includes(name));
@@ -388,7 +462,7 @@ try {
     await page.evaluate(() => document.fonts.ready);
     assert.equal(await page.inputValue('#scriptFace'), 'FlowNarrow');
     assert.equal(await page.innerText('#written'), lang === 'en' ? '2025 tumo' : '2025 тумо');
-    assert.equal(await page.locator('.listen').count(), 18+3*chats.length+26+2+2+2+2+2);
+    assert.equal(await page.locator('.listen').count(), 18+3*chats.length+26+2+2+2+2+2+2);
     const hear=page.locator('#blindPlay'), bun=page.locator('#bunFirst'), place=page.locator('#marketFirst');
     assert.ok(await bun.isDisabled() && await place.isDisabled());
     await page.evaluate(()=>{
@@ -506,6 +580,7 @@ try {
     assert.equal(error, null);
     await checkTender(page,lang);
     await checkPicnic(page,lang);
+    await checkMochi(page,lang);
     await checkRain(page,lang);
     await checkShore(page,lang);
     await listening(page,lang);
@@ -515,6 +590,9 @@ try {
     assert.equal(await page.innerText('#seaMeaning'),lang==='ru'?
       'Sunshine, I can see a little seashell. — Sweetheart, me too.':
       'Солнышко, я вижу маленькую ракушку. — Сердечко, я тоже.');
+    assert.equal(await page.innerText('#mochiMeaning'),lang==='ru'?
+      'What would you like? — Mochi. Peach, what would you like? — A fruit marshmallow.':
+      'Чего хочется? — Моти. Персик, а тебе чего хочется? — Зефира.');
     assert.equal(await page.innerText('#rainMeaning'),lang==='ru'?
       'I can see a little hedgehog. How about you, Kitten? — No.':
       'Я вижу маленького ежа. А ты, котёнок? — Нет.');
@@ -527,7 +605,7 @@ try {
     assert.equal(await page.innerText('#oral'), lang === 'ru' ? '‹Ada-12› katim kiti' : '‹Ada-12› катим кити');
     assert.deepEqual(errors, []);
     await page.close();
-    console.log(lang, width, '· 9 spoken pairs · 26 conversations + 48 follow-up questions + a return to a topic · 1000 exact conversions · invalid inputs rejected');
+    console.log(lang, width, '· 9 spoken pairs · 28 conversations + 48 follow-up questions + 72 sweet shop exchanges + a return to a topic · 1000 exact conversions · invalid inputs rejected');
   }
 } finally {
   await browser.close();

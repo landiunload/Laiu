@@ -13,7 +13,7 @@ const url = (file, lang) => pathToFileURL(resolve(root, file)).href + '?lang=' +
 const entries = new Map();
 for (const [name, size] of [
   ['everyday',100],['practical',100],['friendly',63],['company',57],
-  ['moments',75],['living',90],['daily',81],['scenes',97],['together',100],['discovery',100],['kindness',64],['cozy',57],['cuddly',16],['nearby',27],['picnic',16],['meadow',31],['ripple',16]
+  ['moments',75],['living',90],['daily',81],['scenes',97],['together',100],['discovery',100],['kindness',64],['cozy',57],['cuddly',16],['nearby',27],['picnic',16],['meadow',31],['ripple',16],['bloom',29],['lantern',24]
 ]) {
   const file = new URL('../Корпус/' + name + '.tsv', import.meta.url);
   const [header,...lines] = readFileSync(file,'utf8').trimEnd().split(/\r?\n/);
@@ -75,6 +75,17 @@ function testObjects(groups) {
   }
 }
 testObjects(objects);
+testObjects({
+  пи:'пубор пубим парипо випику вонусу вуруку вэмубо вомом норупу нупику нопон нэнипу нэвуку',
+  би:'бэнупу бумом бибуку', ми:'пунилу сибупо сусан субул совон сунусу мунису мувон'
+});
+testObjects({
+  лэпу:'бибонур бибонурам',
+  пи:'мэвоум мэвоумам салотам нитакам тэлутам расэкам кэвутам',
+  ро:'бибонри бибонриам', тувэл:'кутоалам тэлонум тэлонумам',
+  толус:'павунал', пэнос:'нэрукриам', кунус:'бэсатам', бэкис:'тумиам',
+  тиром:'тосикам рунокам тэлакам тавукам ноломам кувотам кусутам касэрам'
+});
 testObjects({
   пи:'натон сунин нолупо нинон санису сивису вимуку вэбэн вовипо вэкэм вабику нурипо бопол повису',
   би:'бавипу', ми:'мэвул'
@@ -310,6 +321,9 @@ for (const [word, [verb,head]] of Object.entries({
 }
 
 const adverb = word => ['Обстоятельство',word];
+clause('мулому','и','вэл','а мулому',object('а'),adverb('мулому'));
+clause('нутану','и','ки','нутану',adverb('нутану'));
+clause('тарону','и','мит','тарону',adverb('тарону'));
 const time = word => ['Время события',word];
 testObjects({
   тути:'тупа тупол тупэн тибон турибэ тутал тупоси туроми тубом турику танэс таунис тубис тобум тапоки',
@@ -423,7 +437,7 @@ const invalid = [
 
 const source = readFileSync(resolve(root,'Атлас/data.js'),'utf8').trim();
 const {words,en} = JSON.parse(source.replace(/^window\.LAIU = /,'').replace(/;$/,''));
-assert.equal(Object.keys(words).length,1963);
+assert.equal(Object.keys(words).length,2016);
 for (const [word,{group,ru,en:english,base}] of entries) {
   assert.equal(words[word]?.group,group,word);
   assert.equal(words[word].d,ru,word);

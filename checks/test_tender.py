@@ -29,10 +29,10 @@ class Tender(unittest.TestCase):
 
     def test_exact_address(self):
         forms = self.forms
-        self.assertEqual(len(self.picker), 909)
+        self.assertEqual(len(self.picker), 938)
         self.assertEqual(forms.keys()-self.picker, {'тусарун', 'савакун', 'пэкатун'})
-        self.assertEqual((len(forms),len(set(forms.values()))), (912,912))
-        self.assertEqual(sum(name == root+'лун' for name,root in forms.items()), 360)
+        self.assertEqual((len(forms),len(set(forms.values()))), (941,941))
+        self.assertEqual(sum(name == root+'лун' for name,root in forms.items()), 376)
         self.assertEqual(len(forms.keys() & self.words.keys()), 33)
         bad = ['мэлун', 'пуваун', 'милун', 'мэлиун', 'вимлун', 'пувалунун', 'мэмиамун', 'вумакуамун']
         js = javascript([*forms,*bad], """
@@ -56,7 +56,7 @@ process.stdout.write(JSON.stringify(result));
                              for w in self.words.keys()-self.forms.keys()))
         signatures = sorted(map(heard, self.forms))
         self.assertFalse(any(b.startswith(a) for a,b in zip(signatures,signatures[1:])))
-        for transform, count in [(str, 67), (heard, 81)]:
+        for transform, count in [(str, 68), (heard, 82)]:
             pool = set(map(transform,self.forms.keys() | self.words.keys()))
             new = set(map(transform,self.forms.keys() - self.words.keys()))
             def cuts(s):

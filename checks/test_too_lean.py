@@ -91,8 +91,8 @@ class MeTooLean(unittest.TestCase):
                 check("пи " + word)
             if entry["group"] == "Прилагательные" and word != "мэли":
                 check("пи " + word + " вумипо")
-        # All 909 calls, 628 simple nouns and 110 attributive adjectives.
-        self.assertEqual(len(cases), 1647)
+        # All 938 calls, 652 simple nouns and 110 attributive adjectives.
+        self.assertEqual(len(cases), 1700)
         for (case, line, rows), want in zip(compare(cases), expected, strict=True):
             self.assertEqual(line.split("|"), want, case)
             self.assertEqual(rows[-1][:3], ["ok", want[1], None], case)

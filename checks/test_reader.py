@@ -29,12 +29,13 @@ class Reader(unittest.TestCase):
         glossary = handout.meanings(self.reader)
         slices = ("extended", "practical", "friendly", "company", "moments", "living",
                   "daily", "scenes", "together", "discovery", "kindness", "strong", "cozy", "cuddly", "nearby", "picnic",
-                  "meadow", "ripple")
+                  "meadow", "ripple", "bloom", "lantern")
         totals = [(6931, 3, 3), (4883, 62, 45), (4000, 89, 63), (3847, 90, 63),
                   (3690, 91, 63), (3406, 124, 85), (2974, 166, 115), (2656, 171, 117),
                   (2286, 195, 135), (2095, 205, 141), (1873, 217, 150), (1736, 236, 164),
                   (1736, 236, 164), (1648, 246, 171), (1648, 246, 171), (1559, 267, 183),
-                  (1559, 267, 183), (1494, 288, 194), (1494, 288, 194)]
+                  (1559, 267, 183), (1494, 288, 194), (1494, 288, 194),
+                  (1452, 297, 201), (1452, 297, 201)]
         self.assertEqual(len(totals), len(slices) + 1)
         for size, expected in enumerate(totals):
             options = {name: index < size for index, name in enumerate(slices)}
@@ -95,7 +96,9 @@ class Reader(unittest.TestCase):
         self.assertEqual(Counter(with_cuddly.values()), {"standard": 1272, "context": 10, "local": 491})
         with_picnic = standard.reading_scope(self.data["words"], meadow=False)
         self.assertEqual(Counter(with_picnic.values()), {"standard": 1299, "context": 10, "local": 464})
-        self.assertEqual(Counter(scope.values()), {"standard": 1327, "context": 10, "local": 436})
+        with_ripple = standard.reading_scope(self.data["words"], bloom=False)
+        self.assertEqual(Counter(with_ripple.values()), {"standard": 1327, "context": 10, "local": 436})
+        self.assertEqual(Counter(scope.values()), {"standard": 1352, "context": 10, "local": 411})
         self.assertEqual({(prior[w], scope[w]) for w in scope if prior[w] != scope[w]},
                          {("local", "standard")})
         self.assertEqual(set(scope), {word for c in self.reader for word in c.words})

@@ -28,8 +28,10 @@ def names_in(scope):
 
 
 class NounChecks:
+    size = 16
+
     def test_dictionary_and_production(self):
-        self.assertEqual(len(self.entries), 16)
+        self.assertEqual(len(self.entries), self.size)
         for key in ('words', 'en'):
             previous, current = self.before[key], self.after[key]
             self.assertEqual(current.keys() - previous.keys(), self.entries.keys())
@@ -49,7 +51,7 @@ class NounChecks:
             self.assertEqual(self.names[call], (w, ru, en))
             self.assertIn(call, family(w, group))
             new.update(family(w, group))
-        self.assertEqual(len(set(map(heard, new))), 48)
+        self.assertEqual(len(set(map(heard, new))), 3 * self.size)
         self.assertTrue(all(pud_sounds.spellable(w) for w in new))
         self.assertTrue(set(map(heard, new)).isdisjoint(map(heard, protected)))
         calls = {w for w, (stem, *_) in self.names.items() if stem in self.entries}
@@ -68,21 +70,34 @@ class NounChecks:
             self.assertEqual(json.loads(result), want)
 
 
-class Ripple(NounChecks, unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.before = inventory(ripple=False)
-        cls.after = inventory()
-        cls.entries = standard.ripple()
-        cls.accepted = 1535054
-        cls.names = names_in(cls.after)
-
+class DistinctNouns(NounChecks):
     def test_not_a_single_sound_away(self):
         from test_strong_forms import variants
         words = self.after['words'].keys()
         for w in self.entries:
             self.assertEqual(set(variants(w)) & words, {w})
 
+
+class Lantern(DistinctNouns, unittest.TestCase):
+    size = 24
+
+    @classmethod
+    def setUpClass(cls):
+        cls.before = inventory(lantern=False)
+        cls.after = inventory()
+        cls.entries = standard.lantern()
+        cls.accepted = 1637084
+        cls.names = names_in(cls.after)
+
+
+class Ripple(DistinctNouns, unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.before = inventory(ripple=False)
+        cls.after = inventory(bloom=False)
+        cls.entries = standard.ripple()
+        cls.accepted = 1535054
+        cls.names = names_in(cls.after)
 
 class Picnic(NounChecks, unittest.TestCase):
     @classmethod

@@ -236,6 +236,40 @@ class TalkAnswers(unittest.TestCase):
                 for row in (alone, broken):
                     self.assertIsNone(row[1])
 
+    def test_how_is_not_how_often(self):
+        q = "эмти а вэл и?\n"
+        answers = ("мулому.", "нутану.", "и вэл а нутану.", "ну та ну.", "му ло му.", "мулом у.")
+        soft, rare, full, other, *broken = browser([[q + answer, True, True] for answer in answers])
+        self.assertEqual(soft[:2], ["ok", "и вэл а мулому."])
+        self.assertEqual(rare[:3], ["outside", None, None])
+        self.assertEqual(full[:3], ["ok", None, None])
+        # Without word breaks, these alternatives can sound identical.
+        self.assertEqual(answers[1], answers[3].replace(" ", ""))
+        self.assertEqual(other[:3], ["ok", None, None])
+        for text, row in zip(answers[4:], broken, strict=True):
+            self.assertEqual(answers[0], text.replace(" ", ""))
+            self.assertEqual(row[:3], ["outside", None, None])
+
+    def test_how_keeps_the_adverb_ending_in_an_isolated_reply(self):
+        q = "эмти а ки лу?\n"
+        full, clause, word, root = browser([[q + answer, True, True] for answer in
+                                          ("и ки лу лику.", "и ки лу лик.", "лику.", "лик.")])
+        self.assertEqual(full, ["ok", None, "лику.", "и ки лу лику."])
+        for row in (clause, word):
+            self.assertEqual(row[:2], ["ok", "и ки лу лику."])
+        self.assertEqual(root[1:3], [None, None])
+
+    def test_how_only_recovers_a_single_opening_exchange(self):
+        q = "Mia → Lia: эмти а вэл лу и?"
+        a = "Lia → Mia: мулому."
+        texts = [q + "\n" + a, q + "\nLia → Rin: мулому.", q + "\nRin → Mia: мулому.",
+                 q + "\nLia → Mia: #1 мулому.", q + "\n\n" + a, q + "\nLia → Mia: мали.\n" + q + "\n" + a,
+                 q + "\nLia → Mia: «мулому.»"]
+        direct, *blocked = browser([[s, "group", True] for s in texts])
+        self.assertEqual(direct[:2], ["ok", "и вэл лу а мулому."])
+        for text, row in zip(texts[1:], blocked, strict=True):
+            self.assertEqual(row[1:3], [None, None], text)
+
     def test_permission_only_answers_the_first_speaker(self):
         q = "Mia → Lia: и тал ру куа а эм?"
         a = "Lia → Mia: ла. тал."

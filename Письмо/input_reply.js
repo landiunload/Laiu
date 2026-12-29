@@ -3,6 +3,7 @@
 window.inputReply = (() => {
   'use strict';
   const labels = {
+    "Ответ уточняет, как происходит действие. Участники и время те же, что в вопросе.": "The reply says how. The action, participants and any tense marker come from the question.",
     "«Ла» подтверждает разрешение. К отвечающему может подойти или вернуться тот, кто спросил.": "“La” confirms permission. The person who asked may approach or return to the person replying.",
     "«Ла» принимает просьбу. Отвечающий идёт или возвращается к тому, кто позвал.": "“La” accepts the request. The person replying is walking or coming back to the one who called.",
     "После «ла» повторяется то, что видно. Признак или место относятся к нему.": "After “la”, repeat what is in sight. The description or location refers to it.",
@@ -68,6 +69,7 @@ window.inputReply = (() => {
   const beats = s => (s.match(/[аиоуэ]/giu)||[]).length;
   const profile = s => s.replace(/(.)\1+/gu,'$1');
   const note = {
+    manner:'Ответ уточняет, как происходит действие. Участники и время те же, что в вопросе.',
     grant:'«Ла» подтверждает разрешение. К отвечающему может подойти или вернуться тот, кто спросил.',
     approach:'«Ла» принимает просьбу. Отвечающий идёт или возвращается к тому, кто позвал.',
     seen:"После «ла» повторяется то, что видно. Признак или место относятся к нему.",
@@ -173,7 +175,7 @@ window.inputReply = (() => {
         before+=head.map(t=>t.raw).join(' ')+', ';
       }
       if (!body.length || body.some(t=>!t.word)) return;
-      const open=['эмас','эмси','эмбо','эмкуа','эмэн','эмлу','эмир'].includes(body[0].word);
+      const open=['эмас','эмси','эмбо','эмкуа','эмэн','эмлу','эмир','эмти'].includes(body[0].word);
       if ((end==='?')!==(open || body.at(-1).word==='эм')) return;
       const words=body.map(t=>t.word);
       return {cue,stop,named,setting,words,question:end==='?',say:w=>before+w.join(' ')+after+end};
@@ -537,8 +539,23 @@ window.inputReply = (() => {
       return {kind:'takeBack',full:[...short,q[item],'эн','и']};
     }
 
+    // A frequency such as «нутану» (“rarely”) is a valid adverb in a
+    // full clause, but does not tell us how the action is performed.
+    function manner(old,reply,short) {
+      if (!old.allowPersonal || !old.question || reply.cue || reply.setting || reply.question || short.length!==1) return;
+      const [,who,v,...tail]=old.words;
+      if (who!=='а' || !(motion.has(v) || v==='мит' || v==='вэл')) return;
+      const [how]=short;
+      if (!pace.has(how) && !['мулому','ратэс','лику'].includes(how) &&
+          !(v==='мит' && ['тарону','тисэку'].includes(how))) return;
+      const time=times.has(tail[0]) ? [tail.shift()] : [];
+      if (v==='вэл' ? tail.length!==1 || tail[0]!=='и' : tail.length!==0) return;
+      return {kind:'manner',detail:true,full:['и',v,...time,...tail.map(swap),how]};
+    }
+
     function recover(frame,old,reply,short) {
       if (!audible(reply.cue ? [reply.cue,...short] : short)) return;
+      if (old.words[0]==='эмти') return manner(old,reply,short);
       if (old.allowPersonal) {
         const pair=seen(old,reply,short) || proposal(old,reply,short) || pairAnswer(old,reply,short);
         if (pair) return {...pair,personal:true,detail:true};

@@ -943,6 +943,51 @@ theorem sight_report_scope {lex : Sight} {history : History} {now : Turn} {spoke
     · contradiction
   · contradiction
 
+/-- “How?” asks for the manner of the action. Neither time, frequency,
+    nor the adjective underlying an adverb can fill this position. -/
+def describesHow (v adverb : String) : Bool :=
+  (movement v || v == "мит" || v == "вэл") &&
+    (["мулому","ратэс","сиу","носу","лику"].contains adverb ||
+     v == "мит" && ["тарону","тисэку"].contains adverb)
+
+def mannerTarget (v person : String) : Words :=
+  if v == "вэл" then [person] else []
+
+def manner (previous : History) (now : Turn) (spoken : Words) : Option Words := do
+  let q ← WarmTurns.single previous now
+  let v ← q[2]?
+  let [how] := spoken | none
+  let t := (splitTime (q.drop 3)).1
+  if describesHow v how && q == ["эмти","а",v] ++ t.words ++ mannerTarget v "и" then
+    return ["и",v] ++ t.words ++ mannerTarget v "а" ++ [how]
+  else none
+
+/-- Both participants keep their roles through the speaker switch.
+    The tense is exactly the same, including an unmarked tense. -/
+theorem manner_roles {history : History} {now : Turn} {spoken full : Words}
+    (ok : manner history now spoken = some full) :
+    ∃ before v t how, history = [(before,["эмти","а",v] ++ Time.words t ++
+      mannerTarget v "и")] ∧
+      before.speaker ≠ before.listener ∧ now.speaker = before.listener ∧
+      now.listener = before.speaker ∧ now.referenceTime = before.referenceTime ∧
+      spoken = [how] ∧ describesHow v how = true ∧
+      full = ["и",v] ++ t.words ++ mannerTarget v "а" ++ [how] := by
+  obtain ⟨q, single, ok⟩ := Option.bind_eq_some_iff.mp ok
+  obtain ⟨before, history, ne, hs, hl, ht⟩ := WarmTurns.single_roles single
+  obtain ⟨v, _, ok⟩ := Option.bind_eq_some_iff.mp ok
+  split at ok
+  · dsimp only at ok
+    split at ok
+    · rename_i h
+      obtain ⟨valid, source⟩ := Bool.and_eq_true_iff.mp h
+      refine ⟨before,v,(splitTime (q.drop 3)).1,_,?_,ne,hs,hl,ht,rfl,valid,(Option.some.inj ok).symm⟩
+      exact history.trans (congrArg (fun ws => [(before,ws)]) (eq_of_beq source))
+    · contradiction
+  · contradiction
+
+theorem frequency_not_manner (v : String) : describesHow v "нутану" = false := by
+  simp [describesHow]
+
 /-- “May I come to you?” — “Yes. You may.” The speaker granting
     permission stays the destination, never the mover. -/
 def granting (lex : Topics) (previous : History) (now : Turn) (spoken : Words) :

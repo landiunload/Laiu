@@ -7,6 +7,7 @@ import unittest
 
 import core_dialogues
 import study
+from test_core_standard import cuts, heard
 from test_input_echo import ROOT, stock
 from test_input_talk import SCRIPT, browser as conversation, sources
 
@@ -465,7 +466,7 @@ class TestInputReply(unittest.TestCase):
         # The eight examples in the matrix above already cover this frame.
         cases = [("а мо мит мэра куа и.", f"лэм {w} эм?", False)
                  for w, entry in stock().items() if entry["group"] == "Существительные" and w not in TOPICS]
-        self.matrix(cases, 645, 470)
+        self.matrix(cases, 697, 505)
 
     @unittest.skipUnless(BUILT.is_file(), "Requires lake build Laiu.ShortReply")
     def test_sight_reports(self):
@@ -473,7 +474,7 @@ class TestInputReply(unittest.TestCase):
 
     @unittest.skipUnless(BUILT.is_file(), "Requires lake build Laiu.ShortReply")
     def test_sight_inventory(self):
-        self.matrix(list(sight_inventory()), 810, 739)
+        self.matrix(list(sight_inventory()), 862, 788)
 
     @unittest.skipUnless(BUILT.is_file(), "Requires lake build Laiu.ShortReply")
     def test_presence_reports(self):
@@ -840,6 +841,82 @@ class TestInputReply(unittest.TestCase):
             ("и ли тал ру куа а эм?", "ла. тал."), ("и тал ру куа а бу эм?", "ла. тал."),
             ("и тал ру куа а эм? и тал ки куа а эм?", "ла. тал."),
         ]
+        for pair, row in zip(blocked, surface(blocked), strict=True):
+            self.assertEqual(row, [None, None, 0], pair)
+
+    @unittest.skipUnless(BUILT.is_file(), "Requires lake build Laiu.ShortReply")
+    def test_manner_matrix(self):
+        cases = []
+        for actor, (verb, target), tense, answer in product(
+                ("а", "и", ""), (("вэл", "и"), ("вэл", "а"), ("мит", ""), ("ки", ""),
+                              ("ру", ""), ("роки", ""), ("но", "")), ("", "лэ", "ло", "лу"),
+                ("мулому", "ратэс", "носу", "сиу", "лику", "тарону", "тисэку",
+                 "нутану", "локу", "тоу", "мулом", "му ло му", "мулом у")):
+            cases.append((phrase("эмти", actor, verb, tense, target) + "?", answer + ".", False))
+        self.matrix(cases, 1092, 108)
+
+    def test_manner_keeps_action_time_and_address(self):
+        pairs = [
+            ("эмти а вэл и?", "мулому.", "и вэл а мулому."),
+            ("арун, эмти а вэл лу и?", "ратэс, вимун!", "и вэл лу а ратэс, вимун!"),
+            ("эмти а вэл лэ и?", "пипулун, лику.", "пипулун, и вэл лэ а лику."),
+            ("эмти а роки ло?", "носу.", "и роки ло носу."),
+            ("эмти а ки лу?", "сиу.", "и ки лу сиу."),
+            ("вимун, эмти а ру?", "мулому, арун.", "и ру мулому, арун."),
+            ("эмти а мит ло?", "тисэку.", "и мит ло тисэку."),
+            ("эмти а мит?", "тарону.", "и мит тарону."),
+        ]
+        self.assertEqual([sum(len(re.findall("[аиоуэ]", pair[i])) for pair in pairs)
+                          for i in range(3)], [45, 27, 52])
+        self.check_pairs(pairs)
+        replay = conversation([[q + "\n" + full, True, True] for q, _, full in pairs])
+        for (q, short, full), row in zip(pairs, replay, strict=True):
+            self.assertEqual(row, ["ok", None, short, full], q)
+
+    def test_manner_word_boundaries(self):
+        # Check the words the speaker actually has. Alternative segmentations
+        # can become ordinary clauses in a different dialogue.
+        common = ("мулому", "ратэс", "носу", "сиу", "лику")
+        speech_only = ("тарону", "тисэку")
+        words = stock()
+        options = common + speech_only
+        for adverb in options:
+            self.assertEqual([w for w in words if heard(w) == heard(adverb)], [adverb])
+        # A standalone lexical entry may answer only with a real manner.
+        # Check the whole active dictionary, including new adverbs.
+        for question in ("эмти а вэл и?", "эмти а ки лу?", "эмти а мит?"):
+            results = surface([(question, w + ".") for w in words])
+            accepted = {w for w, row in zip(words, results, strict=True) if row[0]}
+            self.assertEqual(accepted, set(options if question == "эмти а мит?" else common))
+        exact = cuts(words, options, loss=False)
+        reduced = cuts(words, options, loss=True)
+        self.assertIn(("му", "ло", "му"), exact["мулому"])
+        self.assertIn(("мулом", "у"), exact["мулому"])
+        self.assertTrue(all(parts <= reduced[w] for w, parts in exact.items()))
+        self.assertEqual([sum(map(len, readings.values())) for readings in (exact, reduced)], [7, 34])
+        cases = []
+        for word, alternatives in reduced.items():
+            verbs = ("мит",) if word in speech_only else ("ки", "ру", "роки", "мит", "вэл")
+            for verb, tense, alternative in product(verbs, ("", "лэ", "ло", "лу"), sorted(alternatives)):
+                q = phrase("эмти а", verb, tense, "и" if verb == "вэл" else "")
+                cases.append((q + "?\n" + " ".join(alternative) + ".",))
+        self.assertEqual(len(cases), 456)
+        for case, rows in zip(cases, speech(cases), strict=True):
+            self.assertEqual(rows[0][0], "ok", case)
+            self.assertIn(rows[-1][0], ("context", "outside"), case)
+            self.assertEqual(rows[-1][1:3], [None, None], case)
+
+    def test_manner_limits(self):
+        q = "эмти а вэл и?"
+        blocked = [(q, answer + ".") for answer in (
+            "нутану", "локу", "тусому", "вилу", "тумло", "лулу", "тоу", "ааму", "ааму мулому",
+            "мулом", "мулом у", "му ло му", "ли мулому", "ла, мулому", "мулому бу", "мулому. мулому",
+            "и вэл а нутану", "и вэл ло а мулому", "и ли вэл а мулому", "и вэл о мулому", "а вэл и мулому",
+        )] + [(question + "?", "мулому.") for question in (
+            "эмти а вэл", "эмти аа вэл и", "эмти а вэл ии", "эмти о вэл и", "эмти а вэл о", "эмти а ли вэл и",
+            "эмти а вэл и бу", "эмти а вэл и эм", "эмти а вэл и? эмти а мит", "эмти а ки куа тив",
+            "эмти а ролу мит", "эмти а мит носу", "эмти а ри", "эмлу а вэл и", "а вэл и эм",
+        )]
         for pair, row in zip(blocked, surface(blocked), strict=True):
             self.assertEqual(row, [None, None, 0], pair)
 

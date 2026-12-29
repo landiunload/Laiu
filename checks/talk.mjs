@@ -243,8 +243,8 @@ try {
     console.log(lang,result.totals,result.wrong.slice(0,12));
     assert.deepEqual(result.wrong,[]);
     assert.deepEqual(result.totals,[
-      {restored:94,spoken:912,saved:100,choices:56,context:0,outside:0},
-      {restored:102,spoken:1110,saved:125,choices:67,context:0,outside:0}
+      {restored:94,spoken:912,saved:103,choices:57,context:0,outside:0},
+      {restored:102,spoken:1110,saved:128,choices:68,context:0,outside:0}
     ]);
     await page.goto(pathToFileURL(resolve(root,'index.html')).href+'?lang='+lang);
     await page.locator('a[href$="#conversation"]').click();
@@ -380,7 +380,7 @@ try {
       }
       return counts;
     },{lang,pairs:scenes[0]});
-    assert.deepEqual(groupCost,[[912,91,[9,58]],[912,100,[]]]);
+    assert.deepEqual(groupCost,[[912,94,[9,58]],[912,103,[]]]);
     // A reference crosses intervening replies but never a change of scene.
     await page.goto(pathToFileURL(resolve(root,'Краткость.html')).href+'?lang='+lang+'#topics');
     assert.equal(await page.locator('#topics .listen').count(),5);

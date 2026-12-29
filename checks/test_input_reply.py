@@ -64,7 +64,9 @@ def formal(cases):
     nouns = (w for w, entry in words.items() if entry["group"] == "Существительные")
     agents = (w for w, entry in words.items() if entry.get("op") == "-ур")
     qualities = (w for w, entry in words.items() if entry["group"] == "Прилагательные")
-    records = ["@topics|" + " ".join(nouns) + "|" + " ".join(words),
+    plurals = (w for w, entry in words.items() if entry.get("op") == "-ам")
+    records = ["@plurals|" + " ".join(plurals) + "|0",
+               "@topics|" + " ".join(nouns) + "|" + " ".join(words),
                "@sight|" + " ".join(agents) + "|" + " ".join(qualities)]
     for question, reply, shared in cases:
         # A nickname stays in the opening turn. Lean compares the clause;
@@ -466,7 +468,7 @@ class TestInputReply(unittest.TestCase):
         # The eight examples in the matrix above already cover this frame.
         cases = [("а мо мит мэра куа и.", f"лэм {w} эм?", False)
                  for w, entry in stock().items() if entry["group"] == "Существительные" and w not in TOPICS]
-        self.matrix(cases, 737, 539)
+        self.matrix(cases, 769, 563)
 
     @unittest.skipUnless(BUILT.is_file(), "Requires lake build Laiu.ShortReply")
     def test_sight_reports(self):
@@ -474,7 +476,7 @@ class TestInputReply(unittest.TestCase):
 
     @unittest.skipUnless(BUILT.is_file(), "Requires lake build Laiu.ShortReply")
     def test_sight_inventory(self):
-        self.matrix(list(sight_inventory()), 930, 852)
+        self.matrix(list(sight_inventory()), 962, 884)
 
     @unittest.skipUnless(BUILT.is_file(), "Requires lake build Laiu.ShortReply")
     def test_presence_reports(self):
@@ -974,7 +976,8 @@ class TestInputReply(unittest.TestCase):
             self.assertEqual(offers[grant-1], [None, "ла. тал.", 5])
             approach = 97 if n == 100 else 115
             self.assertEqual(offers[approach-1], [None, "ла. ки.", 4])
-            reports.add(approach)
+            reports.update((approach, 95))
+            self.assertEqual(offers[94], [None, "ла. ну сим ариам сим.", 3])
             self.assertEqual(offers[36], [None, "ла. ну сим!", 1])
             self.assertEqual(offers[83], [None, "ла, коур ин тив.", 1])
             if n == 117:
@@ -1005,10 +1008,10 @@ class TestInputReply(unittest.TestCase):
             self.assertEqual(sum(saved for _, _, saved in legacy), 59 if n == 100 else 66)
             legacy = [r for i, r in enumerate(offers, 1) if i not in proposals | reports]
             self.assertEqual(sum(saved for _, _, saved in legacy), 61 if n == 100 else 71)
-            before_approach = [r for i, r in enumerate(offers, 1) if i != approach]
+            before_approach = [r for i, r in enumerate(offers, 1) if i not in (approach, 95)]
             self.assertEqual(sum(bool(short) for _, short, _ in before_approach), 40 if n == 100 else 49)
             self.assertEqual(sum(saved for _, _, saved in before_approach), 65 if n == 100 else 85)
-            self.assertEqual(sum(saved for _, _, saved in offers), 69 if n == 100 else 89)
+            self.assertEqual(sum(saved for _, _, saved in offers), 72 if n == 100 else 92)
             replay = conversation([[q + "\n" + full, True, True, shared] for q, full, shared in pairs])
             comparisons = []
             for (q, raw, shared), full, (read, short, _), reply in zip(pairs, targets, offers, replay, strict=True):
@@ -1019,7 +1022,7 @@ class TestInputReply(unittest.TestCase):
                                          short.split(". ")[-1], full.split(". ")[-1]], q)
                 comparisons.append((q, short, shared))
             expected = [full for full, (_, short, _) in zip(targets, offers, strict=True) if short]
-            self.assertEqual(len(expected), 41 if n == 100 else 50)
+            self.assertEqual(len(expected), 42 if n == 100 else 51)
             if BUILT.is_file():
                 self.assertEqual(formal(comparisons), expected)
             separate = surface([(q, raw, False, full) for (q, raw, _), full in zip(pairs, targets, strict=True)])
@@ -1039,11 +1042,11 @@ class TestInputReply(unittest.TestCase):
             earlier = [r for i, r in enumerate(separate, 1) if i not in reports]
             self.assertEqual(sum(bool(short) for _, short, _ in earlier), 31 if n == 100 else 38)
             self.assertEqual(sum(saved for _, _, saved in earlier), 54 if n == 100 else 72)
-            before_approach = [r for i, r in enumerate(separate, 1) if i != approach]
+            before_approach = [r for i, r in enumerate(separate, 1) if i not in (approach, 95)]
             self.assertEqual(sum(bool(short) for _, short, _ in before_approach), 33 if n == 100 else 40)
             self.assertEqual(sum(saved for _, _, saved in before_approach), 56 if n == 100 else 74)
-            self.assertEqual(sum(bool(short) for _, short, _ in separate), 34 if n == 100 else 41)
-            self.assertEqual(sum(saved for _, _, saved in separate), 60 if n == 100 else 78)
+            self.assertEqual(sum(bool(short) for _, short, _ in separate), 35 if n == 100 else 42)
+            self.assertEqual(sum(saved for _, _, saved in separate), 63 if n == 100 else 81)
             self.assertEqual({i for i, (a, b) in enumerate(zip(offers, separate, strict=True), 1) if a != b},
                              {9,38,73,74,79,93,98} if n == 100 else {9,73,74,79,93,98,103,108,116})
 

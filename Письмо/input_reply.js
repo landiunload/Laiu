@@ -3,6 +3,7 @@
 window.inputReply = (() => {
   'use strict';
   const labels = {
+    "Каждое имя получает свой признак. После «ла» повторяются предмет и признак из вопроса.":"Each noun has its own description. After “la”, repeat the subject and quality from the question.",
     "Ответ уточняет, как происходит действие. Участники и время те же, что в вопросе.": "The reply says how. The action, participants and any tense marker come from the question.",
     "«Ла» подтверждает разрешение. К отвечающему может подойти или вернуться тот, кто спросил.": "“La” confirms permission. The person who asked may approach or return to the person replying.",
     "«Ла» принимает просьбу. Отвечающий идёт или возвращается к тому, кто позвал.": "“La” accepts the request. The person replying is walking or coming back to the one who called.",
@@ -69,6 +70,7 @@ window.inputReply = (() => {
   const beats = s => (s.match(/[аиоуэ]/giu)||[]).length;
   const profile = s => s.replace(/(.)\1+/gu,'$1');
   const note = {
+    paired:'Каждое имя получает свой признак. После «ла» повторяются предмет и признак из вопроса.',
     manner:'Ответ уточняет, как происходит действие. Участники и время те же, что в вопросе.',
     grant:'«Ла» подтверждает разрешение. К отвечающему может подойти или вернуться тот, кто спросил.',
     approach:'«Ла» принимает просьбу. Отвечающий идёт или возвращается к тому, кто позвал.',
@@ -457,6 +459,18 @@ window.inputReply = (() => {
       return {kind:'seen',full:[topic,'ри',...short.slice(1)]};
     }
 
+    // Repeat the quality after each of two nouns. Adjacent bare nouns
+    // could instead be a head and its owner (an omitted «си»).
+    function paired(old,reply,short) {
+      if (!seams || !old.question || reply.question || reply.setting ||
+          reply.cue!=='ла' || reply.stop!=='.' || short.length!==4) return;
+      const [x,p,y,q]=short;
+      if (x===y || p!==q || !noun(x) || !noun(y) || !quality(p) ||
+          old.words.join(' ')!==[x,'ри',p,'эм'].join(' ') ||
+          !short.every((w,i)=>!i || seams.nounLink(short[i-1],w))) return;
+      return {kind:'paired',full:[x,'ри',p,'на',y,'ри',p]};
+    }
+
     function proposal(old,reply,short) {
       if (reply.setting) return;
       const q=old.words;
@@ -557,7 +571,7 @@ window.inputReply = (() => {
       if (!audible(reply.cue ? [reply.cue,...short] : short)) return;
       if (old.words[0]==='эмти') return manner(old,reply,short);
       if (old.allowPersonal) {
-        const pair=seen(old,reply,short) || proposal(old,reply,short) || pairAnswer(old,reply,short);
+        const pair=paired(old,reply,short) || seen(old,reply,short) || proposal(old,reply,short) || pairAnswer(old,reply,short);
         if (pair) return {...pair,personal:true,detail:true};
         const full=contact(frame,old,reply,short);
         if (full) return {kind:'perceive',personal:true,detail:true,full};
@@ -631,6 +645,8 @@ window.inputReply = (() => {
         if (w.length===3 && w[0]==='и' && w[2]==='а') candidates.push([w[1]]);
         if (goodWish(w)) candidates.push(['на',w[1]]);
         if (reply.cue==='ла' && w.length===4 && w[2]==='куа') candidates.push([w[1]]);
+        if (reply.cue==='ла' && w.length===7 && w[3]==='на')
+          candidates.push([w[0],w[2],w[4],w[6]]);
         if (reply.cue==='ла' && w.length===4 && w[1]==='ри') candidates.push([w[0],...w.slice(2)]);
         if (reply.cue==='ла' && w.length===3 && w[0]==='ила') candidates.push(w.slice(0,2));
         if (reply.question && w.length===8 && w.at(-3)==='лэм') candidates.push(w.slice(-3));

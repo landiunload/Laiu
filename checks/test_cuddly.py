@@ -86,7 +86,7 @@ class Mochi(DistinctNouns, unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.before = inventory(mochi=False)
-        cls.after = inventory()
+        cls.after = inventory(nest=False)
         cls.entries = standard.mochi()
         cls.accepted = 1762267
         cls.names = names_in(cls.after)

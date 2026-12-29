@@ -91,6 +91,14 @@ def picnic():
     return _entries('picnic.tsv')
 
 
+def nest():
+    return _entries('nest.tsv')
+
+
+def petal():
+    return _entries('petal.tsv')
+
+
 def mochi():
     return _entries('mochi.tsv')
 
@@ -160,7 +168,8 @@ def expletives():
 
 
 def vocabulary(*, extended=True, practical=True, friendly=True, company=True,
-               moments=True, living=True, daily=True, scenes=True, together=True, discovery=True, kindness=True, strong=True, cozy=True, cuddly=True, nearby=True, picnic=True, meadow=True, ripple=True, bloom=True, lantern=True, orchard=True, mochi=True):
+               moments=True, living=True, daily=True, scenes=True, together=True, discovery=True, kindness=True, strong=True, cozy=True, cuddly=True, nearby=True, picnic=True, meadow=True, ripple=True, bloom=True, lantern=True, orchard=True, mochi=True,
+               nest=True, petal=True):
     meanings = additions() | additions(precise=True)
     words = {w: (group, *meanings[w]) for group, forms in (*GROUPS.items(), *PRECISE.items())
              for w in forms.split()}
@@ -191,7 +200,8 @@ def vocabulary(*, extended=True, practical=True, friendly=True, company=True,
                           (nearby, 'nearby.tsv'), (picnic, 'picnic.tsv'),
                           (meadow, 'meadow.tsv'), (ripple, 'ripple.tsv'),
                           (bloom, 'bloom.tsv'), (lantern, 'lantern.tsv'),
-                          (orchard, 'orchard.tsv'), (mochi, 'mochi.tsv')):
+                          (orchard, 'orchard.tsv'), (mochi, 'mochi.tsv'),
+                          (nest, 'nest.tsv'), (petal, 'petal.tsv')):
         if not enabled:
             break
         extend(name)
@@ -199,13 +209,15 @@ def vocabulary(*, extended=True, practical=True, friendly=True, company=True,
 
 
 def atlas(*, extended=True, practical=True, friendly=True, company=True,
-          moments=True, living=True, daily=True, scenes=True, together=True, discovery=True, kindness=True, strong=True, cozy=True, cuddly=True, nearby=True, picnic=True, meadow=True, ripple=True, bloom=True, lantern=True, orchard=True, mochi=True):
+          moments=True, living=True, daily=True, scenes=True, together=True, discovery=True, kindness=True, strong=True, cozy=True, cuddly=True, nearby=True, picnic=True, meadow=True, ripple=True, bloom=True, lantern=True, orchard=True, mochi=True,
+          nest=True, petal=True):
     data = (ROOT / 'Атлас/data.js').read_text(encoding='utf-8-sig')
     prefix = 'window.LAIU = '
     d = json.loads(data.removeprefix(prefix).strip().removesuffix(';'))
     expanded = vocabulary(extended=extended, practical=practical, friendly=friendly,
                           company=company, moments=moments, living=living, daily=daily,
-                          scenes=scenes, together=together, discovery=discovery, kindness=kindness, strong=strong, cozy=cozy, cuddly=cuddly, nearby=nearby, picnic=picnic, meadow=meadow, ripple=ripple, bloom=bloom, lantern=lantern, orchard=orchard, mochi=mochi)
+                          scenes=scenes, together=together, discovery=discovery, kindness=kindness, strong=strong, cozy=cozy, cuddly=cuddly, nearby=nearby, picnic=picnic, meadow=meadow, ripple=ripple, bloom=bloom, lantern=lantern, orchard=orchard, mochi=mochi,
+                          nest=nest, petal=petal)
     lexical_only = expanded.keys() - vocabulary(extended=False).keys() if extended else set()
     interjections = expletives() if strong and any(x[0] == STRONG for x in expanded.values()) else {}
     if interjections:
@@ -236,11 +248,13 @@ def atlas(*, extended=True, practical=True, friendly=True, company=True,
 
 
 def reading_scope(glossary, *, extended=True, practical=True, friendly=True, company=True,
-                  moments=True, living=True, daily=True, scenes=True, together=True, discovery=True, kindness=True, strong=True, cozy=True, cuddly=True, nearby=True, picnic=True, meadow=True, ripple=True, bloom=True, lantern=True, orchard=True, mochi=True):
+                  moments=True, living=True, daily=True, scenes=True, together=True, discovery=True, kindness=True, strong=True, cozy=True, cuddly=True, nearby=True, picnic=True, meadow=True, ripple=True, bloom=True, lantern=True, orchard=True, mochi=True,
+                  nest=True, petal=True):
     """Distinguish an outside form from a different cue on a familiar spelling."""
     raw = atlas(extended=extended, practical=practical, friendly=friendly,
                 company=company, moments=moments, living=living, daily=daily,
-                scenes=scenes, together=together, discovery=discovery, kindness=kindness, strong=strong, cozy=cozy, cuddly=cuddly, nearby=nearby, picnic=picnic, meadow=meadow, ripple=ripple, bloom=bloom, lantern=lantern, orchard=orchard, mochi=mochi)
+                scenes=scenes, together=together, discovery=discovery, kindness=kindness, strong=strong, cozy=cozy, cuddly=cuddly, nearby=nearby, picnic=picnic, meadow=meadow, ripple=ripple, bloom=bloom, lantern=lantern, orchard=orchard, mochi=mochi,
+                nest=nest, petal=petal)
     words = json.loads(raw.decode().removeprefix('window.LAIU = ').strip().removesuffix(';'))['words']
     return {word: ('local' if word not in words else
                    'standard' if words[word]['d'] == hint else 'context')

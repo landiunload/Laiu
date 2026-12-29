@@ -29,13 +29,14 @@ class Reader(unittest.TestCase):
         glossary = handout.meanings(self.reader)
         slices = ("extended", "practical", "friendly", "company", "moments", "living",
                   "daily", "scenes", "together", "discovery", "kindness", "strong", "cozy", "cuddly", "nearby", "picnic",
-                  "meadow", "ripple", "bloom", "lantern", "orchard", "mochi")
+                  "meadow", "ripple", "bloom", "lantern", "orchard", "mochi", "nest", "petal")
         totals = [(6931, 3, 3), (4883, 62, 45), (4000, 89, 63), (3847, 90, 63),
                   (3690, 91, 63), (3406, 124, 85), (2974, 166, 115), (2656, 171, 117),
                   (2286, 195, 135), (2095, 205, 141), (1873, 217, 150), (1736, 236, 164),
                   (1736, 236, 164), (1648, 246, 171), (1648, 246, 171), (1559, 267, 183),
                   (1559, 267, 183), (1494, 288, 194), (1494, 288, 194),
-                  (1452, 297, 201), (1452, 297, 201), (1451, 298, 201), (1451, 298, 201)]
+                  (1452, 297, 201), (1452, 297, 201), (1451, 298, 201), (1451, 298, 201),
+                  (1451, 298, 201), (1451, 298, 201)]
         self.assertEqual(len(totals), len(slices) + 1)
         for size, expected in enumerate(totals):
             options = {name: index < size for index, name in enumerate(slices)}

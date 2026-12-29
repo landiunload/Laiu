@@ -146,7 +146,7 @@ class AffectionDialogue(unittest.TestCase):
 
     def test_every_spoken_name_in_both_positions(self):
         names = sorted(endearments.names())
-        self.assertEqual(len(names), 990)
+        self.assertEqual(len(names), 1030)
         for question, reply, full in (
             ("мил и эм?", "{}, мил.", "{}, и мил а."),
             ("ал мэмиам куа а!", "{}, на мэмиам!", "{}, ал мэмиам куа а!"),

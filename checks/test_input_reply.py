@@ -466,7 +466,7 @@ class TestInputReply(unittest.TestCase):
         # The eight examples in the matrix above already cover this frame.
         cases = [("а мо мит мэра куа и.", f"лэм {w} эм?", False)
                  for w, entry in stock().items() if entry["group"] == "Существительные" and w not in TOPICS]
-        self.matrix(cases, 697, 505)
+        self.matrix(cases, 737, 539)
 
     @unittest.skipUnless(BUILT.is_file(), "Requires lake build Laiu.ShortReply")
     def test_sight_reports(self):
@@ -474,7 +474,7 @@ class TestInputReply(unittest.TestCase):
 
     @unittest.skipUnless(BUILT.is_file(), "Requires lake build Laiu.ShortReply")
     def test_sight_inventory(self):
-        self.matrix(list(sight_inventory()), 862, 788)
+        self.matrix(list(sight_inventory()), 930, 852)
 
     @unittest.skipUnless(BUILT.is_file(), "Requires lake build Laiu.ShortReply")
     def test_presence_reports(self):

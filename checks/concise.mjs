@@ -20,7 +20,65 @@ print(json.dumps({"pairs":[[c.form, compact(c.form)] for c in prepare()[0]], "ch
 const {pairs,chats} = JSON.parse(fixture);
 assert.equal(pairs.length, 1000);
 assert.equal(pairs.filter(([a,b]) => a !== b).length, 369);
-assert.equal(chats.length, 22);
+assert.equal(chats.length, 24);
+
+async function checkShore(page,lang) {
+  const count=await page.evaluate(async () => {
+    const get=id=>document.getElementById(id);
+    const display=text=>document.documentElement.lang==='en'?window.laiuRoman(text):text;
+    const tails=['пи вимуку','пи ви санису','би бавипу','мил нувэ','ми ви пува','мэло нувэ','пи повису','ми но'];
+    const heard=new Set(), totals=[0,0];
+    for(const scene of get('seaScene').options)for(const tone of get('seaTone').options) {
+      get('seaScene').selectedIndex=scene.index;
+      get('seaTone').selectedIndex=tone.index;
+      get('seaTone').dispatchEvent(new Event('change'));
+      await Promise.resolve();
+      const tail=tails[scene.index], i=tone.index;
+      const ask=['','арун, ','вимун, '][i]+'и '+tail+'.';
+      const answer=s=>(i===1?'вимун, ':'')+s+(i===2?', вумиполун.':'.');
+      const full=answer('и мэсо '+tail), brief=answer('мэсо');
+      const cost=[full,brief].map((line,j)=>{
+        const id=j?'seaShort':'seaFull', text=ask+' '+line;
+        const term=get(id).querySelector('.form');
+        if(!Object.hasOwn(laiuClips,text) || term.dataset.utterance!==text ||
+            term.firstChild.textContent!==display(text) || get(id+'Script').textContent!==text ||
+            get(id).querySelectorAll('.listen').length!==1)throw Error('Missing recording or text '+text);
+        heard.add(text);
+        const beats=text.match(/[аиоуэ]/gu).length;
+        totals[j]+=beats;
+        return beats;
+      });
+      if(get('seaBeats').textContent!==cost.join(' → ') ||
+         decodeURIComponent(new URL(get('seaTry').href).hash)!=='#example='+ask+'\n'+full)
+        throw Error('Wrong reply '+brief);
+    }
+    return [heard.size,...totals];
+  });
+  assert.deepEqual(count,[48,356,242]);
+  await page.selectOption('#seaScene',{index:1});
+  await page.selectOption('#seaTone',{index:1});
+  assert.equal(await page.innerText('#seaMeaning'),lang==='ru'?
+    'Солнышко, я вижу маленькую ракушку. — Сердечко, я тоже.':
+    'Sunshine, I can see a little seashell. — Sweetheart, me too.');
+  await page.click('#seaShort .listen');
+  await page.waitForSelector('#seaShort .listen[aria-pressed=true]');
+  await page.keyboard.press('Escape');
+  const parser=await page.context().browser().newPage({viewport:page.viewportSize()});
+  try {
+    parser.setDefaultTimeout(7500);
+    await parser.goto(await page.locator('#seaTry').evaluate(a=>a.href));
+    const display=s=>parser.evaluate(t=>document.documentElement.lang==='en'?window.laiuRoman(t):t,s);
+    const full='вимун, и мэсо пи ви санису.';
+    const dialog='арун, и пи ви санису.\n'+full;
+    assert.equal(await parser.inputValue('#phrase'),await display(dialog));
+    assert.equal(await parser.innerText('#syntax .turn:last-child [data-saved]'),await display('вимун, мэсо.'));
+    await parser.click('#syntax .use-short');
+    assert.equal(await parser.innerText('#syntax .turn:last-child [data-expanded]'),await display(full));
+    if(lang==='en')assert.doesNotMatch(await parser.innerText('#syntax'),/[а-яё]/iu);
+    await parser.click('#restore');
+    assert.equal(await parser.inputValue('#phrase'),await display(dialog));
+  } finally {await parser.close();}
+}
 
 async function checkPicnic(page,lang) {
   const count=await page.evaluate(async () => {
@@ -79,7 +137,7 @@ async function checkTender(page,lang) {
   const expect=(ru,en)=>lang==='ru'?ru:en;
   const call=page.locator('#petCall .form'), results=page.locator('#petResult');
   const choices=await page.locator('#petSelect option').evaluateAll(nodes=>nodes.map(el=>el.value));
-  assert.equal(new Set(choices).size,887);
+  assert.equal(new Set(choices).size,909);
   const missing=await page.evaluate(keys=>keys.filter(word=>!Object.hasOwn(laiuClips,word)),choices);
   assert.deepEqual(missing,[]);
   for(const name of ['савакун','пэкатун','тусарун','тусколун'])assert.ok(!choices.includes(name));
@@ -272,7 +330,7 @@ try {
     await page.evaluate(() => document.fonts.ready);
     assert.equal(await page.inputValue('#scriptFace'), 'FlowNarrow');
     assert.equal(await page.innerText('#written'), lang === 'en' ? '2025 tumo' : '2025 тумо');
-    assert.equal(await page.locator('.listen').count(), 18+3*chats.length+26+2+2+2);
+    assert.equal(await page.locator('.listen').count(), 18+3*chats.length+26+2+2+2+2);
     const hear=page.locator('#blindPlay'), bun=page.locator('#bunFirst'), place=page.locator('#marketFirst');
     assert.ok(await bun.isDisabled() && await place.isDisabled());
     await page.evaluate(()=>{
@@ -390,10 +448,14 @@ try {
     assert.equal(error, null);
     await checkTender(page,lang);
     await checkPicnic(page,lang);
+    await checkShore(page,lang);
     await listening(page,lang);
     await littleListening(page,lang);
     await page.fill('#entry', '‹Ada-12› 12');
     await page.click('.laiu-bar button');
+    assert.equal(await page.innerText('#seaMeaning'),lang==='ru'?
+      'Sunshine, I can see a little seashell. — Sweetheart, me too.':
+      'Солнышко, я вижу маленькую ракушку. — Сердечко, я тоже.');
     assert.equal(await page.innerText('#petCall .form'),lang==='ru'?'vimun':'вимун');
     assert.equal(await page.innerText('#teaMeaning'),lang==='ru'?'Kitten, would you like a cookie? — No, thank you.':
       'Котёнок, хочешь печенья? — Нет, спасибо.');
@@ -403,7 +465,7 @@ try {
     assert.equal(await page.innerText('#oral'), lang === 'ru' ? '‹Ada-12› katim kiti' : '‹Ada-12› катим кити');
     assert.deepEqual(errors, []);
     await page.close();
-    console.log(lang, width, '· 9 spoken pairs · 22 conversations + a return to a topic · 1000 exact conversions · invalid inputs rejected');
+    console.log(lang, width, '· 9 spoken pairs · 24 conversations + a return to a topic · 1000 exact conversions · invalid inputs rejected');
   }
 } finally {
   await browser.close();

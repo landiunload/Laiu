@@ -68,7 +68,7 @@ async function checkLatin(){
     }
     return count;
   });
-  assert.equal(searched,1916);
+  assert.equal(searched,1963);
   for(const [query,id] of [['mɛli','мэли'],['[mɛ.li]','мэли'],['/ɾɛn/','рэн'],['aɾi','ари'],
     ['[kiːv]','киив'],['aːː','ааа'],['ɾ','~ɾ'],['t͡ʃ','~t͡ʃ'],['МЭЛИ','мэли']]){
     await page.fill('#find',query);
@@ -98,7 +98,7 @@ async function checkLatin(){
   await check();
   assert.deepEqual(await page.evaluate(()=>[...window.captions].filter(s=>/[а-яё]/i.test(s))),[]);
   await page.close();
-  console.log('Atlas · 1916 Latin names, IPA input, graph labels, splits and routes');
+  console.log('Atlas · 1963 Latin names, IPA input, graph labels, splits and routes');
 }
 async function checkOldLinks(){
   const page=await browser.newPage({offline:true});
@@ -234,7 +234,7 @@ async function checkTypefaces(width){
   assert.equal(await page.evaluate(()=>localStorage.getItem('laiu.font')),null);
   assert.equal(await page.locator('#historyMode,#useBloom').count(),0);
   assert.deepEqual(await page.locator('#font option').evaluateAll(options=>options.map(o=>o.value)),studio);
-  assert.deepEqual(await page.locator('#toolbar .status b').evaluateAll(items=>items.map(b=>Number(b.innerText.replace(/\D/g,'')))),[2154,15384]);
+  assert.deepEqual(await page.locator('#toolbar .status b').evaluateAll(items=>items.map(b=>Number(b.innerText.replace(/\D/g,'')))),[2201,15764]);
   assert.doesNotMatch(await page.innerHTML('#layers'),/Compact/);
   assert.equal(await page.locator('#inspector .glyph.tie').count(),0);
   await page.fill('#find','ли');

@@ -37,6 +37,7 @@ def materials():
     phrases.update(clip for pair in concise.episode_audio() for clip in pair)
     phrases.update(clip for deck in concise.little_audio() for pair in deck for clip in pair)
     phrases.update(concise.picnic_audio())
+    phrases.update(concise.shore_audio())
     phrases.update(endearments.names())
     phrases.update(concise.INDICATE)
     phrases.add(concise.REVERSED_REPLY)
@@ -104,8 +105,8 @@ SECTIONS = (
      "Раскрой общую часть, послушай обе формы и прочти граф самостоятельно.",
      "Expand a shared branch, listen to both forms and read the map yourself."),
     ("Краткость.html", "Сказать короче", "Say it in fewer words",
-     "Позови кого-нибудь ласково, предложи чай и попробуй ответить короче в 22 разговорах.",
-     "Try a pet name, offer a cup of tea and practise shorter replies in 22 conversations."),
+     "Позови кого-нибудь ласково, предложи чай, прогуляйся у моря и попробуй ответить короче в 24 разговорах.",
+     "Try a pet name, offer tea, take a walk by the sea and practise shorter replies in 24 conversations."),
     ("Пересказ.html", "Независимый пересказ", "Independent retelling",
      "Начни с 20 сообщений. Доступны ещё 980 и подсказки к трудным оборотам.",
      "Start with 20 texts, then try 980 more. Reveal a tricky phrase when you need help."),

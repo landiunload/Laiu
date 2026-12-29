@@ -41,6 +41,7 @@ window.inputTalk = (() => {
     "Приветствие":"Greeting",
     "Вежливая реплика":"Courtesy",
     "Общий признак или действие":"Shared description or action",
+    "Говорящий спрашивает о собеседнике то, что только что сказал о себе.":"The speaker asks whether the same is true of the listener.",
     "Скажи полностью, что у вас общего.":"Say in full what you have in common.",
     "Говорящий повторяет о себе то, что собеседник сказал о себе.":"The speaker says the same thing about themselves.",
     "Ответ собеседника":"Speaker’s reply",
@@ -204,10 +205,10 @@ window.inputTalk = (() => {
       const n=object||item;
       return n!=='ир' && stock[n]?.group==='Существительные';
     }
-    function sharedFrame(ws) {
+    function sharedFrame(ws,mark='.') {
       const frame=strip(ws);
       const {prefix,suffix,end}=frame;
-      if(end!=='.' || prefix.length+suffix.length>2 ||
+      if(end!==mark || prefix.length+suffix.length>2 ||
          prefix.length && !window.inputCheck.nickname(stock,prefix[0]) ||
          suffix.length && !window.inputCheck.nickname(stock,suffix[1])) return;
       return frame;
@@ -235,8 +236,8 @@ window.inputTalk = (() => {
       parts.splice(at ? 2 : 1,0,['Общий признак или действие',k,k]);
       return {...common,reading:'ok',parts,notes:[]};
     }
-    function sharePredicate(source,row,offer) {
-      if(source.kind!=='statement' || source.also || !source.ws) return;
+    function selfReport(source) {
+      if(source.reading!=='ok' || source.kind!=='statement' || source.also || !source.ws) return;
       const frame=sharedFrame(source.ws);
       if(!frame || frame.body[0]!=='и') return;
       let tail=frame.body.slice(1);
@@ -247,7 +248,35 @@ window.inputTalk = (() => {
         tail.unshift('ри');
         if(spell([...frame.prefix,'и',...tail,...frame.suffix,'.'])!==source.expanded) return;
       }
-      if(!sharedTail(tail)) return;
+      return sharedTail(tail) ? tail : undefined;
+    }
+    // “And you?” is deliberately local. The speaker finishes a self-report
+    // and asks about the listener without yielding the floor.
+    function askListener(source,row,offer) {
+      const tail=selfReport(source);
+      if(!tail || !row.ws || row.tokens.some(t=>t.error)) return;
+      const frame=sharedFrame(row.ws,'?');
+      if(!frame) return;
+      const {prefix,suffix,body}=frame;
+      const full=spell([...prefix,'а',...tail,'эм',...suffix,'?']);
+      if(body.length===2 && body[0]==='а' && body[1]==='эм') {
+        const restored=analyse(check(full),true);
+        if(restored.reading!=='ok' || restored.gap!=='polar' || !restored.question || restored.expanded) return;
+        const at=prefix.length;
+        const parts=[['Участник',at,at],['Вопросительное слово',at+1,at+1]];
+        if(at) parts.unshift(['Обращение',0,0]);
+        if(suffix.length) parts.push(['Обращение',at+3,at+3]);
+        Object.assign(row,{parts,expanded:full,reading:'ok',body:restored.body,
+          kind:'question',question:true,gap:'polar',end:'?',
+          notes:['Говорящий спрашивает о собеседнике то, что только что сказал о себе.']});
+      } else if(offer && row.reading==='ok' && row.question && row.gap==='polar' &&
+                (row.expanded || row.text)===full) {
+        row.short=spell([...prefix,'а','эм',...suffix,'?']);
+      }
+    }
+    function sharePredicate(source,row,offer) {
+      const tail=selfReport(source);
+      if(!tail) return;
       const target=sharedFrame(row.ws);
       if(!target) return;
       const {prefix,suffix}=target;
@@ -1142,7 +1171,8 @@ window.inputTalk = (() => {
     function read(text,mode=false,speech=false,offer=true,budget={left:64}) {
       if(typeof text!=='string' || text.length>4096) return;
       const group=mode==='group', routes=layout.routing();
-      const stacked=new WeakSet();
+      const pendingQuestions=new WeakMap();
+      const nounQuestion=r=>r.question && !r.quotes && openRole(r)==='nominal';
       const polarQuestion=r=>r.question && r.gap==='polar' && !r.quotes;
       const turns=[],all=[],history=[];
       const background=experience?.load(group || mode===true ? experiences():'',group) || {events:[],cost:0};
@@ -1245,6 +1275,7 @@ window.inputTalk = (() => {
           return {tokens:part,text:text.slice(part[0].start,part.at(-1).end),reading:'outside',
             kind:'outside',parts:[],notes:['Проверь парные кавычки «…», „…“, “…” и ‹…›.']};
         });
+        if(one && rows.length===2 && !reference && !quoted) askListener(rows[0],rows[1],offer);
         continueStory(rows,offer && mode===false);
         const first=rows[0];
         const response=openingRow(rows);
@@ -1325,8 +1356,11 @@ window.inputTalk = (() => {
           const prior=link ? link.prior?.rows : direct?.rows;
           // Sending the second offer on a new line must not make “yes”
           // unambiguous. An explicit number or topic still chooses one.
-          const multiple=!link && !reference && stacked.has(direct);
-          if(multiple && row.body?.length===1 && ['ла','ли'].includes(row.body[0])) {
+          const pending=!link && !reference && pendingQuestions.get(direct);
+          const nounChoice=pending?.nominal>1, polarChoice=pending?.polar>1;
+          const multiple=nounChoice || polarChoice;
+          if((nounChoice && row.kind==='group' && row.reading==='context' && nominal.group(row.body)) ||
+             (polarChoice && row.body?.length===1 && ['ла','ли'].includes(row.body[0]))) {
             pauseForTopic(row,'Подходят разные вопросы. Назови тему или повтори фразу целиком.');
             continue;
           }
@@ -1410,9 +1444,16 @@ window.inputTalk = (() => {
         if(group) {
           // Look up the previous message in the same direction. Switching
           // partners, answering or starting a new scene clears this route.
-          if(valid && rows.some(polarQuestion) &&
-             routes.previous({speaker:listener,listener:speaker})?.rows.some(polarQuestion))
-            stacked.add(turn);
+          // A run of messages can mix questions. Asking a yes/no question
+          // between two object questions doesn't answer either of them.
+          if(valid && rows.some(r=>r.question && !r.quotes)) {
+            const earlier=routes.previous({speaker:listener,listener:speaker});
+            const prev=pendingQuestions.get(earlier);
+            pendingQuestions.set(turn,{
+              nominal:(prev?.nominal||0)+rows.filter(nounQuestion).length,
+              polar:(prev?.polar||0)+rows.filter(polarQuestion).length
+            });
+          }
           routes.record(turn,valid);
         }
         else previous=one && valid ? turn:null;

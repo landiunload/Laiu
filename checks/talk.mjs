@@ -111,6 +111,8 @@ try {
         ['эмас а пи?','и пи мулом пува.','мулом пува.'],
         ['эмас а пи?','и пи кити пува.','кити пува.'],
         ['а мо ки куа и.','ла, и ки куа а.','ла, ки.'],
+        ['и тал ру куа а эм?','ла, а тал ру куа и.','ла, тал.'],
+        ['пувалун, и тал ки куа а эм?','ла, вимун, а тал ки куа и!','ла, вимун, тал!'],
         ['арун, мо роки куа и.','ла, пипулун, и роки куа а.','ла, пипулун, роки.'],
         ['пи коур эм?','ла, коур ри ин тив.','ла, коур ин тив.'],
         ['вимун, пи вумипо эм?','ла, вумипо ри сим!','ла, вумипо сим!'],
@@ -236,8 +238,8 @@ try {
     console.log(lang,result.totals,result.wrong.slice(0,12));
     assert.deepEqual(result.wrong,[]);
     assert.deepEqual(result.totals,[
-      {restored:94,spoken:912,saved:96,choices:56,context:0,outside:0},
-      {restored:102,spoken:1110,saved:121,choices:67,context:0,outside:0}
+      {restored:94,spoken:912,saved:100,choices:56,context:0,outside:0},
+      {restored:102,spoken:1110,saved:125,choices:67,context:0,outside:0}
     ]);
     await page.goto(pathToFileURL(resolve(root,'index.html')).href+'?lang='+lang);
     await page.locator('a[href$="#conversation"]').click();
@@ -247,7 +249,7 @@ try {
     await page.goto(pathToFileURL(resolve(root,'Краткость.html')).href+'?lang='+lang+'#conversation');
     const samples=await page.locator('#conversation .exchange').evaluateAll(cards=>cards.map(c=>[
       c.querySelector('a').href,...[...c.querySelectorAll('[data-utterance]')].map(e=>e.textContent)]));
-    assert.equal(samples.length,24);
+    assert.equal(samples.length,26);
     for(const [url,ask,full,short] of samples) {
       await page.goto('about:blank');
       await page.goto(url);
@@ -369,7 +371,7 @@ try {
       }
       return counts;
     },{lang,pairs:scenes[0]});
-    assert.deepEqual(groupCost,[[912,87,[9,58]],[912,96,[]]]);
+    assert.deepEqual(groupCost,[[912,91,[9,58]],[912,100,[]]]);
     // A reference crosses intervening replies but never a change of scene.
     await page.goto(pathToFileURL(resolve(root,'Краткость.html')).href+'?lang='+lang+'#topics');
     assert.equal(await page.locator('#topics .listen').count(),5);

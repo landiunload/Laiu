@@ -84,6 +84,11 @@ CHATS = [
     ("арун, мо роки куа и.", "ла. вимун, и роки куа а.", "ла. вимун, роки.",
      "Солнышко, вернись ко мне. — Да. Сердечко, возвращаюсь к тебе.",
      "Sunshine, come back to me. — Yes. Sweetheart, I’m coming back to you."),
+    ("и тал ру куа а эм?", "ла. а тал ру куа и.", "ла. тал.",
+     "Можно к тебе? — Да, можно.", "May I come over? — Yes, you may."),
+    ("пувалун, и тал ки куа а эм?", "ла. а тал ки куа и, арун!", "ла. тал, арун!",
+     "Булочка, можно к тебе? — Да. Можно, солнышко!",
+     "Sweet bun, may I come over? — Yes. You may, Sunshine!"),
 ]
 
 TOPIC = [
@@ -146,6 +151,41 @@ PICNIC_MENU = [
     ('нубон', 'сок', 'сока', 'some juice'),
     ('ви пува', 'маленькую булочку', 'маленькую булочку', 'a little bun'),
 ]
+
+
+RAIN = [
+    ('пи випику', 'вижу светлячка', 'can see a firefly'),
+    ('пи ви вуруку', 'вижу маленького ежа', 'can see a little hedgehog'),
+    ('би бэнупу', 'слышу шелест листьев', 'can hear leaves rustling'),
+    ('мил нупику', 'люблю мелкий дождик', 'love a light drizzle'),
+    ('ми мунису', 'хочу мягкую игрушку', 'want a plush toy'),
+    ('бис бибуку', 'слушаю щебет птиц', 'am listening to the birds chirping'),
+    ('пи нэвуку', 'вижу радугу', 'can see a rainbow'),
+    ('ми пунилу', 'хочу ночник', 'want a night light'),
+]
+
+
+def rain():
+    for tail, ru, en in RAIN:
+        for before, after, ask_ru, ask_en in (
+            ('', '', 'А ты?', 'How about you?'),
+            ('випикулун, ', '', 'Светлячок, а ты?', 'Firefly, how about you?'),
+            ('', ', вумиполун', 'А ты, котёнок?', 'How about you, Kitten?'),
+        ):
+            lead = 'и ' + tail + '. ' + before
+            full = lead + 'а ' + tail + ' эм' + after + '?'
+            short = lead + 'а эм' + after + '?'
+            for answer, yes_ru, yes_en in (('ла.', 'Да.', 'Yes.'), ('ли.', 'Нет.', 'No.')):
+                costs = [compact_speech.profile(s + ' ' + answer).beats for s in (full, short)]
+                yield dict(full=full, short=short, answer=answer,
+                           ru='Я ' + ru + '. ' + ask_ru + ' — ' + yes_ru,
+                           en='I ' + en + '. ' + ask_en + ' — ' + yes_en, costs=costs)
+
+
+def rain_audio():
+    for scene in rain():
+        for key in ('full', 'short'):
+            yield scene[key] + ' ' + scene['answer']
 
 
 SHORE = [
@@ -354,7 +394,7 @@ def render():
     page = re.sub(r"\{\{([^{}|]+)\|([^{}|]+)\}\}", lambda m: local(*m.groups()), template)
     fields = {
         'ENDEARMENTS': json.dumps(endearments.names()), 'PICNIC': json.dumps(list(picnic())),
-        'SHORE': json.dumps(list(shore())),
+        'SHORE': json.dumps(list(shore())), 'RAIN': json.dumps(list(rain())),
         'EVENT_PAIR': pair, 'TRIAL_CLIPS': json.dumps(episode_audio()),
         'NAME_FIRST': json.dumps(first), 'NAME_LAST': json.dumps(last),
         'LITTLE_EXAMPLE': alternatives(*last[2]),

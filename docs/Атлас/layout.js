@@ -30,28 +30,32 @@ globalThis.atlasLayout=(()=>{
   const angles=Array.from({length:32},(_,i)=>[Math.cos(i*tau/32),Math.sin(i*tau/32)]);
   function pack(items,gap,aspect){
     const placed=[];
-    const blocked=new Uint8Array(items.length*angles.length);
+    const open=[];
     items.sort((a,b)=>b.r-a.r);
     for(const item of items){
-      let best=Infinity,bx=0,by=0;
-      // Pivots stay put and disks only accumulate. At the same radius an
-      // overlap is permanent, but a candidate skipped on score can still win.
-      if(item.r!==placed.at(-1)?.r)blocked.fill(0);
-      for(let j=0;j<placed.length;j++){
-        const pivot=placed[j],d=item.r+pivot.r+gap;
-        for(let i=0;i<angles.length;i++){
-          const slot=j*angles.length+i;
-          if(blocked[slot])continue;
-          const x=pivot.x+d*angles[i][0],y=pivot.y+d*angles[i][1];
-          const score=(x/aspect)**2+y*y;
-          if(score>=best)continue;
-          if(placed.some(p=>(p.x-x)**2+(p.y-y)**2<(p.r+item.r+gap-.001)**2)){
-            blocked[slot]=1;
-            continue;
+      // A radius change moves all tangencies. At equal radii only the
+      // newest disk adds candidates, in the same pivot and angle order.
+      const same=item.r===placed.at(-1)?.r;
+      if(!same)open.length=0;
+      const limit=placed.length*angles.length;
+      for(let slot=same?limit-angles.length:0;slot<limit;slot++)open.push(slot);
+      let best=Infinity,bx=0,by=0,kept=0;
+      candidates: for(const slot of open){
+        const angle=angles[slot%angles.length];
+        const pivot=placed[Math.floor(slot/angles.length)],d=item.r+pivot.r+gap;
+        const x=pivot.x+d*angle[0],y=pivot.y+d*angle[1];
+        const score=(x/aspect)**2+y*y;
+        if(score<best){
+          for(let j=placed.length-1;j>=0;j--){
+            const p=placed[j];
+            if((p.x-x)**2+(p.y-y)**2<(p.r+item.r+gap-.001)**2)continue candidates;
           }
           best=score;bx=x;by=y;
         }
+        // Only a collision rules out this slot for later disks.
+        open[kept++]=slot;
       }
+      open.length=kept;
       item.x=bx;item.y=by;placed.push(item);
     }
     const cx=(Math.min(...items.map(p=>p.x-p.r))+Math.max(...items.map(p=>p.x+p.r)))/2;

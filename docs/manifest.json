@@ -1,8 +1,8 @@
 {
-  "edition": "6b73b9480e97",
+  "edition": "081b7ac34867",
   "schema": "laiu-learning/1",
   "sha256": {
-    "index.html": "9cd0f3b827d11da5d45d536de9be33eb4068544d37b1614b889d7be421ad7f28",
+    "index.html": "e1f1bdae9d6561e043520805a985c2aeb60ad0f087651bd085940bd1f928aff3",
     "laiu.css": "2c81a7481fdfdc7830443dd1ff8ab609a817d19fc0795d0843cf832eba15c4f3",
     "laiu.js": "d64074e7fb5b1f93a4107ee2ccd48fa0fe25c79677fa88c281bcbc961c8596a6",
     "voice.js": "3b04991ab14fc571d84be6eee357d8b17182a45dfb96c2aaa5c87352a933d808",
@@ -11,7 +11,7 @@
     "Атлас/data.js": "b5fbd49c6d89afbf220baf167bbc29c018ad59794352ddc0d47244504563fde4",
     "Атлас/graph.js": "d7195d54bb25863c8d51b6151fdba3ae053737a514be77184865b52b5915a219",
     "Атлас/index.html": "01febdccc971832f495a72c03a05e954b1242b75d469c11447ccab3fbbfe05ea",
-    "Атлас/layout.js": "aa71867fe12e2febffa7d710788bc48d6be488f762428d63a9ab7239d2a45713",
+    "Атлас/layout.js": "36f4c253ed0d170a2ce92c18ace4ef0766cb88e4722358aef82ab06520084536",
     "Атлас/network.css": "dd5c297e871aecc6e5afd2dbf518994c812aa5e13e4411136554b334a3f2bced",
     "Атлас/network.js": "d45d5a2d4ed79c89f211960b5d8c62b4e086e8d48e0fd06f68717e9fa1241849",
     "Атлас/render.js": "e18fe45fa91c89c8e852071192ffdbd831fadf24a85986dba2e3d2caa54e8cf1",

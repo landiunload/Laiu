@@ -331,6 +331,26 @@ if(process.argv.includes('--check')){
   }
   checkSpacing(layout.base.disks,(a,b)=>a.r+b.r+12);
   for(const disk of layout.base.disks)checkSpacing(disk.points,()=>28);
+  // A slot that loses on score today can win later. Independently try
+  // every tangency, both across radius changes and in a uniform group.
+  function checkNearest(items,gap,aspect){
+    const placed=[];
+    for(const item of items){
+      const score=(x,y)=>((x-items[0].x)/aspect)**2+(y-items[0].y)**2;
+      const chosen=score(item.x,item.y);
+      for(const p of placed)for(let k=0;k<32;k++){
+        const a=2*Math.PI*k/32,d=p.r+item.r+gap;
+        const x=p.x+d*Math.cos(a),y=p.y+d*Math.sin(a);
+        if(score(x,y)+1e-6>=chosen)continue;
+        assert(placed.some(q=>Math.hypot(q.x-x,q.y-y)<q.r+item.r+gap-.001),
+          'Skipped a closer free position for '+(item.id||item.key));
+      }
+      placed.push(item);
+    }
+  }
+  checkNearest(layout.base.disks,12,1.35);
+  const imagery=layout.base.disks.find(d=>d.key==='image');
+  checkNearest(imagery.points.map(p=>({...p,r:14})),5,1);
   const checkEnglish=(html,source)=>{
     const text=html.replace(/<b class="glyph [^"]+"[^>]*>[^<]*<\/b>/g,'').replace(/<[^>]+>/g,'');
     assert(!/[а-яё]/i.test(text),'Cyrillic text in '+source+': '+text.slice(0,120));

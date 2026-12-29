@@ -41,6 +41,7 @@ window.inputTalk = (() => {
     "Приветствие":"Greeting",
     "Вежливая реплика":"Courtesy",
     "Общий признак или действие":"Shared description or action",
+    "Действие то же. Собеседник сам называет предмет.":"The action stays the same. The listener chooses the object.",
     "Говорящий спрашивает о собеседнике то, что только что сказал о себе.":"The speaker asks whether the same is true of the listener.",
     "Скажи полностью, что у вас общего.":"Say in full what you have in common.",
     "Говорящий повторяет о себе то, что собеседник сказал о себе.":"The speaker says the same thing about themselves.",
@@ -250,29 +251,55 @@ window.inputTalk = (() => {
       }
       return sharedTail(tail) ? tail : undefined;
     }
-    // “And you?” is deliberately local. The speaker finishes a self-report
-    // and asks about the listener without yielding the floor.
-    function askListener(source,row,offer) {
+    // Only the addressee changes. In “a em?” the object is fixed, while
+    // “emas a?” keeps an object slot open for the listener's own choice.
+    function askListener(source,row,offer,open=false) {
       const tail=selfReport(source);
       if(!tail || !row.ws || row.tokens.some(t=>t.error)) return;
       const frame=sharedFrame(row.ws,'?');
       if(!frame) return;
       const {prefix,suffix,body}=frame;
-      const full=spell([...prefix,'а',...tail,'эм',...suffix,'?']);
-      if(body.length===2 && body[0]==='а' && body[1]==='эм') {
+      const brief=open ? ['эмас','а'] : ['а','эм'];
+      const words=open ? [...brief,tail[0]] : ['а',...tail,'эм'];
+      const full=spell([...prefix,...words,...suffix,'?']);
+      const gap=open ? 'object' : 'polar';
+      if(body.length===2 && body[0]===brief[0] && body[1]===brief[1]) {
         const restored=analyse(check(full),true);
-        if(restored.reading!=='ok' || restored.gap!=='polar' || !restored.question || restored.expanded) return;
+        if(restored.reading!=='ok' || restored.gap!==gap || !restored.question || restored.expanded) return;
         const at=prefix.length;
-        const parts=[['Участник',at,at],['Вопросительное слово',at+1,at+1]];
+        const labels=open ? ['Вопросительное слово','Участник'] : ['Участник','Вопросительное слово'];
+        const parts=labels.map((label,i)=>[label,at+i,at+i]);
         if(at) parts.unshift(['Обращение',0,0]);
         if(suffix.length) parts.push(['Обращение',at+3,at+3]);
         Object.assign(row,{parts,expanded:full,reading:'ok',body:restored.body,
-          kind:'question',question:true,gap:'polar',end:'?',
-          notes:['Говорящий спрашивает о собеседнике то, что только что сказал о себе.']});
-      } else if(offer && row.reading==='ok' && row.question && row.gap==='polar' &&
+          kind:restored.kind,question:true,gap,end:'?',
+          notes:[open ? 'Действие то же. Собеседник сам называет предмет.' :
+            'Говорящий спрашивает о собеседнике то, что только что сказал о себе.']});
+      } else if(offer && row.reading==='ok' && row.question && row.gap===gap &&
                 (row.expanded || row.text)===full) {
-        row.short=spell([...prefix,'а','эм',...suffix,'?']);
+        row.short=spell([...prefix,...brief,...suffix,'?']);
       }
+    }
+    function askBack(previous,first,row,offer) {
+      // Only a unique, adjacent, explicit “emas a VERB?” can supply the
+      // verb. The ordinary reader must already have assigned this answer.
+      if(first.reading!=='ok' || !sameTarget(first.target,[previous.number,1])) return;
+      const q=previous.rows[0];
+      if(q.gap!=='object' || q.expanded || !q.ws) return;
+      const prompt=sharedFrame(q.ws,'?');
+      if(!prompt || prompt.body.length!==3) return;
+      const [what,who,verb]=prompt.body;
+      if(what!=='эмас' || who!=='а' || !sharedVerbs.has(verb)) return;
+      const report=first.expanded ? analyse(check(first.expanded),true) : first;
+      const tail=selfReport(report);
+      if(!tail || tail[0]!==verb) return;
+      if(first.expanded) {
+        const fragment=sharedFrame(first.ws);
+        if(!fragment || first.kind!=='reply' || !noun(tail.at(-1)) ||
+           spell([...fragment.prefix,'и',verb,...fragment.body,...fragment.suffix,'.'])!==report.text) return;
+      }
+      const open=row.ws && strip(row.ws).body[0]==='эмас';
+      if(open || first.expanded) askListener(report,row,offer,open);
     }
     function sharePredicate(source,row,offer) {
       const tail=selfReport(source);
@@ -1328,6 +1355,9 @@ window.inputTalk = (() => {
         }
         for(const [index,row] of rows.entries()) {
           if(linked) break;
+          if(index===1 && rows.length===2 && used && !reference && !previous.reference &&
+             history.at(-1)?.turn===previous && !(pendingQuestions.get(previous)?.nominal>1))
+            askBack(previous,first,row,offer);
           const opening=index===0 || index===1 && first.kind==='greeting';
           // Different sentences of one reply may answer different turns.
           // A single missing fact can only be supplied once within that reply.

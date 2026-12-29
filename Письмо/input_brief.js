@@ -25,6 +25,8 @@ window.inputBrief = (() => {
     "Участники":"Participants",
     "Первое действие":"First action",
     "Второе действие":"Second action",
+    "Общее дополнение":"Shared object",
+    "Оба действия относятся к одному предмету вместе со всеми его признаками.":"Both actions apply to the same object, including its description.",
     "Друг друга":"Each other",
     "«Наа» относится к обоим действиям. Время каждого действия читается отдельно.":"Both actions are reciprocal. Each keeps its own tense.",
     "Участник один. Время каждого действия читается отдельно.":"One person acts. Each action has its own time.",
@@ -38,6 +40,7 @@ window.inputBrief = (() => {
   const time = new Set(['ло','лэ','лу']);
   const physical = new Set(['кэ','ко','ву','нум']);
   const reciprocal = new Set(['пи','би','бис','мил']);
+  const paired = new Set([...reciprocal,'ро','мэло']);
   const transitive = new Set([...physical,'пи','би','бис','сум','мил','тим','ро','мэло','рэл','нэм','та']);
   const landmarks = new Set(['ти','тив','там']);
   const question = new Set(['эм','лам','лим']);
@@ -175,7 +178,27 @@ window.inputBrief = (() => {
         note:'«Наа» относится к обоим действиям. Время каждого действия читается отдельно.'};
     }
 
+    // Only an explicit «тэ V на V эт» frame can license a shared object.
+    // Repeated nouns alone do not tell us whether the speaker means one thing.
+    function oneObject(ws, punctuation) {
+      if (!['.','!'].includes(punctuation) || (ws.length!==4 && ws.length!==5)) return;
+      const [who,first,second]=ws;
+      if (!person(who) || !paired.has(first) || !paired.has(second) || first===second ||
+          ws.at(-1)==='ир' || stock[ws.at(-1)]?.group!=='Существительные' ||
+          (ws.length===5 && stock[ws[3]]?.group!=='Прилагательные')) return;
+      if (!seams.safe(ws) || ws.slice(1).some((w,i)=>!seams.nounLink(ws[i],w))) return;
+      return {family:'oneObject',full:[who,'тэ',first,'на',second,'эт',...ws.slice(3)],
+        parts:[['Участник',0,0],['Первое действие',1,1],['Второе действие',2,2],
+          ['Общее дополнение',3,ws.length-1]],
+        note:'Оба действия относятся к одному предмету вместе со всеми его признаками.'};
+    }
+    function unframe(ws) {
+      if (ws[1]==='тэ' && ws[3]==='на' && ws[5]==='эт')
+        return [ws[0],ws[2],ws[4],...ws.slice(6)];
+    }
     function decode(ws, single, punctuation) {
+      const pairOfVerbs = oneObject(ws,punctuation);
+      if (pairOfVerbs) return pairOfVerbs;
       if (punctuation === '!' || punctuation === '.' && ws.includes('наа')) {
         const pair = mutual(ws);
         if (pair || punctuation === '!') return pair;
@@ -209,8 +232,9 @@ window.inputBrief = (() => {
       if (punctuation && tokens.at(-1).error) return null;
       const body = punctuation ? tokens.slice(0,-1) : tokens;
       const ws = body.map(t => t.word || t.raw);
-      if (body.some((t,i) => t.raw.toLowerCase() !== ws[i] || stock[ws[i]]?.lexicalOnly ||
-          (!t.word && t.raw !== ','))) return null;
+      if (body.some((t,i) => t.raw.toLowerCase() !== ws[i] || (!t.word && t.raw !== ','))) return null;
+      // The extended vocabulary is licensed only in the checked object slot.
+      if (ws.some(w=>stock[w]?.lexicalOnly) && !oneObject(unframe(ws) || ws,punctuation)) return null;
       return {body, ws, punctuation};
     }
 
@@ -238,6 +262,8 @@ window.inputBrief = (() => {
       if (!source || !source.body.every(known) || source.punctuation === '?') return [];
       const {ws} = source;
       const candidates = [];
+      const shared = unframe(ws);
+      if (shared) candidates.push(shared);
       if (ws.length===3 && ws[1]==='ри') candidates.push([ws[0],ws[2]]);
       if (stock[ws.at(-1)]?.op==='-у') candidates.push([...ws.slice(0,-1),stock[ws.at(-1)].base]);
       const at = ws.indexOf('на');

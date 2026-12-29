@@ -220,6 +220,63 @@ def mochi_audio():
             yield ' '.join((scene['ask'], scene[key], scene['answer']))
 
 
+NEST = [
+    ('мил мэлуми вумипо', 'Любишь пушистого котёнка?', 'Do you love the fluffy kitten?'),
+    ('мил нумипул витупу', 'Любишь сонного хомячка?', 'Do you love the sleepy hamster?'),
+    ('би бэмусу', 'Слышишь мяуканье?', 'Can you hear that meow?'),
+    ('мил момос мипуло', 'Любишь сладкие моти?', 'Do you like sweet mochi?'),
+    ('пи ласипо', 'Видишь бантик?', 'Can you see the bow?'),
+    ('мил пувими пувир', 'Любишь тёплое какао?', 'Do you like warm cocoa?'),
+    ('пи булуку', 'Видишь шарик?', 'Can you see the balloon?'),
+    ('мэло бусипо бэмусу', 'Скучаешь по тихому мяуканью?', 'Do you miss that quiet meow?'),
+]
+
+
+def nest():
+    # Keep the first question identical. Either speaker may say no without
+    # negating the question that goes back to the other person.
+    answers = [('ла.', 'Да.', 'Yes.'), ('ли.', 'Нет.', 'No.')]
+    for tail, ru, en in NEST:
+        ask = tail + ' эм?'
+        for front, end, back, return_to in (
+            ('', '', 'А ты?', 'How about you?'),
+            ('арун, ', '', 'Солнышко, а ты?', 'Sunshine, how about you?'),
+            ('', ', витупулун', 'А ты, хомячок?', 'How about you, Hammy?'),
+        ):
+            for first, a, one in answers:
+                lead = first + ' ' + front
+                full = lead + 'а ' + tail + ' эм' + end + '?'
+                short = lead + 'на эм' + end + '?'
+                for last, b, two in answers:
+                    costs = [compact_speech.profile(' '.join((ask, line, last))).beats for line in (full, short)]
+                    yield dict(ask=ask, full=full, short=short, answer=last, costs=costs,
+                               ru=f'{ru} — {a} {back} — {b}', en=f'{en} — {one} {return_to} — {two}')
+
+
+MUTUAL = [
+    ('ила пи наа на би наа.', 'ила пи би наа.',
+     'Мы с тобой видим и слышим друг друга.', 'We can see and hear each other.'),
+    ('арун, ила бис наа на мил наа!', 'арун, ила бис мил наа!',
+     'Солнышко, мы с тобой слушаем и любим друг друга!', 'Sunshine, we listen to each other and love each other!'),
+    ('ила би ло наа на пи лу наа.', 'ила би ло пи лу наа.',
+     'Мы слышали друг друга и увидим друг друга.', 'We heard each other and will see each other.'),
+    ('ила би наа на бис наа.', 'ила би бис наа.',
+     'Мы слышим друг друга и прислушиваемся друг к другу.', 'We hear each other and listen to each other.'),
+]
+
+
+def mutual():
+    for full, short, ru, en in MUTUAL:
+        yield dict(full=full, short=short, ru=ru, en=en,
+                   costs=[compact_speech.profile(line).beats for line in (full, short)])
+
+
+def exchange_audio(rows):
+    for row in rows:
+        for key in ('full', 'short'):
+            yield ' '.join(filter(None, (row.get('ask'), row[key], row.get('answer'))))
+
+
 RAIN = [
     ('пи випику', 'вижу светлячка', 'can see a firefly'),
     ('пи ви вуруку', 'вижу маленького ежа', 'can see a little hedgehog'),
@@ -454,18 +511,39 @@ def render():
         'CHOOSE': '{{Какое имя и какой предмет ты услышал?|Which name and object did you hear?}}',
         'REVIEW': '{{Сравни прозвище и предмет в каждой паре. Второй раз ты уже знаешь ситуацию.|Compare the name and object in each pair. The second time, you already know the situation.}}',
     })
+    # In the kitten exchange Lia answers first and Mia answers last.
+    # Keep one topic and no pet names so only polarity and length vary.
+    nest_rows = list(nest())
+    kitten_clips = [list(exchange_audio([row])) for row in nest_rows
+                    if row['ask'] == 'мил мэлуми вумипо эм?' and ',' not in row['short']]
+    kitten = panel('kitten', 'kittenTrial', [
+        ('Обе', 'Both'), ('Только Лия', 'Only Lia'),
+        ('Только Мия', 'Only Mia'), ('Ни одна', 'Neither'),
+    ], {
+        'RECALL': '{{Вспомни оба ответа.|Recall both answers.}}',
+        'WRITE': '{{Что ответила Лия? А Мия? Можно оставить поле пустым.|What did Lia say? And Mia? You can leave this blank.}}',
+        'CHOOSE': '{{Кто любит пушистого котёнка?|Who loves the fluffy kitten?}}',
+        'REVIEW': '{{Лия отвечает первой, Мия последней. Сверь оба ответа. Повторное прослушивание может помочь вспомнить беседу.|Lia answers first and Mia last. Check both answers. Hearing the same exchange again may help you remember it.}}',
+    })
     first, last = little_audio()
     pair = alternatives(*episode_audio()[0])
     template = interface.read("checks/concise.html")
     exchange = interface.read("checks/exchange.html").strip()
-    for name in ('sea', 'rain', 'mochi'):
-        template = template.replace('__' + name.upper() + '_PANEL__', exchange.replace('__ID__', name))
+    for name in ('sea', 'rain', 'mochi', 'nest', 'mutual'):
+        panel = exchange.replace('__ID__', name)
+        if name == 'mutual':
+            panel = panel.replace('Весь диалог в долях|Beats in the conversation', 'Доли в одной фразе|Beats in the sentence')
+            panel = panel.replace('Разобрать диалог →|Check the dialogue →', 'Разобрать фразу →|Check the sentence →')
+        template = template.replace('__' + name.upper() + '_PANEL__', panel)
+    template = template.replace("__KITTEN_TRIAL__", kitten)
     template = template.replace("__EVENT_TRIAL__", events).replace("__LITTLE_TRIAL__", names)
     page = re.sub(r"\{\{([^{}|]+)\|([^{}|]+)\}\}", lambda m: local(*m.groups()), template)
     fields = {
         'ENDEARMENTS': json.dumps(endearments.names()), 'PICNIC': json.dumps(list(picnic())),
         'SHORE': json.dumps(list(shore())), 'RAIN': json.dumps(list(rain())),
         'MOCHI': json.dumps(list(mochi())),
+        'NEST': json.dumps(nest_rows), 'MUTUAL': json.dumps(list(mutual())),
+        'KITTEN_CLIPS': json.dumps(kitten_clips),
         'EVENT_PAIR': pair, 'TRIAL_CLIPS': json.dumps(episode_audio()),
         'NAME_FIRST': json.dumps(first), 'NAME_LAST': json.dumps(last),
         'LITTLE_EXAMPLE': alternatives(*last[2]),

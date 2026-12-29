@@ -22,6 +22,91 @@ assert.equal(pairs.length, 1000);
 assert.equal(pairs.filter(([a,b]) => a !== b).length, 369);
 assert.equal(chats.length, 28);
 
+async function checkNest(page,lang) {
+  const count=await page.evaluate(async () => {
+    const get=id=>document.getElementById(id);
+    const questions=['мил мэлуми вумипо','мил нумипул витупу','би бэмусу','мил момос мипуло',
+      'пи ласипо','мил пувими пувир','пи булуку','мэло бусипо бэмусу'];
+    const recordings=new Set(), totals=[0,0];
+    for(const scene of get('nestScene').options)for(const tone of get('nestTone').options)
+      for(const answer of get('nestReply').options) {
+        get('nestScene').selectedIndex=scene.index;
+        get('nestTone').selectedIndex=tone.index;
+        get('nestReply').selectedIndex=answer.index;
+        get('nestReply').dispatchEvent(new Event('change'));
+        await Promise.resolve();
+        const q=questions[scene.index]+' эм';
+        const first=answer.index<2?'ла. ':'ли. ';
+        const last=answer.index%2?'ли.':'ла.';
+        const reply=s=>first+(tone.index===1?'арун, ':'')+s+(tone.index===2?', витупулун?':'?');
+        const costs=[reply('а '+q),reply('на эм')].map((turn,i)=>{
+          const full=[q+'?',turn,last], clip=full.join(' '), text=full.join('\n');
+          const id=i?'nestShort':'nestFull';
+          const form=get(id).querySelector('.form');
+          const display=document.documentElement.lang==='en'?window.laiuRoman(text):text;
+          if(!Object.hasOwn(laiuClips,clip) || form.dataset.utterance!==clip ||
+             form.firstChild.textContent!==display || get(id+'Script').textContent!==text ||
+             get(id).querySelectorAll('.listen').length!==1)throw Error('Missing turn '+clip);
+          if(!i && decodeURIComponent(new URL(get('nestTry').href).hash)!=='#example='+text)
+            throw Error('Wrong link '+text);
+          recordings.add(clip);
+          const n=clip.match(/[аиоуэ]/gu).length;
+          totals[i]+=n;
+          return n;
+        });
+        if(get('nestBeats').textContent!==costs.join(' → '))throw Error('Wrong beat count '+q);
+      }
+    return [recordings.size,...totals];
+  });
+  assert.deepEqual(count,[192,1776,1224]);
+  await page.selectOption('#nestScene',{index:0});
+  await page.selectOption('#nestTone',{index:2});
+  await page.selectOption('#nestReply',{index:2});
+  assert.equal(await page.innerText('#nestMeaning'),lang==='ru'?
+    'Любишь пушистого котёнка? — Нет. А ты, хомячок? — Да.':
+    'Do you love the fluffy kitten? — No. How about you, Hammy? — Yes.');
+  await page.click('#nestShort .listen');
+  await page.waitForSelector('#nestShort .listen[aria-pressed=true]');
+  await page.keyboard.press('Escape');
+  const parser=await page.context().browser().newPage({offline:true,viewport:page.viewportSize()});
+  try {
+    const display=s=>page.evaluate(t=>document.documentElement.lang==='en'?window.laiuRoman(t):t,s);
+    await parser.goto(await page.locator('#nestTry').evaluate(a=>a.href));
+    const dialogue=q=>'мил мэлуми вумипо эм?\nли. '+q+', витупулун?\nла.';
+    const full=await display(dialogue('а мил мэлуми вумипо эм'));
+    assert.equal(await parser.inputValue('#phrase'),full);
+    await parser.click('#syntax .use-short');
+    assert.equal(await parser.inputValue('#phrase'),await display(dialogue('на эм')));
+    const readings=await parser.innerText('#syntax');
+    for(const text of ['и ли мил мэлуми вумипо.','а мил мэлуми вумипо эм, витупулун?','и мил мэлуми вумипо.'])
+      assert.ok(readings.includes(await display(text)),text);
+    await parser.click('#restore');
+    assert.equal(await parser.inputValue('#phrase'),full);
+
+    await parser.goto(await page.locator('#mutualTry').evaluate(a=>a.href));
+    const mutual=[
+      ['ила пи наа на би наа.','ила пи би наа.'],
+      ['арун, ила бис наа на мил наа!','арун, ила бис мил наа!'],
+      ['ила би ло наа на пи лу наа.','ила би ло пи лу наа.'],
+      ['ила би наа на бис наа.','ила би бис наа.']
+    ];
+    for(const [index,[long,brief]] of mutual.entries()) {
+      await page.selectOption('#mutualScene',{index});
+      for(const [suffix,line] of [['Full',long],['Short',brief]]) {
+        const term=page.locator('#mutual'+suffix+' .form');
+        assert.equal(await term.getAttribute('data-utterance'),line);
+        assert.equal(await term.innerText(),await display(line));
+        assert.equal(await page.locator('#mutual'+suffix+' .listen').count(),1);
+      }
+      assert.equal(decodeURIComponent(new URL(await page.locator('#mutualTry').evaluate(a=>a.href)).hash),'#example='+long);
+      await parser.fill('#phrase',await display(long));
+      assert.equal(await parser.innerText('#syntax p b'),await display(brief));
+      await parser.fill('#phrase',await display(brief));
+      assert.equal(await parser.innerText('#syntax > b'),await display(long));
+    }
+  } finally {await parser.close();}
+}
+
 async function checkMochi(page,lang) {
   const count=await page.evaluate(async () => {
     const get=id=>document.getElementById(id);
@@ -269,7 +354,7 @@ async function checkTender(page,lang) {
   const expect=(ru,en)=>lang==='ru'?ru:en;
   const call=page.locator('#petCall .form'), results=page.locator('#petResult');
   const choices=await page.locator('#petSelect option').evaluateAll(nodes=>nodes.map(el=>el.value));
-  assert.equal(new Set(choices).size,990);
+  assert.equal(new Set(choices).size,1030);
   const missing=await page.evaluate(keys=>keys.filter(word=>!Object.hasOwn(laiuClips,word)),choices);
   assert.deepEqual(missing,[]);
   for(const name of ['савакун','пэкатун','тусарун','тусколун'])assert.ok(!choices.includes(name));
@@ -449,6 +534,43 @@ async function littleListening(page,lang) {
   assert.ok(await panel.locator('#roleExport').isDisabled());
   assert.equal(await panel.locator('#roleReview details').count(),0);
 }
+// Read the actual clip to recover the two answers. Lia replies first,
+// then Mia, even though Mia was the one who opened the conversation.
+async function kittenListening(page,lang) {
+  const panel=page.locator('#kittenTrial'), ids=[], lengths=[];
+  const names=lang==='ru'?['Обе','Только Лия','Только Мия','Ни одна']:['Both','Only Lia','Only Mia','Neither'];
+  assert.equal(await panel.count(),1);
+  assert.ok(await panel.locator('#kittenExport').isDisabled());
+  for(let i=0;i<8;i++){
+    await panel.locator('#kittenPlay').click();
+    await panel.locator('#kittenHeard').waitFor();
+    assert.ok(!await panel.locator('#kittenChoices').isVisible());
+    const clip=await page.evaluate(()=>window.trialClips.at(-1));
+    const match=/^мил мэлуми вумипо эм\? (ла|ли)\. (на|а мил мэлуми вумипо) эм\? (ла|ли)\.$/u.exec(clip);
+    assert.ok(match,clip);
+    const id=Number(match[1]==='ли')*2+Number(match[3]==='ли');
+    ids.push(id);
+    lengths.push(match[2]==='на');
+    if(lengths[i] && !lengths.slice(0,-1).includes(true)){
+      await panel.locator('#kittenClarify').click();
+      await panel.locator('#kittenHeard').waitFor();
+      assert.equal(await page.evaluate(()=>window.trialClips.at(-1)),clip.replace(' на эм?', ' а мил мэлуми вумипо эм?'));
+    }
+    await panel.locator('#kittenReveal').click();
+    const answer=panel.locator('#kittenChoices button').nth(id);
+    assert.equal(await answer.innerText(),names[id]);
+    await answer.click();
+  }
+  assert.equal(new Set(ids.slice(0,4)).size,4);
+  assert.deepEqual(ids.slice(0,4),ids.slice(4));
+  assert.equal(lengths.slice(0,4).filter(Boolean).length,2);
+  assert.deepEqual(lengths.slice(0,4),lengths.slice(4).map(n=>!n));
+  assert.deepEqual(await panel.locator('#kittenLong,#kittenShort').allTextContents(),['4 / 4','4 / 4']);
+  assert.equal(await panel.locator('#kittenRepairs').innerText(),'1');
+  if(lang==='en') assert.doesNotMatch(await panel.textContent(),/[а-яё]/iu);
+  await panel.locator('#kittenReset').click();
+  assert.ok(await panel.locator('#kittenExport').isDisabled());
+}
 const browser = await chromium.launch({channel: 'chrome', headless: true});
 try {
   for (const [lang, width] of [['en', 320], ['ru', 1100]]) {
@@ -462,7 +584,7 @@ try {
     await page.evaluate(() => document.fonts.ready);
     assert.equal(await page.inputValue('#scriptFace'), 'FlowNarrow');
     assert.equal(await page.innerText('#written'), lang === 'en' ? '2025 tumo' : '2025 тумо');
-    assert.equal(await page.locator('.listen').count(), 18+3*chats.length+26+2+2+2+2+2+2);
+    assert.equal(await page.locator('.listen').count(), 18+3*chats.length+26+8*2);
     const hear=page.locator('#blindPlay'), bun=page.locator('#bunFirst'), place=page.locator('#marketFirst');
     assert.ok(await bun.isDisabled() && await place.isDisabled());
     await page.evaluate(()=>{
@@ -580,11 +702,13 @@ try {
     assert.equal(error, null);
     await checkTender(page,lang);
     await checkPicnic(page,lang);
+    await checkNest(page,lang);
     await checkMochi(page,lang);
     await checkRain(page,lang);
     await checkShore(page,lang);
     await listening(page,lang);
     await littleListening(page,lang);
+    await kittenListening(page,lang);
     await page.fill('#entry', '‹Ada-12› 12');
     await page.click('.laiu-bar button');
     assert.equal(await page.innerText('#seaMeaning'),lang==='ru'?
@@ -605,7 +729,7 @@ try {
     assert.equal(await page.innerText('#oral'), lang === 'ru' ? '‹Ada-12› katim kiti' : '‹Ada-12› катим кити');
     assert.deepEqual(errors, []);
     await page.close();
-    console.log(lang, width, '· 9 spoken pairs · 28 conversations + 48 follow-up questions + 72 sweet shop exchanges + a return to a topic · 1000 exact conversions · invalid inputs rejected');
+    console.log(lang, width, '· 9 spoken pairs · 28 conversations + 48 follow-up questions + 72 sweet shop exchanges + 96 replies + 4 reciprocal pairs + a return to a topic · 1000 exact conversions · invalid inputs rejected');
   }
 } finally {
   await browser.close();

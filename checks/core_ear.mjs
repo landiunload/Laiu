@@ -122,7 +122,7 @@ try {
     await Promise.all([decode(),decode(),decode(),decode()]);
     return [keys.length, Math.min(...durations), Math.max(...durations)];
   });
-  assert.equal(recordings,4010);
+  assert.equal(recordings,4318);
   assert.ok(shortest>0 && longest<30);
   // Measure the first voiced segment independently of the trailing MP3 padding.
   const firstVowels = await page.evaluate(async () => {

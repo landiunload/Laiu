@@ -74,7 +74,7 @@ async function checkLatin(){
     }
     return count;
   });
-  assert.equal(searched,2068);
+  assert.equal(searched,2136);
   for(const [query,id] of [['mɛli','мэли'],['[mɛ.li]','мэли'],['/ɾɛn/','рэн'],['aɾi','ари'],
     ['[kiːv]','киив'],['aːː','ааа'],['ɾ','~ɾ'],['t͡ʃ','~t͡ʃ'],['МЭЛИ','мэли']]){
     await page.fill('#find',query);
@@ -90,7 +90,7 @@ async function checkLatin(){
   assert.match(await page.textContent('.core h2'),/meli · \[mɛ\.li\]/);
   await page.click('[data-tab=net]');
   const overview=await page.evaluate(()=>window.cachedEdges);
-  assert.equal(overview,16483);
+  assert.equal(overview,16879);
   await page.click('[data-act=split]');
   await page.selectOption('#whole','ила');
   assert.match(await page.textContent('#whole option:checked'),/^ila · /);
@@ -116,7 +116,7 @@ async function checkLatin(){
   await check();
   assert.deepEqual(await page.evaluate(()=>[...window.captions].filter(s=>/[а-яё]/i.test(s))),[]);
   await page.close();
-  console.log('Atlas · 2068 Latin names, IPA input, graph labels, splits and routes');
+  console.log('Atlas · 2136 Latin names, IPA input, graph labels, splits and routes');
 }
 async function checkOldLinks(){
   const page=await browser.newPage({offline:true});
@@ -252,7 +252,7 @@ async function checkTypefaces(width){
   assert.equal(await page.evaluate(()=>localStorage.getItem('laiu.font')),null);
   assert.equal(await page.locator('#historyMode,#useBloom').count(),0);
   assert.deepEqual(await page.locator('#font option').evaluateAll(options=>options.map(o=>o.value)),studio);
-  assert.deepEqual(await page.locator('#toolbar .status b').evaluateAll(items=>items.map(b=>Number(b.innerText.replace(/\D/g,'')))),[2306,16483]);
+  assert.deepEqual(await page.locator('#toolbar .status b').evaluateAll(items=>items.map(b=>Number(b.innerText.replace(/\D/g,'')))),[2374,16879]);
   assert.doesNotMatch(await page.innerHTML('#layers'),/Compact/);
   assert.equal(await page.locator('#inspector .glyph.tie').count(),0);
   await page.fill('#find','ли');

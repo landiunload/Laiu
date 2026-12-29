@@ -40,6 +40,8 @@ def materials():
     phrases.update(concise.shore_audio())
     phrases.update(concise.rain_audio())
     phrases.update(concise.mochi_audio())
+    phrases.update(concise.exchange_audio(concise.nest()))
+    phrases.update(concise.exchange_audio(concise.mutual()))
     phrases.update(endearments.names())
     phrases.update(concise.INDICATE)
     phrases.add(concise.REVERSED_REPLY)

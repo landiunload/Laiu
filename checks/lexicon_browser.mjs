@@ -13,7 +13,7 @@ const url = (file, lang) => pathToFileURL(resolve(root, file)).href + '?lang=' +
 const entries = new Map();
 for (const [name, size] of [
   ['everyday',100],['practical',100],['friendly',63],['company',57],
-  ['moments',75],['living',90],['daily',81],['scenes',97],['together',100],['discovery',100],['kindness',64],['cozy',57],['cuddly',16],['nearby',27],['picnic',16],['meadow',31],['ripple',16],['bloom',29],['lantern',24],['orchard',24],['mochi',28]
+  ['moments',75],['living',90],['daily',81],['scenes',97],['together',100],['discovery',100],['kindness',64],['cozy',57],['cuddly',16],['nearby',27],['picnic',16],['meadow',31],['ripple',16],['bloom',29],['lantern',24],['orchard',24],['mochi',28],['nest',40],['petal',28]
 ]) {
   const file = new URL('../Корпус/' + name + '.tsv', import.meta.url);
   const [header,...lines] = readFileSync(file,'utf8').trimEnd().split(/\r?\n/);
@@ -75,6 +75,12 @@ function testObjects(groups) {
   }
 }
 testObjects(objects);
+testObjects({
+  пи:'намом тапобо лунопо панан лакан синупу лобом тубопо толопо булуку мапуно лимом ласипо вэкупу бинопо вукубу вэбиво вупобо савупу ванаку',
+  ми:'нопосо номипо ликупу нусопо тунипу субану сунуко моком тимусу мувэр кувоку кубимо ланапу линан',
+  би:'боном бэмусу бамуку',
+  мил:'вэмуну витупу вэмипу'
+});
 testObjects({
   пи:'вэрэл восон вэпулу вупису вивупо вонан вэкал восуку вэрупо винипу',
   ми:'мисипо мэриму мэбупо мэлуво пирусу нанэр',
@@ -293,6 +299,16 @@ for (const [verb,role,left,right] of [
 }
 
 for (const [word, [verb,head]] of Object.entries({
+  момос:['ву','мипуло'], мисунэ:['ву','пунэм'], вэпими:['ву','восон'],
+  насэс:['ву','пусин'], нипуни:['ву','вэрэл'], рэтир:['нум','пубэн'],
+  бипуби:['ву','пусин'], мулутан:['ву','мубипу'], билупо:['ми','вакипо'],
+  пувими:['нум','пувир'], нусус:['нум','ил'], мэлуми:['пи','витупу'],
+  сосом:['пи','кувоку'], висуни:['пи','ванапо'], пувэпо:['ми','нопосо'],
+  мэмуни:['ми','моком'], мэбини:['пи','вупобо'], нумипул:['пи','вумипо'],
+  мэринэ:['пи','випуна'], милупол:['мил','випуна'], бусипо:['би','бэмусу'],
+  павивэ:['пи','ласипо'], нибопо:['пи','булуку'], вупони:['пи','вакипо'],
+  пунуми:['пи','мунису'], носэпо:['пи','ванаку'], ламилон:['ми','лунопо'],
+  вилитан:['пи','витипо'],
   току:['пэнос','тулэ'], кавэ:['тавэр','мэтар'], тикос:['мэтэл','сутэм'],
   ларос:['тукин','мэтар'], мэтан:['пэтис','лупор'], тусанэ:['пэтис','нупан'],
   нивэ:['толус','табус'], мабан:['лэпу','вэвар'], мулом:['мэтэл','вакуба'],
@@ -447,7 +463,7 @@ const invalid = [
 
 const source = readFileSync(resolve(root,'Атлас/data.js'),'utf8').trim();
 const {words,en} = JSON.parse(source.replace(/^window\.LAIU = /,'').replace(/;$/,''));
-assert.equal(Object.keys(words).length,2068);
+assert.equal(Object.keys(words).length,2136);
 for (const [word,{group,ru,en:english,base}] of entries) {
   assert.equal(words[word]?.group,group,word);
   assert.equal(words[word].d,ru,word);

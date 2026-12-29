@@ -127,6 +127,7 @@ window.createNetwork=function({$,t,esc,tr,kind,title,reading,gloss,glyph,choose,
         scene.keys=new Set(scene.paths.map(p=>p.e.key));
         scene.pairs=!depth&&!path.length&&enabled.size===1&&['length','role'].includes([...enabled][0]);
         scene.local=Boolean(depth||path.length||scene.pairs);
+        if(!scene.local)scene.overviewKey=key;
       }
     }
     toolbar();status();inspector();

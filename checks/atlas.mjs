@@ -328,15 +328,21 @@ if(process.argv.includes('--check')){
   assert.equal(strokes,first);
   sky.clientWidth=720;
   sky.resize();
-  assert.equal(strokes,2*first);
   assert.equal(sky.width,720);
+  assert.equal(strokes,first); // same cached line width
   page.devicePixelRatio=2;
   sky.resize();
-  assert.equal(strokes,3*first);
   assert.equal(sky.width,1440);
+  assert.equal(strokes,first);
+  sky.clientWidth=4096;
+  sky.clientHeight=3072;
+  sky.resize();
+  assert.equal(strokes,2*first); // a different line width
+  sky.clientHeight=640;
   page.devicePixelRatio=1;
   sky.clientWidth=960;
   sky.resize();
+  assert.equal(strokes,3*first);
   const layout=page.atlasLayout;
   const {nodes,edges,splits,roman,wordIPA}=page.laiuGraph;
   const activeInv=Object.keys(page.window.LAIU.words);

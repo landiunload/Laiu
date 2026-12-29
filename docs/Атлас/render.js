@@ -31,7 +31,7 @@ window.atlasRenderer=function(canvas,api){
     const width=canvas.clientWidth,height=canvas.clientHeight,density=Math.min(devicePixelRatio||1,2);
     // load() sizes the canvas before the observer's first notification.
     // Avoid clearing the canvas and rebuilding the edge cache twice.
-    if(!width||!height||(width===w&&height===h&&density===ratio))return;
+    if(!width||!height||(width===w&&height===h&&density===ratio))return false;
     const prev=fit,wasFit=Math.abs(target.k-fit)<.0001;
     w=width;h=height;ratio=density;
     canvas.width=Math.round(w*ratio);canvas.height=Math.round(h*ratio);
@@ -41,6 +41,7 @@ window.atlasRenderer=function(canvas,api){
       if(scene.paths.length>220)buildCache();
       if(wasFit)reset(true);else focus(target.x,target.y,target.k*fit/prev,true);
     }
+    return true;
   }
   function measure(){
     if(scene.radial&&scene.points.length>4){
@@ -80,9 +81,13 @@ window.atlasRenderer=function(canvas,api){
   function buildCache(){
     const [x,y,a,b]=scene.bounds;
     const k=Math.min(3,2400/Math.max(a-x+20,b-y+20));
-    cache={x:x-10,y:y-10,k};
+    // A card or split view can borrow the screen without overwriting the
+    // bitmap. Only overview coordinates are fixed for a given layer set.
+    const resolution=Math.min(k/fit,2.5),key=scene.overviewKey;
+    if(key && cache?.key===key && cache.resolution===resolution)return;
+    cache={x:x-10,y:y-10,k,key,resolution};
     bitmap.width=Math.ceil((a-x+20)*k);bitmap.height=Math.ceil((b-y+20)*k);
-    strokes(ink,v=>(v-cache.x)*k,v=>(v-cache.y)*k,Math.min(k/fit,2.5),false);
+    strokes(ink,v=>(v-cache.x)*k,v=>(v-cache.y)*k,resolution,false);
   }
   function load(next,id,refit){
     selected=id;hover='';hint.hidden=true;
@@ -92,12 +97,11 @@ window.atlasRenderer=function(canvas,api){
         if(!scene.layers.has(path.e.layer))scene.layers.set(path.e.layer,[]);
         scene.layers.get(path.e.layer).push(path);
       }
-      if(!w)size();
-      else{
+      // A toolbar change can alter the height before the next observer delivery.
+      if(!size()&&w){
         measure();
         if(scene.paths.length>220)buildCache();
       }
-      if(scene.paths.length<=220)cache=null;
       if(refit)reset(true);
     }
     refresh();
@@ -133,7 +137,7 @@ window.atlasRenderer=function(canvas,api){
       ctx.fillStyle=d.color+'09';ctx.strokeStyle=d.color+'21';ctx.lineWidth=1;
       ctx.beginPath();ctx.arc(cx,cy,rad,0,pi);ctx.fill();ctx.stroke();
     }
-    if(cache&&(fast||rel<2.8)){
+    if(scene.paths.length>220&&cache&&(fast||rel<2.8)){
       ctx.drawImage(bitmap,sx(cache.x),sy(cache.y),bitmap.width*k/cache.k,bitmap.height*k/cache.k);
     }else strokes(ctx,sx,sy,1,true);
     if(pivot){

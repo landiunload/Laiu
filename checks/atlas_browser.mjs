@@ -22,6 +22,12 @@ async function checkLatin(){
   await page.addInitScript(()=>{
     const fill=CanvasRenderingContext2D.prototype.fillText;
     window.captions=new Set();
+    const line=CanvasRenderingContext2D.prototype.lineTo;
+    window.cachedEdges=0;
+    CanvasRenderingContext2D.prototype.lineTo=function(...args){
+      if(!this.canvas.isConnected)window.cachedEdges++;
+      return line.apply(this,args);
+    };
     CanvasRenderingContext2D.prototype.fillText=function(text,...args){
       if(this.canvas.id==='sky'&&this.font.includes('Segoe')&&document.documentElement.lang==='en')
         window.captions.add(text);
@@ -83,11 +89,23 @@ async function checkLatin(){
   assert.equal(decodeURIComponent(new URL(page.url()).hash),'#мэли');
   assert.match(await page.textContent('.core h2'),/meli · \[mɛ\.li\]/);
   await page.click('[data-tab=net]');
+  const overview=await page.evaluate(()=>window.cachedEdges);
+  assert.equal(overview,16483);
   await page.click('[data-act=split]');
   await page.selectOption('#whole','ила');
   assert.match(await page.textContent('#whole option:checked'),/^ila · /);
   await check();
   await page.click('[data-act=split]');
+  await page.waitForFunction(()=>document.querySelector('#scale').textContent==='100%');
+  assert.equal(await page.evaluate(()=>window.cachedEdges),overview);
+  // A different dense selection must overwrite the bitmap. Returning to
+  // all layers must then restore all edges, even at the same canvas size.
+  await page.click('[data-act=layers]');
+  await page.click('[data-act=meaning]');
+  const subset=await page.evaluate(()=>window.cachedEdges);
+  assert(subset>overview && subset<2*overview);
+  await page.click('[data-act=depth0]');
+  assert.equal(await page.evaluate(()=>window.cachedEdges),subset+overview);
   await page.click('[data-act=risk]');
   await check();
   await page.click('[data-act=depth0]');

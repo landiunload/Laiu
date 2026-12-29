@@ -296,9 +296,10 @@ console.log('Studio',nodes.size,'nodes,',Array.from(nodes.values()).reduce((s,n)
 // markup and actions only. Font shaping and actual layout have separate tests.
 if(process.argv.includes('--check')){
   const events={},elements={};
+  let strokes=0;
   const classList={toggle(){},contains(){return false}};
   const element=()=>({setAttribute(){},focus(){},addEventListener(){},classList,children:[],lastElementChild:{},
-    getContext(){return {setTransform(){},moveTo(){},lineTo(){},stroke(){},beginPath(){}}},clientWidth:960,clientHeight:640});
+    getContext(){return {setTransform(){},moveTo(){},lineTo(){},stroke(){strokes++},beginPath(){}}},clientWidth:960,clientHeight:640});
   const document={
     documentElement:{style:{setProperty(){}},classList},createElement:element,
     getElementById(id){return elements[id]??=element()},
@@ -307,11 +308,35 @@ if(process.argv.includes('--check')){
     querySelector(){return null},querySelectorAll(){return []}
   };
   const page=createContext({window:{scrollTo(){},location:{search:""}},URLSearchParams,document,devicePixelRatio:1,matchMedia:()=>({addEventListener(){}}),
-    requestAnimationFrame(){},ResizeObserver:class{disconnect(){} observe(){}}});
+    requestAnimationFrame(){},ResizeObserver:class{
+      constructor(callback){this.notify=callback}
+      disconnect(){}
+      observe(target){target.resize=this.notify}
+    }});
   for(const [,file] of read('Атлас/index.html').matchAll(/<script src="([a-z]+\.js)">/g)){
     runInContext(read('Атлас/'+file),page,{filename:file});
   }
   const click=(dataset={},id='')=>events.click({target:{closest(sel){return sel==='button'?{id,dataset}:null}}});
+  // The initial ResizeObserver delivery follows the synchronous first draw.
+  // Never rasterize thousands of edges twice for the same size and density.
+  const sky=elements.sky,first=strokes;
+  assert(first>0);
+  sky.resize();
+  assert.equal(strokes,first);
+  sky.clientWidth=0;
+  sky.resize();
+  assert.equal(strokes,first);
+  sky.clientWidth=720;
+  sky.resize();
+  assert.equal(strokes,2*first);
+  assert.equal(sky.width,720);
+  page.devicePixelRatio=2;
+  sky.resize();
+  assert.equal(strokes,3*first);
+  assert.equal(sky.width,1440);
+  page.devicePixelRatio=1;
+  sky.clientWidth=960;
+  sky.resize();
   const layout=page.atlasLayout;
   const {nodes,edges,splits,roman,wordIPA}=page.laiuGraph;
   const activeInv=Object.keys(page.window.LAIU.words);

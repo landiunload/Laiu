@@ -1,8 +1,8 @@
 {
-  "edition": "081b7ac34867",
+  "edition": "591d5446eb03",
   "schema": "laiu-learning/1",
   "sha256": {
-    "index.html": "e1f1bdae9d6561e043520805a985c2aeb60ad0f087651bd085940bd1f928aff3",
+    "index.html": "1e66aac5ca2b97190648dbb6fb3a5a976a5c9776ce539451a028836dce1019f4",
     "laiu.css": "2c81a7481fdfdc7830443dd1ff8ab609a817d19fc0795d0843cf832eba15c4f3",
     "laiu.js": "d64074e7fb5b1f93a4107ee2ccd48fa0fe25c79677fa88c281bcbc961c8596a6",
     "voice.js": "3b04991ab14fc571d84be6eee357d8b17182a45dfb96c2aaa5c87352a933d808",
@@ -14,7 +14,7 @@
     "Атлас/layout.js": "36f4c253ed0d170a2ce92c18ace4ef0766cb88e4722358aef82ab06520084536",
     "Атлас/network.css": "dd5c297e871aecc6e5afd2dbf518994c812aa5e13e4411136554b334a3f2bced",
     "Атлас/network.js": "d45d5a2d4ed79c89f211960b5d8c62b4e086e8d48e0fd06f68717e9fa1241849",
-    "Атлас/render.js": "e18fe45fa91c89c8e852071192ffdbd831fadf24a85986dba2e3d2caa54e8cf1",
+    "Атлас/render.js": "f855483300f4559dddb905cc79c8aacc16b052993608b6e0a92fecadfcd1d2eb",
     "Звучание/course.js": "f841d3d0a232434144ca1eb71f8b61d9b4c2272b73c1c7492b9a0b964563f792",
     "Звучание/words.js": "884d6d47979eb90f87d7cc022605ac8c69661a318cad814800b9128786836912",
     "Книга.html": "131413d1ff791e7e194d872bc170ad1218cd0d6e77b3d611cff69031000e89bd",

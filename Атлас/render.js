@@ -28,9 +28,12 @@ window.atlasRenderer=function(canvas,api){
     motion();
   }
   function size(){
-    if(!canvas.clientWidth||!canvas.clientHeight)return;
+    const width=canvas.clientWidth,height=canvas.clientHeight,density=Math.min(devicePixelRatio||1,2);
+    // load() sizes the canvas before the observer's first notification.
+    // Avoid clearing the canvas and rebuilding the edge cache twice.
+    if(!width||!height||(width===w&&height===h&&density===ratio))return;
     const prev=fit,wasFit=Math.abs(target.k-fit)<.0001;
-    w=canvas.clientWidth;h=canvas.clientHeight;ratio=Math.min(devicePixelRatio||1,2);
+    w=width;h=height;ratio=density;
     canvas.width=Math.round(w*ratio);canvas.height=Math.round(h*ratio);
     ctx.setTransform(ratio,0,0,ratio,0,0);
     if(scene){

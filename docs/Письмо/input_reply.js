@@ -3,6 +3,7 @@
 window.inputReply = (() => {
   'use strict';
   const labels = {
+    "«Ла» принимает просьбу. Отвечающий идёт или возвращается к тому, кто позвал.": "“La” accepts the request. The person replying is walking or coming back to the one who called.",
     "После «ла» повторяется то, что видно. Признак или место относятся к нему.": "After “la”, repeat what is in sight. The description or location refers to it.",
     "«Ла» отвечает на вопрос. «Ила мо» приглашает сделать это вдвоём.": "“La” answers the question. “Ila mo” invites the other person to join in.",
     "Вопрос уточняет тему сказки. Рассказчиком станет тот, кого об этом попросили.": "The question asks about the story’s topic. The person asked to tell it is the proposed storyteller.",
@@ -66,6 +67,7 @@ window.inputReply = (() => {
   const beats = s => (s.match(/[аиоуэ]/giu)||[]).length;
   const profile = s => s.replace(/(.)\1+/gu,'$1');
   const note = {
+    approach:'«Ла» принимает просьбу. Отвечающий идёт или возвращается к тому, кто позвал.',
     seen:"После «ла» повторяется то, что видно. Признак или место относятся к нему.",
     invite:"«Ла» отвечает на вопрос. «Ила мо» приглашает сделать это вдвоём.",
     topicAsk:"Вопрос уточняет тему сказки. Рассказчиком станет тот, кого об этом попросили.",
@@ -463,6 +465,14 @@ window.inputReply = (() => {
             short[2]!=='эм' || !seams?.nounLink(short[0],short[1]) || !seams.nounLink(short[1],short[2])) return;
         return {kind:'topicAsk',full:['и','мит','мэра','куа','а',...short]};
       }
+      // “Come to me. — Yes. Coming.” The destination changes grammatical
+      // person, not reference. Do not lose «ла», the pause or the motion verb.
+      if (!old.question && reply.cue==='ла' && short.length===1 && motion.has(short[0])) {
+        const request=q[0]==='а' ? q.slice(1) : q;
+        const [v]=short;
+        if (request.join(' ')==='мо '+v+' куа и' && seams?.nounLink('ла',v))
+          return {kind:'approach',full:['и',v,'куа','а']};
+      }
       if (!old.question || reply.cue!=='ла' || short.length!==2 ||
           short[0]!=='ила' || short[1]!=='мо' || q.at(-1)!=='эм') return;
       // The yes answers either “do you want to …?” or “may I …?”.
@@ -596,6 +606,7 @@ window.inputReply = (() => {
         const candidates=[[w.at(-1)],[w[0]],w.slice(-2),[w[0],w.at(-1)],['на','и'],['на','эм']];
         if (w.length===3 && w[0]==='и' && w[2]==='а') candidates.push([w[1]]);
         if (goodWish(w)) candidates.push(['на',w[1]]);
+        if (reply.cue==='ла' && w.length===4 && w[2]==='куа') candidates.push([w[1]]);
         if (reply.cue==='ла' && w.length===4 && w[1]==='ри') candidates.push([w[0],...w.slice(2)]);
         if (reply.cue==='ла' && w.length===3 && w[0]==='ила') candidates.push(w.slice(0,2));
         if (reply.question && w.length===8 && w.at(-3)==='лэм') candidates.push(w.slice(-3));

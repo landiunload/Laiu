@@ -40,6 +40,9 @@ window.inputTalk = (() => {
     "Отказ от просьбы":"Refusal of a request",
     "Приветствие":"Greeting",
     "Вежливая реплика":"Courtesy",
+    "Общий признак или действие":"Shared description or action",
+    "Скажи полностью, что у вас общего.":"Say in full what you have in common.",
+    "Говорящий повторяет о себе то, что собеседник сказал о себе.":"The speaker says the same thing about themselves.",
     "Ответ собеседника":"Speaker’s reply",
     "Утверждение":"Statement",
     "Пожелание":"Wish",
@@ -189,8 +192,81 @@ window.inputTalk = (() => {
     // lexical match alone must never validate a multiword construction.
     // A final address belongs to the reply, including in an ellipsis.
     // Analyse only the proposition; restore the address at the same end.
+    // “Me too” repeats a first-person predicate, never the first speaker's
+    // role. Restrict its complement to a descriptive noun or a known state.
+    const sharedVerbs=new Set(['ми','мил','пи','би','бис','мэло','ро','нэм','ву','нум']);
+    function sharedTail(tail) {
+      const [v,item,object]=tail;
+      if(tail.length===2 && ((v==='ми' && ['но','ки'].includes(item)) ||
+         (v==='ри' && ['вэн','мабан','мэнат'].includes(item)))) return true;
+      if(!sharedVerbs.has(v) || tail.length<2 || tail.length>3) return false;
+      if(object && (stock[item]?.group!=='Прилагательные' || item==='мэли')) return false;
+      const n=object||item;
+      return n!=='ир' && stock[n]?.group==='Существительные';
+    }
+    function sharedFrame(ws) {
+      const frame=strip(ws);
+      const {prefix,suffix,end}=frame;
+      if(end!=='.' || prefix.length+suffix.length>2 ||
+         prefix.length && !window.inputCheck.nickname(stock,prefix[0]) ||
+         suffix.length && !window.inputCheck.nickname(stock,suffix[1])) return;
+      return frame;
+    }
+    function alsoClause(tokens,ws,one) {
+      const frame=sharedFrame(ws);
+      if(!frame || tokens.some(t=>t.error)) return;
+      const {prefix,body,suffix}=frame;
+      const at=prefix.length;
+      const common={tokens,ws,body,text:spell(ws),end:'.',question:false,kind:'statement',also:true};
+      if(body.length===1 && body[0]==='мэсо') {
+        const parts=[['Общий признак или действие',at,at]];
+        if(prefix.length) parts.unshift(['Обращение',0,0]);
+        if(suffix.length) parts.push(['Обращение',at+2,at+2]);
+        return {...common,reading:'context',parts,brief:true,
+          notes:['Скажи полностью, что у вас общего.']};
+      }
+      if(body[0]!=='и' || body[1]!=='мэсо' || !sharedTail(body.slice(2))) return;
+      // Use the ordinary grammar for the underlying clause, including
+      // agreement and argument structure. Map its roles to the input words.
+      const k=at+1;
+      const base=analyse(tokens.filter((_,i)=>i!==k),one);
+      if(base.reading!=='ok' || base.kind!=='statement' || base.expanded) return;
+      const parts=base.parts.map(([label,i,j])=>[label,i+Number(i>=k),j+Number(j>=k)]);
+      parts.splice(at ? 2 : 1,0,['Общий признак или действие',k,k]);
+      return {...common,reading:'ok',parts,notes:[]};
+    }
+    function sharePredicate(source,row,offer) {
+      if(source.kind!=='statement' || source.also || !source.ws) return;
+      const frame=sharedFrame(source.ws);
+      if(!frame || frame.body[0]!=='и') return;
+      let tail=frame.body.slice(1);
+      // The first speaker may have omitted the present copula. No
+      // other recovered or quoted material licenses another omission.
+      if(source.expanded) {
+        if(tail.length!==1 || !['вэн','мабан','мэнат'].includes(tail[0])) return;
+        tail.unshift('ри');
+        if(spell([...frame.prefix,'и',...tail,...frame.suffix,'.'])!==source.expanded) return;
+      }
+      if(!sharedTail(tail)) return;
+      const target=sharedFrame(row.ws);
+      if(!target) return;
+      const {prefix,suffix}=target;
+      const full=spell([...prefix,'и','мэсо',...tail,...suffix,'.']);
+      if(row.brief) {
+        const restored=analyse(check(full),true);
+        if(!restored.also || restored.reading!=='ok') return;
+        Object.assign(row,{expanded:full,reading:'ok',body:restored.body,
+          notes:['Говорящий повторяет о себе то, что собеседник сказал о себе.']});
+      } else if(offer && row.text===full) {
+        row.short=spell([...prefix,'мэсо',...suffix,'.']);
+      }
+    }
     function analyse(tokens,one) {
       const ws=tokens.map(word), {prefix,suffix,end}=strip(ws);
+      if(ws.includes('мэсо')) {
+        const parallel=alsoClause(tokens,ws,one);
+        if(parallel) return parallel;
+      }
       // A nominal address belongs to the speaker who actually said it.
       // Keep it outside the proposition when changing perspective.
       if (prefix.length && !greetings.has(prefix[0]) &&
@@ -1066,6 +1142,8 @@ window.inputTalk = (() => {
     function read(text,mode=false,speech=false,offer=true,budget={left:64}) {
       if(typeof text!=='string' || text.length>4096) return;
       const group=mode==='group', routes=layout.routing();
+      const stacked=new WeakSet();
+      const polarQuestion=r=>r.question && r.gap==='polar' && !r.quotes;
       const turns=[],all=[],history=[];
       const background=experience?.load(group || mode===true ? experiences():'',group) || {events:[],cost:0};
       let events=background.events.slice(), experienceIssue=background.unbound && background.issue;
@@ -1186,7 +1264,11 @@ window.inputTalk = (() => {
         const used=one && !inferred && previous && !previous.rows[0].memory && !quoted && !previous.named && previous.rows.length===1 &&
           previous.rows[0].reading==='ok' && !rows.some(r=>r.tokens.some(t=>t.error));
         let linked=!!episode, echoShort;
-        if(used) {
+        if(first.also && rows.length===1) {
+          if(used && !reference && history.at(-1)?.turn===previous)
+            sharePredicate(previous.rows[0],first,offer);
+          linked=true;
+        } else if(used) {
           const repeated=rows.length===1 && optional(()=>repeatQuestion(previous.rows[0],tokens,!!reference));
           // A personal reaction such as “I don't know” never selects a
           // question further back in the conversation.
@@ -1241,6 +1323,13 @@ window.inputTalk = (() => {
             }
           }
           const prior=link ? link.prior?.rows : direct?.rows;
+          // Sending the second offer on a new line must not make “yes”
+          // unambiguous. An explicit number or topic still chooses one.
+          const multiple=!link && !reference && stacked.has(direct);
+          if(multiple && row.body?.length===1 && ['ла','ли'].includes(row.body[0])) {
+            pauseForTopic(row,'Подходят разные вопросы. Назови тему или повтори фразу целиком.');
+            continue;
+          }
           if(link?.missingCue) {
             pauseForTopic(row,'Неясно, на что указывает собеседник. Назови место или предмет.');
             continue;
@@ -1281,7 +1370,7 @@ window.inputTalk = (() => {
               if(full.reading==='ok') row.short ||= optional(()=>recoverShort(prior,full));
             }
             if(prior?.length===1) row.short ||= optional(()=>briefRepeat(prior[0],row));
-            row.short ||= suggest(row,prior,one);
+            row.short ||= suggest(row,multiple ? undefined : prior,one);
           }
         }
         if(experience && one && !quoted && !reference && rows.length===1 && first.reading==='outside') {
@@ -1318,7 +1407,14 @@ window.inputTalk = (() => {
         if(one) experience?.record(events,history,turn,pair,valid);
         history.push({...pair,ok:valid,topics:[...new Set(rows.flatMap(topics))],turn,
           observed:ground?observation(rows):undefined,slots:rows.map(openRole),answers:rows.map(row=>row.target).filter(Boolean)});
-        if(group) routes.record(turn,valid);
+        if(group) {
+          // Look up the previous message in the same direction. Switching
+          // partners, answering or starting a new scene clears this route.
+          if(valid && rows.some(polarQuestion) &&
+             routes.previous({speaker:listener,listener:speaker})?.rows.some(polarQuestion))
+            stacked.add(turn);
+          routes.record(turn,valid);
+        }
         else previous=one && valid ? turn:null;
       }
       let shorter=text, saved=0;

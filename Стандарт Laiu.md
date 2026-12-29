@@ -85,9 +85,9 @@ Each block of a whole number can use digits when they save space. A block holds 
 
 ## Границы словаря · Dictionary scope
 
-В словаре **1 916 форм**. К 830 базовым записям и 29 формам на этой странице добавлены 1 043 формы из пятнадцати подборок и 14 бранных междометий. Словарь охватывает учебные ситуации. Он не перечисляет все возможные производные. Нормативную форму сначала ищи в этом разделе и в [Атласе](docs/Атлас/index.html). При расхождении с исследовательской разметкой исходных текстов действует стандарт. Согласованные примеры, написание, долгота и значения доступны на русском и английском в [комплекте](Комплект.md).
+В словаре **1 963 формы**. К 830 базовым записям и 29 формам на этой странице добавлены 1 090 форм из семнадцати подборок и 14 бранных междометий. Словарь охватывает учебные ситуации. Он не перечисляет все возможные производные. Нормативную форму сначала ищи в этом разделе и в [Атласе](docs/Атлас/index.html). При расхождении с исследовательской разметкой исходных текстов действует стандарт. Согласованные примеры, написание, долгота и значения доступны на русском и английском в [комплекте](Комплект.md).
 
-The **1,916 forms** comprise 830 base entries, 29 forms on this page, 1,043 forms from fifteen sets and 14 expletives. Regular derivation can produce further words. Use this standard and the [Atlas](docs/Атлас/index.html?lang=en) when research annotations differ from classroom usage.
+The **1,963 forms** comprise 830 base entries, 29 forms on this page, 1,090 forms from seventeen sets and 14 expletives. Regular derivation can produce further words. Use this standard and the [Atlas](docs/Атлас/index.html?lang=en) when research annotations differ from classroom usage.
 
 | Подборка | Set | Форм · Forms |
 | --- | --- | ---: |
@@ -106,7 +106,13 @@ The **1,916 forms** comprise 830 base entries, 29 forms on this page, 1,043 form
 | [Питомцы и уют](Корпус/cuddly.tsv) | Pets and comforts | 16 |
 | [Люди и дела](Корпус/nearby.tsv) | People and activities | 27 |
 | [Чай в саду](Корпус/picnic.tsv) | Tea in the garden | 16 |
+| [На встрече](Корпус/meadow.tsv) | At a gathering | 31 |
+| [У моря](Корпус/ripple.tsv) | By the sea | 16 |
 | [Бранные междометия](Корпус/strong.tsv) | Expletives | 14 |
+
+**[Я тоже](docs/Краткость.html?lang=ru#shore)** · «И мил нувэ.» — «Мэсо.» Оба любят море. Во второй реплике «мэсо» возвращает «и мэсо мил нувэ». Это ответ о себе на слова собеседника о нём самом. Если у тебя другое чувство, предмет или время, скажи об этом полностью.
+
+**[Me too](docs/Краткость.html?lang=en#shore)** · “I mil nuve.” — “Meso.” Both speakers love the sea. The second line stands for “i meso mil nuve”. Each person speaks about themselves. Give a full reply if the feeling, object or time differs.
 
 **[Чай в саду](docs/Краткость.html?lang=ru#picnic)** · «Вумиполун, ми пулика эм?» — «Котёнок, хочешь печенья?» Ответ «ла, малэ» передаёт «да, пожалуйста», «ли, малу» — «нет, спасибо». Вопрос «эмас а ми?» оставляет выбор открытым. Тогда в ответе нужно назвать желаемое, например «пулика, малэ».
 
@@ -116,9 +122,9 @@ The **1,916 forms** comprise 830 base entries, 29 forms on this page, 1,043 form
 
 **What replaces what** · “i rupes sanak kua satok.” means “I replace the jeans with a dress.” In “i rupes satok kua sanak.” the jeans replace the dress. With **rupes**, the replacement comes after **kua**. With **lirok**, that position names the connection target. “i lirok tukera kua pibom.” means “I connect the keyboard to the laptop.”
 
-**[Чтение PUD](Корпус/Бенчмарк%20PUD.md#стоимость-словаря)** · Если читатель знает все 1 916 форм, для 1 000 сообщений нужно объяснить ещё 464 формы и 10 особых значений. Отдельно даны пояснения к 413 оборотам. В 183 сообщениях не нужны ни словник, ни фразовая подсказка. Это расчёт объёма подсказок. Понимание предстоит проверить с людьми.
+**[Чтение PUD](Корпус/Бенчмарк%20PUD.md#стоимость-словаря)** · Если читатель знает все 1 963 формы, для 1 000 сообщений нужно объяснить ещё 436 форм и 10 особых значений. Отдельно даны пояснения к 413 оборотам. В 194 сообщениях не нужны ни словник, ни фразовая подсказка. Это расчёт объёма подсказок. Понимание предстоит проверить с людьми.
 
-**Reading PUD** · A reader who knows all 1,916 forms still needs a glossary of 464 outside forms and 10 special senses for the 1,000 messages. The set also includes 413 phrase notes. Of the 1,000 messages, 183 need neither kind of help. These counts measure the amount of explanation. Human comprehension still needs testing.
+**Reading PUD** · A reader who knows all 1,963 forms still needs a glossary of 436 outside forms and 10 special senses for the 1,000 messages. The set also includes 413 phrase notes. Of the 1,000 messages, 194 need neither kind of help. These counts measure the amount of explanation. Human comprehension still needs testing.
 
 **[После паузы](docs/Письмо/Проверка.html?lang=ru#implicit)** · Если между вопросом и ответом вклинился другой разговор, вернись к тому, кто спрашивал. Сохрани в ответе предлог места, направления или источника, слово времени либо число повторений. «Ин тив» означает «в саду», «куа тив» — «в сад». Подходит ровно один вопрос той же пары без ответа в этой сцене. Если осталось два вопроса о месте, назови тему или ответь полностью.
 

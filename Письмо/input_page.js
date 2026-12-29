@@ -551,7 +551,7 @@
           box.append(node('p', 'Для роли этой группы в разговоре нужен контекст.'));
       }
       const last = tokens.at(-1).raw;
-      const ending = ['.', '?'].includes(last) ? last : '';
+      const ending = ['.', '?', '!'].includes(last) ? last : '';
       box.append(node('p', options.length === 1 ? 'Можно короче' : 'Выберите одно сокращение'));
       for (const {short,saved} of options) {
         const note = node('p', '');

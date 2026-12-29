@@ -52,14 +52,19 @@ def lean_readings(forms):
 import Laiu.GoalQuestions
 import Laiu.SerialObject
 import Laiu.InsidePlace
+import Laiu.MutualActions
 open Laiu
 def restore (words : List String) : Option (List String) :=
   if words.getLast? |>.any (fun w => ["эм","лим","лам"].contains w) then
     (GoalQuestions.ask (some .one) words).map (·.render)
   else if words.contains "," then (ClauseLink.parse true words).map (·.render false)
   else if words.length == 2 then (InsidePlace.read true words).map (·.words)
-  else (ActionPair.read words).map (Coordination.renderIndependent .all) <|>
-       (SerialObject.read words).map (·.render false)
+  else
+    let candidates := [(ActionPair.read words).map (Coordination.renderIndependent .all),
+      (SerialObject.read words).map (·.render false), (MutualActions.read words).map (·.full)]
+    match candidates.filterMap id with
+    | [reading] => some reading
+    | _ => none
 #eval do
   for line in (__INPUT__ : String).splitOn "\n" do
     IO.println (String.intercalate " " ((restore (line.splitOn " ")).getD ["-"]))
@@ -146,7 +151,7 @@ class Brief(unittest.TestCase):
         self.assertEqual(run([["и кэ ил на и нум ил", False, False]])[0][1], [])
 
     @unittest.skipUnless(all((BUILT / f"{m}.olean").exists() for m in
-                             ("InsidePlace", "SerialObject", "GoalQuestions")), "Build Lean first")
+                             ("InsidePlace", "SerialObject", "GoalQuestions", "MutualActions")), "Build Lean first")
     def test_lean_readers(self):
         samples = ["ир нонив", "ил вунив", "ир конив", "со конив", "ти вунив", "иру нонив",
                    "и ли нум ил, ран ли сум ил", "и ки, ран но", "и ки, нат о ли ки",

@@ -84,7 +84,14 @@ async function audit(lang) {
     return [Object.keys(stock).length, Object.keys(inputCheck).sort(), Object.keys(inputLinks),
       Object.keys(inputSyntax).sort(), parser('вэну.')[0].source ?? null,
       Object.keys(stock).filter(w => parser(w)[0].source !== 'Атлас')];
-  }),[2068,['alphabet','nickname','prepare','refusal'],['prepare'],['prepare','readBoundOwner'],null,[]]);
+  }),[2136,['alphabet','nickname','prepare','refusal'],['prepare'],['prepare','readBoundOwner'],null,[]]);
+
+  // The address and exclamation must survive the suggestion and its replay.
+  await input('арун, ила бис наа на мил наа!');
+  assert.equal(await page.innerText('#syntax p b'), en ? 'arun, ila bis mil naa!' : 'арун, ила бис мил наа!');
+  await input('арун, ила бис мил наа!');
+  assert.equal(await page.innerText('#syntax > b'), en ? 'arun, ila bis naa na mil naa!' : 'арун, ила бис наа на мил наа!');
+  if (en) assert.doesNotMatch(await page.innerText('#syntax'), /[а-яё]/iu);
 
   // A dictionary match alone cannot license a shortcut or disambiguate сул.
   assert.deepEqual(await page.evaluate(() => {
@@ -212,7 +219,7 @@ async function audit(lang) {
     assert.equal(await page.getAttribute('#narration [data-utterance]','data-utterance'),text);
   }
   await page.close();
-  console.log(lang+' · 134 reference links, 234 turns, 20 map links, 2068 forms');
+  console.log(lang+' · 134 reference links, 234 turns, 20 map links, 2136 forms');
 }
 
 try {

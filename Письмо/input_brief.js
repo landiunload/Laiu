@@ -21,6 +21,12 @@ window.inputBrief = (() => {
     "Второе движение":"Second movement",
     "Действие с предметом":"Action on an object",
     "Следующее действие":"Following action",
+    "Обращение":"Address",
+    "Участники":"Participants",
+    "Первое действие":"First action",
+    "Второе действие":"Second action",
+    "Друг друга":"Each other",
+    "«Наа» относится к обоим действиям. Время каждого действия читается отдельно.":"Both actions are reciprocal. Each keeps its own tense.",
     "Участник один. Время каждого действия читается отдельно.":"One person acts. Each action has its own time.",
     "Движение собеседника":"The listener’s movement",
     "Цель движения":"Destination",
@@ -31,6 +37,7 @@ window.inputBrief = (() => {
   const travel = new Set(['ки','ру','роки']);
   const time = new Set(['ло','лэ','лу']);
   const physical = new Set(['кэ','ко','ву','нум']);
+  const reciprocal = new Set(['пи','би','бис','мил']);
   const transitive = new Set([...physical,'пи','би','бис','сум','мил','тим','ро','мэло','рэл','нэм','та']);
   const landmarks = new Set(['ти','тив','там']);
   const question = new Set(['эм','лам','лим']);
@@ -144,7 +151,35 @@ window.inputBrief = (() => {
       };
     }
 
+    // Both predicates point to «наа». A pause before an address or a
+    // sentence ending is required, since a final short «на» means “and”.
+    function mutual(ws) {
+      const start = ws[1] === ',' && window.inputCheck.nickname(stock,ws[0]) ? 2 : 0;
+      const end = !start && ws.at(-2) === ',' && window.inputCheck.nickname(stock,ws.at(-1)) ?
+        ws.length - 2 : ws.length;
+      if (ws[start] !== 'ила' || ws[end-1] !== 'наа') return null;
+      const first = start + 1, second = first + 1 + Number(time.has(ws[first+1]));
+      if (!reciprocal.has(ws[first]) || !reciprocal.has(ws[second]) || ws[first] === ws[second] ||
+          second + 1 + Number(time.has(ws[second+1])) !== end - 1) return null;
+      if (!seams.safe(ws.slice(start,end))) return null;
+      for (let i=start+1; i<end; ++i) {
+        const x=ws[i-1], y=ws[i];
+        // The small standalone dictionary predates «лэм» in «лэм ил».
+        if (x === 'лэ' && y === 'мил' || !seams.nounLink(x,y)) return null;
+      }
+      const parts = [['Участники',start,start],['Первое действие',first,second-1],
+        ['Второе действие',second,end-2],['Друг друга',end-1,end-1]];
+      if (start) parts.unshift(['Обращение',0,0]);
+      if (end < ws.length) parts.push(['Обращение',end+1,end+1]);
+      return {family:'mutual',full:[...ws.slice(0,second),'наа','на',...ws.slice(second)],parts,
+        note:'«Наа» относится к обоим действиям. Время каждого действия читается отдельно.'};
+    }
+
     function decode(ws, single, punctuation) {
+      if (punctuation === '!' || punctuation === '.' && ws.includes('наа')) {
+        const pair = mutual(ws);
+        if (pair || punctuation === '!') return pair;
+      }
       if (question.has(ws.at(-1))) {
         const i = ws.length-2;
         if (single !== true || punctuation === '.' || !landmarks.has(ws[i]) ||
@@ -170,7 +205,7 @@ window.inputBrief = (() => {
     function input(tokens) {
       if (!Array.isArray(tokens) || tokens.length < 2 || tokens.length > 21 ||
           tokens.some(t => !t || typeof t.raw !== 'string')) return null;
-      const punctuation = ['.','?'].includes(tokens.at(-1).raw) ? tokens.at(-1).raw : '';
+      const punctuation = ['.','?','!'].includes(tokens.at(-1).raw) ? tokens.at(-1).raw : '';
       if (punctuation && tokens.at(-1).error) return null;
       const body = punctuation ? tokens.slice(0,-1) : tokens;
       const ws = body.map(t => t.word || t.raw);
@@ -207,6 +242,7 @@ window.inputBrief = (() => {
       if (stock[ws.at(-1)]?.op==='-у') candidates.push([...ws.slice(0,-1),stock[ws.at(-1)].base]);
       const at = ws.indexOf('на');
       if (at > 1) {
+        if (ws[at-1] === 'наа') candidates.push([...ws.slice(0,at-1),...ws.slice(at+1)]);
         candidates.push([...ws.slice(0,at),...ws.slice(at+1)]);
         if (same === true && ws[at+1] === ws[0])
           candidates.push([...ws.slice(0,at),...ws.slice(at+2)]);

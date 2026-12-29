@@ -41,6 +41,8 @@ window.inputTalk = (() => {
     "Приветствие":"Greeting",
     "Вежливая реплика":"Courtesy",
     "Общий признак или действие":"Shared description or action",
+    "Общее отрицание":"Shared negation",
+    "Оба говорящих отрицают одно и то же о себе.":"Both speakers deny the same thing about themselves.",
     "Встречный вопрос":"Question in return",
     "Ответ относится к говорящему. Встречный вопрос остаётся положительным.":"The answer is about the speaker. The question in return stays positive.",
     "Действие то же. Собеседник сам называет предмет.":"The action stays the same. The listener chooses the object.",
@@ -221,15 +223,19 @@ window.inputTalk = (() => {
       if(!frame || tokens.some(t=>t.error)) return;
       const {prefix,body,suffix}=frame;
       const at=prefix.length;
-      const common={tokens,ws,body,text:spell(ws),end:'.',question:false,kind:'statement',also:true};
-      if(body.length===1 && body[0]==='мэсо') {
+      const brief=body[0]==='мэсо';
+      const negative=body[brief?1:2]==='ли';
+      const common={tokens,ws,body,text:spell(ws),end:'.',question:false,kind:'statement',
+        also:true,brief,negative};
+      if(brief && body.length===1+Number(negative)) {
         const parts=[['Общий признак или действие',at,at]];
+        if(negative) parts.push(['Общее отрицание',at+1,at+1]);
         if(prefix.length) parts.unshift(['Обращение',0,0]);
-        if(suffix.length) parts.push(['Обращение',at+2,at+2]);
-        return {...common,reading:'context',parts,brief:true,
+        if(suffix.length) parts.push(['Обращение',at+body.length+1,at+body.length+1]);
+        return {...common,reading:'context',parts,
           notes:['Скажи полностью, что у вас общего.']};
       }
-      if(body[0]!=='и' || body[1]!=='мэсо' || !sharedTail(body.slice(2))) return;
+      if(body[0]!=='и' || body[1]!=='мэсо' || !sharedTail(body.slice(2+Number(negative)))) return;
       // Use the ordinary grammar for the underlying clause, including
       // agreement and argument structure. Map its roles to the input words.
       const k=at+1;
@@ -239,15 +245,16 @@ window.inputTalk = (() => {
       parts.splice(at ? 2 : 1,0,['Общий признак или действие',k,k]);
       return {...common,reading:'ok',parts,notes:[]};
     }
-    function selfReport(source) {
+    function selfReport(source,negative=false) {
       if(source.reading!=='ok' || source.kind!=='statement' || source.also || !source.ws) return;
       const frame=sharedFrame(source.ws);
       if(!frame || frame.body[0]!=='и') return;
-      let tail=frame.body.slice(1);
+      if(negative!==(frame.body[1]==='ли')) return;
+      let tail=frame.body.slice(negative?2:1);
       // The first speaker may have omitted the present copula. No
       // other recovered or quoted material licenses another omission.
       if(source.expanded) {
-        if(tail.length!==1 || !['вэн','мабан','мэнат'].includes(tail[0])) return;
+        if(negative || tail.length!==1 || !['вэн','мабан','мэнат'].includes(tail[0])) return;
         tail.unshift('ри');
         if(spell([...frame.prefix,'и',...tail,...frame.suffix,'.'])!==source.expanded) return;
       }
@@ -284,9 +291,9 @@ window.inputTalk = (() => {
         row.short=spell([...prefix,...brief,...suffix,'?']);
       }
     }
-    function returnQuestion(q,first,row,offer) {
-      // Take polarity from the answer, but the shared predicate from the
-      // question. “No” must not turn a positive follow-up into a negative one.
+    // Both the return question and the next speaker's agreement need
+    // the same predicate. Only agreement also repeats the polarity.
+    function answeredPrompt(q,first) {
       if(first.reading!=='ok' || first.kind!=='reply' || !first.ws || !q.ws) return;
       const prompt=sharedFrame(q.ws,'?'), answer=sharedFrame(first.ws);
       if(!prompt || !answer || answer.body.length!==1 || !['ла','ли'].includes(answer.body[0])) return;
@@ -295,7 +302,11 @@ window.inputTalk = (() => {
       if(!sharedTail(tail) || (q.expanded || q.text)!==full) return;
       const neg=answer.body[0]==='ли'?['ли']:[];
       if(first.expanded!==spell([...answer.prefix,'и',...neg,...tail,...answer.suffix,'.'])) return;
-      askListener(tail,row,offer,'return');
+      return {tail,negative:neg.length===1};
+    }
+    function returnQuestion(q,first,row,offer) {
+      const prompt=answeredPrompt(q,first);
+      if(prompt) askListener(prompt.tail,row,offer,'return');
     }
     function askBack(previous,first,row,offer) {
       // Only a unique, adjacent, explicit “emas a VERB?” can supply the
@@ -318,20 +329,33 @@ window.inputTalk = (() => {
       const open=row.ws && strip(row.ws).body[0]==='эмас';
       if(open || first.expanded) askListener(tail,row,offer,open?'open':'listener');
     }
-    function sharePredicate(source,row,offer) {
-      const tail=selfReport(source);
-      if(!tail) return;
+    function sharePredicate(history,previous,row,offer) {
+      const source=previous.rows[0];
       const target=sharedFrame(row.ws);
       if(!target) return;
       const {prefix,suffix}=target;
-      const full=spell([...prefix,'и','мэсо',...tail,...suffix,'.']);
+      const {negative}=row;
+      let tail=selfReport(source,negative);
+      if(!tail) {
+        // A bare yes/no links to one immediately preceding question.
+        // Never follow a numbered, inferred or nonadjacent reference.
+        const q=history.at(-2)?.turn;
+        if(!q || q.number!==previous.source || previous.reference || previous.implicit ||
+           q.named || q.reference || q.rows.length!==1 || q.rows[0].gap!=='polar') return;
+        const prompt=answeredPrompt(q.rows[0],source);
+        if(!prompt || prompt.negative!==negative) return;
+        tail=prompt.tail;
+      }
+      const core=negative?['мэсо','ли']:['мэсо'];
+      const full=spell([...prefix,'и',...core,...tail,...suffix,'.']);
       if(row.brief) {
         const restored=analyse(check(full),true);
         if(!restored.also || restored.reading!=='ok') return;
         Object.assign(row,{expanded:full,reading:'ok',body:restored.body,
-          notes:['Говорящий повторяет о себе то, что собеседник сказал о себе.']});
+          notes:[negative?'Оба говорящих отрицают одно и то же о себе.':
+            'Говорящий повторяет о себе то, что собеседник сказал о себе.']});
       } else if(offer && row.text===full) {
-        row.short=spell([...prefix,'мэсо',...suffix,'.']);
+        row.short=spell([...prefix,...core,...suffix,'.']);
       }
     }
     function analyse(tokens,one) {
@@ -1346,7 +1370,7 @@ window.inputTalk = (() => {
         let linked=!!episode, echoShort;
         if(first.also && rows.length===1) {
           if(used && !reference && history.at(-1)?.turn===previous)
-            sharePredicate(previous.rows[0],first,offer);
+            sharePredicate(history,previous,first,offer);
           linked=true;
         } else if(used && !ambiguousAnswer) {
           const repeated=rows.length===1 && optional(()=>repeatQuestion(previous.rows[0],tokens,!!reference));

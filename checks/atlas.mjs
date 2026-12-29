@@ -315,9 +315,9 @@ if(process.argv.includes('--check')){
   const layout=page.atlasLayout;
   const {nodes,edges,splits,roman,wordIPA}=page.laiuGraph;
   const activeInv=Object.keys(page.window.LAIU.words);
-  assert.equal(activeInv.length,1963);
-  assert.equal(nodes.size,2201);
-  assert.equal(edges.length,15764);
+  assert.equal(activeInv.length,2016);
+  assert.equal(nodes.size,2254);
+  assert.equal(edges.length,16172);
   // Check clearance at both scales, including the radius changes between
   // a group of word families and the single entries that follow it.
   function checkSpacing(items,minDistance){

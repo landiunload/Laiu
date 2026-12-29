@@ -20,7 +20,65 @@ print(json.dumps({"pairs":[[c.form, compact(c.form)] for c in prepare()[0]], "ch
 const {pairs,chats} = JSON.parse(fixture);
 assert.equal(pairs.length, 1000);
 assert.equal(pairs.filter(([a,b]) => a !== b).length, 369);
-assert.equal(chats.length, 24);
+assert.equal(chats.length, 26);
+
+async function checkRain(page, lang) {
+  const count=await page.evaluate(async () => {
+    const get=id=>document.getElementById(id);
+    const tails=['пи випику','пи ви вуруку','би бэнупу','мил нупику','ми мунису','бис бибуку','пи нэвуку','ми пунилу'];
+    const heard=new Set(), totals=[0,0];
+    for(const scene of get('rainScene').options)for(const tone of get('rainTone').options)
+      for(const answer of get('rainReply').options) {
+        get('rainScene').selectedIndex=scene.index;
+        get('rainTone').selectedIndex=tone.index;
+        get('rainReply').selectedIndex=answer.index;
+        get('rainReply').dispatchEvent(new Event('change'));
+        await Promise.resolve();
+        const reply=answer.index?'ли.':'ла.';
+        const tail=tails[scene.index], call=tone.index;
+        const line=t=>'и '+tail+'. '+(call===1?'випикулун, ':'')+'а '+t+'эм'+(call===2?', вумиполун':'')+'?';
+        const costs=[line(tail+' '),line('')].map((turn,j)=>{
+          const id=j?'rainShort':'rainFull', text=turn+' '+reply;
+          const term=get(id).querySelector('.form');
+          const display=document.documentElement.lang==='en'?window.laiuRoman(text):text;
+          if(!Object.hasOwn(laiuClips,text) || term.dataset.utterance!==text ||
+             term.firstChild.textContent!==display || get(id+'Script').textContent!==text ||
+             get(id).querySelectorAll('.listen').length!==1)throw Error('Missing recording or text '+text);
+          heard.add(text);
+          const beats=text.match(/[аиоуэ]/gu).length;
+          totals[j]+=beats;
+          return beats;
+        });
+        if(get('rainBeats').textContent!==costs.join(' → ') ||
+           decodeURIComponent(new URL(get('rainTry').href).hash)!=='#example='+line(tail+' ')+'\n'+reply)
+          throw Error('Wrong question '+tail);
+      }
+    return [heard.size,...totals];
+  });
+  assert.deepEqual(count,[96,716,518]);
+  await page.selectOption('#rainScene',{index:1});
+  await page.selectOption('#rainTone',{index:2});
+  await page.selectOption('#rainReply',{index:1});
+  assert.equal(await page.innerText('#rainMeaning'),lang==='ru'?
+    'Я вижу маленького ежа. А ты, котёнок? — Нет.':
+    'I can see a little hedgehog. How about you, Kitten? — No.');
+  await page.click('#rainShort .listen');
+  await page.waitForSelector('#rainShort .listen[aria-pressed=true]');
+  await page.keyboard.press('Escape');
+  const parser=await page.context().browser().newPage({viewport:page.viewportSize()});
+  try {
+    parser.setDefaultTimeout(7500);
+    await parser.goto(await page.locator('#rainTry').evaluate(a=>a.href));
+    const display=s=>parser.evaluate(t=>document.documentElement.lang==='en'?window.laiuRoman(t):t,s);
+    const lead='и пи ви вуруку. ', full='а пи ви вуруку эм, вумиполун?', brief='а эм, вумиполун?';
+    assert.equal(await parser.inputValue('#phrase'),await display(lead+full+'\nли.'));
+    assert.equal(await parser.innerText('#syntax [data-saved]'),await display(brief));
+    await parser.click('#syntax .use-short');
+    assert.equal(await parser.inputValue('#phrase'),await display(lead+brief+'\nли.'));
+    for(const text of [full,'и ли пи ви вуруку.'])
+      assert.ok((await parser.innerText('#syntax')).includes(await display(text)));
+  } finally {await parser.close();}
+}
 
 async function checkShore(page,lang) {
   const count=await page.evaluate(async () => {
@@ -137,7 +195,7 @@ async function checkTender(page,lang) {
   const expect=(ru,en)=>lang==='ru'?ru:en;
   const call=page.locator('#petCall .form'), results=page.locator('#petResult');
   const choices=await page.locator('#petSelect option').evaluateAll(nodes=>nodes.map(el=>el.value));
-  assert.equal(new Set(choices).size,909);
+  assert.equal(new Set(choices).size,938);
   const missing=await page.evaluate(keys=>keys.filter(word=>!Object.hasOwn(laiuClips,word)),choices);
   assert.deepEqual(missing,[]);
   for(const name of ['савакун','пэкатун','тусарун','тусколун'])assert.ok(!choices.includes(name));
@@ -330,7 +388,7 @@ try {
     await page.evaluate(() => document.fonts.ready);
     assert.equal(await page.inputValue('#scriptFace'), 'FlowNarrow');
     assert.equal(await page.innerText('#written'), lang === 'en' ? '2025 tumo' : '2025 тумо');
-    assert.equal(await page.locator('.listen').count(), 18+3*chats.length+26+2+2+2+2);
+    assert.equal(await page.locator('.listen').count(), 18+3*chats.length+26+2+2+2+2+2);
     const hear=page.locator('#blindPlay'), bun=page.locator('#bunFirst'), place=page.locator('#marketFirst');
     assert.ok(await bun.isDisabled() && await place.isDisabled());
     await page.evaluate(()=>{
@@ -448,6 +506,7 @@ try {
     assert.equal(error, null);
     await checkTender(page,lang);
     await checkPicnic(page,lang);
+    await checkRain(page,lang);
     await checkShore(page,lang);
     await listening(page,lang);
     await littleListening(page,lang);
@@ -456,6 +515,9 @@ try {
     assert.equal(await page.innerText('#seaMeaning'),lang==='ru'?
       'Sunshine, I can see a little seashell. — Sweetheart, me too.':
       'Солнышко, я вижу маленькую ракушку. — Сердечко, я тоже.');
+    assert.equal(await page.innerText('#rainMeaning'),lang==='ru'?
+      'I can see a little hedgehog. How about you, Kitten? — No.':
+      'Я вижу маленького ежа. А ты, котёнок? — Нет.');
     assert.equal(await page.innerText('#petCall .form'),lang==='ru'?'vimun':'вимун');
     assert.equal(await page.innerText('#teaMeaning'),lang==='ru'?'Kitten, would you like a cookie? — No, thank you.':
       'Котёнок, хочешь печенья? — Нет, спасибо.');
@@ -465,7 +527,7 @@ try {
     assert.equal(await page.innerText('#oral'), lang === 'ru' ? '‹Ada-12› katim kiti' : '‹Ada-12› катим кити');
     assert.deepEqual(errors, []);
     await page.close();
-    console.log(lang, width, '· 9 spoken pairs · 24 conversations + a return to a topic · 1000 exact conversions · invalid inputs rejected');
+    console.log(lang, width, '· 9 spoken pairs · 26 conversations + 48 follow-up questions + a return to a topic · 1000 exact conversions · invalid inputs rejected');
   }
 } finally {
   await browser.close();

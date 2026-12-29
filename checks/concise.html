@@ -70,7 +70,7 @@ textarea{display:block;width:100%;margin:.5rem 0 1rem;resize:vertical}
 .petHead,.petLinks{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.45rem;color:var(--pine)}
 .petHead b{max-width:65%;font:normal 1.4rem/1.2 var(--display)}
 .petHead svg{max-width:31%;height:auto}
-#roleHeading,#picnicTitle,#shoreTitle{max-width:65%;margin:0}
+#roleHeading,#picnicTitle,#rainTitle,#shoreTitle{max-width:65%;margin:0}
 .pet .presets{gap:.4rem;margin:.9rem 0}
 .pet .presets button{border-radius:1.3rem}
 .pet .presets button[aria-pressed=true]{color:white;background:var(--pine)}
@@ -83,14 +83,15 @@ textarea{display:block;width:100%;margin:.5rem 0 1rem;resize:vertical}
 .teaFields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(13rem,100%),1fr));gap:0 .9rem}
 .teaFields select{margin-top:.3rem}
 #shore .pad{background:linear-gradient(160deg,#e9f8f6,var(--card) 64%)}
-#shore .petHead,#picnic .petHead{margin-top:2rem}
+#rain .pad{background:linear-gradient(145deg,#fff3da,var(--card) 55%);border-color:#e9dec6}
+#rain .petHead,#shore .petHead,#picnic .petHead{margin-top:2rem}
 #teaMeaning,#seaMeaning{font:normal 1.28rem/1.35 var(--display);color:var(--pine)}
 #petEmpty{color:var(--copper)}
 </style></head>
 <body><main>
 <h1>{{Сказать короче|Say it in fewer words}}</h1>
 <p>{{Сравни две фразы на слух. После «на» можно назвать следующий предмет, если о каждом верно одно и то же. Каждая гласная буква даёт одну долю.|Listen to both versions. After “na”, give just the next object when the same claim holds for each one. Count one beat per vowel letter.}}</p>
-<nav><a href="#speech">{{Проверить свою фразу ↓|Try a phrase ↓}}</a><a href="#tender">{{Ласковые имена ↓|Pet names ↓}}</a><a href="#little">{{Узнать имя на слух ↓|Listen for the name ↓}}</a><a href="#shore">{{Я тоже ↓|Me too ↓}}</a><a href="#picnic">{{Чай в саду ↓|Tea in the garden ↓}}</a><a href="#conversation">{{Вдвоём ↓|Two speakers ↓}}</a><a href="#topics">{{Вернуться к теме ↓|Return to a topic ↓}}</a><a href="#threads">{{Два вопроса ↓|Two questions ↓}}</a><a href="#setting">{{Место и жест ↓|Place and gesture ↓}}</a><a href="#memory">{{Общее прошлое ↓|Shared memories ↓}}</a><a href="#recall">{{На слух ↓|Listening ↓}}</a><a href="#numbers">{{Перейти к числам ↓|Skip to numbers ↓}}</a>__SELECT__</nav>
+<nav><a href="#speech">{{Проверить свою фразу ↓|Try a phrase ↓}}</a><a href="#tender">{{Ласковые имена ↓|Pet names ↓}}</a><a href="#little">{{Узнать имя на слух ↓|Listen for the name ↓}}</a><a href="#rain">{{А ты? ↓|How about you? ↓}}</a><a href="#shore">{{Я тоже ↓|Me too ↓}}</a><a href="#picnic">{{Чай в саду ↓|Tea in the garden ↓}}</a><a href="#conversation">{{Вдвоём ↓|Two speakers ↓}}</a><a href="#topics">{{Вернуться к теме ↓|Return to a topic ↓}}</a><a href="#threads">{{Два вопроса ↓|Two questions ↓}}</a><a href="#setting">{{Место и жест ↓|Place and gesture ↓}}</a><a href="#memory">{{Общее прошлое ↓|Shared memories ↓}}</a><a href="#recall">{{На слух ↓|Listening ↓}}</a><a href="#numbers">{{Перейти к числам ↓|Skip to numbers ↓}}</a>__SELECT__</nav>
 __ROWS__
 <h2>{{Когда лучше повторить|When repetition helps}}</h2>
 <p>{{«Ила пи ло там на пи тив» означает, что дом мы видели раньше, а сад видим сейчас. Убери второе «пи», и оба события окажутся в прошлом.|“Ila pi lo tam na pi tiv” means we saw the house earlier and see the garden now. Drop the second “pi” and both events move into the past.}}</p>
@@ -208,6 +209,59 @@ __LITTLE_EXAMPLE__
 <a id="teaTry" href="Письмо/Проверка.html">{{Разобрать ответ →|Check the reply →}}</a></div>
 </div></div>
 <p>{{«Малэ» смягчает просьбу, «малу» благодарит. Если у тебя спросили, чего хочется, назови угощение. Когда его уже предложили, можно ответить «ла, малэ» или «ли, малу». Хочешь что-то другое? Назови это прямо.|“Male” makes a request polite. “Malu” says thanks. If someone asks what you’d like, name your treat. If they offer it first, you can say “la, male” or “li, malu”. Want something else? Say what it is.}}</p>
+</section>
+<section id="rain" aria-labelledby="rainTitle">
+<div class="petHead"><h2 id="rainTitle">{{А ты?|How about you?}}</h2>
+<svg width="155" height="96" viewBox="0 0 155 96" fill="none" stroke="#385e55" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+<ellipse cx="93" cy="85" rx="50" ry="5" fill="#d2e7dc" stroke="none"/>
+<path d="M66 58Q48 69 36 62T17 65Q27 81 63 77M64 72Q55 81 45 77Q35 72 35 81Q38 89 53 86L92 83" fill="#e4b999"/>
+<path d="M58 62Q48 42 60 17Q76 24 83 33Q94 30 104 33Q118 20 128 21Q133 40 127 54Q138 79 110 83H74Q57 81 58 62Z" fill="#ffe5c4"/>
+<path d="M61 35 64 25 74 34M114 34 124 27 124 39" fill="#e99891" stroke="none"/>
+<path d="M84 34l2 7m7-8v6m8-5-2 7" stroke="#d8976b" stroke-width="4"/>
+<path d="M72 55q4-6 8 0m26 0q4-6 8 0M87 59q3 6 6 0 3 6 6 0"/>
+<path d="M67 61h5m42 0h5" stroke="#ef9b8e" stroke-width="5"/>
+<path d="M79 83q-2-10 8-7 6 3 3 7m8 0q-2-10 8-7 6 3 3 7" fill="#fff5df"/>
+<circle cx="26" cy="28" r="20" fill="#ffe8a6" stroke="none"/>
+<path d="M31 25Q42 18 42 26Q39 34 31 25Q37 11 28 13Q25 16 31 25" fill="#fff"/>
+<ellipse cx="24" cy="30" rx="8" ry="6" transform="rotate(-27 24 30)" fill="#ffd46a"/>
+<circle cx="32" cy="26" r="4" fill="#385e55"/>
+<path d="M9 34H5m14 7-2 4m126 11v9m-4-4h8M50 4v7m-3-3h6" stroke="#d39a45"/>
+</svg></div>
+<p>{{Скажи, что видишь, слышишь или любишь. Сделай короткую паузу и спроси «а эм?». Вопрос повторяет твою мысль, теперь уже о собеседнике.|Say what you see, hear or love. Pause briefly and ask “a em?” to find out if your listener feels the same way.}}</p>
+<div class="pad pet">
+<div class="teaFields">
+<label>{{Вечер после дождя|After the rain}}<select id="rainScene">
+<option>{{Вижу светлячка|I see a firefly}}</option>
+<option>{{Вижу маленького ежа|I see a little hedgehog}}</option>
+<option>{{Слышу шелест листьев|I hear leaves rustling}}</option>
+<option>{{Люблю мелкий дождик|I love a light drizzle}}</option>
+<option>{{Хочу мягкую игрушку|I want a plush toy}}</option>
+<option>{{Слушаю щебет птиц|I listen to the birds}}</option>
+<option>{{Вижу радугу|I see a rainbow}}</option>
+<option>{{Хочу ночник|I want a night light}}</option>
+</select></label>
+<label>{{Как спросить?|How will you ask?}}<select id="rainTone">
+<option>{{А ты?|How about you?}}</option>
+<option>{{Светлячок, а ты?|Firefly, how about you?}}</option>
+<option>{{А ты, котёнок?|How about you, Kitten?}}</option>
+</select></label>
+<label>{{Что тебе ответят?|What’s the reply?}}<select id="rainReply">
+<option>{{Да|Yes}}</option><option>{{Нет|No}}</option>
+</select></label>
+</div>
+<div aria-live="polite">
+<p id="rainMeaning"></p>
+<div class="pair">
+<div><small>{{Полностью|In full}}</small><div class="petAudio" id="rainFull"></div><div class="native" aria-hidden="true" id="rainFullScript"></div></div>
+<div class="short"><small>{{Короче|Shorter}}</small><div class="petAudio" id="rainShort"></div><div class="native" aria-hidden="true" id="rainShortScript"></div></div>
+</div>
+<div class="petLinks"><span>{{Доли в обеих репликах|Beats in both turns}} <b id="rainBeats"></b></span>
+<a id="rainTry" href="Письмо/Проверка.html">{{Разобрать диалог →|Check the dialogue →}}</a></div>
+</div>
+</div>
+<details class="littleGuide"><summary>{{Когда повторить вопрос целиком?|When do I need the whole question?}}</summary>
+<p>{{Если хочешь спросить о другом времени, другом предмете или другом действии, назови их. «Я вижу светлячка. А ты?» спрашивает, видишь ли ты светлячка сейчас. Для «Вчера тоже видел?» скажи полную фразу.|If you change the time, the object or the action, say so. “I see a firefly. How about you?” asks if you see one now. Ask in full if you mean “Did you see one yesterday too?”}}</p>
+<p>{{Задай вопрос в той же реплике, пока собеседник не ответил. Выговаривай обе гласные в «а эм» без ударения.|Ask within the same turn, before the other person replies. Pronounce both vowels in “a em” without stress.}}</p></details>
 </section>
 <section id="shore" aria-labelledby="shoreTitle">
 <div class="petHead"><h2 id="shoreTitle">{{Я тоже|Me too}}</h2>
@@ -443,22 +497,25 @@ __CODEC__
     get(prefix+'Meaning').textContent=row[lang];
     get(prefix+'Beats').textContent=row.costs.join(' → ');
     for(const [suffix,line] of [['Full',row.full],['Short',row.short]]) {
-      const words=row.ask+' '+line;
+      const words=row.answer ? line+' '+row.answer : row.ask+' '+line;
       sound(prefix+suffix,words);
       get(prefix+suffix+'Script').textContent=words;
     }
-    get(prefix+'Try').href='Письмо/Проверка.html?conversation=1&lang='+lang+'#example='+encodeURIComponent(row.ask+'\n'+row.full);
+    get(prefix+'Try').href='Письмо/Проверка.html?conversation=1&lang='+lang+'#example='+encodeURIComponent(row.answer ? row.full+'\n'+row.answer : row.ask+'\n'+row.full);
   }
-  function shore(rows) {
-    const scene=get('seaScene'), tone=get('seaTone');
+  function exchange(prefix,rows) {
+    const scene=get(prefix+'Scene'), tone=get(prefix+'Tone'), reply=get(prefix+'Reply');
     function show() {
-      showExchange('sea',rows[scene.selectedIndex*tone.length+tone.selectedIndex]);
+      const index=scene.selectedIndex*tone.length+tone.selectedIndex;
+      showExchange(prefix,rows[reply ? index*reply.length+reply.selectedIndex : index]);
     }
+    if(reply) reply.onchange=show;
     scene.onchange=tone.onchange=show;
     window.addEventListener('laiu-language',show);
     show();
   }
-  shore(__SHORE__);
+  exchange('sea',__SHORE__);
+  exchange('rain',__RAIN__);
   function picnic(rows) {
     const guest=get('teaGuest'), dish=get('teaDish'), buttons=get('teaReply').querySelectorAll('button');
     let intent='choose';

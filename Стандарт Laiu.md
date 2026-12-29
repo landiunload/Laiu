@@ -85,9 +85,9 @@ Each block of a whole number can use digits when they save space. A block holds 
 
 ## Границы словаря · Dictionary scope
 
-В словаре **2 068 форм**. К 830 базовым записям и 29 формам на этой странице добавлены 1 195 форм из двадцати одной подборки и 14 бранных междометий. Словарь охватывает учебные ситуации. Он не перечисляет все возможные производные. Нормативную форму сначала ищи в этом разделе и в [Атласе](docs/Атлас/index.html). При расхождении с исследовательской разметкой исходных текстов действует стандарт. Согласованные примеры, написание, долгота и значения доступны на русском и английском в [комплекте](Комплект.md).
+В словаре **2 136 форм**. К 830 базовым записям и 29 формам на этой странице добавлены 1 263 формы из двадцати трёх подборок и 14 бранных междометий. Словарь охватывает учебные ситуации. Он не перечисляет все возможные производные. Нормативную форму сначала ищи в этом разделе и в [Атласе](docs/Атлас/index.html). При расхождении с исследовательской разметкой исходных текстов действует стандарт. Согласованные примеры, написание, долгота и значения доступны на русском и английском в [комплекте](Комплект.md).
 
-The **2,068 forms** comprise 830 base entries, 29 forms on this page, 1,195 forms from twenty-one sets and 14 expletives. Regular derivation can produce further words. Use this standard and the [Atlas](docs/Атлас/index.html?lang=en) when research annotations differ from classroom usage.
+The **2,136 forms** comprise 830 base entries, 29 forms on this page, 1,263 forms from twenty-three sets and 14 expletives. Regular derivation can produce further words. Use this standard and the [Atlas](docs/Атлас/index.html?lang=en) when research annotations differ from classroom usage.
 
 | Подборка | Set | Форм · Forms |
 | --- | --- | ---: |
@@ -112,7 +112,17 @@ The **2,068 forms** comprise 830 base entries, 29 forms on this page, 1,195 form
 | [Огоньки и уют](Корпус/lantern.tsv) | Little lights and comfort | 24 |
 | [В саду](Корпус/orchard.tsv) | In the garden | 24 |
 | [Фрукты и сладости](Корпус/mochi.tsv) | Fruit and sweets | 28 |
+| [Дом, игры и питомцы](Корпус/nest.tsv) | Home, play and pets | 40 |
+| [Вкус, ощущения и цвет](Корпус/petal.tsv) | Taste, sensations and colour | 28 |
 | [Бранные междометия](Корпус/strong.tsv) | Expletives | 14 |
+
+**[А ты любишь?](docs/Краткость.html?lang=ru#nest)** · «Мил мэлуми вумипо эм?» — «Ли. На эм?» — «Ла.» Любишь пушистого котёнка? — Нет. А ты? — Да. «Ли» относится к ответу. Встречный вопрос сохраняет и котёнка, и его пушистую шёрстку. Если хочешь спросить о сонном хомячке, скажи «мил нумипул витупу эм?».
+
+**[Do you love it too?](docs/Краткость.html?lang=en#nest)** · “Mil melumi vumipo em?” — “Li. Na em?” — “La.” Do you love the fluffy kitten? — No. How about you? — Yes. Only the answer is negative. The return question keeps both the kitten and its fluffy coat. To ask about the sleepy hamster, say “mil numipul vitupu em?”
+
+**[Друг друга](docs/Краткость.html?lang=ru#mutual)** · «Ила пи би наа.» Мы с тобой видим и слышим друг друга. В конце «наа» произнеси две равные гласные доли. Оба действия взаимны.
+
+**[Each other](docs/Краткость.html?lang=en#mutual)** · “Ila pi bi naa.” We can see and hear each other. Keep both vowel beats in naa equally long. The words “each other” apply to both actions.
 
 **[В кондитерской](docs/Краткость.html?lang=ru#mochi)** · «Эмас а ми?» — «Мипуло. А эм?» — «Ла.» Чего хочется? — Моти. Тоже хочешь моти? — Да. Замени «а эм?» на «эмас а?», чтобы дать свободный выбор. Подойдёт «мамусу» — зефир. Сохрани паузу после названия угощения.
 
@@ -134,9 +144,9 @@ The **2,068 forms** comprise 830 base entries, 29 forms on this page, 1,195 form
 
 **What replaces what** · “i rupes sanak kua satok.” means “I replace the jeans with a dress.” In “i rupes satok kua sanak.” the jeans replace the dress. With **rupes**, the replacement comes after **kua**. With **lirok**, that position names the connection target. “i lirok tukera kua pibom.” means “I connect the keyboard to the laptop.”
 
-**[Чтение PUD](Корпус/Бенчмарк%20PUD.md#стоимость-словаря)** · Если читатель знает все 2 068 форм, для 1 000 сообщений нужно объяснить ещё 410 форм и 10 особых значений. Отдельно даны пояснения к 413 оборотам. В 201 сообщении не нужны ни словник, ни фразовая подсказка. Это расчёт объёма подсказок. Понимание предстоит проверить с людьми.
+**[Чтение PUD](Корпус/Бенчмарк%20PUD.md#стоимость-словаря)** · Если читатель знает все 2 136 форм, для 1 000 сообщений нужно объяснить ещё 410 форм и 10 особых значений. Отдельно даны пояснения к 413 оборотам. В 201 сообщении не нужны ни словник, ни фразовая подсказка. Это расчёт объёма подсказок. Понимание предстоит проверить с людьми.
 
-**Reading PUD** · A reader who knows all 2,068 forms still needs a glossary of 410 outside forms and 10 special senses for the 1,000 messages. The set also includes 413 phrase notes. Of the 1,000 messages, 201 need neither kind of help. These counts measure the amount of explanation. Human comprehension still needs testing.
+**Reading PUD** · A reader who knows all 2,136 forms still needs a glossary of 410 outside forms and 10 special senses for the 1,000 messages. The set also includes 413 phrase notes. Of the 1,000 messages, 201 need neither kind of help. These counts measure the amount of explanation. Human comprehension still needs testing.
 
 **[После паузы](docs/Письмо/Проверка.html?lang=ru#implicit)** · Если между вопросом и ответом вклинился другой разговор, вернись к тому, кто спрашивал. Сохрани в ответе предлог места, направления или источника, слово времени либо число повторений. «Ин тив» означает «в саду», «куа тив» — «в сад». Подходит ровно один вопрос той же пары без ответа в этой сцене. Если осталось два вопроса о месте, назови тему или ответь полностью.
 

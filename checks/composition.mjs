@@ -12,7 +12,7 @@ const entry=pathToFileURL(resolve(process.argv[2] || 'docs','Письмо/Про
 // Each row counts full readings, groups, confirmed addressees and refusals.
 // A silent change in any one of these categories must also fail the test.
 const profiles={
-  'Грамматика':[168,30,8,10],
+  'Грамматика':[172,31,8,12],
   'Вложенные предложения':[41,10,0,7],
   'Числа':[4,34,0,4],
   'Стандарт Laiu':[11,2,1,2],
@@ -35,7 +35,7 @@ for (const [k,p] of Object.entries(profiles)) assert.equal(decks[k].length,p.red
 // Check the examples used to explain unsafe joins, incomplete frames and
 // invalid numbers too. None of these may count as a successful sentence.
 const excluded={
-  'Грамматика':['ка ам','ло ка','ки ру','ки иру','ру ки','ру уки','ки ти','ки и','мит куа','ил а'],
+  'Грамматика':['ка ам','ло ка','ки ру','ки иру','ру ки','ру уки','ки ти','ки и','мит куа','ил а','лэ мил','наа на'],
   'Вложенные предложения':['эт эт','пи ло','ин тэр','куа тэр','тэр кати','тэр кити','мэн о,'],
   'Числа':['тэр кити','кати катим','ит нэ','кати тэл нэ'],
   'Стандарт Laiu':['тум о','ма лэ'],

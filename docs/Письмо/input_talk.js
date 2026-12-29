@@ -41,6 +41,8 @@ window.inputTalk = (() => {
     "Приветствие":"Greeting",
     "Вежливая реплика":"Courtesy",
     "Общий признак или действие":"Shared description or action",
+    "Встречный вопрос":"Question in return",
+    "Ответ относится к говорящему. Встречный вопрос остаётся положительным.":"The answer is about the speaker. The question in return stays positive.",
     "Действие то же. Собеседник сам называет предмет.":"The action stays the same. The listener chooses the object.",
     "Говорящий спрашивает о собеседнике то, что только что сказал о себе.":"The speaker asks whether the same is true of the listener.",
     "Скажи полностью, что у вас общего.":"Say in full what you have in common.",
@@ -253,13 +255,13 @@ window.inputTalk = (() => {
     }
     // Only the addressee changes. In “a em?” the object is fixed, while
     // “emas a?” keeps an object slot open for the listener's own choice.
-    function askListener(source,row,offer,open=false) {
-      const tail=selfReport(source);
+    function askListener(tail,row,offer,mode='listener') {
+      const open=mode==='open', back=mode==='return';
       if(!tail || !row.ws || row.tokens.some(t=>t.error)) return;
       const frame=sharedFrame(row.ws,'?');
       if(!frame) return;
       const {prefix,suffix,body}=frame;
-      const brief=open ? ['эмас','а'] : ['а','эм'];
+      const brief=open ? ['эмас','а'] : [back?'на':'а','эм'];
       const words=open ? [...brief,tail[0]] : ['а',...tail,'эм'];
       const full=spell([...prefix,...words,...suffix,'?']);
       const gap=open ? 'object' : 'polar';
@@ -267,18 +269,33 @@ window.inputTalk = (() => {
         const restored=analyse(check(full),true);
         if(restored.reading!=='ok' || restored.gap!==gap || !restored.question || restored.expanded) return;
         const at=prefix.length;
-        const labels=open ? ['Вопросительное слово','Участник'] : ['Участник','Вопросительное слово'];
+        const labels=open ? ['Вопросительное слово','Участник'] :
+          [back?'Встречный вопрос':'Участник','Вопросительное слово'];
         const parts=labels.map((label,i)=>[label,at+i,at+i]);
         if(at) parts.unshift(['Обращение',0,0]);
         if(suffix.length) parts.push(['Обращение',at+3,at+3]);
         Object.assign(row,{parts,expanded:full,reading:'ok',body:restored.body,
           kind:restored.kind,question:true,gap,end:'?',
-          notes:[open ? 'Действие то же. Собеседник сам называет предмет.' :
+          notes:[back ? 'Ответ относится к говорящему. Встречный вопрос остаётся положительным.' :
+            open ? 'Действие то же. Собеседник сам называет предмет.' :
             'Говорящий спрашивает о собеседнике то, что только что сказал о себе.']});
       } else if(offer && row.reading==='ok' && row.question && row.gap===gap &&
                 (row.expanded || row.text)===full) {
         row.short=spell([...prefix,...brief,...suffix,'?']);
       }
+    }
+    function returnQuestion(q,first,row,offer) {
+      // Take polarity from the answer, but the shared predicate from the
+      // question. “No” must not turn a positive follow-up into a negative one.
+      if(first.reading!=='ok' || first.kind!=='reply' || !first.ws || !q.ws) return;
+      const prompt=sharedFrame(q.ws,'?'), answer=sharedFrame(first.ws);
+      if(!prompt || !answer || answer.body.length!==1 || !['ла','ли'].includes(answer.body[0])) return;
+      const tail=prompt.body.slice(prompt.body[0]==='а'?1:0,-1);
+      const full=spell([...prompt.prefix,'а',...tail,'эм',...prompt.suffix,'?']);
+      if(!sharedTail(tail) || (q.expanded || q.text)!==full) return;
+      const neg=answer.body[0]==='ли'?['ли']:[];
+      if(first.expanded!==spell([...answer.prefix,'и',...neg,...tail,...answer.suffix,'.'])) return;
+      askListener(tail,row,offer,'return');
     }
     function askBack(previous,first,row,offer) {
       // Only a unique, adjacent, explicit “emas a VERB?” can supply the
@@ -299,7 +316,7 @@ window.inputTalk = (() => {
            spell([...fragment.prefix,'и',verb,...fragment.body,...fragment.suffix,'.'])!==report.text) return;
       }
       const open=row.ws && strip(row.ws).body[0]==='эмас';
-      if(open || first.expanded) askListener(report,row,offer,open);
+      if(open || first.expanded) askListener(tail,row,offer,open?'open':'listener');
     }
     function sharePredicate(source,row,offer) {
       const tail=selfReport(source);
@@ -1302,7 +1319,7 @@ window.inputTalk = (() => {
           return {tokens:part,text:text.slice(part[0].start,part.at(-1).end),reading:'outside',
             kind:'outside',parts:[],notes:['Проверь парные кавычки «…», „…“, “…” и ‹…›.']};
         });
-        if(one && rows.length===2 && !reference && !quoted) askListener(rows[0],rows[1],offer);
+        if(one && rows.length===2 && !reference && !quoted) askListener(selfReport(rows[0]),rows[1],offer);
         continueStory(rows,offer && mode===false);
         const first=rows[0];
         const response=openingRow(rows);
@@ -1321,12 +1338,17 @@ window.inputTalk = (() => {
         if(inferred && !reference) previous=inferred.prior;
         const used=one && !inferred && previous && !previous.rows[0].memory && !quoted && !previous.named && previous.rows.length===1 &&
           previous.rows[0].reading==='ok' && !rows.some(r=>r.tokens.some(t=>t.error));
+        // A whole-turn reader must not resolve an ambiguous “yes” just
+        // because the speaker follows it with a reciprocal question.
+        const pendingPair=rows.length===2 && !reference && pendingQuestions.get(previous);
+        const ambiguousAnswer=pendingPair?.polar>1 && first.body?.length===1 &&
+          ['ла','ли'].includes(first.body[0]);
         let linked=!!episode, echoShort;
         if(first.also && rows.length===1) {
           if(used && !reference && history.at(-1)?.turn===previous)
             sharePredicate(previous.rows[0],first,offer);
           linked=true;
-        } else if(used) {
+        } else if(used && !ambiguousAnswer) {
           const repeated=rows.length===1 && optional(()=>repeatQuestion(previous.rows[0],tokens,!!reference));
           // A personal reaction such as “I don't know” never selects a
           // question further back in the conversation.
@@ -1356,8 +1378,11 @@ window.inputTalk = (() => {
         for(const [index,row] of rows.entries()) {
           if(linked) break;
           if(index===1 && rows.length===2 && used && !reference && !previous.reference &&
-             history.at(-1)?.turn===previous && !(pendingQuestions.get(previous)?.nominal>1))
-            askBack(previous,first,row,offer);
+             history.at(-1)?.turn===previous) {
+            const q=previous.rows[0];
+            if(q.gap==='polar' && !ambiguousAnswer) returnQuestion(q,first,row,offer);
+            if(q.gap==='object' && !(pendingPair?.nominal>1)) askBack(previous,first,row,offer);
+          }
           const opening=index===0 || index===1 && first.kind==='greeting';
           // Different sentences of one reply may answer different turns.
           // A single missing fact can only be supplied once within that reply.

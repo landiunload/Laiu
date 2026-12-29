@@ -15,7 +15,13 @@
 
 Сравни **и ки.** и **ии ки.** на первой странице. Нажми «Слушать» у обеих фраз и попробуй повторить их без ударения. Выбери **Рукописный сжатый · Flow Narrow**, чтобы увидеть дугу над первой гласной.
 
-**[Start learning in English](https://landiunload.github.io/Laiu/?lang=en)** · To study offline, open **`docs/index.html`** in a browser and select **EN**. The entire folder works offline. Start with the two recordings and switch to **Narrow handwriting · Flow Narrow**. The [standard](Стандарт%20Laiu.md) covers 2,136 forms, 100 conversations and 17 extra scenes. Audio is synthetic. Listening tests with people are still needed.
+**[Start learning in English](https://landiunload.github.io/Laiu/?lang=en)** · To study offline, open **`docs/index.html`** in a browser and select **EN**. The entire folder works offline. Start with the two recordings and switch to **Narrow handwriting · Flow Narrow**. The [standard](Стандарт%20Laiu.md) covers 2,168 forms, 100 conversations and 17 extra scenes. Audio is synthetic. Listening tests with people are still needed.
+
+[На прогулке · Я тоже](https://landiunload.github.io/Laiu/Краткость.html?lang=ru#stroll) · [Out for a walk · Me neither](https://landiunload.github.io/Laiu/Краткость.html?lang=en#stroll)
+
+[Луна и звёзды](https://landiunload.github.io/Laiu/Краткость.html?lang=ru#quality) · [Moon and stars](https://landiunload.github.io/Laiu/Краткость.html?lang=en#quality) · [Узнать пару на слух](https://landiunload.github.io/Laiu/Краткость.html?lang=ru#winter) · [Listening quiz](https://landiunload.github.io/Laiu/Краткость.html?lang=en#winter)
+
+[Один котёнок, два действия](https://landiunload.github.io/Laiu/Краткость.html?lang=ru#oneObject) · [One kitten, two actions](https://landiunload.github.io/Laiu/Краткость.html?lang=en#oneObject)
 
 [А ты любишь? · Послушать и ответить](https://landiunload.github.io/Laiu/Краткость.html?lang=ru#nest) · [Do you love it too? · Listen and reply](https://landiunload.github.io/Laiu/Краткость.html?lang=en#nest)
 

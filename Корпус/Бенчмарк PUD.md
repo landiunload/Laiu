@@ -205,6 +205,7 @@ py -3 checks/report_pud_baseline.py PATH/TO/PUD
 | [Фрукты и сладости](mochi.tsv) | 28 | 0 |
 | [Дом, игры и питомцы](nest.tsv) | 40 | 0 |
 | [Вкус, ощущения и цвет](petal.tsv) | 28 | 0 |
+| [Одежда, игры и прогулки](stroll.tsv) | 32 | 0 |
 
 В следующей таблице читатель осваивает подборки в этом порядке. Пояснение к слову передаётся один раз на сообщение.
 
@@ -235,8 +236,9 @@ py -3 checks/report_pud_baseline.py PATH/TO/PUD
 | 2 068 | 1 451 | 298 | 201 |
 | 2 108 | 1 451 | 298 | 201 |
 | 2 136 | 1 451 | 298 | 201 |
+| 2 168 | 1 451 | 298 | 201 |
 
-Четырнадцать [бранных междометий](strong.tsv), шестнадцать [слов об уюте](cuddly.tsv), шестнадцать [слов для пикника](picnic.tsv), шестнадцать [слов о морской прогулке](ripple.tsv), 24 [слова об огоньках и уюте](lantern.tsv), 28 [слов о фруктах и сладостях](mochi.tsv), 40 [слов о доме и питомцах](nest.tsv) и 28 [признаков](petal.tsv) в этих текстах PUD не встречаются. Стоимость пояснений для них не меняется. / The fourteen [expletives](strong.tsv), sixteen [words for cosy moments](cuddly.tsv), sixteen [picnic words](picnic.tsv), sixteen [seaside words](ripple.tsv), 24 [words for lights and comforts](lantern.tsv), 28 [words for fruit and sweets](mochi.tsv), 40 [words for home and pets](nest.tsv) and 28 [adjectives](petal.tsv) do not occur in these PUD texts, so glossary costs stay the same.
+Четырнадцать [бранных междометий](strong.tsv), шестнадцать [слов об уюте](cuddly.tsv), шестнадцать [слов для пикника](picnic.tsv), шестнадцать [слов о морской прогулке](ripple.tsv), 24 [слова об огоньках и уюте](lantern.tsv), 28 [слов о фруктах и сладостях](mochi.tsv), 40 [слов о доме и питомцах](nest.tsv), 28 [признаков](petal.tsv) и 32 [слова для прогулки](stroll.tsv) в этих текстах PUD не встречаются. Стоимость пояснений для них не меняется. / The fourteen [expletives](strong.tsv), sixteen [words for cosy moments](cuddly.tsv), sixteen [picnic words](picnic.tsv), sixteen [seaside words](ripple.tsv), 24 [words for lights and comforts](lantern.tsv), 28 [words for fruit and sweets](mochi.tsv), 40 [words for home and pets](nest.tsv), 28 [adjectives](petal.tsv) and 32 [words for a walk](stroll.tsv) do not occur in these PUD texts, so glossary costs stay the same.
 
 В 81 сообщении встречаются все [57 форм о природе, наблюдениях и людях](cozy.tsv). На 100 употреблений приходится 88 отдельных пояснений. Например, в сообщении 953 «саром» («плита земной коры») и «сукопи» («геологический разлом») встречаются по два раза. Достаточно двух пояснений на четыре употребления. Знание подборки позволяет обойтись без словника ещё в десяти сообщениях. Семь из них обходятся и без разъяснения оборота.
 
@@ -248,7 +250,7 @@ py -3 checks/report_pud_baseline.py PATH/TO/PUD
 
 Из 24 слов подборки [«В саду»](orchard.tsv) в текстах встречается лишь **вубэс** «неурожай». Зная его, читатель может обойтись без словника в сообщении 459. Для оборота **рури си вэболам** по-прежнему нужно пояснение «распространение болезней».
 
-В [короткой записи целых](Сравнение%20длины.md) тексты занимают 92 065 знаков. Если читатель знает все 2 136 форм, один общий словник и пояснения к оборотам доводят сумму до **121 152** знаков на русском или **118 715** на английском. При отдельных словниках для каждого сообщения получится 145 483 или 142 316 знаков соответственно.
+В [короткой записи целых](Сравнение%20длины.md) тексты занимают 92 065 знаков. Если читатель знает все 2 168 форм, один общий словник и пояснения к оборотам доводят сумму до **121 152** знаков на русском или **118 715** на английском. При отдельных словниках для каждого сообщения получится 145 483 или 142 316 знаков соответственно.
 
 **English** · The [57 forms for nature, observation and people](cozy.tsv) occur 100 times in 81 messages. Learning them saves 88 glosses. Message 953 uses **sarom** (tectonic plate) and **sukopi** (geological fault) twice each. Two glosses cover all four occurrences.
 
@@ -260,7 +262,7 @@ The [29 derived words](bloom.tsv) include 25 forms used in 41 messages. Message 
 
 Of the 24 words in [In the garden](orchard.tsv), only **vubes** (crop failure) occurs in the texts. Learning it lets the reader skip the vocabulary sheet for message 459. The phrase **ruri si vebolam** still needs the note “spread of disease”.
 
-With all 2,136 course forms, 1,451 glosses remain. Of the 298 messages that need no vocabulary sheet, 201 also need no phrase notes.
+With all 2,168 course forms, 1,451 glosses remain. Of the 298 messages that need no vocabulary sheet, 201 also need no phrase notes.
 
 With compact numbers, one shared glossary and all phrase notes, the total is **121,152** non-space characters in Russian or **118,715** in English. Separate glossaries bring those totals to 145,483 and 142,316. These counts exclude the time spent learning the vocabulary.
 

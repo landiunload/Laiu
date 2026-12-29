@@ -3,6 +3,7 @@
 window.inputReply = (() => {
   'use strict';
   const labels = {
+    "«Ла» подтверждает разрешение. К отвечающему может подойти или вернуться тот, кто спросил.": "“La” confirms permission. The person who asked may approach or return to the person replying.",
     "«Ла» принимает просьбу. Отвечающий идёт или возвращается к тому, кто позвал.": "“La” accepts the request. The person replying is walking or coming back to the one who called.",
     "После «ла» повторяется то, что видно. Признак или место относятся к нему.": "After “la”, repeat what is in sight. The description or location refers to it.",
     "«Ла» отвечает на вопрос. «Ила мо» приглашает сделать это вдвоём.": "“La” answers the question. “Ila mo” invites the other person to join in.",
@@ -67,6 +68,7 @@ window.inputReply = (() => {
   const beats = s => (s.match(/[аиоуэ]/giu)||[]).length;
   const profile = s => s.replace(/(.)\1+/gu,'$1');
   const note = {
+    grant:'«Ла» подтверждает разрешение. К отвечающему может подойти или вернуться тот, кто спросил.',
     approach:'«Ла» принимает просьбу. Отвечающий идёт или возвращается к тому, кто позвал.',
     seen:"После «ла» повторяется то, что видно. Признак или место относятся к нему.",
     invite:"«Ла» отвечает на вопрос. «Ила мо» приглашает сделать это вдвоём.",
@@ -465,6 +467,11 @@ window.inputReply = (() => {
             short[2]!=='эм' || !seams?.nounLink(short[0],short[1]) || !seams.nounLink(short[1],short[2])) return;
         return {kind:'topicAsk',full:['и','мит','мэра','куа','а',...short]};
       }
+      // “May I come to you?” The questioner still moves towards
+      // the respondent. An invitation to go together is a different reply.
+      if (old.question && reply.cue==='ла' && short.length===1 && short[0]==='тал' &&
+          motion.has(q[2]) && q.join(' ')==='и тал '+q[2]+' куа а эм' && seams?.nounLink('ла','тал'))
+        return {kind:'grant',full:['а','тал',q[2],'куа','и']};
       // “Come to me. — Yes. Coming.” The destination changes grammatical
       // person, not reference. Do not lose «ла», the pause or the motion verb.
       if (!old.question && reply.cue==='ла' && short.length===1 && motion.has(short[0])) {
@@ -615,7 +622,13 @@ window.inputReply = (() => {
         if (old.item?.attribute && reply.cue==='ли' && w.length>=4)
           candidates.push([w[1+old.item.head.length]]);
         if (reply.cue==='ли' && w[0]==='а' && w[1]==='кэ') candidates.push(w.slice(0,-3));
-        if (w.length>2 && w.length<=8) candidates.push(w.slice(1),w.slice(2));
+        if (w.length>2 && w.length<=8) {
+          // Prefer the modal alone only if it restores this exact grant.
+          // Otherwise retain the older option with the action and goal spoken.
+          const grant=w[1]==='тал' && recover(frame,old,reply,['тал']);
+          candidates.push(grant?.kind==='grant' && grant.full.join(' ')===w.join(' ') ?
+            ['тал'] : w.slice(1),w.slice(2));
+        }
         if (reply.question && w.at(-1)==='ри') candidates.push(w.slice(0,-1));
         if (reply.cue==='ла' && w.at(-3)==='мо') candidates.push(w.slice(-3,-1));
         if ((w.length===4 || w.length<=9 && w[4]==='эна') && times.has(w[2]))

@@ -13,7 +13,7 @@ def expand (lex : ShortReply.Sight) (question spoken : List String) (shared : Bo
     ShortReply.contact history later spoken, ShortReply.both history later spoken,
     ShortReply.taking history later spoken, ShortReply.feeling history later spoken,
     ShortReply.dreamWish history later spoken, ShortReply.invitation history later spoken,
-    ShortReply.approaching lex.topics history later spoken,
+    ShortReply.approaching lex.topics history later spoken, ShortReply.granting lex.topics history later spoken,
     ShortReply.storyFollowUp lex.topics history later spoken, ShortReply.sightReport lex history later spoken]
   let [full] := candidates.filterMap id | none
   return full

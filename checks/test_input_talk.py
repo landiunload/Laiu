@@ -236,6 +236,24 @@ class TalkAnswers(unittest.TestCase):
                 for row in (alone, broken):
                     self.assertIsNone(row[1])
 
+    def test_permission_only_answers_the_first_speaker(self):
+        q = "Mia → Lia: и тал ру куа а эм?"
+        a = "Lia → Mia: ла. тал."
+        group = [q + "\n" + a, q + "\nLia → Rin: ла. тал.", q + "\nRin → Mia: ла. тал.",
+                 q + "\nLia → Mia: #1 ла. тал.", q + "\n\n" + a, q + "\nLia → Mia: мали.\n" + q + "\n" + a]
+        direct, *blocked = browser([[s, "group", True] for s in group])
+        self.assertEqual(direct[:2], ["ok", "а тал ру куа и."])
+        for text, row in zip(group[1:], blocked, strict=True):
+            self.assertEqual(row[1:3], [None, None], text)
+        for verb in ("ки", "ру", "роки"):
+            opening = f"пувалун, и тал {verb} куа а эм?\n"
+            full = f"ла, вимун, а тал {verb} куа и!"
+            answer = "ла, вимун, тал!"
+            ready, decoded, quote = browser([[opening + s, True, True] for s in (full, answer, "«" + answer + "»")])
+            self.assertEqual(ready, ["ok", None, answer, full])
+            self.assertEqual(decoded[:2], ["ok", full])
+            self.assertEqual(quote[1:3], [None, None])
+
     def test_joint_invitation_keeps_the_pause_and_people(self):
         for question in ("а ми ки эм?", "ми ки эм?", "и тал ки лан а эм?"):
             forms = ["ла, ила мо!", "ла ила мо!", "ла, иламо!", "ла, илам о!", "ла, илам оо!",

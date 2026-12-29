@@ -36,7 +36,14 @@ const result=cases.map(([first,second,here=false,full=second])=>{
     assert.ok(b.saved>0,second);
     const restored=read(before,tokens(b.short));
     assert.equal(restored?.restored,full,first+' / '+second);
-    if(restored.personal) assert.equal(suggest(before,now,false),null,second);
+    if(restored.personal){
+      const fallback=suggest(before,now,false);
+      if(b.short===full.replace(/а тал (ки|ру|роки) куа и/u,'тал') && b.short.includes('ла. ')){
+        // The earlier one-word omission still works outside a fresh pair.
+        assert.deepEqual(fallback,{short:full.replace('а тал ','тал '),saved:1});
+        assert.equal(read(before,tokens(fallback.short),false)?.restored,full);
+      } else assert.equal(fallback,null,second);
+    }
   }
   return [a?.restored??null,b?.short??null,b?.saved??0];
 });
@@ -331,7 +338,10 @@ class TestInputReply(unittest.TestCase):
 
     @unittest.skipUnless(BUILT.is_file(), "Requires lake build Laiu.ShortReply")
     def test_extensions(self):
-        self.matrix(list(extensions()), 818, 702)
+        # The four-word confirmation remains readable even when the editor
+        # can now offer the single modal in an opening pair.
+        preferred = {(f"и тал {v} куа а эм?", f"ла. тал {v} куа и."): "ла. тал." for v in ("ки", "ру", "роки")}
+        self.matrix(list(extensions()), 818, 702, preferred)
 
     @unittest.skipUnless(BUILT.is_file(), "Requires lake build Laiu.ShortReply")
     def test_adjacent_turns(self):
@@ -455,7 +465,7 @@ class TestInputReply(unittest.TestCase):
         # The eight examples in the matrix above already cover this frame.
         cases = [("а мо мит мэра куа и.", f"лэм {w} эм?", False)
                  for w, entry in stock().items() if entry["group"] == "Существительные" and w not in TOPICS]
-        self.matrix(cases, 621, 452)
+        self.matrix(cases, 645, 470)
 
     @unittest.skipUnless(BUILT.is_file(), "Requires lake build Laiu.ShortReply")
     def test_sight_reports(self):
@@ -463,7 +473,7 @@ class TestInputReply(unittest.TestCase):
 
     @unittest.skipUnless(BUILT.is_file(), "Requires lake build Laiu.ShortReply")
     def test_sight_inventory(self):
-        self.matrix(list(sight_inventory()), 785, 714)
+        self.matrix(list(sight_inventory()), 810, 739)
 
     @unittest.skipUnless(BUILT.is_file(), "Requires lake build Laiu.ShortReply")
     def test_presence_reports(self):
@@ -727,7 +737,7 @@ class TestInputReply(unittest.TestCase):
         self.assertEqual(conversation([[source + "\nми пар вус эм?", True, True]]),
                          [["ok", full, "ми пар эм?", full]])
 
-    def matrix(self, cases, count, successes):
+    def matrix(self, cases, count, successes, preferred=None):
         oracle = formal(cases)
         self.assertEqual(len(cases), count)
         self.assertEqual(sum(x is not None for x in oracle), successes)
@@ -737,7 +747,8 @@ class TestInputReply(unittest.TestCase):
         accepted = [(q, short, full, shared) for (q, short, shared), full in zip(cases, oracle) if full]
         replay = conversation([[q + "\n" + full, True, True, shared] for q, _, full, shared in accepted])
         for (q, short, full, _), reply in zip(accepted, replay, strict=True):
-            self.assertEqual(reply, ["ok", None, short.split(". ")[-1], full.split(". ")[-1]], q)
+            proposal = (preferred or {}).get((q, short), short)
+            self.assertEqual(reply, ["ok", None, proposal.split(". ")[-1], full.split(". ")[-1]], q)
         print(f"ShortReply · {len(cases)} pairs compared with Lean, "
               f"{len(accepted)} replays and {oracle.count(None)} refusals")
 
@@ -788,6 +799,50 @@ class TestInputReply(unittest.TestCase):
         for pair, row in zip(blocked, surface(blocked), strict=True):
             self.assertEqual(row, [None, None, 0], pair)
 
+    @unittest.skipUnless(BUILT.is_file(), "Requires lake build Laiu.ShortReply")
+    def test_permission_matrix(self):
+        cases = []
+        for actor, verb, goal, mark, modal in product(
+                ("", "и", "а", "ила"), ("ки", "ру", "роки", "но"),
+                ("куа а", "куа и", "куа тив", "лан а"), ("ла.", "ла,", "ли.", ""), ("тал", "ми")):
+            cases.append((phrase(actor, "тал", verb, goal, "эм?"), phrase(mark, modal) + ".", False))
+        self.matrix(cases, 512, 6)
+
+    def test_permission_keeps_who_can_move_where(self):
+        pairs = [
+            ("и тал ру куа а эм?", "ла. тал.", "ла. а тал ру куа и."),
+            ("пувалун, и тал ки куа а эм?", "ла. тал, арун!", "ла. а тал ки куа и, арун!"),
+            ("и тал роки куа а эм?", "ла, тал.", "ла, а тал роки куа и."),
+            ("и тал ки куа а эм?", "ла, вимун, тал.", "ла, вимун, а тал ки куа и."),
+            ("арун, и тал роки куа а эм?", "ла. вимун, тал.", "ла. вимун, а тал роки куа и."),
+            ("и тал ру куа а эм?", "ла, тал, арилун!", "ла, а тал ру куа и, арилун!"),
+            ("мэралун, и тал ки куа а эм?", "пипулун, ла. тал.", "пипулун, ла. а тал ки куа и."),
+            ("пипулун, и тал ру куа а эм?", "ла, арун, тал.", "ла, арун, а тал ру куа и."),
+        ]
+        self.assertEqual([sum(len(re.findall("[аиоуэ]", pair[i])) for pair in pairs)
+                          for i in range(3)], [69, 30, 72])
+        self.check_pairs(pairs)
+        replay = conversation([[q + "\n" + full, True, True] for q, _, full in pairs])
+        for (q, short, full), row in zip(pairs, replay, strict=True):
+            self.assertEqual(row, ["ok", None, short.split(". ")[-1], full.split(". ")[-1]], q)
+        q = "и тал ру куа а эм?"
+        # After loss of boundary and length, «та ал» and «та аал» resemble
+        # «тал». Neither can answer this question as a grammatical clause.
+        for other in ("та ал", "та аал"):
+            self.assertEqual(re.sub(r"(.)\1+", r"\1", other.replace(" ", "")), "тал")
+            self.assertEqual(speech([(q + "\nла. " + other + ".",)])[0][-1][:3], ["outside", None, None])
+        blocked = [
+            (q, "ла. та ал."), (q, "ла. та аал."),
+            (q, "ла тал."), (q, "ли. тал."), (q, "тал."), (q, "ла. тал эм?"), (q, "ла. тал лу."),
+            (q, "ла. тал. тал."), (q, "ла. и тал ру куа а."), (q, "ла. а тал ки куа и."),
+            (q, "ла. а тал ру куа о."), (q, "ла. а тал ру лу куа и."), (q, "ла. а тал ру куа и бу."),
+            ("и тал ру куа а.", "ла. тал."), ("и тал ру лу куа а эм?", "ла. тал."),
+            ("и ли тал ру куа а эм?", "ла. тал."), ("и тал ру куа а бу эм?", "ла. тал."),
+            ("и тал ру куа а эм? и тал ки куа а эм?", "ла. тал."),
+        ]
+        for pair, row in zip(blocked, surface(blocked), strict=True):
+            self.assertEqual(row, [None, None, 0], pair)
+
     def test_motion_needs_the_first_pair_of_people(self):
         q = "Mia → Lia: а мо ки куа и."
         a = "Lia → Mia: ла. ки."
@@ -809,8 +864,8 @@ class TestInputReply(unittest.TestCase):
     def test_dialogues_and_replay(self):
         main = core_dialogues.build()[0]
         all_pairs = study.build(core=True)[1]["scenes"]
-        for deck, n, gain, prior in [(main, 100, 40, {14,26,32,38,41,68,71,72}),
-                                     (all_pairs, 117, 46, {14,26,32,41,68,71,72,108,111})]:
+        for deck, n, gain, prior in [(main, 100, 44, {14,26,32,38,41,68,71,72}),
+                                     (all_pairs, 117, 50, {14,26,32,41,68,71,72,108,111})]:
             pairs = [(a[0], b[0], True) for a, b in deck]
             self.assertEqual(len(pairs), n)
             # The owner and the request already have a partial reading.
@@ -838,6 +893,8 @@ class TestInputReply(unittest.TestCase):
                 self.assertEqual(offers[93], [None, "лэм ну эм?", 7])
                 self.assertEqual(offers[106], [None, "ла, ила мо.", 1])
             reports = {37, 84} if n == 100 else {9, 37, 84, 98}
+            grant = 59 if n == 100 else 110
+            self.assertEqual(offers[grant-1], [None, "ла. тал.", 5])
             approach = 97 if n == 100 else 115
             self.assertEqual(offers[approach-1], [None, "ла. ки.", 4])
             reports.add(approach)
@@ -850,7 +907,7 @@ class TestInputReply(unittest.TestCase):
             existing = [result for i, result in enumerate(offers, 1)
                         if i not in (new | described | personal | contact_turns) and result[1]]
             self.assertEqual(len(existing), 17 if n == 100 else 19)
-            self.assertEqual(sum(saved for _, _, saved in existing), 31 if n == 100 else 36)
+            self.assertEqual(sum(saved for _, _, saved in existing), 35 if n == 100 else 40)
             before = [result for i, result in enumerate(offers, 1)
                       if i not in (described | personal | contact_turns) and result[1]]
             self.assertEqual(len(before), 23 if n == 100 else 26)
@@ -864,17 +921,17 @@ class TestInputReply(unittest.TestCase):
             self.assertEqual(sum(saved for _, _, saved in warm), gain + 9)
             earlier = [r for i, r in enumerate(offers, 1) if i not in reports]
             self.assertEqual(sum(bool(short) for _, short, _ in earlier), 38 if n == 100 else 45)
-            self.assertEqual(sum(saved for _, _, saved in earlier), 59 if n == 100 else 77)
+            self.assertEqual(sum(saved for _, _, saved in earlier), 63 if n == 100 else 81)
             legacy = [r for i, r in enumerate(offers, 1) if i not in reciprocal | new_replies | proposals | reports]
             self.assertEqual(sum(saved for _, _, saved in legacy), gain + 11)
             legacy = [r for i, r in enumerate(offers, 1) if i not in new_replies | proposals | reports]
-            self.assertEqual(sum(saved for _, _, saved in legacy), 55 if n == 100 else 62)
+            self.assertEqual(sum(saved for _, _, saved in legacy), 59 if n == 100 else 66)
             legacy = [r for i, r in enumerate(offers, 1) if i not in proposals | reports]
-            self.assertEqual(sum(saved for _, _, saved in legacy), 57 if n == 100 else 67)
+            self.assertEqual(sum(saved for _, _, saved in legacy), 61 if n == 100 else 71)
             before_approach = [r for i, r in enumerate(offers, 1) if i != approach]
             self.assertEqual(sum(bool(short) for _, short, _ in before_approach), 40 if n == 100 else 49)
-            self.assertEqual(sum(saved for _, _, saved in before_approach), 61 if n == 100 else 81)
-            self.assertEqual(sum(saved for _, _, saved in offers), 65 if n == 100 else 85)
+            self.assertEqual(sum(saved for _, _, saved in before_approach), 65 if n == 100 else 85)
+            self.assertEqual(sum(saved for _, _, saved in offers), 69 if n == 100 else 89)
             replay = conversation([[q + "\n" + full, True, True, shared] for q, full, shared in pairs])
             comparisons = []
             for (q, raw, shared), full, (read, short, _), reply in zip(pairs, targets, offers, replay, strict=True):
@@ -892,24 +949,24 @@ class TestInputReply(unittest.TestCase):
             previous = [result for i, result in enumerate(separate, 1)
                         if i not in (personal | contact_turns) and result[1]]
             self.assertEqual(len(previous), 21 if n == 100 else 24)
-            self.assertEqual(sum(saved for _, _, saved in previous), 37 if n == 100 else 43)
+            self.assertEqual(sum(saved for _, _, saved in previous), 41 if n == 100 else 47)
             warm = [result for i, result in enumerate(separate, 1) if i not in contact_turns and result[1]]
             self.assertEqual(len(warm), 24 if n == 100 else 27)
-            self.assertEqual(sum(saved for _, _, saved in warm), 40 if n == 100 else 46)
+            self.assertEqual(sum(saved for _, _, saved in warm), 44 if n == 100 else 50)
             legacy = [r for i, r in enumerate(separate, 1) if i not in new_replies | proposals | reports]
             self.assertEqual(sum(bool(short) for _, short, _ in legacy), 28 if n == 100 else 32)
-            self.assertEqual(sum(saved for _, _, saved in legacy), 46 if n == 100 else 53)
+            self.assertEqual(sum(saved for _, _, saved in legacy), 50 if n == 100 else 57)
             legacy = [r for i, r in enumerate(separate, 1) if i not in proposals | reports]
             self.assertEqual(sum(bool(short) for _, short, _ in legacy), 29 if n == 100 else 34)
-            self.assertEqual(sum(saved for _, _, saved in legacy), 48 if n == 100 else 58)
+            self.assertEqual(sum(saved for _, _, saved in legacy), 52 if n == 100 else 62)
             earlier = [r for i, r in enumerate(separate, 1) if i not in reports]
             self.assertEqual(sum(bool(short) for _, short, _ in earlier), 31 if n == 100 else 38)
-            self.assertEqual(sum(saved for _, _, saved in earlier), 50 if n == 100 else 68)
+            self.assertEqual(sum(saved for _, _, saved in earlier), 54 if n == 100 else 72)
             before_approach = [r for i, r in enumerate(separate, 1) if i != approach]
             self.assertEqual(sum(bool(short) for _, short, _ in before_approach), 33 if n == 100 else 40)
-            self.assertEqual(sum(saved for _, _, saved in before_approach), 52 if n == 100 else 70)
+            self.assertEqual(sum(saved for _, _, saved in before_approach), 56 if n == 100 else 74)
             self.assertEqual(sum(bool(short) for _, short, _ in separate), 34 if n == 100 else 41)
-            self.assertEqual(sum(saved for _, _, saved in separate), 56 if n == 100 else 74)
+            self.assertEqual(sum(saved for _, _, saved in separate), 60 if n == 100 else 78)
             self.assertEqual({i for i, (a, b) in enumerate(zip(offers, separate, strict=True), 1) if a != b},
                              {9,38,73,74,79,93,98} if n == 100 else {9,73,74,79,93,98,103,108,116})
 

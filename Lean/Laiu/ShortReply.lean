@@ -943,6 +943,42 @@ theorem sight_report_scope {lex : Sight} {history : History} {now : Turn} {spoke
     · contradiction
   · contradiction
 
+/-- “May I come to you?” — “Yes. You may.” The speaker granting
+    permission stays the destination, never the mover. -/
+def granting (lex : Topics) (previous : History) (now : Turn) (spoken : Words) :
+    Option Words := do
+  let q ← WarmTurns.single previous now
+  let ["и","тал",v,"куа","а","эм"] := q | none
+  let ["ла",pause,"тал"] := spoken | none
+  if (pause == "." || pause == ",") && movement v &&
+      ActionPair.seam lex.occupied "ла" "тал" &&
+      (Phonology.unwantedResemblance ["ла","тал"]).isNone then
+    return ["ла",pause,"а","тал",v,"куа","и"]
+  else none
+
+theorem granting_roles {lex : Topics} {history : History} {now : Turn} {spoken full : Words}
+    (ok : granting lex history now spoken = some full) :
+    ∃ before pause v, history = [(before,["и","тал",v,"куа","а","эм"])] ∧
+      before.speaker ≠ before.listener ∧ now.speaker = before.listener ∧
+      now.listener = before.speaker ∧ now.referenceTime = before.referenceTime ∧
+      (pause = "." ∨ pause = ",") ∧ movement v = true ∧
+      ActionPair.seam lex.occupied "ла" "тал" = true ∧
+      spoken = ["ла",pause,"тал"] ∧ full = ["ла",pause,"а","тал",v,"куа","и"] := by
+  obtain ⟨q, single, ok⟩ := Option.bind_eq_some_iff.mp ok
+  obtain ⟨before, history, ne, hs, hl, ht⟩ := WarmTurns.single_roles single
+  split at ok
+  · rename_i v
+    split at ok
+    · rename_i pause _
+      split at ok
+      · rename_i h
+        simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq] at h
+        obtain ⟨⟨⟨mark, travels⟩, audible⟩, _⟩ := h
+        exact ⟨before,pause,v,history,ne,hs,hl,ht,mark,travels,audible,rfl,(Option.some.inj ok).symm⟩
+      · contradiction
+    · contradiction
+  · contradiction
+
 /-- A request to come to the first speaker. The respondent must say
     both "yes" and the very same motion verb, in a fresh exchange. -/
 def approaching (lex : Topics) (previous : History) (now : Turn) (spoken : Words) :

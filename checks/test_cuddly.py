@@ -68,11 +68,27 @@ class NounChecks:
             self.assertEqual(json.loads(result), want)
 
 
+class Ripple(NounChecks, unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.before = inventory(ripple=False)
+        cls.after = inventory()
+        cls.entries = standard.ripple()
+        cls.accepted = 1535054
+        cls.names = names_in(cls.after)
+
+    def test_not_a_single_sound_away(self):
+        from test_strong_forms import variants
+        words = self.after['words'].keys()
+        for w in self.entries:
+            self.assertEqual(set(variants(w)) & words, {w})
+
+
 class Picnic(NounChecks, unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.before = inventory(picnic=False)
-        cls.after = inventory()
+        cls.after = inventory(meadow=False)
         cls.entries = standard.picnic()
         cls.accepted = 1425279
         cls.names = names_in(cls.after)

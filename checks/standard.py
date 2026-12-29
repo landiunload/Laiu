@@ -91,6 +91,14 @@ def picnic():
     return _entries('picnic.tsv')
 
 
+def ripple():
+    return _entries('ripple.tsv')
+
+
+def meadow():
+    return _entries('meadow.tsv')
+
+
 def nearby():
     return _entries('nearby.tsv')
 
@@ -136,7 +144,7 @@ def expletives():
 
 
 def vocabulary(*, extended=True, practical=True, friendly=True, company=True,
-               moments=True, living=True, daily=True, scenes=True, together=True, discovery=True, kindness=True, strong=True, cozy=True, cuddly=True, nearby=True, picnic=True):
+               moments=True, living=True, daily=True, scenes=True, together=True, discovery=True, kindness=True, strong=True, cozy=True, cuddly=True, nearby=True, picnic=True, meadow=True, ripple=True):
     meanings = additions() | additions(precise=True)
     words = {w: (group, *meanings[w]) for group, forms in (*GROUPS.items(), *PRECISE.items())
              for w in forms.split()}
@@ -171,17 +179,21 @@ def vocabulary(*, extended=True, practical=True, friendly=True, company=True,
                 extend('nearby.tsv')
                 if picnic:
                     extend('picnic.tsv')
+                    if meadow:
+                        extend('meadow.tsv')
+                        if ripple:
+                            extend('ripple.tsv')
     return words
 
 
 def atlas(*, extended=True, practical=True, friendly=True, company=True,
-          moments=True, living=True, daily=True, scenes=True, together=True, discovery=True, kindness=True, strong=True, cozy=True, cuddly=True, nearby=True, picnic=True):
+          moments=True, living=True, daily=True, scenes=True, together=True, discovery=True, kindness=True, strong=True, cozy=True, cuddly=True, nearby=True, picnic=True, meadow=True, ripple=True):
     data = (ROOT / 'Атлас/data.js').read_text(encoding='utf-8-sig')
     prefix = 'window.LAIU = '
     d = json.loads(data.removeprefix(prefix).strip().removesuffix(';'))
     expanded = vocabulary(extended=extended, practical=practical, friendly=friendly,
                           company=company, moments=moments, living=living, daily=daily,
-                          scenes=scenes, together=together, discovery=discovery, kindness=kindness, strong=strong, cozy=cozy, cuddly=cuddly, nearby=nearby, picnic=picnic)
+                          scenes=scenes, together=together, discovery=discovery, kindness=kindness, strong=strong, cozy=cozy, cuddly=cuddly, nearby=nearby, picnic=picnic, meadow=meadow, ripple=ripple)
     lexical_only = expanded.keys() - vocabulary(extended=False).keys() if extended else set()
     interjections = expletives() if strong and any(x[0] == STRONG for x in expanded.values()) else {}
     if interjections:
@@ -212,11 +224,11 @@ def atlas(*, extended=True, practical=True, friendly=True, company=True,
 
 
 def reading_scope(glossary, *, extended=True, practical=True, friendly=True, company=True,
-                  moments=True, living=True, daily=True, scenes=True, together=True, discovery=True, kindness=True, strong=True, cozy=True, cuddly=True, nearby=True, picnic=True):
+                  moments=True, living=True, daily=True, scenes=True, together=True, discovery=True, kindness=True, strong=True, cozy=True, cuddly=True, nearby=True, picnic=True, meadow=True, ripple=True):
     """Distinguish an outside form from a different cue on a familiar spelling."""
     raw = atlas(extended=extended, practical=practical, friendly=friendly,
                 company=company, moments=moments, living=living, daily=daily,
-                scenes=scenes, together=together, discovery=discovery, kindness=kindness, strong=strong, cozy=cozy, cuddly=cuddly, nearby=nearby, picnic=picnic)
+                scenes=scenes, together=together, discovery=discovery, kindness=kindness, strong=strong, cozy=cozy, cuddly=cuddly, nearby=nearby, picnic=picnic, meadow=meadow, ripple=ripple)
     words = json.loads(raw.decode().removeprefix('window.LAIU = ').strip().removesuffix(';'))['words']
     return {word: ('local' if word not in words else
                    'standard' if words[word]['d'] == hint else 'context')

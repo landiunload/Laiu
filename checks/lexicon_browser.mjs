@@ -13,7 +13,7 @@ const url = (file, lang) => pathToFileURL(resolve(root, file)).href + '?lang=' +
 const entries = new Map();
 for (const [name, size] of [
   ['everyday',100],['practical',100],['friendly',63],['company',57],
-  ['moments',75],['living',90],['daily',81],['scenes',97],['together',100],['discovery',100],['kindness',64],['cozy',57],['cuddly',16],['nearby',27],['picnic',16]
+  ['moments',75],['living',90],['daily',81],['scenes',97],['together',100],['discovery',100],['kindness',64],['cozy',57],['cuddly',16],['nearby',27],['picnic',16],['meadow',31],['ripple',16]
 ]) {
   const file = new URL('../Корпус/' + name + '.tsv', import.meta.url);
   const [header,...lines] = readFileSync(file,'utf8').trimEnd().split(/\r?\n/);
@@ -75,6 +75,16 @@ function testObjects(groups) {
   }
 }
 testObjects(objects);
+testObjects({
+  пи:'натон сунин нолупо нинон санису сивису вимуку вэбэн вовипо вэкэм вабику нурипо бопол повису',
+  би:'бавипу', ми:'мэвул'
+});
+testObjects({
+  лэпу:'тэлонур тэлонурам путулур путулурам кунусур кунусурам васотам киматам манотам',
+  пи:'бибонум бибонумам бавикам бинэкам соракам миботам нувакам вобикам нивукам',
+  пэнос:'тунэкам тэнусумам пиракам', тути:'пэбакам лэпури', кунус:'бупатам',
+  пэтис:'рувэриам', пунар:'ламэкам', ро:'бунакам бинатам', тувэл:'нулотам луратам', бис:'бивосум'
+});
 testObjects({
   ву:'вимису вакул пулика капу сэвун мэмуку порим', ми:'милуку мукан пиман',
   нум:'нубон нопуту', пи:'покэн тубу сунита вэлуку'
@@ -413,7 +423,7 @@ const invalid = [
 
 const source = readFileSync(resolve(root,'Атлас/data.js'),'utf8').trim();
 const {words,en} = JSON.parse(source.replace(/^window\.LAIU = /,'').replace(/;$/,''));
-assert.equal(Object.keys(words).length,1916);
+assert.equal(Object.keys(words).length,1963);
 for (const [word,{group,ru,en:english,base}] of entries) {
   assert.equal(words[word]?.group,group,word);
   assert.equal(words[word].d,ru,word);

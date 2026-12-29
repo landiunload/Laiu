@@ -54,6 +54,9 @@ const checks=[
   ['а лип ли ки эм?','ли.','и ли лип ли ки.'],
   ['ро мон сули эм?','ла.','и ро мон сула.'],
   ['а мил и эм?','ла.','и мил а.'],
+  ['эмти а вэл и?','мулому.','и вэл а мулому.'],
+  ['эмти а вэл и?','нутану.',null],
+  ['эмти а вэл и?','му ло му.',null],
   ['а ки эм?','ли, малу.','и ли ки, малу.'],
   ['эмбо а ри? эмкуа а ки лу?','куа тив.','и ки лу куа тив.'],
   ['эмбо а ри? эмкуа а ки лу?','тив.',null],
@@ -111,6 +114,8 @@ try {
         ['эмас а пи?','и пи мулом пува.','мулом пува.'],
         ['эмас а пи?','и пи кити пува.','кити пува.'],
         ['а мо ки куа и.','ла, и ки куа а.','ла, ки.'],
+        ['арун, эмти а вэл лу и?','и вэл лу а ратэс, вимун!','ратэс, вимун!'],
+        ['эмти а ки лу?','и ки лу сиу.','сиу.'],
         ['и тал ру куа а эм?','ла, а тал ру куа и.','ла, тал.'],
         ['пувалун, и тал ки куа а эм?','ла, вимун, а тал ки куа и!','ла, вимун, тал!'],
         ['арун, мо роки куа и.','ла, пипулун, и роки куа а.','ла, пипулун, роки.'],
@@ -243,13 +248,16 @@ try {
     ]);
     await page.goto(pathToFileURL(resolve(root,'index.html')).href+'?lang='+lang);
     await page.locator('a[href$="#conversation"]').click();
+    // The HTML select initially says “plain”. Deferred readers apply
+    // the requested mode before load, even on a slow first visit.
+    await page.waitForURL(/#conversation$/u, {waitUntil:'load'});
     assert.equal(await page.locator('#talkMode').inputValue(),'two');
     assert.equal(await page.locator('#syntax .turn').count(),4);
     assert.ok(await page.locator('#syntax .use-short').isVisible());
     await page.goto(pathToFileURL(resolve(root,'Краткость.html')).href+'?lang='+lang+'#conversation');
     const samples=await page.locator('#conversation .exchange').evaluateAll(cards=>cards.map(c=>[
       c.querySelector('a').href,...[...c.querySelectorAll('[data-utterance]')].map(e=>e.textContent)]));
-    assert.equal(samples.length,26);
+    assert.equal(samples.length,28);
     for(const [url,ask,full,short] of samples) {
       await page.goto('about:blank');
       await page.goto(url);
@@ -261,6 +269,7 @@ try {
     }
     await page.goto(pathToFileURL(resolve(root,'index.html')).href+'?lang='+lang);
     await page.locator('a[href$="#speakers"]').click();
+    await page.waitForURL(/#speakers$/u, {waitUntil:'load'});
     assert.equal(await page.locator('#talkMode').inputValue(),'group');
     const input=page.locator('#phrase'), scene=page.locator('#syntax');
     const original=await input.inputValue();

@@ -89,6 +89,11 @@ CHATS = [
     ("пувалун, и тал ки куа а эм?", "ла. а тал ки куа и, арун!", "ла. тал, арун!",
      "Булочка, можно к тебе? — Да. Можно, солнышко!",
      "Sweet bun, may I come over? — Yes. You may, Sunshine!"),
+    ("эмти а вэл и?", "и вэл а мулому.", "мулому.",
+     "Как ты меня обнимаешь? — Мягко.", "How do you hug me? — Gently."),
+    ("арун, эмти а вэл лу и?", "и вэл лу а ратэс, вимун!", "ратэс, вимун!",
+     "Солнышко, как ты меня обнимешь? — С заботой, сердечко!",
+     "Sunshine, how will you hug me? — With care, Sweetheart!"),
 ]
 
 TOPIC = [
@@ -151,6 +156,68 @@ PICNIC_MENU = [
     ('нубон', 'сок', 'сока', 'some juice'),
     ('ви пува', 'маленькую булочку', 'маленькую булочку', 'a little bun'),
 ]
+
+
+# The object after a second “emas” is free. A yes/no question keeps
+# the whole first object, including its size.
+MOCHI = [
+    ('ми', 'мипуло', 'мамусу',
+     'Чего хочется?', 'Моти', 'зефира', 'Тоже хочешь моти', 'А тебе чего хочется',
+     'What would you like?', 'Mochi', 'a fruit marshmallow', 'Would you like mochi too', 'What would you like'),
+    ('мил', 'мэриму', 'порим',
+     'Что любишь?', 'Карамель', 'шоколад', 'Тоже любишь карамель', 'А ты что любишь',
+     'What do you love?', 'Caramel', 'chocolate', 'Do you love caramel too', 'What do you love'),
+    ('пи', 'ви пэмису', 'палуку',
+     'Что видишь?', 'Маленький кекс', 'пончик', 'Тоже видишь маленький кекс', 'А ты что видишь',
+     'What can you see?', 'A little cupcake', 'a doughnut', 'Can you see a little cupcake too', 'What can you see'),
+    ('ву', 'пусин', 'мубипу',
+     'Что ешь?', 'Вафлю', 'пудинг', 'Ты тоже ешь вафлю', 'А ты что ешь',
+     'What are you eating?', 'A waffle', 'pudding', 'Are you eating a waffle too', 'What are you eating'),
+    ('нум', 'нупуло', 'пубэн',
+     'Что пьёшь?', 'Молочный коктейль', 'кофе', 'Тоже пьёшь молочный коктейль', 'А ты что пьёшь',
+     'What are you drinking?', 'A milkshake', 'coffee', 'Are you drinking a milkshake too', 'What are you drinking'),
+    ('ми', 'ви моман', 'вэрэл',
+     'Что хочешь?', 'Маленькую конфету', 'вишню', 'Тоже хочешь маленькую конфету', 'А ты что хочешь',
+     'What would you like?', 'A little piece of candy', 'a cherry', 'Would you like a little piece of candy too', 'What would you like'),
+    ('мэло', 'мулом пува', 'пунэм',
+     'По чему скучаешь?', 'По мягкой булочке', 'по пирогу', 'Тоже скучаешь по мягкой булочке', 'А ты по чему скучаешь',
+     'What do you miss?', 'A soft bun', 'pie', 'Do you miss a soft bun too', 'What do you miss'),
+    ('би', 'бибуку', 'муром',
+     'Что слышишь?', 'Щебет птиц', 'мурлыканье', 'Тоже слышишь щебет птиц', 'А ты что слышишь',
+     'What do you hear?', 'Birdsong', 'purring', 'Do you hear birdsong too', 'What do you hear'),
+]
+
+
+def mochi():
+    for v, item, other, ru, one, two, yes, free, en, first, second, same, choose in MOCHI:
+        ask = 'эмас а ' + v + '?'
+        for before, after, ru_name, en_name in (
+                ('', '', '', ''),
+                ('восонун, ', '', 'Персик', 'Peach'),
+                ('', ', вумиполун', 'котёнок', 'Kitten')):
+            def question(text, name):
+                if before:
+                    return name + ', ' + text[:1].lower() + text[1:] + '?'
+                return text + (', ' + name if after else '') + '?'
+
+            for mode, answer, r, e in (
+                    ('polar', 'ла', 'Да', 'Yes'), ('polar', 'ли', 'Нет', 'No'),
+                    ('open', other, two.capitalize(), second.capitalize())):
+                fixed = mode == 'polar'
+                full = 'и ' + v + ' ' + item + '. ' + before + (
+                    'а ' + v + ' ' + item + ' эм' if fixed else 'эмас а ' + v) + after + '?'
+                short = item + '. ' + before + ('а эм' if fixed else 'эмас а') + after + '?'
+                costs = [compact_speech.profile(ask + ' ' + s + ' ' + answer + '.').beats for s in (full, short)]
+                yield dict(ask=ask, full=full, short=short, answer=answer + '.', mode=mode,
+                           ru=ru + ' — ' + one + '. ' + question(yes if fixed else free, ru_name) + ' — ' + r + '.',
+                           en=en + ' — ' + first + '. ' + question(same if fixed else choose, en_name) + ' — ' + e + '.',
+                           costs=costs)
+
+
+def mochi_audio():
+    for scene in mochi():
+        for key in ('full', 'short'):
+            yield ' '.join((scene['ask'], scene[key], scene['answer']))
 
 
 RAIN = [
@@ -390,11 +457,15 @@ def render():
     first, last = little_audio()
     pair = alternatives(*episode_audio()[0])
     template = interface.read("checks/concise.html")
+    exchange = interface.read("checks/exchange.html").strip()
+    for name in ('sea', 'rain', 'mochi'):
+        template = template.replace('__' + name.upper() + '_PANEL__', exchange.replace('__ID__', name))
     template = template.replace("__EVENT_TRIAL__", events).replace("__LITTLE_TRIAL__", names)
     page = re.sub(r"\{\{([^{}|]+)\|([^{}|]+)\}\}", lambda m: local(*m.groups()), template)
     fields = {
         'ENDEARMENTS': json.dumps(endearments.names()), 'PICNIC': json.dumps(list(picnic())),
         'SHORE': json.dumps(list(shore())), 'RAIN': json.dumps(list(rain())),
+        'MOCHI': json.dumps(list(mochi())),
         'EVENT_PAIR': pair, 'TRIAL_CLIPS': json.dumps(episode_audio()),
         'NAME_FIRST': json.dumps(first), 'NAME_LAST': json.dumps(last),
         'LITTLE_EXAMPLE': alternatives(*last[2]),

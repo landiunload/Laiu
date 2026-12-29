@@ -79,6 +79,11 @@ CHATS = [
     ("пи коур эм?", "ла, коур ри ин тив.", "ла, коур ин тив.",
      "Видишь мастера? — Да, мастер в саду.",
      "Can you see the craftsperson? — Yes, the craftsperson is in the garden."),
+    ("а мо ки куа и.", "ла. и ки куа а.", "ла. ки.",
+     "Иди ко мне. — Да. Иду к тебе.", "Come over to me. — Yes. I’m coming over to you."),
+    ("арун, мо роки куа и.", "ла. вимун, и роки куа а.", "ла. вимун, роки.",
+     "Солнышко, вернись ко мне. — Да. Сердечко, возвращаюсь к тебе.",
+     "Sunshine, come back to me. — Yes. Sweetheart, I’m coming back to you."),
 ]
 
 TOPIC = [
@@ -141,6 +146,38 @@ PICNIC_MENU = [
     ('нубон', 'сок', 'сока', 'some juice'),
     ('ви пува', 'маленькую булочку', 'маленькую булочку', 'a little bun'),
 ]
+
+
+SHORE = [
+    ('пи вимуку', 'вижу дельфина', 'can see a dolphin'),
+    ('пи ви санису', 'вижу маленькую ракушку', 'can see a little seashell'),
+    ('би бавипу', 'слышу лёгкий ветерок', 'can hear a gentle breeze'),
+    ('мил нувэ', 'люблю море', 'love the sea'),
+    ('ми ви пува', 'хочу маленькую булочку', 'want a little bun'),
+    ('мэло нувэ', 'скучаю по морю', 'miss the sea'),
+    ('пи повису', 'вижу закат', 'can see the sunset'),
+    ('ми но', 'хочу спать', 'want to sleep'),
+]
+
+def shore():
+    for tail, ru, en in SHORE:
+        for host, guest, end, ru1, ru2, en1, en2 in (
+            ('', '', '', 'Я ', 'Я тоже.', 'I ', 'Me too.'),
+            ('арун, ', 'вимун, ', '', 'Солнышко, я ', 'Сердечко, я тоже.', 'Sunshine, I ', 'Sweetheart, me too.'),
+            ('вимун, ', '', ', вумиполун', 'Сердечко, я ', 'Я тоже, котёнок.', 'Sweetheart, I ', 'Me too, Kitten.'),
+        ):
+            prompt = host + 'и ' + tail + '.'
+            answer = guest + 'и мэсо ' + tail + end + '.'
+            short = guest + 'мэсо' + end + '.'
+            costs = [compact_speech.profile(prompt + ' ' + s).beats for s in (answer, short)]
+            yield dict(ask=prompt, full=answer, short=short, ru=ru1+ru+'. — '+ru2,
+                       en=en1+en+'. — '+en2, costs=costs)
+
+
+def shore_audio():
+    for scene in shore():
+        for key in ('full', 'short'):
+            yield scene['ask'] + ' ' + scene[key]
 
 
 def picnic():
@@ -317,6 +354,7 @@ def render():
     page = re.sub(r"\{\{([^{}|]+)\|([^{}|]+)\}\}", lambda m: local(*m.groups()), template)
     fields = {
         'ENDEARMENTS': json.dumps(endearments.names()), 'PICNIC': json.dumps(list(picnic())),
+        'SHORE': json.dumps(list(shore())),
         'EVENT_PAIR': pair, 'TRIAL_CLIPS': json.dumps(episode_audio()),
         'NAME_FIRST': json.dumps(first), 'NAME_LAST': json.dumps(last),
         'LITTLE_EXAMPLE': alternatives(*last[2]),

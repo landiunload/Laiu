@@ -652,10 +652,13 @@ window.inputComposition = (() => {
         }
         if (['ла','ли','мали','малу'].includes(peek()) && peek(1)===',') {
           const cue=take('Слова ответа',2);
-          // A paused nickname can follow the answer before a joint invitation.
-          // Keep the address out of the clause, including productive -ун forms.
-          if (!prefix && ['ла','ли'].includes(cue) && peek(1)===',' && peek(2)==='ила' && peek(3)==='мо' &&
-              window.inputCheck.nickname(stock,peek())) take('Обращение',2);
+          // Separate the pet name from a joint invitation or a report of
+          // movement towards the person who called, including productive -ун.
+          if (!prefix && ['ла','ли'].includes(cue) && peek(1)===',' && window.inputCheck.nickname(stock,peek())) {
+            const invitation=peek(2)==='ила' && peek(3)==='мо';
+            const approach=peek(2)==='и' && motion.has(peek(3)) && peek(4)==='куа' && peek(5)==='а';
+            if (invitation || approach) take('Обращение',2);
+          }
           reply=true;
         }
         if (['мали','малу','ла','ли'].includes(peek()) && (!peek(1)||['.','!'].includes(peek(1)))) {

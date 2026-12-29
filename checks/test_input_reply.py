@@ -455,7 +455,7 @@ class TestInputReply(unittest.TestCase):
         # The eight examples in the matrix above already cover this frame.
         cases = [("а мо мит мэра куа и.", f"лэм {w} эм?", False)
                  for w, entry in stock().items() if entry["group"] == "Существительные" and w not in TOPICS]
-        self.matrix(cases, 605, 442)
+        self.matrix(cases, 621, 452)
 
     @unittest.skipUnless(BUILT.is_file(), "Requires lake build Laiu.ShortReply")
     def test_sight_reports(self):
@@ -463,7 +463,7 @@ class TestInputReply(unittest.TestCase):
 
     @unittest.skipUnless(BUILT.is_file(), "Requires lake build Laiu.ShortReply")
     def test_sight_inventory(self):
-        self.matrix(list(sight_inventory()), 766, 696)
+        self.matrix(list(sight_inventory()), 785, 714)
 
     @unittest.skipUnless(BUILT.is_file(), "Requires lake build Laiu.ShortReply")
     def test_presence_reports(self):
@@ -741,6 +741,71 @@ class TestInputReply(unittest.TestCase):
         print(f"ShortReply · {len(cases)} pairs compared with Lean, "
               f"{len(accepted)} replays and {oracle.count(None)} refusals")
 
+    @unittest.skipUnless(BUILT.is_file(), "Requires lake build Laiu.ShortReply")
+    def test_motion_acceptance(self):
+        cases = []
+        for who, verb, goal, mark, echo in product(
+                ("", "а", "и", "ила"), ("ки", "роки", "ру", "но"),
+                ("куа и", "куа а", "куа тив", "эн и"), ("ла.", "ла,", "ли.", ""), ("ки", "роки", "ру")):
+            cases.append((phrase(who, "мо", verb, goal) + ".", phrase(mark, echo) + ".", False))
+        self.matrix(cases, 768, 8)
+
+    def test_movement_and_names(self):
+        pairs = [
+            ("пувалун, мо ки куа и!", "ла. ки, арун!", "ла. и ки куа а, арун!"),
+            ("арун, мо роки куа и.", "ла. вимун, роки.", "ла. вимун, и роки куа а."),
+            ("вэлукулун, мо ки куа и!", "ла, ки, арун!", "ла, и ки куа а, арун!"),
+            ("мо роки куа и.", "ла, пипулун, роки.", "ла, пипулун, и роки куа а."),
+            ("мэралун, а мо ки куа и.", "пипулун, ла. ки.", "пипулун, ла. и ки куа а."),
+            ("а мо роки куа и!", "ла, роки!", "ла, и роки куа а!"),
+            ("нулун, а мо ки куа и!", "ла, вимун, ки.", "ла, вимун, и ки куа а."),
+            ("вимун, а мо роки куа и.", "ла. роки, арилун.", "ла. и роки куа а, арилун."),
+        ]
+        self.assertEqual([sum(len(re.findall("[аиоуэ]", pair[i])) for pair in pairs)
+                          for i in range(3)], [64, 37, 69])
+        self.check_pairs(pairs)
+        for (q, short, full), row in zip(pairs, conversation([[q + "\n" + full, True, True]
+                                                             for q, _, full in pairs]), strict=True):
+            self.assertEqual(row, ["ok", None, short.split(". ")[-1], full.split(". ")[-1]], q)
+        # When both pauses and length disappear, «ла ру» can also
+        # be «ла аруу». Keep the actor and goal audible in this case.
+        self.assertIn("аруу", stock())
+        self.assertEqual(re.sub(r"(.)\1+", r"\1", "ла" + "аруу"), "лару")
+        blocked = [
+            ("а мо ру куа и.", "ла. ру."), ("а мо ру куа и.", "ла. и ру куа а."),
+            ("а мо ки куа и.", "ла. роки."), ("а мо ки куа и.", "ки."),
+            ("а мо ки куа и.", "ла ки."), ("а мо ки куа и.", "ли, ки."),
+            ("а мо ки куа и.", "ла. и ки."), ("а мо ки куа и.", "ла. и ки куа о."),
+            ("а мо ки куа и.", "ла. и ки лу куа а."), ("а мо ки куа и.", "ла. и ли ки куа а."),
+            ("а мо ки куа и.", "ла. и ки куа а бу."), ("а мо ки куа и.", "ла. о ки куа а."),
+            ("а мо ки куа и.", "ла. и роки куа а."), ("а мо ки куа и.", "ла. мо ки куа а!"),
+            ("а мо ки куа и.", "ла. ки эм?"), ("а мо ки куа и. а мо но.", "ла. ки."),
+            ("а мо ки куа и.", "ла. ки. ки."), ("а мо ки куа и.", "ла. арилун ки."),
+            ("а мо ки куа и.", "ла. ки, арун, вимун."), ("а мо ки куа и эм?", "ла. ки."),
+            ("а мо ки лу куа и.", "ла. ки."), ("а мо ки куа и бу.", "ла. ки."),
+            ("а мо ки тоу.", "ла. ки."), ("мо ки.", "ла. ки."),
+        ]
+        for pair, row in zip(blocked, surface(blocked), strict=True):
+            self.assertEqual(row, [None, None, 0], pair)
+
+    def test_motion_needs_the_first_pair_of_people(self):
+        q = "Mia → Lia: а мо ки куа и."
+        a = "Lia → Mia: ла. ки."
+        cases = [
+            (q+"\n"+a, "group"),
+            (q+"\nLia → Rin: ла. ки.", "group"),
+            (q+"\nRin → Mia: ла. ки.", "group"),
+            (q+"\nLia → Mia: #1 ла. ки.", "group"),
+            (q+"\n\n"+a, "group"),
+            (q+"\nLia → Mia: мали.\n"+q+"\n"+a, "group"),
+            ("и мит тэ «а мо ки куа и.» эт.\nла. ки.",),
+            ("а мо ки куа и.\n«ла. ки.»",),
+        ]
+        direct, *blocked = speech(cases)
+        self.assertEqual(direct[-1][:2], ["ok", "и ки куа а."])
+        for case, rows in zip(cases[1:], blocked, strict=True):
+            self.assertEqual(rows[-1][:3], ["context", None, None], case)
+
     def test_dialogues_and_replay(self):
         main = core_dialogues.build()[0]
         all_pairs = study.build(core=True)[1]["scenes"]
@@ -773,6 +838,9 @@ class TestInputReply(unittest.TestCase):
                 self.assertEqual(offers[93], [None, "лэм ну эм?", 7])
                 self.assertEqual(offers[106], [None, "ла, ила мо.", 1])
             reports = {37, 84} if n == 100 else {9, 37, 84, 98}
+            approach = 97 if n == 100 else 115
+            self.assertEqual(offers[approach-1], [None, "ла. ки.", 4])
+            reports.add(approach)
             self.assertEqual(offers[36], [None, "ла. ну сим!", 1])
             self.assertEqual(offers[83], [None, "ла, коур ин тив.", 1])
             if n == 117:
@@ -803,7 +871,10 @@ class TestInputReply(unittest.TestCase):
             self.assertEqual(sum(saved for _, _, saved in legacy), 55 if n == 100 else 62)
             legacy = [r for i, r in enumerate(offers, 1) if i not in proposals | reports]
             self.assertEqual(sum(saved for _, _, saved in legacy), 57 if n == 100 else 67)
-            self.assertEqual(sum(saved for _, _, saved in offers), 61 if n == 100 else 81)
+            before_approach = [r for i, r in enumerate(offers, 1) if i != approach]
+            self.assertEqual(sum(bool(short) for _, short, _ in before_approach), 40 if n == 100 else 49)
+            self.assertEqual(sum(saved for _, _, saved in before_approach), 61 if n == 100 else 81)
+            self.assertEqual(sum(saved for _, _, saved in offers), 65 if n == 100 else 85)
             replay = conversation([[q + "\n" + full, True, True, shared] for q, full, shared in pairs])
             comparisons = []
             for (q, raw, shared), full, (read, short, _), reply in zip(pairs, targets, offers, replay, strict=True):
@@ -814,7 +885,7 @@ class TestInputReply(unittest.TestCase):
                                          short.split(". ")[-1], full.split(". ")[-1]], q)
                 comparisons.append((q, short, shared))
             expected = [full for full, (_, short, _) in zip(targets, offers, strict=True) if short]
-            self.assertEqual(len(expected), 40 if n == 100 else 49)
+            self.assertEqual(len(expected), 41 if n == 100 else 50)
             if BUILT.is_file():
                 self.assertEqual(formal(comparisons), expected)
             separate = surface([(q, raw, False, full) for (q, raw, _), full in zip(pairs, targets, strict=True)])
@@ -834,8 +905,11 @@ class TestInputReply(unittest.TestCase):
             earlier = [r for i, r in enumerate(separate, 1) if i not in reports]
             self.assertEqual(sum(bool(short) for _, short, _ in earlier), 31 if n == 100 else 38)
             self.assertEqual(sum(saved for _, _, saved in earlier), 50 if n == 100 else 68)
-            self.assertEqual(sum(bool(short) for _, short, _ in separate), 33 if n == 100 else 40)
-            self.assertEqual(sum(saved for _, _, saved in separate), 52 if n == 100 else 70)
+            before_approach = [r for i, r in enumerate(separate, 1) if i != approach]
+            self.assertEqual(sum(bool(short) for _, short, _ in before_approach), 33 if n == 100 else 40)
+            self.assertEqual(sum(saved for _, _, saved in before_approach), 52 if n == 100 else 70)
+            self.assertEqual(sum(bool(short) for _, short, _ in separate), 34 if n == 100 else 41)
+            self.assertEqual(sum(saved for _, _, saved in separate), 56 if n == 100 else 74)
             self.assertEqual({i for i, (a, b) in enumerate(zip(offers, separate, strict=True), 1) if a != b},
                              {9,38,73,74,79,93,98} if n == 100 else {9,73,74,79,93,98,103,108,116})
 

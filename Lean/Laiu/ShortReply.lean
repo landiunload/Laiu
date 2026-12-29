@@ -943,4 +943,40 @@ theorem sight_report_scope {lex : Sight} {history : History} {now : Turn} {spoke
     · contradiction
   · contradiction
 
+/-- A request to come to the first speaker. The respondent must say
+    both "yes" and the very same motion verb, in a fresh exchange. -/
+def approaching (lex : Topics) (previous : History) (now : Turn) (spoken : Words) :
+    Option Words := do
+  let q ← WarmTurns.single previous now
+  let ["ла",pause,v] := spoken | none
+  if (q == ["а","мо",v,"куа","и","."] || q == ["мо",v,"куа","и","."]) &&
+      (pause == "." || pause == ",") && movement v &&
+      ActionPair.seam lex.occupied "ла" v &&
+      (Phonology.unwantedResemblance ["ла",v]).isNone then
+    return ["ла",pause,"и",v,"куа","а"]
+  else none
+
+/-- «Куа и» and «куа а» denote the same destination after the roles
+    switch. The time of the request and its verb are preserved as well. -/
+theorem approaching_roles {lex : Topics} {history : History} {now : Turn} {spoken full : Words}
+    (ok : approaching lex history now spoken = some full) :
+    ∃ before q pause v, history = [(before,q)] ∧ before.speaker ≠ before.listener ∧
+      now.speaker = before.listener ∧ now.listener = before.speaker ∧
+      now.referenceTime = before.referenceTime ∧
+      (q = ["а","мо",v,"куа","и","."] ∨ q = ["мо",v,"куа","и","."]) ∧
+      (pause = "." ∨ pause = ",") ∧ movement v = true ∧
+      ActionPair.seam lex.occupied "ла" v = true ∧
+      spoken = ["ла",pause,v] ∧ full = ["ла",pause,"и",v,"куа","а"] := by
+  obtain ⟨q, single, ok⟩ := Option.bind_eq_some_iff.mp ok
+  obtain ⟨before, history, ne, hs, hl, ht⟩ := WarmTurns.single_roles single
+  split at ok
+  · rename_i pause v _
+    split at ok
+    · rename_i h
+      simp only [Bool.and_eq_true, Bool.or_eq_true, beq_iff_eq] at h
+      obtain ⟨⟨⟨⟨request, mark⟩, travels⟩, audible⟩, _⟩ := h
+      exact ⟨before,q,pause,v,history,ne,hs,hl,ht,request,mark,travels,audible,rfl,(Option.some.inj ok).symm⟩
+    · contradiction
+  · contradiction
+
 end Laiu.ShortReply

@@ -215,6 +215,27 @@ class TalkAnswers(unittest.TestCase):
         (status, _, short, back), = browser([["а мил и эм?\nи мил а.", True, True]])
         self.assertEqual((status, short, back), ("ok", "мил.", "и мил а."))
 
+    def test_move_to_me_keeps_speaker_and_pet_name(self):
+        for verb in ("ки", "роки"):
+            plain = f"а мо {verb} куа и."
+            clause = f"и {verb} куа а."
+            labels = ("пипулун", "вимун")
+            for name in labels:
+                full = f"ла, {name}, {clause}"
+                short = f"ла, {name}, {verb}."
+                yes, reply, other, alone, broken = browser([
+                    [plain + "\n" + full, True, True],
+                    [plain + "\n" + short, True, True],
+                    [plain + "\nли, " + name + ", " + clause, True, True],
+                    [plain + "\n\n" + short, True, True],
+                    [plain + "\nла, " + name + " " + verb + ".", True, True],
+                ])
+                self.assertEqual(yes, ["ok", None, short, full])
+                self.assertEqual(reply[:2], ["ok", full])
+                self.assertEqual(other, ["ok", None, None, None])
+                for row in (alone, broken):
+                    self.assertIsNone(row[1])
+
     def test_joint_invitation_keeps_the_pause_and_people(self):
         for question in ("а ми ки эм?", "ми ки эм?", "и тал ки лан а эм?"):
             forms = ["ла, ила мо!", "ла ила мо!", "ла, иламо!", "ла, илам о!", "ла, илам оо!",

@@ -1,4 +1,4 @@
-import Laiu.Petal
+import Laiu.Stroll
 import Laiu.WarmTurns
 
 /-! «Мэсо» после личного высказывания. Оба собеседника говорят от
@@ -14,18 +14,18 @@ private def noun (w : String) : Bool :=
   (Standard.readWord w).any (fun e => match e with
     | .dream false | .tale | .morning | .day | .personState | .manner | .event => true
     | _ => false) ||
-  (Petal.readWord w).any (·.group == "Существительные")
+  (Stroll.readWord w).any (·.group == "Существительные")
 
 -- У обращения свои правила. Его основой может быть, например, «коур».
 private def nameStem (w : String) : Bool :=
   noun w || (readNounForm w).any (·.number == .singular) ||
-  (Petal.readWord w).any fun e =>
+  (Stroll.readWord w).any fun e =>
     e.group == "Производные" && !e.base.isEmpty &&
     (verbNounSuffixes ++ [qualitySuffix]).any (fun ending => e.base ++ ending == w)
 
 private def adjective (w : String) : Bool :=
   adjectives.contains w || Standard.readWord w == some .tired ||
-  (Petal.readWord w).any (·.group == "Прилагательные")
+  (Stroll.readWord w).any (·.group == "Прилагательные")
 
 def object : Words → Bool
   | [n] => n != "ир" && noun n

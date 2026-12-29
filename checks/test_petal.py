@@ -22,12 +22,12 @@ class Petal(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.before = inventory(petal=False)
-        cls.after = inventory()
+        cls.after = inventory(stroll=False)
         cls.entries = standard.petal()
 
     def test_dictionary(self):
         self.assertEqual(len(self.entries), 28)
-        self.assertEqual(standard.vocabulary(), standard.vocabulary(petal=False) | self.entries)
+        self.assertEqual(standard.vocabulary(stroll=False), standard.vocabulary(petal=False) | self.entries)
         for key in ('words', 'en'):
             old, new = self.before[key], self.after[key]
             self.assertEqual(new.keys() - old.keys(), self.entries.keys())

@@ -17,7 +17,7 @@ NOUNS = {w for w, d in WORDS.items() if d["group"] == "Существитель�
 ROOTS = {d["base"] for d in WORDS.values() if d.get("op") == "-ун"}
 NOUNS.update(ROOTS)
 OLD = sorted(ROOTS | {w for w, d in WORDS.items() if d.get("op") == "-ам" and d["base"] in ROOTS})
-ADDED = sorted(NOUNS.intersection(standard.everyday() | standard.practical() | standard.friendly() | standard.company() | standard.moments() | standard.living() | standard.daily() | standard.scenes() | standard.together() | standard.discovery() | standard.kindness() | standard.cozy() | standard.cuddly() | standard.nearby() | standard.picnic() | standard.meadow() | standard.ripple() | standard.bloom() | standard.lantern()))
+ADDED = sorted(NOUNS.intersection(standard.everyday() | standard.practical() | standard.friendly() | standard.company() | standard.moments() | standard.living() | standard.daily() | standard.scenes() | standard.together() | standard.discovery() | standard.kindness() | standard.cozy() | standard.cuddly() | standard.nearby() | standard.picnic() | standard.meadow() | standard.ripple() | standard.bloom() | standard.lantern() | standard.orchard() | standard.mochi()))
 
 # Group should read exactly the requested slice, with no reference to the surrounding words.
 # The separate read path goes through the actual tokeniser, including errors and punctuation.
@@ -184,7 +184,7 @@ class InputNominal(unittest.TestCase):
         self.assertIn("Охват группы — хотя бы один. Возможно, все.", self.rows["иам ви тасон"][0]["notes"])
 
     def test_all_atlas_categories(self):
-        self.assertEqual(len(ADDED), 891)
+        self.assertEqual(len(ADDED), 943)
         for word, entry in WORDS.items():
             for text in (word, "ви " + word):
                 row, bounded = self.rows[text]

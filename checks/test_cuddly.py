@@ -29,6 +29,8 @@ def names_in(scope):
 
 class NounChecks:
     size = 16
+    pattern = r'^(?:[пбтквсмнрл][иуаоэ]){2,3}[млнр]?$'
+    attested = frozenset()
 
     def test_dictionary_and_production(self):
         self.assertEqual(len(self.entries), self.size)
@@ -37,7 +39,7 @@ class NounChecks:
             self.assertEqual(current.keys() - previous.keys(), self.entries.keys())
             self.assertEqual({k: current[k] for k in previous}, previous)
         reserved = set(self.before['words']).union(LOCAL, course.SHORT, {'вэну'},
-                                                    trial_lexicon.build()['entries'])
+                                                    trial_lexicon.build()['entries'].keys() - self.attested)
         protected = reserved.copy()
         for w, info in self.before['words'].items():
             protected.update(family(w, info['group']))
@@ -46,7 +48,7 @@ class NounChecks:
             entry = self.after['words'][w]
             self.assertEqual((entry['group'], entry['d'], self.after['en'][w], base),
                              ('Существительные', ru, en, ''))
-            self.assertRegex(w, r'^(?:[пбтквсмнрл][иуаоэ]){2,3}[млнр]?$')
+            self.assertRegex(w, self.pattern)
             call = w + ('лун' if w[-1] in 'иуаоэ' else 'ун')
             self.assertEqual(self.names[call], (w, ru, en))
             self.assertIn(call, family(w, group))
@@ -78,13 +80,25 @@ class DistinctNouns(NounChecks):
             self.assertEqual(set(variants(w)) & words, {w})
 
 
+class Mochi(DistinctNouns, unittest.TestCase):
+    size = 28
+
+    @classmethod
+    def setUpClass(cls):
+        cls.before = inventory(mochi=False)
+        cls.after = inventory()
+        cls.entries = standard.mochi()
+        cls.accepted = 1762267
+        cls.names = names_in(cls.after)
+
+
 class Lantern(DistinctNouns, unittest.TestCase):
     size = 24
 
     @classmethod
     def setUpClass(cls):
         cls.before = inventory(lantern=False)
-        cls.after = inventory()
+        cls.after = inventory(orchard=False)
         cls.entries = standard.lantern()
         cls.accepted = 1637084
         cls.names = names_in(cls.after)

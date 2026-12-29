@@ -13,7 +13,7 @@ const url = (file, lang) => pathToFileURL(resolve(root, file)).href + '?lang=' +
 const entries = new Map();
 for (const [name, size] of [
   ['everyday',100],['practical',100],['friendly',63],['company',57],
-  ['moments',75],['living',90],['daily',81],['scenes',97],['together',100],['discovery',100],['kindness',64],['cozy',57],['cuddly',16],['nearby',27],['picnic',16],['meadow',31],['ripple',16],['bloom',29],['lantern',24]
+  ['moments',75],['living',90],['daily',81],['scenes',97],['together',100],['discovery',100],['kindness',64],['cozy',57],['cuddly',16],['nearby',27],['picnic',16],['meadow',31],['ripple',16],['bloom',29],['lantern',24],['orchard',24],['mochi',28]
 ]) {
   const file = new URL('../Корпус/' + name + '.tsv', import.meta.url);
   const [header,...lines] = readFileSync(file,'utf8').trimEnd().split(/\r?\n/);
@@ -75,6 +75,16 @@ function testObjects(groups) {
   }
 }
 testObjects(objects);
+testObjects({
+  пи:'вэрэл восон вэпулу вупису вивупо вонан вэкал восуку вэрупо винипу',
+  ми:'мисипо мэриму мэбупо мэлуво пирусу нанэр',
+  ву:'моман мипуло мамусу мубипу пусин пунэм палуку пэмису',
+  нум:'пубэн нисуко нупуло навипо'
+});
+testObjects({
+  пи:'вакипо ваполо витипо вумусу вокуно ванапо вэбусо мотон болон вакуту бонапо бивипо сополу никипу нувупу',
+  бэкис:'сувипу тиноку ламису кубум', пунар:'токон тумуку', кунус:'налопу кимаку', ро:'вубэс'
+});
 testObjects({
   пи:'пубор пубим парипо випику вонусу вуруку вэмубо вомом норупу нупику нопон нэнипу нэвуку',
   би:'бэнупу бумом бибуку', ми:'пунилу сибупо сусан субул совон сунусу мунису мувон'
@@ -437,7 +447,7 @@ const invalid = [
 
 const source = readFileSync(resolve(root,'Атлас/data.js'),'utf8').trim();
 const {words,en} = JSON.parse(source.replace(/^window\.LAIU = /,'').replace(/;$/,''));
-assert.equal(Object.keys(words).length,2016);
+assert.equal(Object.keys(words).length,2068);
 for (const [word,{group,ru,en:english,base}] of entries) {
   assert.equal(words[word]?.group,group,word);
   assert.equal(words[word].d,ru,word);

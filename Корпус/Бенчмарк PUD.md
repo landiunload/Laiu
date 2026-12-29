@@ -168,8 +168,8 @@ py -3 checks/report_pud_baseline.py PATH/TO/PUD
 | Набор · Set | Текст · Body | Пояснения оборотов RU / EN · Phrase notes | Всего с общим словником RU / EN · Shared | Всего с отдельными словниками RU / EN · Separate |
 | --- | ---: | ---: | ---: | ---: |
 | 20 | 1 809 | 155 / 157 | 3 329 / 3 220 | 3 329 / 3 220 |
-| 413 | 41 902 | 17 069 / 16 200 | 66 450 / 64 687 | 76 035 / 74 221 |
-| 1 000 | 95 350 | 17 069 / 16 200 | 124 451 / 122 017 | 148 782 / 145 618 |
+| 413 | 41 902 | 17 069 / 16 200 | 66 436 / 64 670 | 76 021 / 74 204 |
+| 1 000 | 95 350 | 17 069 / 16 200 | 124 437 / 122 000 | 148 768 / 145 601 |
 
 В самих 413 фразах 16 442 гласные доли без внешних имён. Местный словарь и разъяснения требуют времени. Из счёта знаков не следует скорость понимания. Для проверки `python checks/reading_cost.py --reader`. При сдаче работы отмечай подсказки и переспросы отдельно.
 
@@ -177,7 +177,7 @@ py -3 checks/report_pud_baseline.py PATH/TO/PUD
 
 ### Какие слова знает читатель
 
-К 859 основным формам курс добавляет 19 тематических подборок и группу бранных междометий. В текстах PUD встречаются слова из 15 подборок. В одном сообщении могут встретиться слова из разных подборок.
+К 859 основным формам курс добавляет 21 тематическую подборку и группу бранных междометий. В текстах PUD встречаются слова из 16 подборок. В одном сообщении могут встретиться слова из разных подборок.
 
 | Подборка | Форм | Сообщений с этими словами |
 | --- | ---: | ---: |
@@ -201,6 +201,8 @@ py -3 checks/report_pud_baseline.py PATH/TO/PUD
 | [Морская прогулка](ripple.tsv) | 16 | 0 |
 | [Как, кто и что](bloom.tsv) | 29 | 41 |
 | [Огоньки и уют](lantern.tsv) | 24 | 0 |
+| [В саду](orchard.tsv) | 24 | 1 |
+| [Фрукты и сладости](mochi.tsv) | 28 | 0 |
 
 В следующей таблице читатель осваивает подборки в этом порядке. Пояснение к слову передаётся один раз на сообщение.
 
@@ -227,8 +229,10 @@ py -3 checks/report_pud_baseline.py PATH/TO/PUD
 | 1 963 | 1 494 | 288 | 194 |
 | 1 992 | 1 452 | 297 | 201 |
 | 2 016 | 1 452 | 297 | 201 |
+| 2 040 | 1 451 | 298 | 201 |
+| 2 068 | 1 451 | 298 | 201 |
 
-Четырнадцать [бранных междометий](strong.tsv), шестнадцать [слов об уюте](cuddly.tsv), шестнадцать [слов для пикника](picnic.tsv), шестнадцать [слов о морской прогулке](ripple.tsv) и 24 [слова об огоньках и уюте](lantern.tsv) в этих текстах PUD не встречаются. Стоимость пояснений для них не меняется. / The fourteen [expletives](strong.tsv), sixteen [words for cosy moments](cuddly.tsv), sixteen [picnic words](picnic.tsv), sixteen [seaside words](ripple.tsv) and 24 [words for lights and comforts](lantern.tsv) do not occur in these PUD texts, so glossary costs stay the same.
+Четырнадцать [бранных междометий](strong.tsv), шестнадцать [слов об уюте](cuddly.tsv), шестнадцать [слов для пикника](picnic.tsv), шестнадцать [слов о морской прогулке](ripple.tsv), 24 [слова об огоньках и уюте](lantern.tsv) и 28 [слов о фруктах и сладостях](mochi.tsv) в этих текстах PUD не встречаются. Стоимость пояснений для них не меняется. / The fourteen [expletives](strong.tsv), sixteen [words for cosy moments](cuddly.tsv), sixteen [picnic words](picnic.tsv), sixteen [seaside words](ripple.tsv), 24 [words for lights and comforts](lantern.tsv) and 28 [words for fruit and sweets](mochi.tsv) do not occur in these PUD texts, so glossary costs stay the same.
 
 В 81 сообщении встречаются все [57 форм о природе, наблюдениях и людях](cozy.tsv). На 100 употреблений приходится 88 отдельных пояснений. Например, в сообщении 953 «саром» («плита земной коры») и «сукопи» («геологический разлом») встречаются по два раза. Достаточно двух пояснений на четыре употребления. Знание подборки позволяет обойтись без словника ещё в десяти сообщениях. Семь из них обходятся и без разъяснения оборота.
 
@@ -238,7 +242,9 @@ py -3 checks/report_pud_baseline.py PATH/TO/PUD
 
 Из [29 производных](bloom.tsv) в 41 сообщении встречаются 25. В сообщении 243 **мулому** значит «мягко, плавно», в 641 дважды названа высота **павунал**. На 46 употреблений приходится 42 пояснения. Ещё девять сообщений обходятся без словника, в семи из них нет и пояснения к обороту. Четыре формы даны для связи с множественным числом. В текстах встречаются только множественные формы слов **бибонур** «исполнитель роли», **бибонри** «исполнение роли», **мэвоум** «символ» и **тэлонум** «содержание преподавания».
 
-В [короткой записи целых](Сравнение%20длины.md) тексты занимают 92 065 знаков. Если читатель знает все 2 016 форм, один общий словник и пояснения к оборотам доводят сумму до **121 166** знаков на русском или **118 732** на английском. При отдельных словниках для каждого сообщения получится 145 497 или 142 333 знаков соответственно.
+Из 24 слов подборки [«В саду»](orchard.tsv) в текстах встречается лишь **вубэс** «неурожай». Зная его, читатель может обойтись без словника в сообщении 459. Для оборота **рури си вэболам** по-прежнему нужно пояснение «распространение болезней».
+
+В [короткой записи целых](Сравнение%20длины.md) тексты занимают 92 065 знаков. Если читатель знает все 2 068 форм, один общий словник и пояснения к оборотам доводят сумму до **121 152** знаков на русском или **118 715** на английском. При отдельных словниках для каждого сообщения получится 145 483 или 142 316 знаков соответственно.
 
 **English** · The [57 forms for nature, observation and people](cozy.tsv) occur 100 times in 81 messages. Learning them saves 88 glosses. Message 953 uses **sarom** (tectonic plate) and **sukopi** (geological fault) twice each. Two glosses cover all four occurrences.
 
@@ -248,9 +254,11 @@ The texts use 28 of the [31 forms for a gathering](meadow.tsv) in 63 messages. T
 
 The [29 derived words](bloom.tsv) include 25 forms used in 41 messages. Message 243 uses **mulomu** (gently, smoothly). Message 641 uses **pavunal** (height) twice. The 46 occurrences need 42 glosses. Knowing the words makes another nine messages readable without a glossary, seven of them without phrase notes either. Four singular forms help readers recognise the plurals found in these texts. They are **bibonur** (actor), **bibonri** (performance in a role), **mevoum** (symbol) and **telonum** (subject matter taught).
 
-With all 2,016 course forms, 1,452 glosses remain. Of the 297 messages that need no vocabulary sheet, 201 also need no phrase notes.
+Of the 24 words in [In the garden](orchard.tsv), only **vubes** (crop failure) occurs in the texts. Learning it lets the reader skip the vocabulary sheet for message 459. The phrase **ruri si vebolam** still needs the note “spread of disease”.
 
-With compact numbers, one shared glossary and all phrase notes, the total is **121,166** non-space characters in Russian or **118,732** in English. Separate glossaries bring those totals to 145,497 and 142,333. These counts exclude the time spent learning the vocabulary.
+With all 2,068 course forms, 1,451 glosses remain. Of the 298 messages that need no vocabulary sheet, 201 also need no phrase notes.
+
+With compact numbers, one shared glossary and all phrase notes, the total is **121,152** non-space characters in Russian or **118,715** in English. Separate glossaries bring those totals to 145,483 and 142,316. These counts exclude the time spent learning the vocabulary.
 
 ### Корпус с модельной оценкой
 

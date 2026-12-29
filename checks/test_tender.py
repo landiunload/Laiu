@@ -29,10 +29,10 @@ class Tender(unittest.TestCase):
 
     def test_exact_address(self):
         forms = self.forms
-        self.assertEqual(len(self.picker), 938)
+        self.assertEqual(len(self.picker), 990)
         self.assertEqual(forms.keys()-self.picker, {'тусарун', 'савакун', 'пэкатун'})
-        self.assertEqual((len(forms),len(set(forms.values()))), (941,941))
-        self.assertEqual(sum(name == root+'лун' for name,root in forms.items()), 376)
+        self.assertEqual((len(forms),len(set(forms.values()))), (993,993))
+        self.assertEqual(sum(name == root+'лун' for name,root in forms.items()), 414)
         self.assertEqual(len(forms.keys() & self.words.keys()), 33)
         bad = ['мэлун', 'пуваун', 'милун', 'мэлиун', 'вимлун', 'пувалунун', 'мэмиамун', 'вумакуамун']
         js = javascript([*forms,*bad], """

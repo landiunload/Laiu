@@ -120,4 +120,15 @@ for(const quality of schema.properties.quality.enum){
   assert.match(thought.text,/^нувэ ри /);
   assert.equal(inspect(thought.text).state,'ok');
 }
+const replyTo=(line,reaction,...frames)=>realise({reaction,quality:'warm',
+  frames:frames.map(([subject,verb,object,mood])=>({subject,verb,object,mood}))},inspect,line);
+const tea=replyTo('и нум нэпу.','describe',['I','love','tea','say'],['you','drink','tea','ask']);
+assert.equal(tea.text,'и мил нэпу.');
+assert.ok(!tea.en.includes('drink'));
+const askWhy=replyTo('и нум нэпу.','other',['you','drink','tea','why']);
+assert.equal(askWhy.text,'эмри а нум нэпу?');
+const garden=replyTo('и ки лу куа тив.','describe',['you','walk to','garden','ask'],['I','hear','rain','say']);
+assert.doesNotMatch(garden.text,/а ки куа тив эм|и би нупан/);
+assert.throws(()=>replyTo('эмас а пи?','other',['I','see','stars','say']),/no supported meaning/);
+assert.equal(replyTo('а мил бимосу эм?','describe',['I','love','music','say']).text,'и мил бимосу.');
 console.log('Lia offline ·',checked.size,'distinct replies with the course parser · polarity, place, time, ambiguity and reset');

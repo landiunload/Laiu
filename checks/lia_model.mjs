@@ -36,7 +36,9 @@ try{
     ['A walk in the garden','i ki lu kua tiv.'],
     ['Talk about cats','mo mit lem vuban.'],
     ['English tea','i num nepu.'],
-    ['A new season','a mil nusat em?']
+    ['A new season','a mil nusat em?'],
+    ['Engineering','mo mit lem kupiva.'],
+    ['Poetry','mo mit lem mepabu.']
   ];
   for(const [topic,input] of samples){
     await page.fill('#topic',topic);
@@ -50,6 +52,10 @@ try{
     console.log(input,generated?'generated':'practice',await output.locator('.form').innerText(),
       await output.locator('.translation').textContent(),Date.now()-start,'ms');
     assert.equal(await output.locator('.listenNow').isEnabled(),true);
+    const line=await output.locator('.form').innerText();
+    if(input==='i num nepu.')assert.doesNotMatch(line,/a num nepu em\?/);
+    if(input==='i ki lu kua tiv.')assert.doesNotMatch(line,/a ki kua tiv em\?/);
+    assert.doesNotMatch(line,/(?:^|\. )i (pi|bi) .+\./);
     if(generated)accepted++;
   }
   console.log('Grammar-accepted model replies',accepted,'of',samples.length,'· semantic quality needs separate review');

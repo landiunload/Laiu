@@ -336,5 +336,13 @@
     return history.at(-1)?.text === 'и бис а.' ? say('follow', 'а ми мит лэм то эм?',
       'Хочешь об этом поговорить?', 'Would you like to talk about that?') : listening();
   }
-  window.LiaLocal = Object.freeze({reply});
+  // A yes/no follow-up should not ask for a fact the other speaker just gave.
+  // A changed tense or an open question can still add information.
+  function restates(message,question) {
+    const fact=parse(normal(message)),q=parse(normal(question));
+    return !!(q?.polar && !fact?.polar && !fact?.hole && q.actor==='а' && fact?.actor==='и' &&
+      fact.verb===q.verb && fact.arg===q.arg && fact.marker===q.marker &&
+      (!q.time || q.time===fact.time) && (!q.day || q.day===fact.day));
+  }
+  window.LiaLocal = Object.freeze({reply,restates});
 })();

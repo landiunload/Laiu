@@ -123,6 +123,8 @@ window.LiaFrames=(()=>{
     const ask=mode==='ask'||mode==='why';
     // Avoid asserting personal information on the learner's behalf.
     if(subject==='а' && !ask)return null;
+    // The tutor receives text. It cannot see the learner or listen to their surroundings.
+    if(subject==='и' && mode==='say' && ['пи','би','пэтис','рис'].includes(verb))return null;
     let marker='';
     if(['talk about','speak about','think about'].includes(relation))marker='лэм';
     if(['walk to','go to'].includes(relation))marker='куа';
@@ -194,15 +196,23 @@ window.LiaFrames=(()=>{
   function realise(plan,inspect,line=''){
     if(!Array.isArray(plan?.frames)||!plan.frames.length||plan.frames.length>2)throw Error('frames');
     const anchor=reaction(plan,line,inspect);
-    const accepted=anchor?[anchor]:[];
+    const repeats=row=>row.text===line || window.LiaLocal.restates(line,row.text);
+    const accepted=anchor && !repeats(anchor)?[anchor]:[];
     let partial=false;
     for(const frame of plan.frames){
       const row=make(frame,inspect);
       if(!row){partial=true;continue}
-      if(row.text===line && row.text.endsWith('?')){partial=true;continue}
+      if(repeats(row)){partial=true;continue}
       if(accepted.some(a=>a.text===row.text))continue;
       if(accepted.some(a=>a.text.replace(' ли ',' ')===row.text.replace(' ли ',' '))){partial=true;continue}
       accepted.push(row);
+    }
+    // When the user shares a fact or asks a direct question, prefer the
+    // answer over an unsolicited description of the same noun.
+    if(accepted.length>1 && accepted[0]===anchor && plan.reaction==='describe' &&
+       /^(?:и |а |эмас а |эмти а )/u.test(line) &&
+       accepted.slice(1).some(row=>row.text.startsWith('и ') && !row.text.endsWith('?'))){
+      accepted.shift();
     }
     if(!accepted.length || (accepted.length===1 && accepted[0].text==='и ли та.'))throw Error('no supported meaning');
     const combine=k=>accepted.map(r=>r[k]).join(' ');

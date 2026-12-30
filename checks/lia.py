@@ -11,6 +11,7 @@ def render():
     model = json.loads(interface.read("checks/lia_acoustic.json"))
     scripts = ["lia_dictate", "lia_coach", "lia_local", "lia_frames", "lia_model", "lia_voice", "lia_mic", "lia"]
     code = "window.LiaAcoustic=" + json.dumps(model, ensure_ascii=False, separators=(",", ":")) + ";\n"
+    code += "window.LiaSchema=" + interface.read("checks/lia_schema.json").strip() + ";\n"
     code += "\n".join(interface.read("checks/" + name + ".js") for name in scripts)
     if "</script" in code.lower():
         raise ValueError("Unexpected script end")

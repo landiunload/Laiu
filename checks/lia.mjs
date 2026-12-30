@@ -42,7 +42,7 @@ try{
             if(!responseConstraint.properties.frames)throw Error('Missing schema');
             const object=({unknown:'xyz',register:'dumbass'})[device.mode]||'music';
             const subject=device.mode==='speaker'?'you':'I';
-            return JSON.stringify({frames:[{subject,verb:'love',object,mood:'say'}]});
+            return JSON.stringify({reaction:'other',quality:'small',frames:[{subject,verb:'love',object,mood:'say'}]});
           },
           destroy(){device.closed++}
         };
@@ -125,7 +125,7 @@ try{
   assert.equal(prompts.length,1);
   assert.match(prompts[0],/Songs and music/);
   assert.match(prompts[0],/Hi! What do you love/);
-  assert.match(prompts[0],/you to love music em/);
+  assert.match(prompts[0],/Lia to love music yes\/no/);
   for(const mode of ['unknown','speaker','register']){
     await page.evaluate(m=>{device.mode=m},mode);
     await send('a mil nu em?');

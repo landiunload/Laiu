@@ -1,0 +1,91 @@
+{
+  "type": "object",
+  "properties": {
+    "reaction": {
+      "type": "string",
+      "enum": [
+        "describe",
+        "love",
+        "imagine",
+        "think about",
+        "ask preference",
+        "ask opinion",
+        "ask perception",
+        "ask knowledge",
+        "unknown",
+        "other"
+      ]
+    },
+    "quality": {
+      "type": "string",
+      "enum": [
+        "beautiful",
+        "big",
+        "small",
+        "cute",
+        "soft",
+        "warm",
+        "cold",
+        "good",
+        "fluffy",
+        "black",
+        "quiet",
+        "calm",
+        "peaceful",
+        "blue",
+        "white",
+        "happy",
+        "new",
+        "old",
+        "pink",
+        "sad",
+        "strong",
+        "green",
+        "useful",
+        "hot",
+        "red"
+      ]
+    },
+    "frames": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 2,
+      "items": {
+        "type": "object",
+        "properties": {
+          "subject": {
+            "type": "string"
+          },
+          "verb": {
+            "type": "string"
+          },
+          "object": {
+            "type": "string"
+          },
+          "mood": {
+            "type": "string",
+            "enum": [
+              "say",
+              "deny",
+              "ask",
+              "why"
+            ]
+          }
+        },
+        "required": [
+          "subject",
+          "verb",
+          "object",
+          "mood"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "reaction",
+    "quality",
+    "frames"
+  ],
+  "additionalProperties": false
+}

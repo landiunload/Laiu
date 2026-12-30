@@ -15,7 +15,8 @@ class Fixture:
 
     def __call__(self, request, client):
         self.requests.append(request)
-        return {"frames": [{"subject": "I", "verb": "love", "object": "music", "mood": "say"}]}
+        return {"reaction": "other", "quality": "small",
+                "frames": [{"subject": "I", "verb": "love", "object": "music", "mood": "say"}]}
 
 
 class Bridge(unittest.TestCase):

@@ -34,7 +34,9 @@ try{
     ['What music do you like?','a mil bimosu em?'],
     ['Why is the moon beautiful?','emri nu ri sim?'],
     ['A walk in the garden','i ki lu kua tiv.'],
-    ['Talk about cats','mo mit lem vuban.']
+    ['Talk about cats','mo mit lem vuban.'],
+    ['English tea','i num nepu.'],
+    ['A new season','a mil nusat em?']
   ];
   for(const [topic,input] of samples){
     await page.fill('#topic',topic);
@@ -52,7 +54,7 @@ try{
   }
   console.log('Grammar-accepted model replies',accepted,'of',samples.length,'· semantic quality needs separate review');
   assert.deepEqual(requests,samples.map(()=> 'frames'));
-  assert.ok(accepted>=2);
+  assert.ok(accepted>=Math.ceil(samples.length*.75));
   assert.deepEqual(errors,[]);
 }finally{
   await browser?.close();

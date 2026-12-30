@@ -136,17 +136,78 @@ window.LiaFrames=(()=>{
     const [ru,en]=descriptions(subject,verb,object,mode,marker);
     return {text,ru,en};
   }
-  function realise(plan,inspect){
-    if(!Array.isArray(plan?.frames)||!plan.frames.length||plan.frames.length>3)throw Error('frames');
-    const accepted=[];
+  function focusOf(text){
+    // No implicit choice among two topics, and no facts extracted from quotes.
+    if(!/^[аэиоупбтквсмнрл ]+[.!?]?$/u.test(text))return '';
+    const words=text.replace(/[.?!]$/u,'').split(' ');
+    if(words.some(w=>['тэ','эт','ли'].includes(w)))return '';
+    const nouns=words.filter(w=>allowed(w) && (roles[window.LAIU.words[w].group]==='noun' ||
+      window.LAIU.words[w].op==='-ам'));
+    return nouns.length===1?nouns[0]:'';
+  }
+  function reaction(plan,line,inspect){
+    const focus=focusOf(line);
+    if(!focus || !plan.reaction || plan.reaction==='other')return null;
+    const unknown={text:'и ли та.',ru:'Я не знаю.',en:'I don’t know.'};
+    const [ru,en]=label(focus);
+    const why=/^эмри (\S+) ри ([аэиоупбтквсмнрл]+)\??$/u.exec(line);
+    let s='и',v,object=focus,mood='say',marker='';
+    if(why && plan.reaction!=='describe')return unknown;
+    switch(plan.reaction){
+      case 'describe':
+        if(typeof plan.quality!=='string')return null;
+        object=lookup(plan.quality,'quality');
+        if(!object)return null;
+        s=focus;v='ри';
+        break;
+      case 'love':v='мил';break;
+      case 'imagine':v='мэти';break;
+      case 'think about':v='тэбун';marker='лэм';break;
+      case 'ask preference':v='мил';s='а';mood='ask';break;
+      case 'ask perception':v='пи';s='а';mood='ask';break;
+      case 'ask knowledge':v='та';s='а';mood='ask';break;
+      case 'ask opinion':{
+        const text='эмас а мит лэм '+focus+'?';
+        if(inspect(text).state!=='ok')return null;
+        return {text,ru:'Что скажешь на эту тему? «'+ru+'».',en:'What would you say about this topic? “'+en+'”.'};
+      }
+      case 'unknown':return unknown;
+      default:return null;
+    }
+    const question=mood==='ask';
+    const text=[s,v,marker,object].filter(Boolean).join(' ')+(question?' эм?':'.');
+    if(inspect(text).state!=='ok')return null;
+    const [a,b]=descriptions(s,v,object,mood,marker);
+    if(why){
+      const predicate=why[2];
+      if(why[1]!==focus || !allowed(predicate) || roles[window.LAIU.words[predicate].group]!=='quality' ||
+        object===predicate || a.startsWith('Подстрочник'))return unknown;
+      const belief='и тэпо тэ '+focus+' ри '+predicate+' эт риа '+text;
+      if(inspect(belief).state!=='ok')return unknown;
+      const [x,y]=descriptions(focus,'ри',predicate,'say','');
+      const lower=s=>s[0].toLowerCase()+s.slice(1);
+      return {text:belief,ru:'Мне кажется, что '+lower(x.slice(0,-1))+', потому что '+lower(a),
+        en:'I think '+lower(y.slice(0,-1))+' because '+lower(b)};
+    }
+    return {text,ru:a,en:b};
+  }
+  function realise(plan,inspect,line=''){
+    if(!Array.isArray(plan?.frames)||!plan.frames.length||plan.frames.length>2)throw Error('frames');
+    const anchor=reaction(plan,line,inspect);
+    const accepted=anchor?[anchor]:[];
+    let partial=false;
     for(const frame of plan.frames){
       const row=make(frame,inspect);
-      if(row && !accepted.some(a=>a.text===row.text))accepted.push(row);
+      if(!row){partial=true;continue}
+      if(row.text===line && row.text.endsWith('?')){partial=true;continue}
+      if(accepted.some(a=>a.text===row.text))continue;
+      if(accepted.some(a=>a.text.replace(' ли ',' ')===row.text.replace(' ли ',' '))){partial=true;continue}
+      accepted.push(row);
     }
-    if(!accepted.length)throw Error('no supported meaning');
+    if(!accepted.length || (accepted.length===1 && accepted[0].text==='и ли та.'))throw Error('no supported meaning');
     const combine=k=>accepted.map(r=>r[k]).join(' ');
     return {text:combine('text'),ru:combine('ru'),en:combine('en'),kind:'model',
-      partial:accepted.length<plan.frames.length};
+      partial};
   }
-  return Object.freeze({realise});
+  return Object.freeze({realise,focusOf});
 })();

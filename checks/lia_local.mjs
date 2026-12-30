@@ -106,4 +106,18 @@ for(const terms of [['you','like','tea'],['I','like','unknownword'],['moon','be'
   ['moon','be','moon'],['cat','be','dumbass'],['cat','love','<script>'],['I','do not like','music']]){
   assert.throws(()=>express(...terms),/no supported meaning/);
 }
+const {realise,focusOf}=context.window.LiaFrames;
+assert.equal(focusOf('и мил ну.'),'ну');
+for(const s of ['«ну»','и мит тэ и мил ну эт.','и ли мил ну.','и мил ну на нувэ.'])assert.equal(focusOf(s),'');
+const reason=quality=>realise({reaction:'describe',quality,frames:[{}]},inspect,'эмри ну ри сим?');
+assert.throws(()=>reason('beautiful'),/no supported meaning/);
+assert.equal(reason('calm').text,'и тэпо тэ ну ри сим эт риа ну ри мэнат.');
+assert.equal(reason('calm').partial,true);
+assert.match(reason('calm').en,/I think the moon is beautiful because the moon is calm/);
+const schema=JSON.parse(readFileSync(new URL('lia_schema.json',import.meta.url)));
+for(const quality of schema.properties.quality.enum){
+  const thought=realise({reaction:'describe',quality,frames:[{}]},inspect,'мо мит лэм нувэ.');
+  assert.match(thought.text,/^нувэ ри /);
+  assert.equal(inspect(thought.text).state,'ok');
+}
 console.log('Lia offline ·',checked.size,'distinct replies with the course parser · polarity, place, time, ambiguity and reset');

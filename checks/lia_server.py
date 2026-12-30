@@ -24,18 +24,7 @@ MIME = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=ut
 LIMIT = 32768
 
 
-def record(*keys):
-    return {"type": "object", "properties": {k: {"type": "string"} for k in keys},
-            "required": list(keys), "additionalProperties": False}
-
-
-FRAME = record("subject", "verb", "object", "mood")
-FRAME["properties"]["mood"]["enum"] = ["say", "deny", "ask", "why"]
-SCHEMAS = {
-    "frames": {"type": "object", "properties": {"frames": {"type": "array", "minItems": 1,
-               "maxItems": 3, "items": FRAME}},
-               "required": ["frames"], "additionalProperties": False},
-}
+SCHEMAS = {"frames": json.loads(Path(__file__).with_name("lia_schema.json").read_bytes())}
 
 
 def request_body(raw):

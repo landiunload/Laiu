@@ -2,11 +2,11 @@
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {resolve} from 'node:path';
-import {fileURLToPath, pathToFileURL} from 'node:url';
+import {pathToFileURL} from 'node:url';
 
 const {chromium} = createRequire(import.meta.url)(process.env.PLAYWRIGHT_CORE || 'playwright-core');
 const root = resolve(process.argv[2] || 'docs');
-const source = fileURLToPath(new URL('./week_pal.js', import.meta.url));
+const lesson = pathToFileURL(resolve(root, 'Неделя.html')).href;
 const browser = await chromium.launch({channel: 'chrome', headless: true});
 try {
   for (const lang of ['ru', 'en']) {
@@ -15,11 +15,12 @@ try {
     page.setDefaultTimeout(7500);
     page.on('pageerror', err => errors.push(err.message));
     page.on('request', req => { if (/^https?:/.test(req.url())) errors.push(req.url()); });
-    await page.goto(pathToFileURL(resolve(root, 'index.html')).href + '?lang=' + lang);
-    await page.addScriptTag({path: source});
-    await page.evaluate(() => {
-      const area = document.createElement('main');
-      document.body.replaceChildren(area);
+    // The lesson owns the dialogue and its audio. Keep its actual layout and
+    // remount the published component with observers for speech and completion.
+    await page.goto(lesson + '?lang=' + lang + '#pal');
+    const main = page.locator('#pal');
+    assert.equal(await main.getByRole('button').innerText(), lang === 'ru' ? 'Позвать Лию' : 'Talk to Lia');
+    await main.evaluate(area => {
       const en = document.documentElement.lang === 'en';
       const pal = window.LaiuPal;
       window.log = {done:0, played:[], end:''};
@@ -35,7 +36,6 @@ try {
         }
       });
     });
-    const main = page.locator('main');
     const input = main.locator('input');
     const send = async line => { await input.fill(line); await input.press('Enter'); };
     const latest = () => page.evaluate(() => window.log.played.at(-1));

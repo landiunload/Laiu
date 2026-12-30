@@ -565,7 +565,13 @@ window.inputTalk = (() => {
       }
       if(gap==='when' && one && times.has(x)) {
         const explicit=full.find(w=>tense.has(w));
-        if(days.has(x)) return explicit ? undefined : [x,...full];
+        if(days.has(x)) {
+          // A day narrows the time of a direct motion question. Today can
+          // contain a past or a future event. Never discard an explicit tense.
+          if(explicit && !(i===1 && full.length===3 && full[0]==='и' && motion.has(v) &&
+              full[2]===explicit && (x==='тумлэ' || x==='тум'+explicit))) return;
+          return [x,...full];
+        }
         const requested=val(points,x);
         if(requested && explicit && requested!==explicit) return;
         return [...full,x];
@@ -692,6 +698,11 @@ window.inputTalk = (() => {
           }
         }
       }
+      // Do not infer the intended time question by ruling out a conflicting day.
+      if(row.body.length===1 && days.has(row.body[0]) &&
+          pending.filter(q=>q.gap==='when').length>1 && pending.some(q=>
+            q.gap==='when' && q.body?.some(w=>tense.has(w))))
+        return {missing:true,notes:['Уточните, к какой реплике относится ответ.']};
       const readings=new Map();
       let unresolved=false;
       for(const q of pending) {

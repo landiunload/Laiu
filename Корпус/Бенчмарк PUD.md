@@ -78,6 +78,16 @@
 
 Пробные формы на Laiu адаптированы из [Google, English PUD r2.19](https://github.com/UniversalDependencies/UD_English-PUD/blob/b476442618b0bd52c973bbc0235205397f765f03/README.md), `n01027007`. Для этого перевода действует [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/).
 
+## Самостоятельное чтение · Independent reading
+
+[97 текстов](../docs/Пересказ.html?lang=ru#solo) · [Вся тысяча](../docs/Пересказ.html?lang=ru#own) · [97 texts](../docs/Пересказ.html?lang=en#solo) · [All 1,000](../docs/Пересказ.html?lang=en#own)
+
+В 633 сообщениях есть хотя бы одна из 410 форм вне курса. Ещё в 69 встречается другое описание знакомого слова. В остальных 298 совпадают и формы, и словарные пояснения. Из них 97 снабжены пояснением оборота. В режиме «Без подсказок» оно доступно после собственного ответа.
+
+[Расчёт](../checks/independent.py) отдельно сверяет русские и английские описания. В самостоятельном чтении «лэм», «тумлэ», «пум» и «тэпу» можно проверить по обычной статье Атласа. Получается 1 287 отдельных словарных помет вместо 1 451. Без дополнительного словника остаётся 341 текст. Из них 226 без примечания к обороту. Сохраняются все 413 пояснений. Для «мури» передача права может быть метафорой, поэтому обычного описания передачи вещи недостаточно. Воспроизведение — `python checks/independent.py`. Основное сравнение ниже сохраняет исходный способ счёта.
+
+Of 1,000 messages, 633 use a form outside the course and another 69 use a different gloss for a known form. Of the 298 with matching entries, 97 have a phrase note. Commit your own retelling before revealing hints. Using the Atlas directly for four equivalent descriptions leaves 1,287 word notes, 341 messages without an extra glossary and 226 without either kind of note. All 413 phrase notes remain available. These counts describe the materials. Retellings still need human assessment.
+
 ## Как воспроизвести сверку
 
 Скрипт загружает только шесть закреплённых файлов, не клонируя целые репозитории. Запусти:

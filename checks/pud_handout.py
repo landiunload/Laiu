@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import re
 
+import independent
 import interface
 import lettering
 from offline import save_html
@@ -54,7 +55,7 @@ def earlier(cards):
             for sid, c in before.items() if c != by_id[sid]]
 
 
-def reader_data(cards):
+def reader_data(cards, *, practice=False):
     """Keep unchanged TSV identifiers. Show the pilot first, blind within each set."""
     reviews = pud.latest_reviews(pud.build())
     reference = [c for c, *_ in reviews]
@@ -71,6 +72,8 @@ def reader_data(cards):
     result["pilot"] = len(pilot)
     result["scope"] = standard.reading_scope(result["words"])
     result["hints"] = dict(sorted(hints.items()))
+    if practice:
+        result["independent"] = independent.assess(result["words"], result["scope"], cards, hints)
     # Older answer files predate the last two edits at positions 84 and 260.
     # Resolve both previous editions directly to the new code, never via a
     # second import. Both old answers are skipped even if the spelling matches.
@@ -86,9 +89,11 @@ def render(cards, *, hints=None, kit=False, core=False):
     cards = list(cards)
     if core and hints is not None:
         raise ValueError("Подсказки для чтения привязаны к кодам сообщений")
-    payload = reader_data(cards) if core else data(cards, hints=hints)
+    payload = reader_data(cards, practice=True) if core else data(cards, hints=hints)
     if core:
         old = payload.pop("previous")
+        # Keep the original data contract, including all ten context glosses.
+        practice = payload.pop("independent")
     else:
         old = [] if hints is not None else earlier(cards)
     template = Path(__file__).with_suffix(".html").read_text(encoding="utf-8-sig")
@@ -107,6 +112,8 @@ def render(cards, *, hints=None, kit=False, core=False):
         from length_comparison import places
         slots["NUMERALS"] = interface.read("checks/numerals.js")
         slots["PLACES"] = json.dumps(places(), ensure_ascii=False, sort_keys=True)
+        slots["INDEPENDENT"] = json.dumps(practice, ensure_ascii=False,
+                                            sort_keys=True, separators=(",", ":")).replace("<", "\\u003c")
     if set(re.findall(r"@@([A-Z]+)@@", template)) != slots.keys():
         raise ValueError("Изменились поля выдачи")
     page = re.sub(r"@@([A-Z]+)@@", lambda m: slots[m[1]], template)
@@ -116,6 +123,7 @@ def render(cards, *, hints=None, kit=False, core=False):
                    if not key.startswith(("Laiu · Письменная проба", "Вишно · Laiu. Экспериментальные",
                                           "Короткие реплики", "Прочитай сообщение и перескажи его по-русски. Если"))}
         english["413 с пояснениями"] = "413 with phrase notes"
+        english.update(independent.ordinary_english())
         english["Значение фрагмента"] = "Phrase meaning"
         english["Скрыть подсказку"] = "Hide hint"
         english["Сравнить с записью цифрами"] = "Compare with digits"

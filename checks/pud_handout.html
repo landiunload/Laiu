@@ -63,12 +63,21 @@ body:has(#native:checked) :is(#anchor,#numberLine){font:normal 1rem/1.58 var(--w
 footer .actions{margin:.75rem 0}
 footer .actions button{font-weight:550}
 #credit summary{font-weight:600}
+#practice{margin:.4rem 0 1rem}
+#practice p,#attempt p{margin:.35rem 0}
+#practice p{font:inherit;letter-spacing:normal;color:inherit}
+#practice summary{font-size:.92rem}
+#sample button:disabled{opacity:1;border-color:transparent}
+#extras{margin:.6rem 0}
+#extras button{font-size:1rem;padding:.25rem .55rem}
+#attempt{margin:.4rem 0 .8rem}
 @media(max-width:520px){
-  #range{display:grid;grid-template-columns:1fr 1fr}
+  #range{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr)}
   #range select,.actions button{width:100%}
   #sample{line-height:1.65}
   #count{white-space:nowrap}
-  #pilotCount{grid-column:span 2}
+  #range label:first-child{grid-column:span 2}
+  #pilotCount{justify-self:end}
 }
 @@/core@@
 </style>
@@ -80,14 +89,26 @@ footer .actions button{font-weight:550}
 @@/legacy@@
 @@core@@
 <h1>@@TITLE@@</h1>
-<div>Прочитай сообщение и перескажи его по-русски. Что пришлось бы переспросить? Начни с четырёх пятёрок, затем переходи к остальным текстам.</div>
-<div class="context">Это тексты для независимого пересказа. Возможны разные толкования. Подсказки действуют только для этого чтения и не расширяют стандарт Laiu.</div>
+<div id="intro">Прочитай сообщение и перескажи его по-русски. Что пришлось бы переспросить? Начни с четырёх пятёрок, затем переходи к остальным текстам.</div>
+<div id="practice" hidden>
+<p>Сначала запиши свой пересказ. Если что-то непонятно, добавь вопрос. Затем открой подсказки.</p>
+<details><summary>Как выбраны тексты</summary>
+<p>В наборе из 97 текстов слова и их описания совпадают со словарём курса. Начни с самых коротких фраз. У каждой есть пояснение к одному обороту.</p>
+<p id="coverage"></p>
+<p>Здесь четыре равнозначных описания берём из Атласа. Остальные уточнения сохраняем. Пересказ оценивает человек.</p>
+</details>
+</div>
+<div class="context" id="contextNote">Это тексты для независимого пересказа. Возможны разные толкования. Подсказки действуют только для этого чтения и не расширяют стандарт Laiu.</div>
 @@/core@@
 </header>
 <main>
 @@core@@
 <div id="range" class="row between tools">
-<label>Набор <select id="rangeSelect"><option value="pilot">Первые 20</option><option value="all">Все 1 000</option><option value="phrases">413 с пояснениями</option></select></label>
+<label>Набор <select id="rangeSelect">
+<option value="pilot">Первые 20</option><option value="all">Все 1 000</option>
+<option value="phrases">413 с пояснениями</option>
+<option value="solo">Без подсказок · 97</option><option value="own">Без подсказок · 1 000</option>
+</select></label>
 <label>Пятёрка <select id="group"></select></label>
 <span id="pilotCount"></span>
 </div>
@@ -105,6 +126,7 @@ footer .actions button{font-weight:550}
 <div class="row between tools"><span id="step" class="eyebrow"></span>
 <div class="row"><label><input id="native" type="checkbox" checked> Письмо Laiu</label>@@FACES@@</div></div>
 <div id="sample" aria-live="polite"></div>
+@@core@@<div id="extras" class="row tools" hidden></div>@@/core@@
 <p id="gloss" aria-live="polite">Нажми на слово, чтобы увидеть его значение.</p>
 @@core@@<small id="scopeHint" aria-live="polite" hidden></small>
 <div id="fragment" hidden>
@@ -115,9 +137,15 @@ footer .actions button{font-weight:550}
 <label><input id="digits" type="checkbox" aria-controls="numberLine"> Сравнить с записью цифрами</label>
 <p id="numberLine" translate="no" role="group" aria-live="polite" hidden></p>
 </div>@@/core@@
-<details><summary>Краткая памятка</summary><p>@@GUIDE@@</p></details>
+<details id="guide"><summary>Краткая памятка</summary><p>@@GUIDE@@</p></details>
 <label id="answerLabel" for="answer">Твой пересказ</label>
 <textarea id="answer" rows="3" maxlength="4096" autocomplete="off" placeholder="Кто что сделал? Что осталось неясным?"></textarea>
+@@core@@<div id="attempt" hidden>
+<button id="checkAttempt" disabled>Закрепить ответ и сверить</button>
+<small id="invalid" hidden>Начни ответ со слова. Этот знак в начале строки могут принять за формулу.</small>
+<small id="committed" hidden>Ответ закреплён в самостоятельном режиме. Теперь можно нажимать на слова.</small>
+<p id="repeat" hidden><small>Это повторная попытка. Ответ или подсказка уже встречались.</small></p>
+</div>@@/core@@
 <div class="row between">
 <button id="prev">← Назад</button>
 <small id="answered"></small>
@@ -176,21 +204,34 @@ const head = 'code\tform\treading';
 let at = 0, request = 0;
 @@core@@// The view order can change. Answer keys and saved positions never do.
 const phrases=items.flatMap(([code],i)=>hints[code]?[i]:[]);
-const ranks=new Map(phrases.map((i,rank)=>[i,rank]));
-let focused=false;
+const practice=@@INDEPENDENT@@;
+const soloCodes=new Set(practice.solo);
+const solo=phrases.filter(i=>soloCodes.has(items[i][0])).sort((a,b)=>items[a][1].length-items[b][1].length);
+const views={phrases,solo,own:items.map((_,i)=>i)};
+const sealed=new Set(), seenBefore=new Set();
+let focused=null, ranks, independent=false;
 const cursor=()=>focused?ranks.get(at):at;
-const absolute=rank=>focused?phrases[rank]:rank;
+const absolute=rank=>focused?focused[rank]:rank;
+const locked=()=>independent && !sealed.has(at);
+const totals=practice.groups;
+$('coverage').textContent='Из тысячи текстов '+totals.outside+' содержат слова вне курса. Ещё в '+
+  totals.different+' различаются описания знакомых слов. В остальных '+totals.same+
+  ' совпадают и формы, и описания.';
 const group=()=>Math.floor(cursor()/5);@@/core@@@@legacy@@const group = () => Math.floor(at/5);@@/legacy@@
 const clean = s => s.replace(/[\p{C}\p{Z}\s]+/gu,' ').trim();
 const badStart = value => /^[=+@-]/.test(value);
 const text = i => live.get(i) || '';
 let limit = pilot || items.length;
-function groups(end) {
-  @@core@@focused=end===phrases.length;
+function groups(end, view='') {
+  @@core@@focused=views[view];
+  ranks=focused && new Map(focused.map((i,rank)=>[i,rank]));
+  independent=view==='solo' || view==='own';
+  $('practice').hidden=!independent;
+  $('intro').hidden=$('contextNote').hidden=independent;
   @@/core@@limit = end;
   $('group').replaceChildren();
   for (let i=0;i<limit;i+=5) $('group').add(new Option((i+1)+'–'+Math.min(i+5,limit),i/5));
-  if (pilot) $('rangeSelect').value = @@core@@focused?'phrases':@@/core@@end===pilot?'pilot':'all';
+  if (pilot) $('rangeSelect').value = @@core@@focused?view:@@/core@@end===pilot?'pilot':'all';
 }
 groups(limit);
 @@core@@
@@ -207,9 +248,10 @@ $('gap').onclick=()=>{
   if (i>=0) navigate(i);
 };
 $('rangeSelect').onchange=()=>{
-  if ($('rangeSelect').value==='phrases') {
-    groups(phrases.length);
-    navigate(phrases.find(i=>!live.has(i)) ?? phrases[0]);
+  const view=$('rangeSelect').value;
+  if (Object.hasOwn(views,view)) {
+    groups(views[view].length,view);
+    navigate(focused.find(i=>!live.has(i)) ?? focused[0]);
     return;
   }
   const first=$('rangeSelect').value==='pilot';
@@ -226,12 +268,14 @@ credit.ontoggle=()=>{
 };
 function updateScope() {
   const initial=items.slice(0,pilot).filter((_,i)=>live.has(i)).length;
-  $('pilotCount').textContent='Первые 20 · '+initial+' / '+pilot;
+  $('pilotCount').textContent=independent ? 'В наборе · '+focused.filter(i=>live.has(i)).length+' / '+limit :
+    'Первые 20 · '+initial+' / '+pilot;
   $('savePilot').disabled=initial!==pilot;
   $('gap').disabled=gap()<0;
   $('next').textContent=at+1===limit && limit===pilot ? 'К остальным 980 →' : 'Дальше →';
   const answered=limit===pilot ? initial : live.size;
-  credit.hidden=focused || answered!==limit || items.slice(0,limit).some((_,i)=>badStart(clean(text(i))));
+  credit.hidden=(!!focused && focused!==views.own) || answered!==limit ||
+    items.slice(0,limit).some((_,i)=>badStart(clean(text(i))));
   if (credit.hidden) {
     credit.open=false;
     credit.querySelector('a')?.parentElement.remove();
@@ -263,7 +307,7 @@ function compareNumbers() {
 }
 $('digits').onchange=compareNumbers;
 function showHint(open) {
-  const hint=hints[items[at][0]];
+  const hint=!locked() && hints[items[at][0]];
   $('fragment').hidden=!hint;
   const visible=!!hint && open;
   $('reading').hidden=!visible;
@@ -281,13 +325,56 @@ function showHint(open) {
   $('meaning').textContent=' — '+(english?hint.en:hint.ru);
 }
 $('reveal').onclick=()=>{
+  if (!independent) seenBefore.add(at);
   showHint($('reading').hidden);
   compareNumbers();
+};
+function ready() {
+  const value=clean(text(at));
+  return value && !badStart(value);
+}
+function setPractice() {
+  const blind=locked(), reviewed=independent && !blind;
+  $('attempt').hidden=!independent;
+  $('checkAttempt').hidden=!blind;
+  $('committed').hidden=!reviewed;
+  $('answer').readOnly=reviewed;
+  $('repeat').hidden=!independent || !seenBefore.has(at);
+  $('guide').hidden=$('gloss').hidden=blind;
+  if (blind) $('guide').open=false;
+  const extras=$('extras');
+  extras.replaceChildren();
+  extras.hidden=!reviewed;
+  const unique=new Map();
+  for (const word of $('sample').querySelectorAll('button')) {
+    word.disabled=blind;
+    const form=word.dataset.form;
+    if (reviewed && scope[form]!=='standard' && !Object.hasOwn(practice.ordinary,form))
+      unique.set(form,word);
+  }
+  if (!reviewed) return;
+  extras.append(unique.size?'Дополнения к словарю':'Все слова есть в курсе.');
+  for (const [form,word] of unique) {
+    const tag=document.createElement('button');
+    tag.textContent=form;
+    tag.onclick=()=>word.click();
+    extras.append(tag);
+  }
+}
+$('checkAttempt').onclick=()=>{
+  if (!locked() || !ready()) return;
+  sealed.add(at);
+  setPractice();
+  showHint(true);
+  update();
+  (hints[items[at][0]] ? $('reveal') : $('sample').querySelector('button'))?.focus();
 };
 @@/core@@
 function update() {
   const offset = group()*5;
-  @@core@@const rows = focused ? phrases.slice(offset,offset+5) : items.slice(offset,offset+5);
+  @@core@@const rows = (focused || items).slice(offset,offset+5);
+  $('checkAttempt').disabled=!locked() || !ready();
+  $('invalid').hidden=!locked() || !badStart(clean(text(at)));
   const completed = rows.filter((_,k)=>clean(text(absolute(offset+k)))).length;@@/core@@@@legacy@@const rows = items.slice(offset,offset+5);
   const completed = rows.filter((_,k)=>clean(text(offset+k))).length;@@/legacy@@
   $('progress').max = rows.length;
@@ -337,6 +424,7 @@ function display(i) {
   $('sample').replaceChildren();
   $('gloss').textContent = 'Нажми на слово, чтобы увидеть его значение.';
   @@core@@$('scopeHint').hidden=true;
+  $('scopeHint').replaceChildren();
   $('digits').checked=false;
   showHint(false);@@/core@@
   for (const token of items[at][1].split(/([иуаоэлртксбпнвм]+)/u)) {
@@ -349,17 +437,21 @@ function display(i) {
     el.append(glyph);
     el.setAttribute('aria-pressed','false');
     el.onclick = () => {
+      @@core@@if (locked()) return;
+      if (!independent) seenBefore.add(at);@@/core@@
       for (const other of $('sample').querySelectorAll('button')) other.setAttribute('aria-pressed','false');
       el.setAttribute('aria-pressed','true');
-      $('gloss').replaceChildren(token + ' — ', words[token]);
-      @@core@@
+      @@legacy@@$('gloss').replaceChildren(token + ' — ', words[token]);@@/legacy@@
+      @@core@@const ordinary=independent && practice.ordinary[token];
+      $('gloss').replaceChildren(token + ' — ', ordinary || words[token]);
       $('scopeHint').textContent=scope[token]==='local'?'Слово этого текста':
-        scope[token]==='context'?'Значение в этом тексте':'Слово из Атласа';
+        scope[token]==='context' && !ordinary?'Значение в этом тексте':'Слово из Атласа';
       $('scopeHint').hidden=false;
       @@/core@@
     };
     $('sample').append(el);
   }
+  @@core@@setPractice();@@/core@@
   updateWriting();
   update();
 }
@@ -374,6 +466,11 @@ $('next').onclick = () => navigate(absolute(cursor()+1));@@/core@@@@legacy@@$('g
 $('prev').onclick = () => navigate(at-1);
 $('next').onclick = () => navigate(at+1);@@/legacy@@
 $('answer').oninput = () => {
+  @@core@@if ($('answer').readOnly) return;
+  if (!independent) {
+    seenBefore.add(at);
+    sealed.delete(at);
+  }@@/core@@
   if (clean($('answer').value)) live.set(at,$('answer').value);
   else live.delete(at);
   $('notice').textContent = '';
@@ -430,7 +527,9 @@ $('file').onchange = async () => {
     }
     for (const [i,value] of proposed) if (!live.has(i)) live.set(i,value);
     @@core@@if ([...seen].some(i=>i>=pilot) && limit===pilot) groups(items.length);@@/core@@
-    const next = changed.find(i=>!live.has(i)) ?? @@core@@(focused ? phrases.find(i=>!live.has(i)) ?? -1 : @@/core@@items.findIndex((_,i)=>!live.has(i))@@core@@)@@/core@@;
+    @@core@@for (const i of proposed.keys()) seenBefore.add(i);@@/core@@
+    const next = changed.find(i=>!live.has(i)@@core@@ && (!independent || ranks.has(i))@@/core@@) ??
+      @@core@@(focused ? focused.find(i=>!live.has(i)) ?? -1 : @@/core@@items.findIndex((_,i)=>!live.has(i))@@core@@)@@/core@@;
     display(next===-1 ? at : next);
     $('notice').textContent = 'Прочитано ответов из файла — '+proposed.size+'.' +
       (@@core@@changed.length>5 ? ' Изменено заданий — '+changed.length+'. Прежние ответы оставлены в файле.' :
@@ -440,9 +539,10 @@ $('file').onchange = async () => {
     if (request === id) $('notice').replaceChildren('Файл не применён. ',e.message);
   }
 };
-@@core@@if (location.hash==='#phrases') {
-  groups(phrases.length);
-  display(phrases[0]);
+@@core@@const view=location.hash.slice(1);
+if (Object.hasOwn(views,view)) {
+  groups(views[view].length,view);
+  display(focused[0]);
 } else @@/core@@display(0);
 </script>
 </html>

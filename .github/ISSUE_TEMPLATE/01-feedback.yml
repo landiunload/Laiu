@@ -1,0 +1,26 @@
+name: На слух и в переводе · Listening and meaning
+description: Что вы поняли с первой попытки? · What did you understand on your first try?
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Пишите на одном языке. Достаточно текста. Не прикрепляйте записи, личные диалоги или книги.
+
+        English or Russian is fine. Text alone is enough. Please keep recordings, private chats and books off this public page.
+  - type: input
+    id: exercise
+    attributes:
+      label: Где встретилась фраза? · Where did you find the line?
+      description: Раздел, номер задания или ссылка на урок · Section, exercise number or lesson link
+  - type: textarea
+    id: first-reading
+    attributes:
+      label: Первое впечатление · First impression
+      description: Что вы услышали или поняли до подсказки? · What did you hear or understand before seeing a hint?
+    validations:
+      required: true
+  - type: textarea
+    id: comparison
+    attributes:
+      label: Что помогло? · What helped?
+      description: Изменился ли смысл после повтора или сверки? Как звучала фраза? · Did a replay or the answer change your reading? How did the phrase sound?

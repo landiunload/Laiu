@@ -95,7 +95,7 @@ def table_errors(label, text):
 def check_notes():
     errors = []
     count = 0
-    notes = list(ROOT.glob("*.md"))
+    notes = list(ROOT.glob("*.md")) + list((ROOT / ".github").glob("*.md"))
     for folder in ("Письмо", "Корпус", "Звучание", "Атлас"):
         notes.extend((ROOT / folder).rglob("*.md"))
     for path in sorted(notes):

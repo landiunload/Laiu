@@ -1,0 +1,25 @@
+name: Ошибка · Bug report
+description: Не работает страница, звук или разбор? · A problem with a page, playback or parsing?
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Обсуждение открыто всем. Для примера придумайте короткую фразу. Не загружайте записи и личные файлы.
+
+        Reports are public. Use a short invented example. Please leave out recordings and private files.
+  - type: input
+    id: location
+    attributes:
+      label: Где возникла ошибка? · Where did it happen?
+      description: Страница, язык интерфейса и браузер · Page, interface language and browser
+  - type: textarea
+    id: steps
+    attributes:
+      label: Как повторить? · How can we reproduce it?
+      description: Что вы сделали и что произошло? · What did you do and what happened?
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Какого результата вы ожидали? · What did you expect?

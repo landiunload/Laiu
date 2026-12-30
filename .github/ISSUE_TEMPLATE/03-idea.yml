@@ -1,0 +1,25 @@
+name: Предложение · Suggestion
+description: Предложите слово, правило или улучшение урока · Suggest a word, a rule or a lesson improvement
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Можно начать с одной ситуации. Придумайте свой пример без личных подробностей, записей или отрывков из книг.
+
+        A single situation is enough. Make up an example without private details, recordings or book excerpts.
+  - type: textarea
+    id: need
+    attributes:
+      label: Что хотелось сделать или выразить? · What did you want to do or say?
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: Ваш вариант · Your idea
+      description: Как это могло бы звучать или работать? · How might it sound or work?
+  - type: textarea
+    id: check
+    attributes:
+      label: Как проверить? · How could we test it?
+      description: Какие два смысла важно различать? Что попробовать в уроке? · Which two meanings should stay distinct? What could we try in a lesson?

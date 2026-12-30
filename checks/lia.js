@@ -171,7 +171,7 @@
         const timer=setTimeout(()=>request.abort(),120000);
         try{
           reply=await window.LiaModel.respond({
-            report,history,topic:$('topic').value,inspect:coach.inspect,signal:request.signal
+            report,history,topic:$('topic').value,inspect:coach.inspect,signal:request.signal,direct:reply
           });
         }catch{
           fallback=true;

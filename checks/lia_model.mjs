@@ -53,6 +53,8 @@ try{
       await output.locator('.translation').textContent(),Date.now()-start,'ms');
     assert.equal(await output.locator('.listenNow').isEnabled(),true);
     const line=await output.locator('.form').innerText();
+    if(input==='a mil nusat em?')assert.match(line,/^i mil nusat\./);
+    if(input==='a mil bimosu em?')assert.match(line,/^i mil bimosu\./);
     if(input==='i num nepu.')assert.doesNotMatch(line,/a num nepu em\?/);
     if(input==='i ki lu kua tiv.')assert.doesNotMatch(line,/a ki kua tiv em\?/);
     assert.doesNotMatch(line,/(?:^|\. )i (pi|bi) .+\./);

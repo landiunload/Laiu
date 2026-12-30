@@ -36,7 +36,7 @@ Data: `;
       return JSON.parse(answer);
     }finally{session.destroy()}
   }
-  async function respond({report,history,topic,inspect,signal},query=ask){
+  async function respond({report,history,topic,inspect,signal,direct},query=ask){
     const text=report.expanded || report.text;
     const context=history.slice(-6).map(turn=>({
       learner:shorten(gloss(turn.expanded||turn.user)),lia:shorten(turn.en)
@@ -44,7 +44,7 @@ Data: `;
     const focus=window.LiaFrames.focusOf(text);
     const data={context,topic:shorten(topic),message:gloss(text),focus:focus?gloss(focus):null};
     const reply=await query(primer+JSON.stringify(data),signal);
-    return window.LiaFrames.realise(reply,inspect,text);
+    return window.LiaFrames.realise(reply,inspect,text,direct);
   }
   return Object.freeze({respond,desktop});
 })();

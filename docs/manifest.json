@@ -1,8 +1,8 @@
 {
-  "edition": "188653c27df4",
+  "edition": "aa3a13971404",
   "schema": "laiu-learning/1",
   "sha256": {
-    "index.html": "498c23ef2d537e8d15eac98901511306588a8e2039ae1c36d6eb7c5793ab2c3f",
+    "index.html": "c949f95e3897db4db98adf6f5d1f45a29af269ae2558ef86fa62799cf1094848",
     "laiu.css": "2c81a7481fdfdc7830443dd1ff8ab609a817d19fc0795d0843cf832eba15c4f3",
     "laiu.js": "d64074e7fb5b1f93a4107ee2ccd48fa0fe25c79677fa88c281bcbc961c8596a6",
     "voice.js": "3b04991ab14fc571d84be6eee357d8b17182a45dfb96c2aaa5c87352a933d808",
@@ -19,7 +19,7 @@
     "Звучание/words.js": "1723c7aa9bc54014abfb162a9dd6de2cc32185ef50f988eb1f23408b4764624f",
     "Книга.html": "131413d1ff791e7e194d872bc170ad1218cd0d6e77b3d611cff69031000e89bd",
     "Краткость.html": "f21d89dda8a3d5ed151ed496169d8357c68336e7eedf4203c7ec253477afa794",
-    "Лия.html": "a32965b1846e59fe6ee86f74ed671c177d32367ca70f5286965348057a4e5a15",
+    "Лия.html": "15264eb2ebd11b333bd70780ee03c7e88d0d49201a642312fc051615c1526f7d",
     "Неделя.html": "32cdaa078b56173d6401158fee356447d8d2e2190d3cd0b15ed9efda8a6f70b4",
     "Пересказ.html": "4736b9a91b5748e843bcc49c28d4913cd255fd0193321392c59d24fc76fd8ed0",
     "Письмо/LaiuBloomNarrow-Regular.ttf": "6781b771cca171aa40283e4feec338fe981f919176e9221efb66fb6ed3c5336f",

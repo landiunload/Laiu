@@ -131,4 +131,15 @@ const garden=replyTo('и ки лу куа тив.','describe',['you','walk to','
 assert.doesNotMatch(garden.text,/а ки куа тив эм|и би нупан/);
 assert.throws(()=>replyTo('эмас а пи?','other',['I','see','stars','say']),/no supported meaning/);
 assert.equal(replyTo('а мил бимосу эм?','describe',['I','love','music','say']).text,'и мил бимосу.');
+const direct=LiaLocal.reply('а мил нусат эм?',[],inspect('а мил нусат эм?'));
+const winter=realise({reaction:'describe',quality:'cold',frames:[
+  {subject:'you',verb:'love',object:'winter',mood:'ask'}
+]},inspect,'а мил нусат эм?',direct);
+assert.equal(winter.text,'и мил нусат. нусат ри нар.');
+assert.equal(winter.en,'I love winter. Winter is cold.');
+assert.throws(()=>realise({reaction:'other',frames:[
+  {subject:'I',verb:'love',object:'winter',mood:'deny'}
+]},inspect,'а мил нусат эм?',direct),/no supported meaning/);
+assert.match(replyTo('а мо мит лэм купива.','describe',['I','love','machine','say']).text,/^купива ри /);
+assert.equal(express('you','imagine','a poem','ask').en,'Do you imagine a poem?');
 console.log('Lia offline ·',checked.size,'distinct replies with the course parser · polarity, place, time, ambiguity and reset');

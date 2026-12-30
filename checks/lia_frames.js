@@ -10,6 +10,8 @@ window.LiaFrames=(()=>{
     вубан:['кошка','a cat','кошку'], вумипо:['котёнок','a kitten','котёнка'],
     вабум:['собака','a dog','собаку'], пипу:['кролик','a rabbit','кролика'],
     випику:['светлячок','a firefly','светлячка'],ир:['человек','a person','человека'],
+    купива:['машина','a machine','машину'],мэпабу:['стихотворение','a poem'],
+    тасон:['книга','a book','книгу'],пулипу:['варежка','a mitten','варежку'],
     ари:['звезда','a star','звезду'],ну:['луна','the moon','луну'],ар:['солнце','the sun'],боа:['небо','the sky'],
     нувэ:['море','the sea'],тив:['сад','the garden'],ти:['дерево','a tree'],
     биван:['гитара','the guitar','гитару'],мэра:['сказка','a fairy tale','сказку'],
@@ -193,16 +195,18 @@ window.LiaFrames=(()=>{
     }
     return {text,ru:a,en:b};
   }
-  function realise(plan,inspect,line=''){
+  function realise(plan,inspect,line='',direct=null){
     if(!Array.isArray(plan?.frames)||!plan.frames.length||plan.frames.length>2)throw Error('frames');
     const anchor=reaction(plan,line,inspect);
     const repeats=row=>row.text===line || window.LiaLocal.restates(line,row.text);
     const accepted=anchor && !repeats(anchor)?[anchor]:[];
+    const preference=direct?.kind==='preference'?direct:null;
     let partial=false;
     for(const frame of plan.frames){
       const row=make(frame,inspect);
       if(!row){partial=true;continue}
-      if(repeats(row)){partial=true;continue}
+      if(repeats(row) || (preference && row.text!==preference.text &&
+         row.text.replace(' ли ',' ')===preference.text)){partial=true;continue}
       if(accepted.some(a=>a.text===row.text))continue;
       if(accepted.some(a=>a.text.replace(' ли ',' ')===row.text.replace(' ли ',' '))){partial=true;continue}
       accepted.push(row);
@@ -210,11 +214,19 @@ window.LiaFrames=(()=>{
     // When the user shares a fact or asks a direct question, prefer the
     // answer over an unsolicited description of the same noun.
     if(accepted.length>1 && accepted[0]===anchor && plan.reaction==='describe' &&
-       /^(?:и |а |эмас а |эмти а )/u.test(line) &&
+       /^(?:и |а (?!мо )|эмас а |эмти а )/u.test(line) &&
        accepted.slice(1).some(row=>row.text.startsWith('и ') && !row.text.endsWith('?'))){
       accepted.shift();
     }
     if(!accepted.length || (accepted.length===1 && accepted[0].text==='и ли та.'))throw Error('no supported meaning');
+    // A description alone cannot answer a personal yes/no question. The
+    // character's established preference comes first, even on a new topic.
+    if(preference){
+      const same=accepted.findIndex(row=>row.text===preference.text);
+      if(same>=0)accepted.splice(same,1);
+      if(accepted.length>2){accepted.pop();partial=true}
+      accepted.unshift(preference);
+    }
     const combine=k=>accepted.map(r=>r[k]).join(' ');
     return {text:combine('text'),ru:combine('ru'),en:combine('en'),kind:'model',
       partial};

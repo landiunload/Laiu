@@ -1,0 +1,1037 @@
+<!doctype html>
+<html lang="ru" data-reader="standard" data-home="index.html"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; media-src data:; style-src 'unsafe-inline'; font-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Семь дней на Laiu</title>
+<style>
+@font-face{font-family:BloomNarrow;src:url("Письмо/LaiuBloomNarrow-Regular.ttf") format("truetype");size-adjust:74%;unicode-range:U+0020-0021,U+002C-002E,U+003A,U+003F,U+0410-044F}
+@font-face{font-family:FlowNarrow;src:url("Письмо/LaiuFlowNarrow-Regular.ttf") format("truetype");size-adjust:74%;unicode-range:U+0020-0021,U+002C-002E,U+003A,U+003F,U+0410-044F}
+@font-face{font-family:MonoNarrow;src:url("Письмо/LaiuMonoNarrow-Regular.ttf") format("truetype");size-adjust:74%;unicode-range:U+0020-0021,U+002C-002E,U+003A,U+003F,U+0410-044F}
+:root{--writing:BloomNarrow}
+:root:has(#scriptFace option[value="BloomNarrow"]:checked){--writing:BloomNarrow}
+:root:has(#scriptFace option[value="FlowNarrow"]:checked){--writing:FlowNarrow}
+:root:has(#scriptFace option[value="MonoNarrow"]:checked){--writing:MonoNarrow}
+:root:has(#scriptFace option[value="FlowNarrow"]:checked){--pen:.008em}
+.native{-webkit-text-stroke:min(var(--pen,.013em),.27px);text-shadow:0 0 color-mix(in srgb,currentColor 45%,transparent)}
+*{box-sizing:border-box}
+body{max-width:60rem;margin:auto;padding:1.15rem clamp(.8rem,4vw,2.7rem) 4rem;font:1.04rem/1.53 system-ui;overflow-wrap:anywhere}
+h1,h2,h3,p{margin:0 0 .7rem}
+h1,h2{font:400 clamp(2.1rem,5.5vw,3.55rem)/1.07 var(--display);letter-spacing:-.02em}
+h2{font-size:clamp(1.75rem,4.2vw,2.25rem)}
+h3{font-size:1.14rem;line-height:1.32}
+label,button,input,select{font:inherit}
+button,input,select{color:inherit;background:var(--card);border:1px solid #a2b9ae;padding:.62rem .92rem;max-width:100%;min-height:44px}
+button,summary,select{cursor:pointer}
+button,summary,a{font-weight:600;color:var(--pine)}
+button:hover,button[aria-pressed=true]{background:var(--mint);border-color:var(--pine)}
+button:disabled{opacity:.52;cursor:default}
+.primary,button[aria-current=step]{background:var(--pine);color:white;border-color:var(--pine)}
+.primary:hover,button[aria-current=step]:hover{background:#0b4738}
+a{text-underline-offset:.2em}
+.hero{display:flex;align-items:center;gap:1rem;margin:1.5rem 0 1rem}
+.hero svg{width:26%;max-width:12rem;flex:none}
+.hero p{margin-bottom:0;max-width:38rem}
+.cap,.muted,small{font-size:.92rem;color:var(--gray)}
+.cap{color:var(--copper);font-size:.77rem;letter-spacing:.085em;text-transform:uppercase;font-weight:bold;margin:0 0 .65rem}
+.row{display:flex;align-items:center;flex-wrap:wrap;gap:.55rem;margin:.75rem 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,19rem),1fr));gap:.8rem;margin:.85rem 0}
+.panel,.soft{padding:clamp(.85rem,2.8vw,1.55rem);border:1px solid var(--line);border-radius:1.2rem;background:var(--card);margin:.85rem 0}
+.grid>.panel{margin:0}
+.soft{background:#e8f2e9;border-color:transparent}
+.panel>:last-child,.soft>:last-child{margin-bottom:0}
+.form{font-weight:600;font-size:1.13rem}
+.native{font:1.15rem/1.6 var(--writing);color:var(--pine)}
+.tabs{display:grid;grid-template-columns:repeat(7,1fr);gap:.45rem;margin:1rem 0 1.65rem}
+.tabs button{padding:.52rem .1rem;position:relative;font-size:1.1rem}
+.tabs .passed:after{content:"";position:absolute;right:9%;top:12%;width:.46rem;height:.46rem;border-radius:50%;background:#c66c79}
+.tabs [aria-current].passed:after{background:#ffd0c9}
+details{margin:.8rem 0}
+summary{padding:.4rem 0}
+.line{display:flex;align-items:center;gap:.55rem;flex-wrap:wrap;padding:.4rem 0}
+.line>span{display:inline-block}
+.line .native{margin-inline-start:auto}
+.petal{color:var(--pink);font-weight:650}
+#pair{max-width:42rem;margin:auto}
+#pair strong{font:400 1.68rem/1.35 var(--display)}
+#pair select{display:block;width:100%;margin:.3rem 0 .9rem}
+#pair [role=status]{min-height:1.2em}
+#pair label{display:block}
+#heroText{flex:1}
+#story article{border-bottom:1px solid var(--line);padding:.5rem 0}
+#story article p{margin:0}
+#lesson:focus,#pair:focus{outline:none}
+#foot{border-top:1px solid var(--line);padding-top:1rem;margin-top:1.6rem}
+#foot button{font-size:.93rem}
+.bead{border-radius:50%;color:var(--pine);background:var(--mint);display:inline-grid;width:2.4rem;height:2.4rem;place-items:center;font-size:1.2rem;font-weight:bold}
+#pal input{margin:.5rem 0}
+#pal form{margin-top:1rem}
+#pal li{margin:.7rem 0}
+#pal .form{overflow-wrap:anywhere}
+[hidden]{display:none!important}
+@media(max-width:520px){.hero{align-items:flex-start;position:relative}.hero svg{position:absolute;width:4.7rem;right:.3rem;top:0}.hero h1{max-width:calc(100% - 5.2rem);min-height:3.3rem}.cap{letter-spacing:.04em}.tabs{gap:.22rem}.tabs button{min-width:0}.line .native{margin-inline-start:0}}
+@media print{.laiu-bar,.tabs,button,select{display:none!important}}
+
+/* Shared screen and print theme for the offline reader and the Atlas. */
+:root, :root.network {
+  color-scheme:light;
+  --paper:#faf8f2; --card:#fffefa; --pine:#145b49; --copper:#a34829;
+  --ink:#163c34; --gray:#536c63; --line:#cddad1; --mint:#e1efe6;
+  --blue:var(--pine); --green:var(--pine); --teal:var(--pine); --sea:var(--pine);
+  --muted:var(--gray); --rust:var(--copper); --amber:#89500f; --pink:#a14357;
+  --slate:var(--card); --base:var(--paper); --lilac:var(--pine); --border:var(--line);
+  --display:Georgia,"Times New Roman",serif;
+  --sans:"Segoe UI",system-ui,sans-serif;
+  background:var(--paper); color:var(--ink); font-family:var(--sans);
+  accent-color:var(--pine);
+}
+html body {background:var(--paper);color:var(--ink);font-family:var(--sans)}
+html h1 {font-family:var(--display);font-weight:400;color:var(--ink);text-wrap:balance}
+html :is(button,input,textarea,select){border-radius:10px}
+html :is(select,input:not([type=button],[type=range],[type=checkbox],[type=radio]),textarea){
+  border-color:#a9beb2;background-color:var(--card);color:var(--ink)
+}
+html select {max-width:100%;text-overflow:ellipsis}
+html :focus-visible {outline:3px solid var(--copper);outline-offset:3px}
+html ::selection {background:#f3d9bc;color:#173b32}
+html .laiu-bar {
+  font:15px/1.35 var(--sans); display:flex; flex-wrap:wrap; gap:.6rem 1rem;
+  align-items:center; box-sizing:border-box; margin:0 auto 1.1rem;
+  max-width:76rem; padding:.7rem 0 .85rem; border-bottom:1px solid var(--line)
+}
+.laiu-bar .wordmark,header .brand,.network header .brand{
+  font:normal bold 25px/1.2 var(--display);letter-spacing:-.03em;color:var(--ink)
+}
+.laiu-bar .wordmark::after,header .brand::after{content:"";display:inline-block;
+  width:6px;height:6px;border-radius:50%;background:var(--copper);margin-left:3px}
+header .brand::after{align-self:flex-end;margin:0 0 7px -7px}
+.laiu-bar .trail{display:flex;align-items:center;gap:.65rem;color:var(--gray);min-width:0}
+.laiu-bar a,header #kitHome{
+  text-decoration:none; white-space:nowrap; color:var(--pine); font:600 14px/1.4 var(--sans)
+}
+.laiu-bar a:hover,header #kitHome:hover{text-decoration:underline;text-underline-offset:.25em}
+.laiu-bar .trail::before{content:"/";color:#83968d}
+.laiu-bar button#lang,header button#lang {
+  margin-left:auto;display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  min-width:54px;padding:8px 11px;background:var(--card);color:var(--pine);
+  border:1px solid #99b4a7;cursor:pointer;font:600 14px/1.4 var(--sans);border-radius:24px
+}
+.laiu-bar button#lang:hover,header button#lang:hover{color:white;background:var(--pine)}
+#lang::before {content:"";width:14px;height:14px;border:1.5px solid;border-radius:50%;
+  background:linear-gradient(transparent 46%,currentColor 46% 54%,transparent 54%),
+    radial-gradient(ellipse 4px 8px,transparent 71%,currentColor 73% 93%,transparent 95%)}
+@media (max-width:600px){
+  html .laiu-bar{gap:9px;margin-bottom:.6rem}
+  .laiu-bar .wordmark{font-size:22px}
+  .laiu-bar .trail{gap:7px}
+  .laiu-bar a,header #kitHome{font-size:13px}
+}
+@media screen {
+  .laiu-bar ~ header.mast .brand,.laiu-bar ~ header>b:first-child{display:none}
+  .laiu-bar ~ header.mast{padding-top:.6rem}
+  :is([data-reader="Мысль"],[data-reader="Имена"]) .laiu-bar{
+    width:calc(100% - clamp(2rem,7vw,5rem));max-width:65rem;margin-bottom:0
+  }
+  [data-reader="Проба"] .laiu-bar{max-width:660px}
+  [data-reader="Выразительность"] .laiu-bar{max-width:700px}
+  :is([data-reader="Проба"],[data-reader="Выразительность"]) body{padding-top:1rem}
+  :is([data-reader="Проба"],[data-reader="Выразительность"]) main{background:var(--card)}
+  :is([data-reader="Проба"],[data-reader="Выразительность"]) header small{color:var(--pine)}
+  [data-reader="home"] .sample section>div{padding-inline:.25rem}
+  [data-reader="home"] .sample section b{white-space:nowrap}
+  @media(max-width:420px) {
+    [data-reader="home"] .sample section b{display:block}
+    [data-reader="home"] header{gap:.15rem}
+    [data-reader="home"] .intro{margin-top:.9rem}
+  }
+}
+html body button.listen,html #atlas button.listen{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;vertical-align:middle;
+  margin:2px 6px;padding:6px 9px;min-height:34px;width:auto;border:1px solid #abd0bd;border-radius:20px;
+  background:#ebf5ed;color:var(--pine);cursor:pointer;font:600 13px/1.2 var(--sans)
+}
+html body button.listen:is(:hover,[aria-pressed=true]),html #atlas button.listen:is(:hover,[aria-pressed=true]){
+  color:white;background:var(--pine);border-color:var(--pine)
+}
+button.listen i{position:relative;display:inline-block;width:16px;height:16px}
+button.listen i::before,button.listen i::after{content:"";position:absolute}
+button.listen i::before{inset:1px 6px 1px 0;background:currentColor;clip-path:polygon(0 29%,37% 29%,100% 0,100% 100%,37% 71%,0 71%)}
+button.listen i::after{inset:1px 0 1px 6px;border-right:2px solid;border-radius:50%}
+button.listen[aria-pressed=true] i::before{clip-path:none;inset:3px;border-radius:1px}
+button.listen[aria-pressed=true] i::after{content:none}
+button.listen[data-state=failed] i::before{content:"!";clip-path:none;inset:0;background:none;color:var(--copper)}
+button.listen[data-state=failed] i::after{content:none}
+html body :is(.core,.head,.sample,#detail,.talk,.turn) button.listen::after,
+html body button.listen[data-state=failed]::after{content:attr(data-caption)}
+html body :is(.core,.head) button.listen{margin:6px 0 0}
+html body .sample button.listen{display:flex;margin:.45rem auto 0}
+@media(max-width:760px){html body #inspector .head button.listen::after{content:none}}
+@media print{.laiu-bar,button.listen{display:none!important}html body{background:white}}
+</style>
+<script>window.laiuEnglish={"Семь дней на Laiu":"Seven days of Laiu"};
+// Text-only localisation. The learner's answers and Laiu examples are never rewritten.
+(() => {
+  'use strict';
+  const root = document.documentElement;
+  // A reversible keyboard spelling. Fold neither repeated vowels nor boundaries.
+  const cyrillic = 'аэиоупбтквсмнрл', latin = 'aeioupbtkvsmnrl';
+  function transcribe(text, from, to) {
+    return text.replace(/‹[^›]*(?:›|$)|[\p{L}\p{M}]+/gu, word => {
+      if (word.startsWith('‹')) return word;
+      const lower = word.toLowerCase();
+      const plain = from===latin ? lower.replaceAll('ɛ','e').replaceAll('ɾ','r') : lower;
+      if (plain.length!==word.length || ![...plain].every(c => from.includes(c))) return word;
+      return [...plain].map((c,i) => {
+        const mapped = to[from.indexOf(c)];
+        return word[i]===lower[i] ? mapped : mapped.toUpperCase();
+      }).join('');
+    });
+  }
+  window.laiuRoman = text => transcribe(text,cyrillic,latin);
+  window.laiuInput = text => transcribe(text,latin,cyrillic);
+  const atlas = window.LAIU;
+  const words = Object.create(null);
+  if (atlas) for (const [word, item] of Object.entries(atlas.words)) {
+    if (atlas.en[word]) words[item.d] = atlas.en[word];
+    if (item.detailEn) words[item.detail] = item.detailEn;
+    if (atlas.en[item.group]) words[item.group] = atlas.en[item.group];
+  }
+  const dict = Object.assign(words, window.laiuEnglish, {
+    'Все разделы':'All sections', 'Начертание Laiu':'Laiu typeface',
+    'Печатный · Bloom Narrow':'Print · Bloom Narrow',
+    'Рукописный сжатый · Flow Narrow':'Narrow handwriting · Flow Narrow',
+    'Табличный · Mono Narrow':'Tabular · Mono Narrow', 'Письмо Laiu':'Laiu script'
+  });
+  const clean = s => s.trim().replace(/\s+/g,' ');
+  // Delimited slots are literal text, not regular expressions or HTML.
+  const patterns = Object.keys(dict).filter(k => /\{\d+\}/.test(k))
+    .sort((a,b) => b.length-a.length).map(k => [k.split(/(\{\d+\})/),dict[k]]);
+  function translate(source) {
+    const key = clean(source);
+    if (!key) return source;
+    let value = dict[key];
+    if (!value && key.endsWith(' · Атлас') && dict[key.slice(0,-8)]) {
+      value = dict[key.slice(0,-8)]+' · Atlas';
+    }
+    if (!value && root.dataset.reader==='trial_lexicon' && /[·→]/.test(key) && !key.startsWith('Пробных форм ')) {
+      value = key.split(/([·→])/).map(s => /^[·→]$/.test(s)?s:translate(s)).join('');
+    }
+    if (!value) {
+      outer: for (const [parts, target] of patterns) {
+        if (!key.startsWith(parts[0]) || !key.endsWith(parts.at(-1))) continue;
+        const captures = {};
+        let from = parts[0].length;
+        for (let i=1;i<parts.length;i+=2) {
+          const until = i+2===parts.length ? key.length-parts[i+1].length : key.indexOf(parts[i+1],from);
+          if (until<from) continue outer;
+          captures[parts[i]] = key.slice(from,until);
+          from = until+parts[i+1].length;
+        }
+        value = target.replace(/\{\d+\}/g,s => captures[s] ?? s);
+        break;
+      }
+    }
+    return value ? source.replace(source.trim(), () => value) : source;
+  }
+  window.laiuTranslate = s => window.laiuRoman(translate(s));
+  window.laiuLocal = s => root.lang==='en' ? window.laiuTranslate(s) : s;
+  const original = new WeakMap();
+  const attributes = ['placeholder','title','aria-label','alt','label'];
+  function localize(node, field, raw) {
+    let saved = original.get(node);
+    if (!saved) original.set(node,saved = new Map());
+    const previous = saved.get(field);
+    const input = previous?.shown===raw ? previous.source : raw;
+    const shown = window.laiuLocal(input);
+    saved.set(field,{source:input,shown});
+    if (shown===raw) return;
+    if (field) node.setAttribute(field,shown);
+    else node.data = shown;
+  }
+  const skip = 'script,style,code,kbd,samp,[translate=no],[contenteditable=true],.glyph,.native,.ref,[lang=und],[data-reader=grammar_reference] :is(.form,dt,q,mark)';
+  function visit(node) {
+    if (node.nodeType===3) {
+      if (node.data.trim() && node.parentElement?.tagName!=='TEXTAREA') localize(node,'',node.data);
+    } else if (node.nodeType===1 && !node.matches(skip)) {
+      if (node.matches('option:not([value])')) node.value=node.text;
+      for (const attr of attributes) if (node.hasAttribute(attr)) localize(node,attr,node.getAttribute(attr));
+      if (!node.matches('textarea')) for (const child of node.childNodes) visit(child);
+    }
+  }
+  let explicit = new URLSearchParams(location.search).has('lang');
+  function links() {
+    for (const a of document.querySelectorAll('a[href]')) {
+      const href = a.getAttribute('href');
+      if (!href.startsWith('?') && !/^(?![a-z]+:|\/\/)[^?#]+\.html(?:[?#]|$)/i.test(href)) continue;
+      const [path,fragment] = href.split('#');
+      const [name,query] = path.split('?'), args = new URLSearchParams(query);
+      if (root.lang==='en'||explicit) args.set('lang',root.lang);
+      else args.delete('lang');
+      const next = name+(args.size?'?'+args:'')+(fragment?'#'+fragment:'');
+      if (href!==next) a.setAttribute('href',next);
+    }
+  }
+  function start() {
+    const bar = document.createElement('div');
+    bar.className = 'laiu-bar';
+    const logo = document.createElement('span');
+    logo.className = 'wordmark';
+    logo.textContent = 'Laiu';
+    bar.append(logo);
+    if (root.dataset.home) {
+      const where = document.createElement('span'), a = document.createElement('a');
+      where.className = 'trail';
+      a.href = root.dataset.home;
+      a.textContent = 'Все разделы';
+      where.append(a);
+      bar.append(where);
+    }
+    const toggle = document.createElement('button');
+    toggle.type='button';
+    toggle.id='lang';
+    toggle.translate=false;
+    bar.append(toggle);
+    document.body.prepend(bar);
+    function apply(lang) {
+      root.lang = lang==='en' ? 'en':'ru';
+      toggle.textContent = root.lang==='en'?'RU':'EN';
+      toggle.title = root.lang==='en'?'Switch to Russian':'Переключить на английский';
+      toggle.setAttribute('aria-label',toggle.title);
+      visit(document.querySelector('title'));
+      visit(document.body);
+      for (const img of document.querySelectorAll('[data-reader=study] img[src^="data:image/svg+xml"]')) {
+        const source = img.getAttribute('src').split('#')[0];
+        img.src = source + (root.lang==='en'?'#en':'');
+      }
+      links();
+      window.dispatchEvent(new CustomEvent('laiu-language',{detail:root.lang}));
+    }
+    function remember(lang) {
+      try { localStorage.setItem('laiu.language',lang); } catch {}
+    }
+    toggle.onclick=()=>{
+      explicit = true;
+      apply(root.lang==='ru'?'en':'ru');
+      remember(root.lang);
+      const args = new URLSearchParams(location.search);
+      args.set('lang',root.lang);
+      try { history.replaceState(history.state,'','?'+args+location.hash); } catch {}
+    };
+    let lang = new URLSearchParams(location.search).get('lang');
+    if (lang==='en'||lang==='ru') remember(lang);
+    else try { lang=localStorage.getItem('laiu.language'); } catch {}
+    apply(lang);
+    new MutationObserver(records=>{
+      let addedLinks = false;
+      for (const r of records) {
+        const owner = r.target.nodeType===1?r.target:r.target.parentElement;
+        if (!owner || owner.closest(skip)) continue;
+        if (r.type==='attributes') {
+          if (r.attributeName==='href') addedLinks=true;
+          else if (owner.hasAttribute(r.attributeName)) localize(owner,r.attributeName,owner.getAttribute(r.attributeName));
+        } else if (r.type==='characterData') visit(r.target);
+        else for (const node of r.addedNodes) {
+          if (!node.isConnected) continue;
+          visit(node);
+          if (node.nodeType===1 && (node.matches('a')||node.querySelector('a'))) addedLinks=true;
+        }
+      }
+      if (addedLinks) links();
+    }).observe(document.body,{subtree:true,childList:true,characterData:true,attributeFilter:[...attributes,'href']});
+  }
+  if (document.readyState==='loading') document.addEventListener('DOMContentLoaded',start,{once:true});
+  else start();
+})();
+</script><script defer src="Звучание/words.js"></script><script defer src="Звучание/course.js"></script><script defer src="voice.js"></script></head>
+<body>
+<main>
+<div id="course">
+<header class="hero">
+<div id="heroText" translate="no"><div class="cap" id="counter"></div><h1 id="heading"></h1><p id="lead"></p></div>
+<svg viewBox="0 0 194 155" aria-hidden="true" fill="none" stroke="#22574a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+<ellipse cx="93" cy="82" rx="89" ry="68" fill="#dfede4" stroke="none"/>
+<path d="M142 12a34 34 0 1 1-42 45q47 9 42-45Z" fill="#ffda91" stroke="#985433"/>
+<path d="M63 16q0 11 11 11-11 0-11 11 0-11-11-11 11 0 11-11M178 66q0 7 7 7-7 0-7 7 0-7-7-7 7 0 7-7" fill="#fffdf8" stroke="#b1743a" stroke-width="2"/>
+<path d="M22 104Q18 84 26 52Q30 46 53 65Q65 62 81 65Q103 43 106 54L112 91Q126 134 72 135Q27 139 22 104Z" fill="#fffaf0"/>
+<path d="m32 63 11 9-13 5Zm68 0 2 14-13-5" fill="#f3a5a0" stroke="none"/>
+<path d="M42 93q4 8 10 0m30 0q5 8 11 0m-33 10q4 6 8 0 4 6 8 0"/>
+<path d="M37 103h7m48 0h7" stroke="#ee9c9b" stroke-width="6"/>
+<path d="M18 127q26-7 52 1 44-15 80-2l12 15q-41 12-88 3-33 7-64-4Z" fill="#f4b4ac"/>
+<path d="M43 130q-6-15 9-13 12 0 11 13zm35 0q-2-14 9-14 13-1 12 13Z" fill="#fffaf0"/>
+</svg></header>
+<nav class="tabs" id="tabs"></nav>
+<section id="lesson" translate="no" tabindex="-1"></section>
+<div id="foot">
+<div class="row"><a href="Тетрадь.html#dictionary" id="dict"></a><a href="Письмо/Проверка.html#conversation" id="parse"></a><a href="Пересказ.html#solo" id="solo"></a></div>
+<div class="row"><select id="scriptFace" aria-label="Начертание Laiu"><option value="BloomNarrow">Печатный · Bloom Narrow</option><option value="FlowNarrow">Рукописный сжатый · Flow Narrow</option><option value="MonoNarrow">Табличный · Mono Narrow</option></select><button id="reset"></button></div>
+<p class="muted" id="storage"></p>
+</div></div>
+<section id="pair" translate="no" tabindex="-1" hidden></section>
+<p id="alert" role="status" class="muted"></p>
+</main>
+<script>// A two-person walking plan. Each question fixes the roles of the next answer.
+(() => {
+  'use strict';
+  const place = 'мали, эмкуа ки лу?', join = 'и тал ки лан а эм?', back = 'а роки лу эм?';
+  const leaveAt = 'эмлу ила ки лу?', backAt = 'эмлу а роки лу?', drink = 'а ми ил эм?';
+  const water = 'и му лу ил куа а.', thanks = 'малу.', repeat = 'малэ, мо ролу мит то.';
+  const words = new Map([
+    [place, ['Привет! Куда пойдёшь?', 'Hi! Where will you go?']],
+    [join, ['Можно мне пойти с тобой?', 'May I walk with you?']],
+    [back, ['Ты вернёшься?', 'Will you come back?']],
+    [leaveAt, ['Когда мы пойдём?', 'When will we go?']],
+    [backAt, ['Когда ты вернёшься?', 'When will you be back?']],
+    [drink, ['Хочешь воды?', 'Would you like some water?']],
+    [water, ['Я дам тебе воды.', 'I’ll give you some water.']],
+    [thanks, ['Спасибо.', 'Thanks.']],
+    [repeat, ['Повтори, пожалуйста.', 'Please say that again.']]
+  ]);
+  const directions = [
+    ['тив', 'К саду', 'To the garden', join],
+    ['или', 'К реке', 'To the river', join],
+    ['там', 'К дому', 'To the house', back]
+  ];
+  const schedules = [
+    ['лулу', 'Скоро', 'Soon'],
+    ['нуу', 'Ночью', 'At night']
+  ];
+  const days = [
+    ['тумлэ', 'Сегодня', 'Today'],
+    ['тумлу', 'Завтра', 'Tomorrow']
+  ];
+  // Full answers express the participant's view, including the reversal of
+  // “I” and “you” when Lia asks for permission. Refusing never grants it.
+  const polar = new Map([
+    [join, ['а тал ки лан и', 'а ли тал ки лан и', leaveAt, back]],
+    [back, ['и роки лу', 'и ли роки лу', backAt, drink]],
+    [drink, ['и ми ил', 'и ли ми ил', water, thanks]]
+  ]);
+  function candidates(q) {
+    if (q === place) return directions;
+    if (q === leaveAt) return schedules;
+    if (q === backAt) return [...schedules, ...days];
+    if (q === back) return [['ла', 'Да', 'Yes'], ['ли', 'Нет', 'No']];
+    return [['ла, малэ', 'Да, пожалуйста', 'Yes, please'], ['ли, малу', 'Нет, спасибо', 'No, thanks']];
+  }
+
+  // Match a whole reply. Keep internal punctuation and vowel length.
+  function normalize(raw) {
+    if (raw.length > 96) return '';
+    return raw.toLowerCase().trim().replace(/[.!]$/, '').trim().replace(/\s+/gu, ' ').replace(/ *, */g, ', ');
+  }
+  function reply(q, raw) {
+    const s = normalize(raw);
+    const result = (full, next, label) => ({expanded: full + '.', next, label});
+    if (q === place) {
+      const prefix = s.startsWith('мали, ') ? 'мали, ' : '';
+      const answer = s.slice(prefix.length);
+      for (const [where,ru,en,next] of directions) {
+        const full = 'и ки лу куа ' + where;
+        // After the greeting the course supports a bare place or a full clause.
+        if (answer === where || answer === full || (!prefix && answer === 'куа ' + where))
+          return result(prefix + full, next, [ru, en]);
+      }
+    } else if (q === leaveAt || q === backAt) {
+      const who = q === leaveAt ? 'ила ки' : 'и роки';
+      if (q === backAt) {
+        for (const [day,ru,en] of days) {
+          const full = day + ' и роки лу';
+          if (s === day || s === full) return result(full, drink, [ru, en]);
+        }
+      }
+      for (const [time,ru,en] of schedules) {
+        const full = who + ' лу ' + time;
+        const forms = [time, full, time + ' ' + who + ' лу'];
+        if (time === 'лулу') forms.push(who + ' лулу', 'лулу ' + who);
+        if (forms.includes(s)) return result(full, drink, [ru, en]);
+      }
+    } else if (polar.has(q)) {
+      const [yes, no, agree, refuse] = polar.get(q);
+      if (q === join && ['ила мо ки', 'ла, ила мо ки'].includes(s))
+        return result(s, agree, ['Пойдём вместе', 'Let’s go together']);
+      if (q === drink && s === 'малу, ' + no) return result(s, refuse, ['Нет, спасибо', 'No, thanks']);
+      for (const [brief, full, next] of [['ла', yes, agree], ['ли', no, refuse]]) {
+        const ok = brief === 'ла';
+        const label = ok ? ['Да', 'Yes'] : ['Нет', 'No'];
+        if ([full, brief, brief + ', ' + full].includes(s)) return result(full, next, label);
+        if (ok && [brief + ', малэ', full + ', малэ'].includes(s))
+          return result(full + ', малэ', next, ['Да, пожалуйста', 'Yes, please']);
+        if ([brief + ', малу', full + ', малу'].includes(s)) {
+          return result(full + ', малу', next, [label[0] + ', спасибо', label[1] + ', thanks']);
+        }
+      }
+    }
+    return null;
+  }
+
+  function node(tag, text, cls) {
+    const el = document.createElement(tag);
+    if (text) el.textContent = text;
+    if (cls) el.className = cls;
+    return el;
+  }
+
+  function button(text, fn, cls) {
+    const b = node('button', text, cls);
+    b.type = 'button';
+    b.onclick = fn;
+    return b;
+  }
+
+  function mount(root, api) {
+    const local = (ru, en) => api.en ? en : ru;
+    const sample = s => node('code', api.form(s), 'form');
+    const start = local('Позвать Лию', 'Talk to Lia');
+    const you = local('Ты', 'You'), lia = local('Лия', 'Lia');
+    const intro = node('p', local(
+      'Лия ждёт тебя у ворот. Пойдёшь к реке, к саду или к дому? Она понимает ответы о прогулке. Пиши кириллицей или латиницей.',
+      'Lia is waiting at the gate. Will you go to the river, the garden or the house? Lia understands replies about this walk. Type in Latin or Cyrillic.'));
+    const history = node('details');
+    const log = node('ol');
+    history.append(node('summary', local('Наш разговор · полные ответы', 'Our conversation · full replies')), log);
+    const prompt = node('div', '', 'row');
+    prompt.setAttribute('aria-live', 'polite');
+    prompt.tabIndex = -1;
+    const form = node('form');
+    const label = node('label', local('Твой ответ на Laiu', 'Your reply in Laiu'));
+    const input = node('input');
+    input.type = 'text';
+    input.autocomplete = 'off';
+    input.spellcheck = false;
+    input.autocapitalize = 'none';
+    input.style.cssText = 'display:block;width:100%;max-width:100%;box-sizing:border-box;font:inherit';
+    label.append(input);
+    const send = node('button', local('Ответить', 'Reply'), 'primary');
+    send.type = 'submit';
+    const feedback = node('p');
+    feedback.setAttribute('role', 'status');
+    const hint = node('details'), hintList = node('div', '', 'row');
+    const askAgain = node('p', local('Попросить Лию повторить · ', 'Ask Lia to repeat · '), 'muted');
+    askAgain.append(sample(repeat));
+    hint.append(node('summary', local('Перевод и варианты ответа', 'Meaning and sample replies')), hintList, askAgain);
+    const again = button(local('Начать заново', 'Start over'), begin);
+    const row = node('div', '', 'row');
+    row.append(send, again);
+    form.append(label, feedback, row, hint);
+    const ready = button(start, begin, 'primary');
+    root.replaceChildren(intro, ready);
+    root.setAttribute('translate', 'no');
+    let question;
+
+    function clear() {
+      input.value = '';
+      input.removeAttribute('aria-invalid');
+      feedback.textContent = '';
+      hint.open = false;
+    }
+    function begin() {
+      log.replaceChildren();
+      history.open = false;
+      history.hidden = true;
+      form.hidden = false;
+      row.append(again);
+      root.replaceChildren(prompt, form, history);
+      ask(place);
+    }
+    function ask(line) {
+      question = line;
+      clear();
+      const listen = button(local('Ещё раз', 'Play again'), () => api.say(line));
+      prompt.replaceChildren(node('strong', lia), sample(line), listen);
+      const meaning = local(...words.get(line));
+      if (line === water || line === thanks) {
+        form.hidden = true;
+        prompt.append(node('span', meaning));
+        root.append(again);
+        history.open = true;
+        prompt.focus();
+        api.say(line);
+        api.done();
+        return;
+      }
+      hintList.replaceChildren(node('span', meaning));
+      for (const [s,ru,en] of candidates(line)) {
+        const fill = button(api.form(s) + ' · ' + local(ru,en), () => {
+          clear();
+          input.value = api.form(s) + '.';
+          input.focus();
+        });
+        hintList.append(fill);
+      }
+      input.focus();
+      api.say(line);
+    }
+    form.onsubmit = event => {
+      event.preventDefault();
+      if (form.hidden) return;
+      const typed = input.value.length > 96 ? '' : window.laiuInput(input.value);
+      if (normalize(typed) === normalize(repeat)) {
+        clear();
+        feedback.textContent = local('Повторяю вопрос.', 'Here’s my question again.');
+        input.focus();
+        api.say(question);
+        return;
+      }
+      const outcome = reply(question, typed);
+      if (!outcome) {
+        const moon = (question === leaveAt || question === backAt) && /^ну[.!]?$/iu.test(typed.trim());
+        feedback.replaceChildren(sample(repeat), ' ', local(...words.get(repeat)), ' ',
+          moon ? local('«Ну» — луна. Чтобы сказать «ночью», напиши «нуу».',
+                       '“Nu” means the moon. Write “nuu” for “at night”.')
+               : local('Попробуй другой ответ или открой подсказку ниже.',
+                       'Try another reply or open the hints below.'));
+        input.setAttribute('aria-invalid', 'true');
+        input.focus();
+        input.select();
+        api.say(repeat);
+        return;
+      }
+      const item = node('li');
+      item.append(node('strong', lia + ' '), sample(question), ' · ', local(...words.get(question)), node('br'),
+                  node('strong', you + ' '), sample(outcome.expanded), ' · ', local(...outcome.label));
+      log.append(item);
+      history.hidden = false;
+      ask(outcome.next);
+    };
+  }
+  window.LaiuPal = Object.freeze({mount, reply, clips: Object.freeze([...words.keys()])});
+})();
+</script>
+<script>
+(() => {
+'use strict';
+const data={"slots":{"drink":{"label":["Что хочется выпить","Drink order"],"ask":"эмас а ми нум?","prompt":["Что хочешь выпить?","What would you like to drink?"],"rows":[{"short":"нэпу.","full":"и ми нум нэпу.","meaning":["Чай","Tea"],"beats":[10,7]},{"short":"ил.","full":"и ми нум ил.","meaning":["Вода","Water"],"beats":[9,6]},{"short":"пувир.","full":"и ми нум пувир.","meaning":["Какао","Cocoa"],"beats":[10,7]}]},"snack":{"label":["Хочется к чаю","Treat order"],"ask":"эмас а ми?","prompt":["Чего тебе хочется?","What would you like?"],"rows":[{"short":"ви пува.","full":"и ми ви пува.","meaning":["Маленькая булочка","A little bun"],"beats":[9,7]},{"short":"пулика.","full":"и ми пулика.","meaning":["Печенье","A cookie"],"beats":[9,7]},{"short":"вимису.","full":"и ми вимису.","meaning":["Клубника","Strawberries"],"beats":[9,7]}]},"cup":{"label":["Сейчас пьёт","Drinking now"],"ask":"эмас а нум?","prompt":["Что ты пьёшь?","What are you drinking?"],"rows":[{"short":"нэпу.","full":"и нум нэпу.","meaning":["Чай","Tea"],"beats":[8,6]},{"short":"ил.","full":"и нум ил.","meaning":["Вода","Water"],"beats":[7,5]},{"short":"пувир.","full":"и нум пувир.","meaning":["Какао","Cocoa"],"beats":[8,6]}]},"there":{"label":["Куда пойдёт","Destination"],"ask":"эмкуа а ки лу?","prompt":["Куда ты пойдёшь?","Where will you go?"],"rows":[{"short":"тив.","full":"и ки лу куа тив.","meaning":["В сад","To the garden"],"beats":[12,7]},{"short":"там.","full":"и ки лу куа там.","meaning":["К дому","To the house"],"beats":[12,7]},{"short":"мэпон.","full":"и ки лу куа мэпон.","meaning":["На рынок","To the market"],"beats":[13,8]}]},"here":{"label":["Где сейчас","Current location"],"ask":"эмбо а ри?","prompt":["Где ты?","Where are you?"],"rows":[{"short":"тив.","full":"и ри ин тив.","meaning":["В саду","In the garden"],"beats":[8,5]},{"short":"там.","full":"и ри ин там.","meaning":["В доме","In the house"],"beats":[8,5]},{"short":"мэпон.","full":"и ри ин мэпон.","meaning":["На рынке","At the market"],"beats":[9,6]}]},"from":{"label":["Откуда идёт","Starting point"],"ask":"эмэн а ки?","prompt":["Откуда ты идёшь?","Where are you coming from?"],"rows":[{"short":"тив.","full":"и ки эн тив.","meaning":["Из сада","From the garden"],"beats":[8,5]},{"short":"там.","full":"и ки эн там.","meaning":["Из дома","From the house"],"beats":[8,5]},{"short":"мэпон.","full":"и ки эн мэпон.","meaning":["С рынка","From the market"],"beats":[9,6]}]},"sound":{"label":["Что слышит","Can hear"],"ask":"эмас а би?","prompt":["Что ты слышишь?","What can you hear?"],"rows":[{"short":"бимипу.","full":"и би бимипу.","meaning":["Бубенчик","A bell"],"beats":[9,7]},{"short":"бэмусу.","full":"и би бэмусу.","meaning":["Мяуканье","A meow"],"beats":[9,7]},{"short":"муром.","full":"и би муром.","meaning":["Мурлыканье","A purr"],"beats":[8,6]}]},"sight":{"label":["Что видит","Can see"],"ask":"эмас а пи?","prompt":["Что ты видишь?","What do you see?"],"rows":[{"short":"ви вумипо.","full":"и пи ви вумипо.","meaning":["Маленький котёнок","A little kitten"],"beats":[10,8]},{"short":"випику.","full":"и пи випику.","meaning":["Светлячок","A firefly"],"beats":[9,7]},{"short":"ну.","full":"и пи ну.","meaning":["Луна","The moon"],"beats":[7,5]}]},"snow":{"label":["Что видит","Can see"],"ask":"эмас а пи?","prompt":["Что ты видишь?","What do you see?"],"rows":[{"short":"павивэ пулипу.","full":"и пи павивэ пулипу.","meaning":["Розовая варежка","A pink mitten"],"beats":[12,10]},{"short":"нэлопо.","full":"и пи нэлопо.","meaning":["Снеговик","A snowman"],"beats":[9,7]},{"short":"мэлуми вумипо.","full":"и пи мэлуми вумипо.","meaning":["Пушистый котёнок","A fluffy kitten"],"beats":[12,10]}]},"coat":{"label":["Какую вещь хочет","Item wanted"],"ask":"эмас а ми?","prompt":["Чего тебе хочется?","What would you like?"],"rows":[{"short":"пулипу.","full":"и ми пулипу.","meaning":["Варежка","A mitten"],"beats":[9,7]},{"short":"понол.","full":"и ми понол.","meaning":["Свитер","A jumper"],"beats":[8,6]},{"short":"пэмом.","full":"и ми пэмом.","meaning":["Тёплая шапка","A warm hat"],"beats":[8,6]}]},"video":{"label":["Видит собеседника","Can see the other person"],"ask":"а пи ас и эм?","prompt":["Видишь меня?","Can you see me?"],"rows":[{"short":"ла.","full":"и пи ас а.","meaning":["Да","Yes"],"beats":[9,6]},{"short":"ли.","full":"и ли пи ас а.","meaning":["Нет","No"],"beats":[10,6]}]},"audio":{"label":["Слышит собеседника","Can hear the other person"],"ask":"а би ас и эм?","prompt":["Слышишь меня?","Can you hear me?"],"rows":[{"short":"ла.","full":"и би ас а.","meaning":["Да","Yes"],"beats":[9,6]},{"short":"ли.","full":"и ли би ас а.","meaning":["Нет","No"],"beats":[10,6]}]},"walk":{"label":["Хочет прогуляться","Wants to walk"],"ask":"а ми ки эм?","prompt":["Хочешь погулять?","Want to walk?"],"rows":[{"short":"ла.","full":"и ми ки.","meaning":["Да","Yes"],"beats":[7,5]},{"short":"ли.","full":"и ли ми ки.","meaning":["Нет","No"],"beats":[8,5]}]},"return":{"label":["Вернётся","Will come back"],"ask":"а роки лу эм?","prompt":["Ты вернёшься?","Will you come back?"],"rows":[{"short":"ла.","full":"и роки лу.","meaning":["Да","Yes"],"beats":[9,6]},{"short":"ли.","full":"и ли роки лу.","meaning":["Нет","No"],"beats":[10,6]}]},"day":{"label":["Когда вернётся","Return day"],"ask":"эмлу а роки лу?","prompt":["Когда ты вернёшься?","When will you come back?"],"rows":[{"short":"тумлэ.","full":"тумлэ и роки лу.","meaning":["Сегодня","Today"],"beats":[12,8]},{"short":"тумлу.","full":"тумлу и роки лу.","meaning":["Завтра","Tomorrow"],"beats":[12,8]}]}},"scenes":[[1,"Полдник","Afternoon snack","drink","snack"],[1,"Две чашки","Two cups","cup","drink"],[2,"У калитки","At the gate","here","there"],[2,"Смена караула","Changing places","from","here"],[3,"Вечерние огоньки","Evening lights","sight","sound"],[3,"По первому снегу","First snow","coat","snow"],[4,"Видеозвонок","Video call","video","audio"],[4,"До ужина","Before dinner","walk","return"],[5,"Оставь мне чашку","Save me a cup","day","drink"],[6,"У пруда","By the pond","sound","here"],[7,"Ночная прогулка","A night walk","there","sight"],[7,"Перед отъездом","Before leaving","snack","day"]],"repeat":"малэ, мо ролу мит то.","contrast":["а пи и эм?","а пи э эм?","а пи ас и эм?","а пи ас э эм?"],"story":{"title":["Подушка для луны","A Pillow for the Moon"],"lines":[["ну ри ин нувупу.","В пруду луна.","The moon is in the pond."],["вумипо пи ну.","Котёнок видит луну.","A kitten sees the moon."],["ну ри нумипул.","Луна сонная.","The moon is sleepy."],["вумипо му нобипу куа ну.","Котёнок даёт луне подушку.","The kitten gives the moon a pillow."],["нобипу нумок ин нувупу.","Подушка плывёт по пруду.","The pillow floats on the pond."],["ну но ба нобипу.","Луна спит на подушке.","The moon sleeps on the pillow."],["вумипо но лав нувупу.","Котёнок спит у пруда.","The kitten sleeps by the pond."],["ариам ри нумипул.","Звёзды сонные.","The stars are sleepy."],["ариам пунар вумипо.","Звёзды ищут котёнка.","The stars are looking for the kitten."]],"quiz":[["Кого ищут звёзды?","Who are the stars looking for?"],["Котёнка.","The kitten."],["Луну.","The moon."]]}};
+const $=id=>document.getElementById(id);
+const tr=(ru,en)=>document.documentElement.lang==='en'?en:ru;
+const local=pair=>tr(...pair);
+const form=text=>tr(text,window.laiuRoman(text));
+const random=n=>Math.floor(Math.random()*n);
+const node=(tag,text='',cls='')=>{
+  const e=document.createElement(tag);
+  if(cls) e.className=cls;
+  e.textContent=text;
+  return e;
+};
+const button=(text,action,cls='')=>{
+  const b=node('button',text,cls);
+  b.type='button';
+  b.onclick=action;
+  return b;
+};
+const box=(cls,...children)=>{
+  const div=node('div','',cls);
+  div.append(...children);
+  return div;
+};
+const link=(text,path)=>{
+  const a=node('a',text);
+  const [base,hash]=path.split('#');
+  a.href=base+'?lang='+document.documentElement.lang+(hash?'#'+hash:'');
+  return a;
+};
+const mixed=items=>{
+  const copy=items.slice();
+  for(let i=copy.length-1;i>0;i--){
+    const j=random(i+1);
+    [copy[i],copy[j]]=[copy[j],copy[i]];
+  }
+  return copy;
+};
+const note=text=>node('p',text,'muted');
+function line(value){
+  const words=node('span',form(value),'form');
+  words.dataset.utterance=value;
+  const native=node('span',value,'native');
+  native.setAttribute('aria-hidden','true');
+  return box('line',words,native);
+}
+function details(label,...children){
+  const el=node('details');
+  el.append(node('summary',label),...children);
+  return el;
+}
+const failAudio=()=>{$('alert').textContent=tr('Запись недоступна. Можно повторить или продолжить по тексту.',
+  'Audio unavailable. Retry or continue with the text.');};
+const say=text=>window.laiuVoice?.playBlind(text,state=>{if(state==='failed')failAudio()});
+function stop(){
+  window.laiuVoice?.stop();
+  $('alert').textContent='';
+}
+const key='laiu.week.1';
+let memory=true;
+const valid=new Set(['story','pal',...Array.from({length:7},(_,i)=>'ear'+(i+1)),
+  ...data.scenes.map((_,i)=>'pair'+i)]);
+function load(){
+  let saved;
+  try {saved=JSON.parse(localStorage.getItem(key))} catch(e) {if(e.name!=='SyntaxError')memory=false}
+  return new Set(Array.isArray(saved)?saved.filter(k=>valid.has(k)):[]);
+}
+let marks=load();
+function save(mark){
+  if(mark && valid.has(mark))marks.add(mark);
+  try{
+    if(mark){
+      for(const saved of load())marks.add(saved);
+      localStorage.setItem(key,JSON.stringify([...marks]));
+    }else localStorage.removeItem(key);
+  }catch{memory=false}
+  progress();
+}
+const days=[
+  ['В гостях','A visit','«И» значит «я», «а» — «ты», «эмас» — «что». Сравни «нум» и «ми нум». Что ты пьёшь и что хочешь выпить — два разных вопроса.',
+   '“I” means “I”, “a” means “you” and “emas” means “what”. Compare “num” and “mi num”. What you’re drinking may differ from what you want to drink.'],
+  ['Куда ведёт тропинка','A path through the garden','«Ин» говорит, где ты сейчас. «Куа» — куда идёшь, «эн» — откуда. Короткий ответ подходит, когда ясно, о чём спросили.',
+   '“In” tells us where you are, “kua” where you’re heading and “en” where you came from. A short answer works with a clear question.'],
+  ['Светлячок в снегу','A firefly in the snow','«Пи» — видеть, «би» — слышать. Признак звучит перед предметом. Не теряй цвет или размер, даже когда отвечаешь коротко.',
+   '“Pi” means to see, “bi” to hear. The description comes first. Keep the colour or size even in a short reply.'],
+  ['На связи','Can you hear me?','«Ла» подтверждает, «ли» отрицает. В «пи ас и» частица «ас» помогает услышать, кого видят. Оставляй её при сомнении.',
+   '“La” confirms, “li” denies. In “pi as i”, the little word “as” helps you hear who is seen. Keep it when in doubt.'],
+  ['Когда вернёшься?','When will you be back?','«Лу» сохраняет будущее. Ответь «тумлэ», если вернёшься сегодня, или «тумлу», если завтра. Если вы в разных часовых поясах, сначала договоритесь, какой сейчас день.',
+   '“Lu” keeps the future tense. Say “tumle” for later today or “tumlu” for tomorrow. If you’re in different time zones, agree on the reference day first.'],
+  ['Сказка у воды','A bedtime story','Сначала послушай рассказ. «Куа» поможет понять, кому досталась подушка. Потом попробуй пересказать всё своими словами.',
+   'Listen to the story first. “Kua” tells you who got the pillow. Then try telling the story in your own words.'],
+  ['Теперь сами','Your turn','Вспомните знакомые слова в двух новых ситуациях. Сначала сыграйте без подсказок. Поменяйтесь ролями и попробуйте ещё раз.',
+   'Use familiar words in two new situations. Play without hints first. Swap roles and try again.']
+];
+const mastered=d=>marks.has('ear'+d) && (d!==4||marks.has('pal')) && (d!==6||marks.has('story'));
+function progress(){
+  const done=days.filter((_,i)=>mastered(i+1)).length;
+  const matches=data.scenes.filter((_,i)=>marks.has('pair'+i)).length;
+  $('counter').textContent=tr('Дни','Days')+' '+done+'/7  ·  '+tr('Вдвоём','Together')+' '+matches+'/12';
+  $('storage').textContent=memory?
+    tr('На этом устройстве остаются только отметки о выполнении. Голос и ответы не записываются.',
+       'Only completion marks stay on this device. No voices or answers are recorded.'):
+    tr('Сохранение недоступно. Отметки останутся до закрытия страницы.',
+       'Storage unavailable. Marks last until you leave the page.');
+  $('tabs').replaceChildren(...days.map(([ru,en],i)=>{
+    const b=button(String(i+1),()=>navigate(i+1),mastered(i+1)?'passed':'');
+    if(day===i+1)b.setAttribute('aria-current','step');
+    b.title=b.ariaLabel=tr('День ','Day ')+(i+1)+' · '+tr(ru,en)+(mastered(i+1)?' ✓':'');
+    return b;
+  }));
+}
+const slotNames=d=>[...new Set(data.scenes.filter(s=>s[0]===d).flatMap(s=>s.slice(3)))];
+function deck(name){
+  const s=data.slots[name];
+  const el=box('panel',node('h3',local(s.prompt)),line(s.ask));
+  for(const row of s.rows)el.append(details(local(row.meaning),
+    note(tr('Полный ответ','Full reply')),line(row.full),
+    note(tr('Короткий ответ','Short reply')),line(row.short),
+    note(tr('Доли с вопросом','Beats including the question')+' · '+row.beats.join(' → '))));
+  return el;
+}
+function quiz(root,options,correct,mark,onResult){
+  const list=box('row');
+  const status=node('p');
+  status.setAttribute('role','status');
+  for(const i of mixed(options.map((_,i)=>i))){
+    const b=button(options[i],()=>{
+      if(i!==correct){
+        status.textContent=tr('Попробуй ещё раз.','Try again.');
+        b.disabled=true;
+        return;
+      }
+      for(const child of list.children)child.disabled=true;
+      b.setAttribute('aria-pressed','true');
+      status.textContent=tr('Верно!','That’s right!');
+      status.className='petal';
+      save(mark);
+      onResult();
+    });
+    list.append(b);
+  }
+  root.append(list,status);
+}
+// The written prompt is shared by all choices. Only the audio contains the reply.
+function ear(){
+  const names=slotNames(day), s=data.slots[names[random(names.length)]];
+  const which=random(s.rows.length), row=s.rows[which], short=!!random(2);
+  const host=box('panel',node('h3',tr('Как ответили?','What was the reply?')),
+    note(tr('Запись Kokoro. Повтори ровно, без ударения.','Kokoro voice. Repeat evenly without stress.')),
+    node('p',local(s.prompt)),line(s.ask));
+  host.id='ear';
+  const actions=box('row');
+  const choices=box('');
+  const mark='ear'+day;
+  const play=button(tr('Слушать ответ','Play reply'),()=>{
+    play.disabled=true;
+    const finish=state=>{
+      play.disabled=false;
+      if(state==='failed')failAudio();
+      if(state==='ended')choices.hidden=false;
+    };
+    if(window.laiuVoice)window.laiuVoice.playBlind(short?row.short:row.full,finish);
+    else finish('failed');
+  },'primary');
+  const retry=button(tr('Другой пример','Another example'),()=>{stop();host.replaceWith(ear())});
+  actions.append(play,retry);
+  host.append(actions,choices);
+  choices.hidden=true;
+  const read=button(tr('Увидеть ответ без звука','Read the reply instead'),()=>{
+    stop();
+    actions.after(line(short?row.short:row.full));
+    read.remove();
+    choices.hidden=false;
+  });
+  actions.append(read);
+  quiz(choices,s.rows.map(r=>local(r.meaning)),which,mark,()=>{
+    read.remove();
+    choices.append(note(tr('Ответ тот же. Сравни обе записи.','Same answer. Compare the two recordings.')),
+      line(row.full),line(row.short),note(tr('Доли с вопросом','Beats including the question')+' · '+row.beats.join(' → ')));
+  });
+  return host;
+}
+function story(){
+  const {title,lines,quiz:questions}=data.story;
+  const host=box('panel',node('div',tr('Сказка на ночь','Bedtime story'),'cap'),node('h2',local(title)));
+  host.id='story';
+  let active=false, rows=[];
+  const play=button('',()=>{
+    if(active){stop();return}
+    stop();
+    active=true;
+    paint();
+    function next(i){
+      if(!window.laiuVoice){failAudio();active=false;paint();return}
+      rows[i].classList.add('soft');
+      window.laiuVoice.playBlind(lines[i][0],state=>{
+        rows[i].classList.remove('soft');
+        if(state==='ended' && i+1<lines.length && host.isConnected){next(i+1);return}
+        if(state==='failed')failAudio();
+        active=false;
+        paint();
+      });
+    }
+    next(0);
+  },'primary');
+  function paint(){
+    play.textContent=active?tr('Остановить','Stop'):tr('Послушать сказку','Play story');
+    play.setAttribute('aria-pressed',String(active));
+  }
+  paint();
+  const translations=button(tr('Открыть перевод','Show translation'),()=>{
+    const shown=translations.getAttribute('aria-pressed')==='true';
+    for(const a of rows)a.lastChild.hidden=shown;
+    translations.setAttribute('aria-pressed',String(!shown));
+    translations.textContent=shown?tr('Открыть перевод','Show translation'):tr('Скрыть перевод','Hide translation');
+  });
+  host.append(box('row',play,translations));
+  for(const [text,ru,en] of lines){
+    const a=node('article');
+    const gloss=node('p',tr(ru,en));
+    gloss.hidden=true;
+    a.append(line(text),gloss);
+    host.append(a);
+    rows.push(a);
+  }
+  host.append(note(tr('В «ри ин нувупу» сохрани обе доли «и» и обе «н» на стыке слов. Без них «луна в пруду» может превратиться в «луна — пруд».',
+    'Keep both beats of “i” and both “n” sounds in “ri in nuvupu”. Losing both distinctions can turn “the moon is in the pond” into “the moon is a pond”.')),
+    node('h3',local(questions[0])));
+  quiz(host,questions.slice(1).map(local),0,'story',()=>{});
+  return host;
+}
+
+function contrast(){
+  const lines=data.contrast;
+  const host=box('panel',node('h3',tr('Меня или кого-то ещё?','Me or someone else?')),
+    note(tr('Прислушайся к соседним гласным. Если потерять долготу и паузы, первые два вопроса можно перепутать. Сравни их с последней парой.',
+      'Listen for neighbouring vowels. If length and pauses are lost, the first two questions can sound alike. Compare the last pair.')));
+  for(const [i,s] of lines.entries())host.append(
+    note(i%2?tr('Видишь того человека?','Can you see that person?'):tr('Видишь меня?','Can you see me?')),line(s));
+  return host;
+}
+
+let round=null;
+const fromHash=()=>/^#day[1-7]$/.test(location.hash)?Number(location.hash.at(-1)):
+  location.hash==='#story'?6:location.hash==='#pal'?4:0;
+let day=fromHash()||Math.min(7,days.findIndex((_,i)=>!mastered(i+1))+1||7);
+function navigate(d){
+  day=d;
+  try{history.replaceState(null,'','#day'+d)}catch{}
+  render();
+  $('lesson').focus({preventScroll:true});
+  $('tabs').scrollIntoView();
+}
+function render(){
+  stop();
+  if(round){drawPair();return}
+  $('pair').hidden=true;
+  $('pair').replaceChildren();
+  $('course').hidden=false;
+  $('heading').textContent=tr('Семь дней на Laiu','Seven days of Laiu');
+  $('lead').textContent=tr('Сначала послушай. Затем поговорите вдвоём, передавая друг другу экран.',
+    'Listen on your own first. Then practise together, passing the screen between you.');
+  $('tabs').ariaLabel=tr('День курса','Course day');
+  $('dict').textContent=tr('Словарь','Dictionary');
+  $('parse').textContent=tr('Проверить разговор','Check a conversation');
+  $('solo').textContent=tr('97 пересказов без подсказок','97 unaided retellings');
+  $('reset').textContent=tr('Снять отметки','Clear marks');
+  $('reset').onclick=()=>{
+    if(confirm(tr('Снять все отметки за неделю на этом устройстве?','Clear this week’s marks on this device?'))){
+      marks.clear();save();render();
+    }
+  };
+  progress();
+  const root=$('lesson'), info=days[day-1];
+  root.replaceChildren(node('p',tr('День ','Day ')+day+' / 7','cap'),node('h2',local(info)),node('p',local(info.slice(2))));
+  const lessons=box('grid',...slotNames(day).map(deck));
+  const help=details(tr('Попросить повторить','Ask for a repeat'),line(data.repeat),
+    note(tr('Повтори это, пожалуйста. После обрыва связи повтори всю фразу вместе с отрицанием.',
+      'Please say that again. After a dropout repeat the entire sentence, including any negation.')));
+  if(day===1)root.append(details(tr('Первый раз? Как читать и отвечать','New here? How to read and reply'),
+    node('p',tr('Начни с кнопки звука. В Laiu нет ударения. Каждая гласная длится одну долю. Слева подсказка к чтению, справа письмо Laiu. Открой любимое угощение и повтори оба ответа.',
+      'Start with the speaker button. Use one beat per vowel and no stress. Read the guide on the left and the Laiu script on the right. Pick your favourite treat and repeat both replies.')),
+    node('p',tr('«И ми» значит «я хочу», «и нум» — «я пью». После вопроса достаточно назвать предмет. Если вопроса не было, начни с «и».',
+      '“I mi” means “I want” and “i num” means “I drink”. After a clear question, name just the item. If no one has asked yet, start with “i”.')),
+    link(tr('Начать с азбуки','Start with the alphabet'),'Тетрадь.html')));
+  if(day===6)root.append(story());
+  if(day<7)root.append(lessons,help);
+  if(day===4){
+    root.append(contrast());
+    const pal=box('panel');
+    pal.id='pal';
+    root.append(pal);
+    window.LaiuPal.mount(pal,{en:tr(false,true),form,say,done:()=>save('pal')});
+  }
+  const task=box('soft',node('h3',tr('Один экран на двоих','One screen for two')),
+    node('p',tr('Спрячьте экран друг от друга. Каждый увидит только своё условие. Узнайте второе на Laiu и отдельно отметьте оба ответа.',
+      'Keep the screen private. Each person gets one fact. Find out the other in Laiu, then enter both facts separately.')));
+  for(const [i,[d,ru,en]] of data.scenes.entries()){
+    if(d!==day)continue;
+    const b=button((marks.has('pair'+i)?'✓ ':'')+tr(ru,en),()=>begin(i),'primary');
+    b.dataset.scene=i;
+    task.append(box('row',b));
+  }
+  if(day!==7)root.append(ear());
+  root.append(task);
+  if(day===7){
+    root.append(details(tr('Проверить слова после игры','Review words after playing'),lessons,help),
+      ear(),box('panel',node('h3',tr('Самостоятельное чтение','Read on your own')),
+        note(tr('Следующая ступень — тексты из полного словаря курса. Сначала передай мысль своими словами, затем сравни с пояснением.',
+          'Next try texts using the full course vocabulary. Retell the message in your own words before checking the phrase note.')),
+        link(tr('Выбрать одно из 97 сообщений','Choose one of 97 messages'),'Пересказ.html#solo')));
+  }
+  root.append(note(tr('Отметка за день даётся за верный ответ по записи или тексту. В день 4 закончи также разговор с Лией, в день 6 ответь на вопрос к сказке. Успехи вдвоём считаются отдельно.',
+    'Earn a day mark by answering the audio or text question correctly. Also finish the chat with Lia on day 4 and answer the story question on day 6. Paired tasks count separately.')));
+  if(day<7)root.append(button(tr('Дальше →','Next day →'),()=>navigate(day+1)));
+  else root.append(box('row',link(tr('Ещё 100 разговоров','100 more conversations'),'Тетрадь.html#dialogues'),
+    link(tr('Сравнить короткие ответы','Compare short replies'),'Краткость.html#stroll')));
+}
+// The screen is handed over only on a neutral gate. No secret, draft,
+// time or rating goes into a URL, a stored mark or a hidden form control.
+function begin(i,reverse=false){
+  stop();
+  const scene=data.scenes[i], slots=scene.slice(3).map(k=>data.slots[k]);
+  if(reverse)slots.reverse();
+  round={i,scene,slots,reverse,keys:slots.map(s=>random(s.rows.length)),step:0,repeats:0,
+    answers:[{},{}],ratings:['','']};
+  $('course').hidden=true;
+  $('lesson').replaceChildren();
+  drawPair();
+}
+function finish(){
+  round=null;
+  render();
+  $('lesson').focus();
+}
+function choose(label,entries,value,put){
+  const field=node('label',label);
+  const el=node('select');
+  el.add(new Option('—',''));
+  for(const [key,text] of entries)el.add(new Option(text,key));
+  el.value=value??'';
+  el.onchange=()=>put(el.value);
+  field.append(el);
+  return field;
+}
+function drawPair(){
+  const r=round, root=$('pair'), phase=r.step;
+  root.hidden=false;
+  root.replaceChildren(node('p',tr('Вдвоём','Together')+' · '+(r.i+1)+'/12','cap'),
+    node('h2',local(r.scene.slice(1,3))));
+  const next=()=>{
+    stop();r.step++;
+    if(r.step===4)r.started=performance.now();
+    drawPair();
+  };
+  const submit=text=>button(text,next,'primary');
+  if([0,2,5,7].includes(phase)){
+    const who=[0,5].includes(phase)?'A':'B';
+    root.append(box('panel',node('div',who,'bead'),
+      node('p',tr('Передайте экран игроку ','Pass the screen to player ')+who+'.'),
+      note(phase<4?tr('Запомни своё условие. Партнёру его показывать нельзя.',
+        'Remember your fact. Keep it hidden from your partner.'):
+        tr('Заполни оба поля самостоятельно. Не подсказывай партнёру.',
+          'Enter both facts independently. Don’t give your partner any clues.')),
+      submit((phase<4?tr('Открыть карточку','View card'):tr('Заполнить','Answer'))+' · '+who)));
+  }else if(phase===1 || phase===3){
+    const i=phase===1?0:1, yours=r.slots[i];
+    root.append(box('soft',node('p',(i?'B':'A')+' · '+local(yours.label),'cap'),
+      node('strong',local(yours.rows[r.keys[i]].meaning)),
+      node('p',tr('Вопрос для партнёра','Ask your partner')+' · '+local(r.slots[1-i].prompt)),
+      submit(tr('Спрятать карточку','Hide card'))));
+  }else if(phase===4){
+    const counter=node('p','', 'petal');
+    const count=()=>{counter.textContent=tr('Переспросы','Clarifications')+' · '+r.repeats};
+    count();
+    root.append(box('soft',node('h3',tr('Время разговора пошло','Conversation timer started')),
+      node('p',tr('Теперь можно смотреть вместе. Говорите на Laiu. Отметьте каждый переспрос. Когда обоим всё ясно, остановите время.',
+        'You can look together now. Speak Laiu. Count each clarification. Stop the timer once you both understand.')),
+      counter,box('row',button(tr('+ Переспрос','+ Clarification'),()=>{r.repeats++;count()}),
+        button(tr('Убрать один','Undo one'),()=>{r.repeats=Math.max(0,r.repeats-1);count()})),
+      button(tr('Завершить разговор','End conversation'),()=>{
+        r.seconds=Math.round((performance.now()-r.started)/100)/10;
+        next();
+      },'primary')));
+  }else if(phase===6 || phase===8){
+    const i=phase===6?0:1, who=i?'B':'A', answers=r.answers[i];
+    const send=submit(tr('Скрыть и подтвердить','Hide and submit'));
+    const update=()=>{send.disabled=[0,1].some(j=>!Number.isInteger(answers[j]))};
+    const panel=box('panel',node('h3',who+' · '+tr('Что вы узнали?','What did you learn?')));
+    for(const [j,s] of r.slots.entries()){
+      panel.append(choose((j?'B':'A')+' · '+local(s.label),
+        s.rows.map((v,k)=>[k,local(v.meaning)]),answers[j],value=>{
+          answers[j]=value===''?null:Number(value);update();
+        }));
+    }
+    panel.append(choose(tr('Насколько приятно звучало? По желанию','How pleasant did it sound? Optional'),
+      [[1,tr('1 · неприятно','1 · unpleasant')],[2,'2'],[3,tr('3 · нейтрально','3 · neutral')],
+       [4,'4'],[5,tr('5 · очень приятно','5 · very pleasant')]],r.ratings[i],v=>{r.ratings[i]=v}),
+      send);
+    update();
+    root.append(panel);
+  }else{
+    const success=r.answers.every(a=>r.keys.every((k,j)=>k===a[j]));
+    if(success && !marks.has('pair'+r.i))save('pair'+r.i);
+    root.append(node('h3',success?tr('Оба поняли всё верно!','Both of you got it right!'):
+      tr('Остались расхождения','A detail got lost')),
+      node('p',r.seconds+' '+tr('с','s')+' · '+tr('Переспросы','Clarifications')+' '+r.repeats),
+      note(tr('Приятность звучания','Pleasantness')+' · A '+(r.ratings[0]||'—')+' · B '+(r.ratings[1]||'—')));
+    for(const [j,s] of r.slots.entries()){
+      const answer=s.rows[r.keys[j]];
+      const panel=box('panel',node('h3',(j?'B':'A')+' · '+local(s.label)),
+        node('strong',local(answer.meaning)),line(s.ask),line(answer.full),line(answer.short),
+        note(tr('Доли с вопросом','Beats including the question')+' · '+answer.beats.join(' → ')));
+      for(const [person,a] of r.answers.entries())panel.append(node('p',
+        (person?'B':'A')+' · '+local(s.rows[a[j]].meaning)+(a[j]===r.keys[j]?' ✓':' ×')));
+      root.append(panel);
+    }
+    root.append(box('row',button(tr('Сменить роли и повторить','Swap roles and play again'),()=>begin(r.i,!r.reverse)),
+      button(tr('К занятиям','Back to lessons'),finish,'primary')));
+  }
+  if(phase<9)root.append(button(tr('Выйти из задания','Leave activity'),finish));
+  root.focus({preventScroll:true});
+  window.scrollTo(0,0);
+}
+window.addEventListener('laiu-language',()=>{
+  render();
+  if(!round && ['#story','#pal'].includes(location.hash))$(location.hash.slice(1))?.scrollIntoView();
+});
+window.addEventListener('hashchange',()=>{if(!round && fromHash()){day=fromHash();render()}});
+window.addEventListener('pagehide',()=>{
+  if(round){round=null;render()}
+});
+window.addEventListener('storage',e=>{if(e.key===key){marks=load();progress()}});
+
+})();
+</script></body></html>

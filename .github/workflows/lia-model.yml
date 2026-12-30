@@ -1,0 +1,36 @@
+name: Lia with a local model
+
+# Optional integration test. The regular checks use neither a language model nor a microphone.
+on: workflow_dispatch
+permissions:
+  contents: read
+
+jobs:
+  conversation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Prepare the pinned CPU engine and public weights
+        env:
+          OLLAMA_HOST: 127.0.0.1:18434
+          OLLAMA_NO_CLOUD: '1'
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 2 -o ollama.tar.zst https://github.com/ollama/ollama/releases/download/v0.40.26/ollama-linux-amd64.tar.zst
+          echo 'af4d3fd9162092b20626fcf1c28903d45fffe4b32a58a10343121467122a802d  ollama.tar.zst' | sha256sum -c
+          tar --zstd -xf ollama.tar.zst
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          bin/ollama serve > "$RUNNER_TEMP/engine.log" 2>&1 &
+          engine=$!
+          trap 'kill "$engine" || true' EXIT
+          curl --retry 8 --retry-connrefused -fsS "http://$OLLAMA_HOST/"
+          bin/ollama pull qwen3.5:4b > "$RUNNER_TEMP/pull.log" 2>&1 || { tail -c 700 "$RUNNER_TEMP/pull.log"; exit 1; }
+          echo "e0b8c85c75aad2573ff49bec177ebb1013772fba665a53d64c04266439a2222d  $HOME/.ollama/models/manifests/registry.ollama.ai/library/qwen3.5/4b" | sha256sum -c
+      - name: Exercise the launcher and check spoken replies
+        run: |
+          npm install --prefix "$RUNNER_TEMP/lia" --no-save --ignore-scripts --no-audit --no-fund playwright-core@1.66.1
+          export PLAYWRIGHT_CORE="$RUNNER_TEMP/lia/node_modules/playwright-core"
+          node checks/lia_model.mjs

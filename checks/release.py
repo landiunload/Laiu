@@ -14,6 +14,7 @@ import expression_trial
 import grammar_reference
 import interface
 import learning_kit as kit
+import lia
 import pronunciation
 import standard
 import study
@@ -81,6 +82,9 @@ def audio():
 
 
 SECTIONS = (
+    ("Лия.html", "Поговорить с Лией", "Talk to Lia",
+     "Скажи что-нибудь на Laiu. Лия ответит вслух и поможет подобрать слова.",
+     "Speak or type in Laiu. Lia can reply aloud and help you find the words."),
     ("Неделя.html", "Семь дней на Laiu", "Seven days of Laiu",
      "Поговори с Лией, послушай сказку и реши 12 задач вдвоём. У каждого своя часть истории.",
      "Chat with Lia, hear a bedtime story and play 12 paired challenges. Each player knows part of the story."),
@@ -250,6 +254,7 @@ def build():
     files["Смысл.html"] = core_guide.render().encode()
     files["Краткость.html"] = concise.render().encode()
     files["Неделя.html"] = week.render().encode()
+    files["Лия.html"] = lia.render().encode()
     files["Слух.html"] = core_ear.render().encode()
     reader = kit.pud_handout
     files["Пересказ.html"] = reader.render(reader.current(), kit=True, core=True).encode()

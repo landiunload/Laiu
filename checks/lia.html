@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<title>Разговор с Лией · Laiu</title>
+<style>
+__FONT__
+*{box-sizing:border-box}
+body{max-width:57rem;margin:auto;padding:1rem clamp(.8rem,4vw,2.4rem) 4rem;font:1.04rem/1.53 system-ui;overflow-wrap:anywhere}
+h1,h2,h3,p{margin:0 0 .55rem}
+h1,h2{font:400 clamp(2.2rem,4.7vw,3rem)/1.08 var(--display)}
+h2{font-size:1.55rem}
+label,button,input,textarea,select{font:inherit}
+button,input,textarea,select{color:inherit;background:var(--card);border:1px solid #a2b9ae;padding:.55rem .85rem;max-width:100%;min-height:42px}
+button,summary,select{cursor:pointer}
+button,summary,a{font-weight:600;color:var(--pine)}
+button:hover,button[aria-pressed=true]{background:var(--mint);border-color:var(--pine)}
+.primary,.primary:hover{color:white;background:var(--pine);border-color:var(--pine)}
+.primary:hover{filter:brightness(.91)}
+button:disabled{opacity:.55;cursor:default}
+a{text-underline-offset:.2em}
+.row,.line{display:flex;align-items:center;gap:.55rem;flex-wrap:wrap;margin:.65rem 0}
+#head{display:flex;align-items:center;gap:1.1rem;margin:1.4rem 0}
+#head svg{width:7.7rem;max-width:23%;flex:none}
+#head p:last-child,.panel>:last-child,.soft>:last-child{margin-bottom:0}
+.muted,small{font-size:.92rem;color:var(--gray)}
+#identity{color:var(--copper);font-size:.77rem;letter-spacing:.085em;text-transform:uppercase;font-weight:bold}
+.panel,.soft{padding:clamp(.8rem,2.3vw,1.3rem);border:1px solid var(--line);border-radius:1.25rem;background:var(--card);margin:.75rem 0}
+.soft{background:#e8f2e9;border-color:transparent}
+.form,#draft{font-size:1.14rem;font-family:var(--sans)}
+.form{font-weight:600}
+.native{font:1.15rem/1.6 var(--writing);color:var(--pine);margin-bottom:.25rem}
+details{margin:.65rem 0}
+summary{padding:.32rem 0}
+details>p{margin-top:.4rem}
+#log{max-height:min(53vh,38rem);overflow:auto;scrollbar-color:#9bb2a5 transparent;padding:0 .45rem .45rem 0;overscroll-behavior:contain}
+.turn{display:flex;flex-direction:column;align-items:flex-start;margin:.75rem 0}
+.turn .panel{border-bottom-right-radius:.2rem;align-self:flex-end;margin-bottom:.3rem}
+.turn .panel,.turn .soft{max-width:94%;min-width:min(100%,16rem)}
+.turn .soft{border-top-left-radius:.2rem;margin:.5rem 0}
+.coach{border-left:3px solid #e8ab85;margin:.25rem 0 .5rem .3rem;padding-left:.9rem}
+#draft,#topic{display:block;width:100%;margin:.35rem 0;resize:vertical}
+#settings label{display:block}
+#composer{padding:.8rem 1rem}
+#controls{justify-content:space-between}
+input[type=checkbox]{min-height:0;width:1.1rem;height:1.1rem;vertical-align:middle}
+label{color:var(--ink)}
+#notice,#modelState{color:var(--copper)}
+#notice:empty,#modelState:empty{display:none}
+#mic{margin-top:1rem;border-top:1px solid var(--line);padding-top:.7rem}
+#suggest button{font-weight:500;font-size:.95rem;text-align:left;border-radius:1.1rem}
+.rough .soft{background:#fae3db}
+.rough #head .brow{opacity:1}
+.rough #head .backdrop{fill:#f4dfda}
+.brow{opacity:0}
+.rough #persona,#warning h2{color:#8f3726}
+#warning{border-color:#d39783}
+#modelStatus{margin:.75rem 0}
+#tools{margin:1rem 0 0}
+#tools button{font-size:.93rem}
+#tools a{font-size:.96rem}
+#log .row button,#mic button:not(.primary){font-size:.95rem}
+#log .row{margin:.25rem 0}
+#log p{margin-bottom:.36rem}
+#log .minor{font-size:.86rem;color:var(--gray);margin-bottom:.27rem;font-weight:600}
+#log details{margin:.2rem 0;font-size:.95rem}
+#log .listenNow{font-size:.9rem;padding:.28rem .7rem;min-height:36px;border-radius:1.3rem}
+#log .hot{color:var(--copper)}
+#log .translation{font-size:.97rem}
+#privacy{margin:1.1rem 0}
+[hidden]{display:none!important}
+@media(max-width:480px){#head{gap:.65rem}#head h1{font-size:1.96rem}#composer{padding:.8rem}#log{max-height:46vh}#head svg{max-width:21%}}
+</style>
+__READERS__
+</head>
+<body>
+<main translate="no">
+<header id="head">
+<svg viewBox="0 0 146 139" fill="none" stroke="#1b5446" stroke-width="3.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+<circle class="backdrop" cx="70" cy="73" r="63" stroke="none" fill="#dbece3"/>
+<path d="M27 81Q24 62 32 28Q35 21 56 41Q74 37 88 41Q112 20 115 30L123 77Q124 113 76 114Q23 113 27 81Z" fill="#fffdf3"/>
+<path d="M37 38 47 47 35 51ZM109 38 99 47 112 52" stroke="none" fill="#f3a5a0"/>
+<path d="M45 85h8M94 85h8" stroke="#f9b5b4" stroke-width="6"/>
+<path d="M48 72v4m50-4v4" stroke-width="6"/>
+<path class="brow" d="m42 58 16 7m46-7-16 7"/>
+<path d="M65 82q3 6 8 0 4 6 8 0"/>
+<path d="M23 90q-10-6-4-31M125 86q8-11 0-33Q113 7 72 8 37 7 22 51"/>
+<rect x="14" y="58" width="17" height="32" rx="8" fill="#f4b39b"/>
+<rect x="116" y="58" width="17" height="32" rx="8" fill="#f4b39b"/>
+<path d="M124 90q-1 16-29 12"/><rect x="81" y="97" width="17" height="8" rx="4" fill="#dbece3"/>
+<path d="M82 17q15-9 13-15 5 10 16 13-9 2-15 12-1-8-14-10Z" fill="#ffda91" stroke="#985433" stroke-width="2"/>
+</svg>
+<div><p id="identity"></p><h1 id="title"></h1><p id="lead"></p></div>
+</header>
+<div id="controls" class="row"><button id="persona"></button><label><input id="auto" type="checkbox"> <span id="speakLabel"></span></label><button id="clearChat"></button></div>
+<section id="warning" class="panel" hidden><h2 id="warnTitle"></h2><p id="warnText"></p><div class="row"><button id="acceptRough" class="primary"></button><button id="stay"></button></div></section>
+<details id="settings" class="panel">
+<summary id="choose"></summary>
+<p id="explain"></p>
+<label for="topic" id="topicLabel"></label><input id="topic" maxlength="180" autocomplete="off">
+<div class="row"><button id="enable"></button></div>
+<p class="muted" id="how"></p><p id="modelState" role="status"></p>
+</details>
+<div id="log" tabindex="0" role="log" aria-live="polite"></div>
+<div class="row" id="suggest"></div>
+<section class="panel" id="composer">
+<form id="send">
+<label for="draft" id="writeLabel"></label>
+<textarea id="draft" maxlength="420" rows="2" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+<div class="row"><button id="submit" class="primary" type="submit"></button><button id="cancel" type="button" hidden></button><button id="preview" type="button"></button><button id="silence" type="button" hidden></button></div>
+</form>
+<div id="before"></div>
+<p id="notice" role="status"></p>
+<div id="mic"></div>
+</section>
+<div id="tools" class="row"><a href="Неделя.html#pal" id="walk"></a><a href="Тетрадь.html#dictionary" id="dict"></a><a href="Письмо/Проверка.html#conversation" id="check"></a></div>
+<p class="muted" id="privacy"></p>
+</main>
+__SELECT__
+<script>__CODE__</script>
+</body></html>

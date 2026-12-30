@@ -287,7 +287,7 @@ function render(){
     root.append(contrast());
     const pal=box('panel');
     pal.id='pal';
-    root.append(pal);
+    root.append(pal,link(tr('Свободная беседа с Лией →','Start a free conversation with Lia →'),'Лия.html'));
     window.LaiuPal.mount(pal,{en:tr(false,true),form,say,done:()=>save('pal')});
   }
   const task=box('soft',node('h3',tr('Один экран на двоих','One screen for two')),

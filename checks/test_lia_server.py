@@ -1,6 +1,7 @@
 """Exercise the local bridge without running or downloading a language model."""
 import http.client
 import json
+import socket
 import threading
 import unittest
 
@@ -12,7 +13,7 @@ class Fixture:
         self.lock = threading.Lock()
         self.requests = []
 
-    def __call__(self, request):
+    def __call__(self, request, client):
         self.requests.append(request)
         return {"idea": "A story.", "keywords": "moon, story"}
 
@@ -58,6 +59,20 @@ class Bridge(unittest.TestCase):
         with self.engine.lock:
             self.assertEqual(self.call()[0], 429)
         self.assertFalse(self.engine.requests)
+
+    def test_disconnect_and_model_timeout(self):
+        upstream, model = socket.socketpair()
+        client, browser = socket.socketpair()
+        for sock in (upstream, model, client, browser):
+            self.addCleanup(sock.close)
+        with self.assertRaises(TimeoutError):
+            bridge.await_reply(upstream, client, .01)
+        model.sendall(b"ok")
+        bridge.await_reply(upstream, client, 1)
+        self.assertEqual(upstream.recv(2), b"ok")
+        browser.close()
+        with self.assertRaises(bridge.ClientLeft):
+            bridge.await_reply(upstream, client, 1)
 
     def test_only_on_explicit_request(self):
         status, reply = self.call()

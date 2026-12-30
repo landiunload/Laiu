@@ -5,6 +5,7 @@ import http.client
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
+import select
 from pathlib import Path
 import shutil
 import socket
@@ -48,6 +49,20 @@ def request_body(raw):
             "num_thread": 2, "num_gpu": 0, "temperature": .25}}
 
 
+class ClientLeft(OSError):
+    """The page cancelled a request. Closing /api/chat also releases generation."""
+
+
+def await_reply(upstream, client, timeout=100):
+    # /api/chat is non-streaming. While it is still thinking, watch the
+    # one-request browser connection too, without keeping a polling thread.
+    ready, _, _ = select.select([client, upstream], [], [], timeout)
+    if client in ready:
+        raise ClientLeft()
+    if upstream not in ready:
+        raise TimeoutError("Local model timed out")
+
+
 class Engine:
     """Never reconfigure a running model server, install a model or call a cloud provider."""
     def __init__(self):
@@ -83,15 +98,16 @@ class Engine:
         self.process.terminate()
         raise OSError("No local Ollama")
 
-    def __call__(self, body):
+    def __call__(self, body, client):
         self.start()
         with contextlib.closing(http.client.HTTPConnection(HOST, self.port, timeout=100)) as conn:
             conn.request("POST", "/api/chat", json.dumps(body).encode(), {"Content-Type": "application/json"})
+            await_reply(conn.sock, client)
             with conn.getresponse() as res:
                 if res.status != 200:
                     raise OSError("Local model not ready")
                 result = json.loads(res.read(LIMIT))
-                if not result.get("done") or result.get("done_reason") == "length":
+                if not isinstance(result, dict) or not result.get("done") or result.get("done_reason") == "length":
                     raise ValueError("Incomplete response")
                 return json.loads(result["message"]["content"])
 
@@ -155,7 +171,9 @@ class Page(BaseHTTPRequestHandler):
             return self.send(429)
         self.server.touched = time.monotonic()
         try:
-            data = json.dumps(engine(body), ensure_ascii=False).encode()
+            data = json.dumps(engine(body, self.connection), ensure_ascii=False).encode()
+        except ClientLeft:
+            return
         except (OSError, ValueError, KeyError, TypeError, RecursionError, http.client.HTTPException):
             return self.send(503)
         finally:

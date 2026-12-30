@@ -57,11 +57,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Check both personas, the microphone and the on-device decoder
+      - name: Check both personas, suggestions, speech and the model interface
         run: |
           npm install --prefix "$RUNNER_TEMP/lia" --no-save --ignore-scripts --no-audit --no-fund playwright-core@1.66.1
           export PLAYWRIGHT_CORE="$RUNNER_TEMP/lia/node_modules/playwright-core"
-          python3 -m unittest discover -s checks -p test_lia_server.py
           node checks/lia_coach.mjs docs
           node checks/lia_local.mjs docs
           node checks/lia_dictate.mjs docs
@@ -71,6 +70,9 @@ jobs:
         run: |
           export PLAYWRIGHT_CORE="$RUNNER_TEMP/lia/node_modules/playwright-core"
           node checks/lia_mic.mjs docs
+      - name: Check the loopback server and request cancellation
+        if: ${{ !cancelled() }}
+        run: python3 -m unittest discover -s checks -p test_lia_server.py
   lexicon:
     name: Dictionary and Atlas in offline Chrome
     runs-on: ubuntu-latest

@@ -29,8 +29,11 @@ class Bridge(unittest.TestCase):
         self.addCleanup(self.site.shutdown)
         self.json = {"Content-Type": "application/json", "Origin": "http://" + self.site.authority}
 
-    def call(self, method="POST", path="/lia/chat", body=b'{"phase":"frames","prompt":"Talk about the moon"}',
-             headers=None):
+    def call(self, method="POST", path="/lia/chat", body=None, headers=None):
+        # A browser GET sends no JSON. Leaving a POST body unread on GET
+        # can reset the socket before a large page finishes arriving.
+        if method == "POST" and body is None:
+            body = b'{"phase":"frames","prompt":"Talk about the moon"}'
         client = http.client.HTTPConnection(self.site.authority, timeout=5)
         try:
             client.request(method, path, body=body, headers=self.json if headers is None else headers)

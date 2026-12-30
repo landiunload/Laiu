@@ -1,0 +1,88 @@
+// Integrate with the released bilingual keyboard, dictionary and grammar.
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {resolve} from 'node:path';
+import vm from 'node:vm';
+import {fileURLToPath} from 'node:url';
+
+const root = resolve(process.argv[2] || 'docs');
+const context = vm.createContext({window:{},document:{documentElement:{},readyState:'loading',addEventListener(){}},
+  URLSearchParams,location:{search:''}});
+function run(path){ vm.runInContext(readFileSync(path,'utf8'),context,{filename:path}); }
+for (const name of ['laiu.js','Атлас/data.js']) run(resolve(root,name));
+const page = readFileSync(resolve(root,'Письмо/Проверка.html'),'utf8');
+for (const [,name] of page.matchAll(/src="((?:short_seams|input_[a-z_]+)\.js)"/g)){
+  if(name !== 'input_page.js') run(resolve(root,'Письмо',name));
+}
+for (const name of ['lia_coach.js','lia_local.js']) run(fileURLToPath(new URL(name,import.meta.url)));
+const {LAIU, LiaCoach, LiaLocal} = context.window;
+const {inspect} = LiaCoach.prepare();
+function chat(history, user){
+  const report = inspect(user,history.at(-1)?.text || '');
+  const answer = LiaLocal.reply(report.text,history,report);
+  return {...answer,user:report.text,expanded:report.expanded,state:report.state};
+}
+
+const checked = new Set();
+function turn(history, user, expected, kind){
+  const row = chat(history,user);
+  assert.equal(row.text,expected,user);
+  if(kind) assert.equal(row.kind,kind,user);
+  assert.ok(row.ru && row.en,user);
+  assert.doesNotMatch(row.en,/[а-яё]/iu,user);
+  assert.equal(inspect(row.text,row.user).state,'ok',row.text);
+  for(const token of row.text.match(/[а-яё]+/giu)) assert.ok(Object.hasOwn(LAIU.words,token),token);
+  checked.add(row.text);
+  history.push(row);
+  return row;
+}
+
+for(const question of ['и ми но?', 'и мил а?', 'ла?', 'мали?']){
+  assert.equal(chat([{text:'а ми мит лэм то эм?'}],question).kind,'repair',question);
+}
+turn([], 'эмир мит?', 'и мит.', 'persona');
+const conversation=[];
+turn(conversation,'мали.','мали. эмас а мил?','hello');
+turn(conversation,'nepu.', 'эмри а мил нэпу?', 'follow');
+turn(conversation,'эмас и мил?', 'нэпу.', 'memory');
+turn(conversation,'малу.', 'и ри мабан.', 'thanks');
+turn(conversation,'и ри мэринэ.', 'и ри тоу. а ми мит лэм то эм?', 'support');
+turn(conversation,'ла.', 'и бис а. мо мит.', 'support');
+turn(conversation,'и ли мил биван.', 'эмас а мил?', 'follow');
+turn(conversation,'эмас и ли мил?', 'биван.', 'memory');
+turn(conversation,'и ли мил биван эм?', 'ла.', 'memory');
+turn(conversation,'и мил биван эм?', 'ли.', 'memory');
+turn(conversation,'эмас и мил?', 'нэпу.', 'memory');
+turn(conversation,'эмбо и ри?', 'и ли та.', 'unknown');
+turn(conversation,'и ри ин тив.', 'и бис а.');
+turn(conversation,'эмбо и ри?', 'тив.', 'memory');
+turn(conversation,'тумлу и роки лу.', 'и бис а.');
+turn(conversation,'эмлу и роки лу?', 'тумлу а роки лу.', 'memory');
+turn(conversation,'а мил ну эм?', 'и мил ну.', 'preference');
+turn(conversation,'и мил бимосу.', 'эмри а мил бимосу?', 'follow');
+turn(conversation,'випику.', 'випику ри вэви.', 'knowledge');
+turn(conversation,'мали, эмбо ри?', 'и ри тоу.', 'persona');
+turn(conversation,'и ми но.', 'ал мэмиам куа а!', 'night');
+
+const tale=[];
+const first = turn(tale,'а мо мит мэра куа и.',
+  'ви вумипо пи ну. вумипо ми вэл ну. ну ри бо тив.', 'story');
+turn(tale,'малэ, мо ролу мит то.', first.text, 'repeat');
+turn(tale,'мо мит мэра куа и.',
+  'вумипо му нобипу куа ну. ну но ба нобипу. ариам пунар вумипо.', 'story');
+
+const recall = (question, users) => LiaLocal.reply(question,users.map(user=>({user})),{}).kind;
+for(const user of ['и мил ну эм?', 'а мил ну.', 'и мил ло ну.', 'и мил лу ну.', 'ии мил ну.',
+                     'и ми тэ и мил ну эт.', '«и мил ну.»', 'и мил ну. и мил тив.', 'ну.', 'и ли мил ну.']){
+  assert.equal(recall('эмас и мил?', [user]), 'unknown', user);
+}
+assert.equal(recall('и мил ну эм?', ['и мил ну.','и ли мил ну.']), 'repair');
+assert.equal(recall('эмас и мил?', ['и мил ну.', 'и мил нэпу.']), 'repair');
+assert.equal(recall('эмас и мил ло?', ['и мил ло ну.']), 'memory');
+assert.equal(recall('эмас и мил?', []), 'unknown');
+assert.equal(recall('эмбо и ри?', ['и ки куа тив.']), 'unknown');
+assert.equal(recall('эмкуа и ки?', ['и ки куа тив.']), 'memory');
+assert.equal(recall('эмас и пи?', ['и пи ли ам ир.']), 'unknown');
+assert.equal(LiaLocal.reply('и мил ну эм?', [{user:'и мил ну.',state:'unknown'}],{}).kind,'unknown');
+assert.equal(LiaLocal.reply('qwerty',[],{state:'unknown'}).kind,'repair');
+console.log('Lia offline ·',checked.size,'distinct replies with the course parser · polarity, place, time, ambiguity and reset');

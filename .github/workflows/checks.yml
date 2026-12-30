@@ -65,8 +65,12 @@ jobs:
           node checks/lia_coach.mjs docs
           node checks/lia_local.mjs docs
           node checks/lia_dictate.mjs docs
-          node checks/lia_mic.mjs docs
           node checks/lia.mjs docs
+      - name: Check alternative word matching, cancellation and small screens
+        if: ${{ !cancelled() }}
+        run: |
+          export PLAYWRIGHT_CORE="$RUNNER_TEMP/lia/node_modules/playwright-core"
+          node checks/lia_mic.mjs docs
   lexicon:
     name: Dictionary and Atlas in offline Chrome
     runs-on: ubuntu-latest

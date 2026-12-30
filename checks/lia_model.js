@@ -9,9 +9,7 @@ window.LiaModel = (() => {
   const base='и а э о у ила инэ ии ла ли лэ ло лу на эна си ин эн лан лав куа ас лэм нэн ба бо тэ эт мо эм эмас эмбо эмри эмир эмлу эмти эмкуа эмки мали малу малэ то во тоу нуу лулу тумлэ тумлу нум ву мил пум ми лип тал ри та ра тим мэти ро пи би бис мит ко ки роки ру но вэри тувэл тули пэнос бипун тэбун тэнус рувэ тэвэ ал эл ул ол пар нар сим ви ва лик мэли мабан мэнат вим ир там лури мэми мэра ил ар ариам бэ бимосу ну вумипо нэпу';
   const roman=s=>window.laiuRoman(s);
   const known=w=>Object.hasOwn(window.LAIU.words,w);
-  const allowed=w=>known(w) && !window.LAIU.words[w].register &&
-    !['Обсценная лексика','Бранные междометия'].includes(window.LAIU.words[w].group) &&
-    !/^(?:кэс|вэкта|савак|тусар|пэкат)/.test(w);
+  const allowed=w=>known(w) && !window.LiaCoach.restricted(w);
   const wordList=s=>[...new Set((s.match(/[аэиоупбтквсмнрл]+/gu)||[]).filter(allowed))];
   const glossary=words=>words.map(w=>roman(w)+'='+roman(window.LAIU.en[w]).split(' · ')[0].slice(0,60)).join('; ');
   function relevant(seed,terms){

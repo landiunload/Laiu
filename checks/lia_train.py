@@ -3,6 +3,10 @@
 Run on the course materials that ship with this edition. The holdout is by
 normalised text, not by MP3, and never enters a training batch. No recordings
 or free text from users are consumed. No Python ML dependency at runtime.
+
+Optional offline training, in a separate Python environment with NumPy,
+SciPy, soundfile and CPU PyTorch: python checks/lia_train.py OUTPUT.json
+Evaluate the quantized network with checks/lia_dictate.mjs on a rebuilt kit.
 """
 import base64
 from hashlib import sha256

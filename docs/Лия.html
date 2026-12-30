@@ -48,7 +48,7 @@ details>p{margin-top:.4rem}
 .turn .panel,.turn .soft{max-width:94%;min-width:min(100%,16rem)}
 .turn .soft{border-top-left-radius:.2rem;margin:.5rem 0}
 .coach{border-left:3px solid #e8ab85;margin:.25rem 0 .5rem .3rem;padding-left:.9rem}
-#draft,#topic{display:block;width:100%;margin:.35rem 0;resize:vertical}
+#draft,#topic,#find{display:block;width:100%;margin:.35rem 0;resize:vertical}
 #settings label{display:block}
 #composer{padding:.8rem 1rem}
 #controls{justify-content:space-between}
@@ -414,6 +414,12 @@ html body .sample button.listen{display:flex;margin:.45rem auto 0}
 </form>
 <div id="before"></div>
 <p id="notice" role="status"></p>
+<details id="lookup">
+<summary id="lookupTitle"></summary>
+<label id="lookupLabel" for="find"></label>
+<input id="find" type="search" autocomplete="off" maxlength="64">
+<div id="hits" aria-live="polite"></div>
+</details>
 <div id="mic"></div>
 </section>
 <div id="tools" class="row"><a href="Неделя.html#pal" id="walk"></a><a href="Тетрадь.html#dictionary" id="dict"></a><a href="Письмо/Проверка.html#conversation" id="check"></a></div>
@@ -546,6 +552,11 @@ window.LiaCoach = (() => {
     return a.slice(i+1)===b.slice(i+1) ||
       (a[i]===b[i+1] && a[i+1]===b[i] && a.slice(i+2)===b.slice(i+2));
   }
+  function restricted(word){
+    const row=window.LAIU.words[word];
+    return !!row?.register || row?.group==='Бранные междометия' ||
+      row?.group==='Обсценная лексика' || row?.theme==='Обсценная лексика';
+  }
   function prepare(){
     const stock=window.LAIU.words, roman=window.laiuRoman;
     const known=w=>Object.hasOwn(stock,w);
@@ -558,8 +569,7 @@ window.LiaCoach = (() => {
     const verb=w=>stock[w]?.group==='Глаголы';
     const adjective=w=>stock[w]?.group==='Прилагательные';
     const noun=w=>!!window.inputNumbers.noun(stock,w);
-    const gentle=w=>known(w) && !stock[w].register &&
-      !['Бранные междометия','Обсценная лексика'].includes(stock[w].group);
+    const gentle=w=>known(w) && !restricted(w);
     const glossary=Object.keys(stock).filter(gentle);
     function inspect(raw,previous=''){
       const notes=[],fixes=[];
@@ -748,7 +758,7 @@ window.LiaCoach = (() => {
     }
     return {inspect};
   }
-  return {prepare};
+  return Object.freeze({prepare,restricted});
 })();
 
 // The offline partner has no access to the world, the microphone or a durable profile.
@@ -1103,9 +1113,7 @@ window.LiaModel = (() => {
   const base='и а э о у ила инэ ии ла ли лэ ло лу на эна си ин эн лан лав куа ас лэм нэн ба бо тэ эт мо эм эмас эмбо эмри эмир эмлу эмти эмкуа эмки мали малу малэ то во тоу нуу лулу тумлэ тумлу нум ву мил пум ми лип тал ри та ра тим мэти ро пи би бис мит ко ки роки ру но вэри тувэл тули пэнос бипун тэбун тэнус рувэ тэвэ ал эл ул ол пар нар сим ви ва лик мэли мабан мэнат вим ир там лури мэми мэра ил ар ариам бэ бимосу ну вумипо нэпу';
   const roman=s=>window.laiuRoman(s);
   const known=w=>Object.hasOwn(window.LAIU.words,w);
-  const allowed=w=>known(w) && !window.LAIU.words[w].register &&
-    !['Обсценная лексика','Бранные междометия'].includes(window.LAIU.words[w].group) &&
-    !/^(?:кэс|вэкта|савак|тусар|пэкат)/.test(w);
+  const allowed=w=>known(w) && !window.LiaCoach.restricted(w);
   const wordList=s=>[...new Set((s.match(/[аэиоупбтквсмнрл]+/gu)||[]).filter(allowed))];
   const glossary=words=>words.map(w=>roman(w)+'='+roman(window.LAIU.en[w]).split(' · ')[0].slice(0,60)).join('; ');
   function relevant(seed,terms){
@@ -1384,10 +1392,7 @@ window.LiaVoice = (() => {
     return prev[n]/Math.max(m,n)+.18*Math.abs(Math.log(m/n));
   }
 
-  function restricted(word){
-    const entry=window.LAIU.words[word];
-    return !!entry?.register||entry?.group==='Обсценная лексика';
-  }
+  const restricted=window.LiaCoach.restricted;
   function lookup(pcm,index,rough=false){
     const intervals=spans(pcm,true);
     if(!intervals.length || intervals.length>MAX_WORDS)return [];
@@ -1557,7 +1562,12 @@ window.LiaVoice = (() => {
       for(const [i,candidates] of groups.entries()){
         const label=node('label',tr('Слово ','Word ')+(i+1)+' ');
         const select=node('select');
-        select.style.maxWidth='100%';
+        // A long dictionary gloss must not set the intrinsic width of a
+        // flex item. Put the control on its own line at the available width.
+        label.style.minWidth='0';
+        label.style.width='100%';
+        select.style.display='block';
+        select.style.width='100%';
         select.add(new Option(tr('Пропустить','Skip'),''));
         for(const word of candidates){
           const gloss=api.en?window.LAIU.en[word]:window.LAIU.words[word].d;
@@ -1889,6 +1899,31 @@ window.LiaVoice = (() => {
     draft.setRangeText(prefix+value+suffix,'end');
     $('before').replaceChildren();draft.focus();
   }
+  // Look words up in the working language or either Laiu transcription.
+  // Search results and unfinished drafts never enter the conversation history.
+  function lookup(){
+    const target=$('hits');
+    target.replaceChildren();
+    const key=$('find').value.trim().toLowerCase();
+    if(!key)return;
+    const matches=[];
+    for(const [word,row] of Object.entries(window.LAIU.words)){
+      if(!rough && window.LiaCoach.restricted(word))continue;
+      const meaning=form(tr(row.d,window.LAIU.en[word]));
+      const tokens=[word,window.laiuRoman(word),meaning.toLowerCase().split(' · ')[0]];
+      const rank=tokens.includes(key)?0:tokens.some(w=>w.startsWith(key))?1:
+        key.length>=2 && tokens.some(w=>w.includes(key))?2:3;
+      if(rank<3)matches.push({word,meaning,rank});
+    }
+    for(const {word,meaning} of matches.sort((a,b)=>a.rank-b.rank).slice(0,6)){
+      const row=node('div','','row');
+      const choose=button(form(word),()=>insert(word),'pick');
+      row.append(choose,listen(word),node('span',meaning));
+      target.append(row);
+    }
+    if(!matches.length)target.append(node('p',tr('Попробуй часть слова или близкое значение.',
+      'Try part of the word or a related meaning.'),'muted'));
+  }
   function mountMic(){
     mic?.destroy();
     const root=$('mic');
@@ -1926,6 +1961,11 @@ window.LiaVoice = (() => {
     label('preview','Проверить до отправки','Check my draft');
     label('cancel','Отменить','Cancel');
     label('writeLabel','Твоя реплика','Your turn');
+    label('lookupTitle','Подобрать слово','Find a word');
+    label('lookupLabel','Найди слово на русском или Laiu и нажми, чтобы вставить.',
+      'Search in English or Laiu. Select a word to insert it.');
+    $('find').placeholder=tr('Например, чай','Try tea');
+    lookup();
     $('draft').placeholder=tr('Например, и мил ну.','Try i mil nu.');
     label('silence','Остановить звук','Stop audio');
     label('explain','В учебном режиме я разбираю слова, поддерживаю знакомые темы и помню до 30 обменов. Для новых тем модель получает твою фразу, тему и до шести предыдущих обменов. Я проверяю слова и грамматику ответа. Возможны ошибки в переводе и фактах.',
@@ -1960,10 +2000,12 @@ window.LiaVoice = (() => {
     cancel();
     turns.length=0;promptBefore=null;generative=false;
     $('modelState').textContent='';
-    $('topic').value=$('draft').value='';
+    $('find').value=$('topic').value=$('draft').value='';
+    $('lookup').open=false;
     $('warning').hidden=true;
     render();
   }
+  $('find').oninput=lookup;
   $('send').onsubmit=send;
   $('cancel').onclick=()=>{cancel();mountMic()};
   $('preview').onclick=()=>{

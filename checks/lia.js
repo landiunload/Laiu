@@ -213,6 +213,31 @@
     draft.setRangeText(prefix+value+suffix,'end');
     $('before').replaceChildren();draft.focus();
   }
+  // Look words up in the working language or either Laiu transcription.
+  // Search results and unfinished drafts never enter the conversation history.
+  function lookup(){
+    const target=$('hits');
+    target.replaceChildren();
+    const key=$('find').value.trim().toLowerCase();
+    if(!key)return;
+    const matches=[];
+    for(const [word,row] of Object.entries(window.LAIU.words)){
+      if(!rough && window.LiaCoach.restricted(word))continue;
+      const meaning=form(tr(row.d,window.LAIU.en[word]));
+      const tokens=[word,window.laiuRoman(word),meaning.toLowerCase().split(' · ')[0]];
+      const rank=tokens.includes(key)?0:tokens.some(w=>w.startsWith(key))?1:
+        key.length>=2 && tokens.some(w=>w.includes(key))?2:3;
+      if(rank<3)matches.push({word,meaning,rank});
+    }
+    for(const {word,meaning} of matches.sort((a,b)=>a.rank-b.rank).slice(0,6)){
+      const row=node('div','','row');
+      const choose=button(form(word),()=>insert(word),'pick');
+      row.append(choose,listen(word),node('span',meaning));
+      target.append(row);
+    }
+    if(!matches.length)target.append(node('p',tr('Попробуй часть слова или близкое значение.',
+      'Try part of the word or a related meaning.'),'muted'));
+  }
   function mountMic(){
     mic?.destroy();
     const root=$('mic');
@@ -250,6 +275,11 @@
     label('preview','Проверить до отправки','Check my draft');
     label('cancel','Отменить','Cancel');
     label('writeLabel','Твоя реплика','Your turn');
+    label('lookupTitle','Подобрать слово','Find a word');
+    label('lookupLabel','Найди слово на русском или Laiu и нажми, чтобы вставить.',
+      'Search in English or Laiu. Select a word to insert it.');
+    $('find').placeholder=tr('Например, чай','Try tea');
+    lookup();
     $('draft').placeholder=tr('Например, и мил ну.','Try i mil nu.');
     label('silence','Остановить звук','Stop audio');
     label('explain','В учебном режиме я разбираю слова, поддерживаю знакомые темы и помню до 30 обменов. Для новых тем модель получает твою фразу, тему и до шести предыдущих обменов. Я проверяю слова и грамматику ответа. Возможны ошибки в переводе и фактах.',
@@ -284,10 +314,12 @@
     cancel();
     turns.length=0;promptBefore=null;generative=false;
     $('modelState').textContent='';
-    $('topic').value=$('draft').value='';
+    $('find').value=$('topic').value=$('draft').value='';
+    $('lookup').open=false;
     $('warning').hidden=true;
     render();
   }
+  $('find').oninput=lookup;
   $('send').onsubmit=send;
   $('cancel').onclick=()=>{cancel();mountMic()};
   $('preview').onclick=()=>{

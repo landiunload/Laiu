@@ -19,6 +19,11 @@ window.LiaCoach = (() => {
     return a.slice(i+1)===b.slice(i+1) ||
       (a[i]===b[i+1] && a[i+1]===b[i] && a.slice(i+2)===b.slice(i+2));
   }
+  function restricted(word){
+    const row=window.LAIU.words[word];
+    return !!row?.register || row?.group==='Бранные междометия' ||
+      row?.group==='Обсценная лексика' || row?.theme==='Обсценная лексика';
+  }
   function prepare(){
     const stock=window.LAIU.words, roman=window.laiuRoman;
     const known=w=>Object.hasOwn(stock,w);
@@ -31,8 +36,7 @@ window.LiaCoach = (() => {
     const verb=w=>stock[w]?.group==='Глаголы';
     const adjective=w=>stock[w]?.group==='Прилагательные';
     const noun=w=>!!window.inputNumbers.noun(stock,w);
-    const gentle=w=>known(w) && !stock[w].register &&
-      !['Бранные междометия','Обсценная лексика'].includes(stock[w].group);
+    const gentle=w=>known(w) && !restricted(w);
     const glossary=Object.keys(stock).filter(gentle);
     function inspect(raw,previous=''){
       const notes=[],fixes=[];
@@ -221,5 +225,5 @@ window.LiaCoach = (() => {
     }
     return {inspect};
   }
-  return {prepare};
+  return Object.freeze({prepare,restricted});
 })();

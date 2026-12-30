@@ -40,7 +40,7 @@ details>p{margin-top:.4rem}
 .turn .panel,.turn .soft{max-width:94%;min-width:min(100%,16rem)}
 .turn .soft{border-top-left-radius:.2rem;margin:.5rem 0}
 .coach{border-left:3px solid #e8ab85;margin:.25rem 0 .5rem .3rem;padding-left:.9rem}
-#draft,#topic{display:block;width:100%;margin:.35rem 0;resize:vertical}
+#draft,#topic,#find{display:block;width:100%;margin:.35rem 0;resize:vertical}
 #settings label{display:block}
 #composer{padding:.8rem 1rem}
 #controls{justify-content:space-between}
@@ -112,6 +112,12 @@ __READERS__
 </form>
 <div id="before"></div>
 <p id="notice" role="status"></p>
+<details id="lookup">
+<summary id="lookupTitle"></summary>
+<label id="lookupLabel" for="find"></label>
+<input id="find" type="search" autocomplete="off" maxlength="64">
+<div id="hits" aria-live="polite"></div>
+</details>
 <div id="mic"></div>
 </section>
 <div id="tools" class="row"><a href="Неделя.html#pal" id="walk"></a><a href="Тетрадь.html#dictionary" id="dict"></a><a href="Письмо/Проверка.html#conversation" id="check"></a></div>

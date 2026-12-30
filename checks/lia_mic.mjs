@@ -41,6 +41,7 @@ try{
   });
   await page.goto(pathToFileURL(resolve(root,'Неделя.html')).href+'?lang=ru');
   await page.addScriptTag({path:resolve(root,'Атлас/data.js')});
+  await page.addScriptTag({path:fileURLToPath(new URL('./lia_coach.js',import.meta.url))});
   await page.addScriptTag({path:fileURLToPath(new URL('./lia_mic.js',import.meta.url))});
   await page.evaluate(()=>{
     const area=document.createElement('main');
@@ -54,6 +55,10 @@ try{
   });
   const button=text=>page.getByRole('button',{name:text,exact:true});
   const fit=async()=>{
+    const spill=await page.evaluate(()=>Array.from(document.querySelectorAll('main *'))
+      .filter(el=>el.getBoundingClientRect().right>innerWidth+1)
+      .map(el=>[el.tagName,el.className,el.getBoundingClientRect().right]));
+    assert.deepEqual(spill,[]);
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1));
   };
   const tracks=()=>page.evaluate(()=>input.tracks.filter(t=>t.readyState!=='ended').length);
@@ -72,7 +77,7 @@ try{
     const long=new Float32Array(16*16000);
     long.set(single);
     const blocked=await decode('виспу');
-    const taboo=(groups)=>groups.flat().some(w=>LAIU.words[w].register || LAIU.words[w].group==='Обсценная лексика');
+    const taboo=(groups)=>groups.flat().some(w=>LAIU.words[w].register || LAIU.words[w].group==='Обсценная лексика' || LAIU.words[w].theme==='Обсценная лексика');
     // Known time scaling also shifts the pitch. Add a low-level tone and
     // reduce the gain. This measures robustness to processing, not people.
     const test=['мали','а','и','ки','ии','мон','савак','вумипо','пувир','тумлу','нуу','нэлопо',

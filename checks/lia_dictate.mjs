@@ -103,7 +103,7 @@ try{
   for(const g of Object.values(metrics)){
     assert.ok(g.cer<.25,'Excessive error rate on held-out course recordings');
   }
-  assert.ok(metrics.single.exact>100 && metrics.phrase.exact>0);
+  assert.ok(metrics.single.exact>=180 && metrics.phrase.exact>=68 && metrics.long.exact>=31);
   assert.equal(await page.evaluate(()=>window.blockedInputs),0);
   assert.deepEqual(errors,[]);
 }finally{await browser.close()}

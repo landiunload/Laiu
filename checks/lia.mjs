@@ -78,6 +78,15 @@ try{
   assert.equal(await output.innerText(),'nepu.');
   assert.equal(await page.innerText('#title'),'Talk to Lia');
   await page.click('#clearChat');
+  await page.click('#lookupTitle');
+  await page.fill('#find','tusar');
+  assert.equal(await page.locator('#hits button.pick').count(),0);
+  await draft.fill('i mil');
+  await page.fill('#find','tea');
+  await page.locator('#hits button.pick').first().click();
+  assert.equal(await draft.inputValue(),'i mil nepu');
+  await fit();
+  await page.click('#lookupTitle');
   await draft.fill('i miil.');
   await page.click('#preview');
   assert.equal(await draft.inputValue(),'i miil.');

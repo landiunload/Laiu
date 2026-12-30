@@ -114,10 +114,7 @@
     return prev[n]/Math.max(m,n)+.18*Math.abs(Math.log(m/n));
   }
 
-  function restricted(word){
-    const entry=window.LAIU.words[word];
-    return !!entry?.register||entry?.group==='Обсценная лексика';
-  }
+  const restricted=window.LiaCoach.restricted;
   function lookup(pcm,index,rough=false){
     const intervals=spans(pcm,true);
     if(!intervals.length || intervals.length>MAX_WORDS)return [];
@@ -287,7 +284,12 @@
       for(const [i,candidates] of groups.entries()){
         const label=node('label',tr('Слово ','Word ')+(i+1)+' ');
         const select=node('select');
-        select.style.maxWidth='100%';
+        // A long dictionary gloss must not set the intrinsic width of a
+        // flex item. Put the control on its own line at the available width.
+        label.style.minWidth='0';
+        label.style.width='100%';
+        select.style.display='block';
+        select.style.width='100%';
         select.add(new Option(tr('Пропустить','Skip'),''));
         for(const word of candidates){
           const gloss=api.en?window.LAIU.en[word]:window.LAIU.words[word].d;

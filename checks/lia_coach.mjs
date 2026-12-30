@@ -101,6 +101,8 @@ assert.ok(inspect('ии ки.').notes.some(([ru])=>ru.includes('«ии»')));
 // the six longer pronouns. A single noun may need a question, not a rewrite.
 const atlas=context.window.LAIU;
 assert.equal(Object.keys(atlas.words).length,2168);
+assert.equal(Object.keys(atlas.words).filter(context.window.LiaCoach.restricted).length,25);
+assert.equal(context.window.LiaCoach.restricted('тусарун'),true);
 for(const w of Object.keys(atlas.words)){
   const r=inspect(w);
   assert.notEqual(r.state,'unknown',w);

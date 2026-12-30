@@ -66,8 +66,9 @@ def recorded():
     return result
 
 
-def audio():
-    groups, clips = materials(), recorded()
+def audio(clips=None):
+    groups = materials()
+    clips = recorded() if clips is None else dict(clips)
     extra = pronunciation.read_bank('extra', interface.read("Звучание/extra.js"))
     missing = set.union(*groups.values()) - clips.keys()
     if missing != extra.keys():
@@ -130,7 +131,22 @@ REQUIRED = ("Тетрадь.html", "Тетрадь.html#dialogues", "Справ�
 FOOTER = "Laiu · Вишно. Все уроки работают без сети. Примеры произношения озвучены нейросетью Kokoro. Ударения нет."
 
 
-def home(content, data):
+# Sharing metadata is read by link preview crawlers, not loaded by the lesson.
+PREVIEW = """<meta name="description" content="Laiu — искусственный язык Вишно. Послушайте, как одна доля меняет «я» на «мы». Learn Laiu through sound, handwriting and stories.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Laiu">
+<meta property="og:title" content="Laiu · От «я» до «мы» · One beat from I to we">
+<meta property="og:description" content="Услышь разницу и ответь Лие. Hear the difference and try a conversation with Lia.">
+<meta property="og:url" content="https://landiunload.github.io/Laiu/">
+<meta property="og:image" content="https://raw.githubusercontent.com/landiunload/Laiu/main/.github/art/laiu.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="Лия читает под луной · Lia reading by moonlight">
+<meta name="twitter:card" content="summary_large_image">
+"""
+
+
+def home(content, data, clips=None):
     labels = {FOOTER: "Laiu by Vishno. All lessons work offline. Pronunciation examples use Kokoro neural speech. Laiu has no word stress."}
     links = []
     count = sum(row[1] != "Краткая запись" for row in data["words"].values())
@@ -147,8 +163,13 @@ def home(content, data):
         labels[description] = english
         links.append(f'<a href="{path}"><strong>{title}</strong>{description}</a>')
     links.append(f'</nav></main><footer><p>{FOOTER}</p></footer></body></html>')
-    return kit.home(content.count("<article "), len(data["keys"]), 100, 0,
-                    navigation=("\n".join(links), labels)).encode()
+    if clips is None:
+        clips = recorded()
+    # Two pronunciation examples should not block first use on the full course bank.
+    samples = {line: clips[line] for line in ("и ки.", "ии ки.")}
+    page = kit.home(content.count("<article "), len(data["keys"]), 100, 0,
+                    navigation=("\n".join(links), labels), samples=samples)
+    return page.replace("<title>", PREVIEW + "<title>", 1).encode()
 
 
 READER = {
@@ -247,8 +268,11 @@ def build():
     files['Атлас/data.js'] = standard.atlas()
     if interface.read("Атлас/standard.js") != standard.atlas_extension():
         raise ValueError("Update the direct Atlas with python checks/standard.py")
-    files.update(audio())
+    clips = recorded()
+    files.update(audio(clips))
     content, data = study.build(core=True)
+    files["index.html"] = home(content, data, clips)
+    del clips
     files["Тетрадь.html"] = study.render(content, data, kit=True, core=True).encode()
     files["Справочник.html"] = grammar_reference.render(kit=True, core=True).encode()
     files["Смысл.html"] = core_guide.render().encode()
@@ -259,7 +283,6 @@ def build():
     reader = kit.pud_handout
     files["Пересказ.html"] = reader.render(reader.current(), kit=True, core=True).encode()
     files["Книга.html"] = book.render().encode()
-    files["index.html"] = home(content, data)
     for path in files:
         if path.endswith('.html'):
             files[path] = re.sub(rb'[ \t]+(?=\n)', b'', files[path])

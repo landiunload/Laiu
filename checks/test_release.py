@@ -75,6 +75,15 @@ class Publication(unittest.TestCase):
             with self.assertRaises(ValueError):
                 standard.check_dialogues(changed)
 
+    def test_first_visit_needs_only_two_recordings(self):
+        page = self.files["index.html"].decode()
+        self.assertLess(len(self.files["index.html"]), 100_000)
+        for bank in pronunciation.BANKS.values():
+            self.assertNotIn(bank, page)
+        self.assertEqual(page.count(pronunciation.PREFIX), 1)
+        self.assertIn('property="og:image"', page)
+        self.assertIn('name="description"', page)
+
     def test_exact_sound_coverage(self):
         groups = release.materials()
         self.assertEqual(len(groups['words']), 2173)
@@ -83,7 +92,12 @@ class Publication(unittest.TestCase):
         self.assertTrue(groups['words'].isdisjoint(groups['course']))
         for key, items in groups.items():
             encoded = self.files[pronunciation.BANKS[key]].decode()
-            self.assertEqual(items, pronunciation.read_bank(key, encoded).keys())
+            clips = pronunciation.read_bank(key, encoded)
+            self.assertEqual(items, clips.keys())
+            if key == 'course':
+                page = self.files["index.html"].decode()
+                subset = page.split(pronunciation.PREFIX, 1)[1].split(");</script>", 1)[0]
+                self.assertEqual(json.loads(subset), {s: clips[s] for s in ("и ки.", "ии ки.")})
         self.assertNotIn(pronunciation.BANKS['trials'], self.files)
 
     def test_unrelated_data_is_protected(self):

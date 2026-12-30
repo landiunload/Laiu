@@ -71,7 +71,7 @@ Pronunciation examples use Kokoro. Separate blind trials use eSpeak NG.
 """
 
 
-def home(lessons, tasks, dialogues, recordings, *, navigation=None):
+def home(lessons, tasks, dialogues, recordings, *, navigation=None, samples=None):
     page = f"""<!doctype html>
 <html lang="ru"><head>
 <meta charset="utf-8">
@@ -182,7 +182,7 @@ Google, Universal Dependencies · CC BY-SA 3.0 · <a href="{CREDIT}">Источ�
         page = page.replace("Учебная проба · Шрифты Studio 1.331", "Laiu 1.0 · Studio 1.331")
         labels = {ru: en for ru, en in interface.english("home").items()
                   if ru in page or ru.startswith(("В тетради {0}", "01 /", "Прочти обе фразы"))}
-        return interface.screen(page, "home", core=True, english_override=labels | extra)
+        return interface.screen(page, "home", core=True, english_override=labels | extra, samples=samples)
     return interface.screen(page, "home")
 
 

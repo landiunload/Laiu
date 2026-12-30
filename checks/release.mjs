@@ -31,6 +31,12 @@ try{
     };
     for(const file of Object.keys(manifest.sha256).filter(p=>p.endsWith('.html'))) await open(file);
     await open('index.html');
+    assert.deepEqual(await page.evaluate(()=>Object.keys(window.laiuClips).sort()),['и ки.','ии ки.']);
+    assert.equal(await page.evaluate(()=>performance.getEntriesByType('resource').some(
+      entry=>/(course|words)\.js(?:$|[?#])/.test(entry.name))),false);
+    await page.locator('button.listen').first().click();
+    await page.waitForFunction(()=>document.querySelector('button.listen').dataset.state==='playing');
+    await page.waitForFunction(()=>document.querySelector('button.listen').dataset.state==='idle');
     assert.equal(await page.innerText('#edition'),manifest.edition);
     const dictionary = page.locator('a[href$="#dictionary"]');
     assert.match(await dictionary.innerText(),lang==='en' ? /2,168 forms/ : /2 168 форм/);

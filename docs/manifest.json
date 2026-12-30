@@ -1,8 +1,8 @@
 {
-  "edition": "aa3a13971404",
+  "edition": "45fc2f215109",
   "schema": "laiu-learning/1",
   "sha256": {
-    "index.html": "c949f95e3897db4db98adf6f5d1f45a29af269ae2558ef86fa62799cf1094848",
+    "index.html": "71db190afb5ad280973822118c459fa3fbc995587da41630db53a5040dd9d2c3",
     "laiu.css": "2c81a7481fdfdc7830443dd1ff8ab609a817d19fc0795d0843cf832eba15c4f3",
     "laiu.js": "d64074e7fb5b1f93a4107ee2ccd48fa0fe25c79677fa88c281bcbc961c8596a6",
     "voice.js": "3b04991ab14fc571d84be6eee357d8b17182a45dfb96c2aaa5c87352a933d808",

@@ -35,7 +35,13 @@ def lexicon():
     return atlas() | english("terms") | english("usage")
 
 
-def audio_scripts(section, external):
+def audio_scripts(section, external, samples=None):
+    if samples is not None:
+        if section != "home" or not external:
+            raise ValueError("Inline samples belong to the start page")
+        data = json.dumps(samples, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        return ("<script>" + pronunciation.PREFIX + data.replace("<", r"\u003c") +
+                ');</script><script defer src="voice.js"></script>')
     groups = {"home": ("course",), "standard": ("words", "course"), "study": ("words", "course"),
               "grammar_reference": ("course", "words"), "trial_lexicon": ("words", "course", "trials")}
     if section not in groups:
@@ -46,7 +52,7 @@ def audio_scripts(section, external):
     return "".join(f"<script>{read(path)}</script>" for path in paths)
 
 
-def screen(page, section, *, kit=False, vocabulary=None, core=False, english_override=None):
+def screen(page, section, *, kit=False, vocabulary=None, core=False, english_override=None, samples=None):
     """Keep vocabulary scoped to this task. Blind pages must not contain answers."""
     markup = f'lang="ru" data-reader="{section}"'
     if kit:
@@ -61,7 +67,7 @@ def screen(page, section, *, kit=False, vocabulary=None, core=False, english_ove
     style = read("laiu.css")
     # Production embeds only clips in the selected vocabulary. Never insert an
     # entire research bank into an otherwise self-contained core document.
-    audio = audio_scripts(section, core or kit or section == "home")
+    audio = audio_scripts(section, core or kit or section == "home", samples)
     if audio:
         scripts = "'self' 'unsafe-inline'" if kit or core else "'unsafe-inline'"
         page = page.replace("script-src 'unsafe-inline';", f"script-src {scripts}; media-src data:;", 1)

@@ -17,6 +17,7 @@ import learning_kit as kit
 import pronunciation
 import standard
 import study
+import week
 
 
 def materials():
@@ -44,6 +45,7 @@ def materials():
     for lesson in (concise.mutual, concise.stroll, concise.quality, concise.one_object):
         phrases.update(concise.exchange_audio(lesson()))
     phrases.update(endearments.names())
+    phrases.update(week.clips())
     phrases.update(concise.INDICATE)
     phrases.add(concise.REVERSED_REPLY)
     phrases.update(line for line, *_ in core_guide.precision_examples())
@@ -79,6 +81,9 @@ def audio():
 
 
 SECTIONS = (
+    ("Неделя.html", "Семь дней на Laiu", "Seven days of Laiu",
+     "Поговори с Лией, послушай сказку и реши 12 задач вдвоём. У каждого своя часть истории.",
+     "Chat with Lia, hear a bedtime story and play 12 paired challenges. Each player knows part of the story."),
     ("Письмо/Проверка.html#speakers", "Поговорить в группе", "Join a group conversation",
      "Укажи, кто к кому обращается. Проверь ответы и загляни внутрь цитаты.",
      "Choose who speaks to whom. Check each answer and explore a conversation inside a quote."),
@@ -244,6 +249,7 @@ def build():
     files["Справочник.html"] = grammar_reference.render(kit=True, core=True).encode()
     files["Смысл.html"] = core_guide.render().encode()
     files["Краткость.html"] = concise.render().encode()
+    files["Неделя.html"] = week.render().encode()
     files["Слух.html"] = core_ear.render().encode()
     reader = kit.pud_handout
     files["Пересказ.html"] = reader.render(reader.current(), kit=True, core=True).encode()

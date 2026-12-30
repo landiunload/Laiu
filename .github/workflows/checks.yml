@@ -9,7 +9,7 @@ jobs:
   learning-kit:
     name: Offline learning kit
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -42,6 +42,9 @@ jobs:
           node checks/core_input.mjs docs
           node checks/core_ear.mjs docs
           node checks/reader.mjs docs
+          node checks/pud_handout.mjs docs/Пересказ.html
+          node checks/week.mjs docs
+          node checks/week_pal.mjs docs
           node checks/book.mjs docs
           node checks/concise.mjs docs
           node checks/composition.mjs docs
@@ -63,7 +66,7 @@ jobs:
   verify:
     name: Lean, notes and fonts
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

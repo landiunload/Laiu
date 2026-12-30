@@ -22,7 +22,7 @@ class Publication(unittest.TestCase):
         release.kit.verify_folder(root, self.files)
         self.assertEqual(self.files.keys(), {p.relative_to(root).as_posix()
                          for p in root.rglob('*') if p.is_file()})
-        self.assertEqual(len(self.files), 61)
+        self.assertEqual(len(self.files), 62)
         self.assertIn("Книга.html", self.files)
         self.assertNotIn("book.local.js", self.files)
         self.assertIn(b"Kokoro", self.files["index.html"])
@@ -77,7 +77,7 @@ class Publication(unittest.TestCase):
     def test_exact_sound_coverage(self):
         groups = release.materials()
         self.assertEqual(len(groups['words']), 2173)
-        self.assertEqual(len(groups['course']), 2341)
+        self.assertEqual(len(groups['course']), 2406)
         self.assertEqual(len(release.core_guide.precision_examples()), 14)
         self.assertTrue(groups['words'].isdisjoint(groups['course']))
         for key, items in groups.items():

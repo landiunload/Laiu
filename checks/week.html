@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="ru"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src 'self'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Семь дней на Laiu</title>
+<style>
+__FONT__
+*{box-sizing:border-box}
+body{max-width:60rem;margin:auto;padding:1.15rem clamp(.8rem,4vw,2.7rem) 4rem;font:1.04rem/1.53 system-ui;overflow-wrap:anywhere}
+h1,h2,h3,p{margin:0 0 .7rem}
+h1,h2{font:400 clamp(2.1rem,5.5vw,3.55rem)/1.07 var(--display);letter-spacing:-.02em}
+h2{font-size:clamp(1.75rem,4.2vw,2.25rem)}
+h3{font-size:1.14rem;line-height:1.32}
+label,button,input,select{font:inherit}
+button,input,select{color:inherit;background:var(--card);border:1px solid #a2b9ae;padding:.62rem .92rem;max-width:100%;min-height:44px}
+button,summary,select{cursor:pointer}
+button,summary,a{font-weight:600;color:var(--pine)}
+button:hover,button[aria-pressed=true]{background:var(--mint);border-color:var(--pine)}
+button:disabled{opacity:.52;cursor:default}
+.primary,button[aria-current=step]{background:var(--pine);color:white;border-color:var(--pine)}
+.primary:hover,button[aria-current=step]:hover{background:#0b4738}
+a{text-underline-offset:.2em}
+.hero{display:flex;align-items:center;gap:1rem;margin:1.5rem 0 1rem}
+.hero svg{width:26%;max-width:12rem;flex:none}
+.hero p{margin-bottom:0;max-width:38rem}
+.cap,.muted,small{font-size:.92rem;color:var(--gray)}
+.cap{color:var(--copper);font-size:.77rem;letter-spacing:.085em;text-transform:uppercase;font-weight:bold;margin:0 0 .65rem}
+.row{display:flex;align-items:center;flex-wrap:wrap;gap:.55rem;margin:.75rem 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,19rem),1fr));gap:.8rem;margin:.85rem 0}
+.panel,.soft{padding:clamp(.85rem,2.8vw,1.55rem);border:1px solid var(--line);border-radius:1.2rem;background:var(--card);margin:.85rem 0}
+.grid>.panel{margin:0}
+.soft{background:#e8f2e9;border-color:transparent}
+.panel>:last-child,.soft>:last-child{margin-bottom:0}
+.form{font-weight:600;font-size:1.13rem}
+.native{font:1.15rem/1.6 var(--writing);color:var(--pine)}
+.tabs{display:grid;grid-template-columns:repeat(7,1fr);gap:.45rem;margin:1rem 0 1.65rem}
+.tabs button{padding:.52rem .1rem;position:relative;font-size:1.1rem}
+.tabs .passed:after{content:"";position:absolute;right:9%;top:12%;width:.46rem;height:.46rem;border-radius:50%;background:#c66c79}
+.tabs [aria-current].passed:after{background:#ffd0c9}
+details{margin:.8rem 0}
+summary{padding:.4rem 0}
+.line{display:flex;align-items:center;gap:.55rem;flex-wrap:wrap;padding:.4rem 0}
+.line>span{display:inline-block}
+.line .native{margin-inline-start:auto}
+.petal{color:var(--pink);font-weight:650}
+#pair{max-width:42rem;margin:auto}
+#pair strong{font:400 1.68rem/1.35 var(--display)}
+#pair select{display:block;width:100%;margin:.3rem 0 .9rem}
+#pair [role=status]{min-height:1.2em}
+#pair label{display:block}
+#heroText{flex:1}
+#story article{border-bottom:1px solid var(--line);padding:.5rem 0}
+#story article p{margin:0}
+#lesson:focus,#pair:focus{outline:none}
+#foot{border-top:1px solid var(--line);padding-top:1rem;margin-top:1.6rem}
+#foot button{font-size:.93rem}
+.bead{border-radius:50%;color:var(--pine);background:var(--mint);display:inline-grid;width:2.4rem;height:2.4rem;place-items:center;font-size:1.2rem;font-weight:bold}
+#pal input{margin:.5rem 0}
+#pal form{margin-top:1rem}
+#pal li{margin:.7rem 0}
+#pal .form{overflow-wrap:anywhere}
+[hidden]{display:none!important}
+@media(max-width:520px){.hero{align-items:flex-start;position:relative}.hero svg{position:absolute;width:4.7rem;right:.3rem;top:0}.hero h1{max-width:calc(100% - 5.2rem);min-height:3.3rem}.cap{letter-spacing:.04em}.tabs{gap:.22rem}.tabs button{min-width:0}.line .native{margin-inline-start:0}}
+@media print{.laiu-bar,.tabs,button,select{display:none!important}}
+</style></head>
+<body>
+<main>
+<div id="course">
+<header class="hero">
+<div id="heroText" translate="no"><div class="cap" id="counter"></div><h1 id="heading"></h1><p id="lead"></p></div>
+<svg viewBox="0 0 194 155" aria-hidden="true" fill="none" stroke="#22574a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+<ellipse cx="93" cy="82" rx="89" ry="68" fill="#dfede4" stroke="none"/>
+<path d="M142 12a34 34 0 1 1-42 45q47 9 42-45Z" fill="#ffda91" stroke="#985433"/>
+<path d="M63 16q0 11 11 11-11 0-11 11 0-11-11-11 11 0 11-11M178 66q0 7 7 7-7 0-7 7 0-7-7-7 7 0 7-7" fill="#fffdf8" stroke="#b1743a" stroke-width="2"/>
+<path d="M22 104Q18 84 26 52Q30 46 53 65Q65 62 81 65Q103 43 106 54L112 91Q126 134 72 135Q27 139 22 104Z" fill="#fffaf0"/>
+<path d="m32 63 11 9-13 5Zm68 0 2 14-13-5" fill="#f3a5a0" stroke="none"/>
+<path d="M42 93q4 8 10 0m30 0q5 8 11 0m-33 10q4 6 8 0 4 6 8 0"/>
+<path d="M37 103h7m48 0h7" stroke="#ee9c9b" stroke-width="6"/>
+<path d="M18 127q26-7 52 1 44-15 80-2l12 15q-41 12-88 3-33 7-64-4Z" fill="#f4b4ac"/>
+<path d="M43 130q-6-15 9-13 12 0 11 13zm35 0q-2-14 9-14 13-1 12 13Z" fill="#fffaf0"/>
+</svg></header>
+<nav class="tabs" id="tabs"></nav>
+<section id="lesson" translate="no" tabindex="-1"></section>
+<div id="foot">
+<div class="row"><a href="Тетрадь.html#dictionary" id="dict"></a><a href="Письмо/Проверка.html#conversation" id="parse"></a><a href="Пересказ.html#solo" id="solo"></a></div>
+<div class="row">__SELECT__<button id="reset"></button></div>
+<p class="muted" id="storage"></p>
+</div></div>
+<section id="pair" translate="no" tabindex="-1" hidden></section>
+<p id="alert" role="status" class="muted"></p>
+</main>
+<script>__PAL__</script>
+<script>
+(() => {
+'use strict';
+const data=__DATA__;
+__SCRIPT__
+})();
+</script></body></html>

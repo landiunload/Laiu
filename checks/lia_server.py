@@ -29,11 +29,12 @@ def record(*keys):
             "required": list(keys), "additionalProperties": False}
 
 
+FRAME = record("subject", "verb", "object", "mood")
+FRAME["properties"]["mood"]["enum"] = ["say", "deny", "ask", "why"]
 SCHEMAS = {
-    "idea": record("idea", "keywords"),
-    "lines": {"type": "object", "properties": {"sentences": {"type": "array", "minItems": 1,
-              "maxItems": 3, "items": record("laiu", "ru", "en")}},
-              "required": ["sentences"], "additionalProperties": False},
+    "frames": {"type": "object", "properties": {"frames": {"type": "array", "minItems": 1,
+               "maxItems": 3, "items": FRAME}},
+               "required": ["frames"], "additionalProperties": False},
 }
 
 
@@ -45,8 +46,8 @@ def request_body(raw):
         raise ValueError("Invalid request")
     return {"model": MODEL, "messages": [{"role": "user", "content": obj["prompt"]}],
             "stream": False, "think": False, "format": SCHEMAS[obj["phase"]],
-            "keep_alive": "75s", "options": {"num_ctx": 6144, "num_predict": 260,
-            "num_thread": 2, "num_gpu": 0, "temperature": .25}}
+            "keep_alive": "75s", "options": {"num_ctx": 3072, "num_predict": 180,
+            "num_thread": 2, "num_gpu": 0, "temperature": .25, "seed": 101}}
 
 
 class ClientLeft(OSError):

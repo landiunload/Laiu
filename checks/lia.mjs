@@ -11,7 +11,7 @@ const errors=[];
 try{
   const page=await browser.newPage({offline:true,viewport:{width:360,height:800}});
   page.setDefaultTimeout(12000);
-  page.on('pageerror',e=>errors.push(e.message));
+  page.on('pageerror',e=>{errors.push(e.message);console.error(e.message)});
   page.on('request',r=>{if(!/^(file|data):/.test(r.url()))errors.push(r.url().slice(0,120))});
   await page.addInitScript(()=>{
     window.device={mic:0,prompts:[],closed:0,opened:0};
@@ -39,9 +39,10 @@ try{
             if(device.mode==='wait')return new Promise((resolve,reject)=>{
               signal.addEventListener('abort',()=>reject(Error('aborted')),{once:true});
             });
-            if(responseConstraint.properties.idea)return JSON.stringify({idea:'I love music.',keywords:'music song sound'});
-            const laiu=({unknown:'i mil xyz.',polarity:'i li mil bimosu.',register:'a ri tusar.'})[device.mode]||'i mil bimosu.';
-            return JSON.stringify({sentences:[{laiu,ru:'Я люблю музыку.',en:'I love music.'}]});
+            if(!responseConstraint.properties.frames)throw Error('Missing schema');
+            const object=({unknown:'xyz',register:'dumbass'})[device.mode]||'music';
+            const subject=device.mode==='speaker'?'you':'I';
+            return JSON.stringify({frames:[{subject,verb:'love',object,mood:'say'}]});
           },
           destroy(){device.closed++}
         };
@@ -85,6 +86,10 @@ try{
   await page.fill('#find','tea');
   await page.locator('#hits button.pick').first().click();
   assert.equal(await draft.inputValue(),'i mil nepu');
+  await draft.fill('i mil nu.');
+  await draft.evaluate(el=>el.setSelectionRange(6,8));
+  await page.locator('#hits button.pick').first().click();
+  assert.equal(await draft.inputValue(),'i mil nepu.');
   await fit();
   await page.click('#lookupTitle');
   await draft.fill('i miil.');
@@ -117,11 +122,11 @@ try{
   assert.equal(await output.innerText(),'i mil bimosu.');
   assert.match(await page.locator('.soft').last().innerText(),/Model reply/);
   const prompts=await page.evaluate(()=>device.prompts);
-  assert.equal(prompts.length,2);
+  assert.equal(prompts.length,1);
   assert.match(prompts[0],/Songs and music/);
-  assert.match(prompts[0],/mali/);
-  assert.match(prompts[1],/bimosu=music/);
-  for(const mode of ['unknown','polarity','register']){
+  assert.match(prompts[0],/Hi! What do you love/);
+  assert.match(prompts[0],/you to love music em/);
+  for(const mode of ['unknown','speaker','register']){
     await page.evaluate(m=>{device.mode=m},mode);
     await send('a mil nu em?');
     assert.equal(await output.innerText(),'i mil nu.');

@@ -15,7 +15,7 @@ class Fixture:
 
     def __call__(self, request, client):
         self.requests.append(request)
-        return {"idea": "A story.", "keywords": "moon, story"}
+        return {"frames": [{"subject": "I", "verb": "love", "object": "music", "mood": "say"}]}
 
 
 class Bridge(unittest.TestCase):
@@ -29,7 +29,7 @@ class Bridge(unittest.TestCase):
         self.addCleanup(self.site.shutdown)
         self.json = {"Content-Type": "application/json", "Origin": "http://" + self.site.authority}
 
-    def call(self, method="POST", path="/lia/chat", body=b'{"phase":"idea","prompt":"Talk about the moon"}',
+    def call(self, method="POST", path="/lia/chat", body=b'{"phase":"frames","prompt":"Talk about the moon"}',
              headers=None):
         client = http.client.HTTPConnection(self.site.authority, timeout=5)
         try:
@@ -53,7 +53,7 @@ class Bridge(unittest.TestCase):
         self.assertEqual(self.call(headers={"Content-Type": "application/json"})[0], 403)
         self.assertEqual(self.call(headers=self.json | {"Content-Type": "audio/webm"})[0], 415)
         self.assertEqual(self.call(body=b"x" * (bridge.LIMIT + 1))[0], 413)
-        for mistake in (b"[]", b"{", b'{"prompt": 1, "phase":"idea"}', b'{"phase":"missing","prompt":"ok"}',
+        for mistake in (b"[]", b"{", b'{"prompt": 1, "phase":"frames"}', b'{"phase":"missing","prompt":"ok"}',
                         b'{"prompt":"a","model":"other","phase":"lines"}'):
             self.assertEqual(self.call(body=mistake)[0], 400)
         with self.engine.lock:
@@ -77,9 +77,9 @@ class Bridge(unittest.TestCase):
     def test_only_on_explicit_request(self):
         status, reply = self.call()
         self.assertEqual(status, 200)
-        self.assertEqual(json.loads(reply)["idea"], "A story.")
+        self.assertEqual(json.loads(reply)["frames"][0]["object"], "music")
         req, = self.engine.requests
-        self.assertEqual(req["format"], bridge.SCHEMAS["idea"])
+        self.assertEqual(req["format"], bridge.SCHEMAS["frames"])
         self.assertEqual(req["options"]["num_gpu"], 0)
         self.assertEqual(req["model"], bridge.MODEL)
         self.assertFalse(req["stream"])

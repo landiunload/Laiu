@@ -123,6 +123,7 @@
     other.append(translation);
     if(turn.kind==='model')other.append(node('p',tr('Ответ модели. Сверяй смысл и факты.',
       'Model reply. Check facts and meaning.'),'muted'));
+    if(turn.partial)other.append(node('p',tr('Я смогла выразить только часть ответа.','I could express only part of my reply.'),'muted'));
     if(turn.fallback)other.append(node('p',tr('Модель не дала проверяемой фразы. Отвечаю в учебном режиме.',
       'No usable model reply. Responding in practice mode.'),'muted'));
     const feedback=node('details');
@@ -210,7 +211,7 @@
     if((left+prefix+value+suffix+right).length>draft.maxLength){
       note(tr('Нет места в поле. Отправь часть фразы отдельно.','The draft is full. Send it in parts.'));return;
     }
-    draft.setRangeText(prefix+value+suffix,'end');
+    draft.setRangeText(prefix+value+suffix,draft.selectionStart,draft.selectionEnd,'end');
     $('before').replaceChildren();draft.focus();
   }
   // Look words up in the working language or either Laiu transcription.

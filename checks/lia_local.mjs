@@ -85,4 +85,25 @@ assert.equal(recall('эмкуа и ки?', ['и ки куа тив.']), 'memory'
 assert.equal(recall('эмас и пи?', ['и пи ли ам ир.']), 'unknown');
 assert.equal(LiaLocal.reply('и мил ну эм?', [{user:'и мил ну.',state:'unknown'}],{}).kind,'unknown');
 assert.equal(LiaLocal.reply('qwerty',[],{state:'unknown'}).kind,'repair');
+run(fileURLToPath(new URL('lia_frames.js',import.meta.url)));
+const express=(subject,verb,object,mood='say')=>context.window.LiaFrames.realise({
+  frames:[{subject,verb,object,mood}]
+},inspect);
+for(const [fields,text,ru,en] of [
+  [['I','love','music'],'и мил бимосу.','Я люблю музыку.','I love music.'],
+  [['I','love','moon','deny'],'и ли мил ну.','Я не люблю луну.','I do not love the moon.'],
+  [['you','like','tea','why'],'эмри а мил нэпу?','Почему ты любишь чай?','Why do you love tea?'],
+  [['you','see','stars','ask'],'а пи ариам эм?','Ты видишь звёзды?','Do you see stars?'],
+  [['kitten','drink','water'],'вумипо нум ил.','Котёнок пьёт воду.','A kitten drinks water.'],
+  [['moon','be','beautiful'],'ну ри сим.','Луна красивая.','The moon is beautiful.'],
+  [['cat','sleep',''],'вубан но.','Кошка спит.','A cat sleeps.']
+]){
+  const made=express(...fields);
+  assert.deepEqual([made.text,made.ru,made.en],[text,ru,en]);
+}
+assert.match(express('sea','be','blue').ru,/синее/);
+for(const terms of [['you','like','tea'],['I','like','unknownword'],['moon','be','beautiful','wrong'],
+  ['moon','be','moon'],['cat','be','dumbass'],['cat','love','<script>'],['I','do not like','music']]){
+  assert.throws(()=>express(...terms),/no supported meaning/);
+}
 console.log('Lia offline ·',checked.size,'distinct replies with the course parser · polarity, place, time, ambiguity and reset');

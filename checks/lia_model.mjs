@@ -51,7 +51,7 @@ try{
     if(generated)accepted++;
   }
   console.log('Grammar-accepted model replies',accepted,'of',samples.length,'· semantic quality needs separate review');
-  assert.ok(requests.includes('idea') && requests.includes('lines'));
+  assert.deepEqual(requests,samples.map(()=> 'frames'));
   assert.ok(accepted>=2);
   assert.deepEqual(errors,[]);
 }finally{

@@ -11,6 +11,10 @@
 
 **[Открыть Laiu 1.0](https://landiunload.github.io/Laiu/?lang=ru)** · [Учиться с нуля](Комплект.md#где-взять-комплект) · [Стандарт](Стандарт%20Laiu.md) · [Сводка проверок](ROADMAP.md#готовность-к-первой-версии). Для занятий открой **`docs/index.html`** в браузере. Вся папка работает без сети.
 
+**[Поговорить с Лией](https://landiunload.github.io/Laiu/Лия.html?lang=ru)** · Скажи «мали», проверь, что услышала Лия, и отправь реплику. Лия умеет читать ответы вслух и бережно предлагать правки. Грубый характер с матом включается по желанию. [Как подключить свободные темы](Комплект.md#лия--lia).
+
+**[Talk to Lia](https://landiunload.github.io/Laiu/Лия.html?lang=en)** · Say “mali”, check what Lia heard and send your line. Listen to her replies and try her suggestions. Blunt Lia uses explicit language and requires confirmation. [How to enable open topics](Комплект.md#лия--lia).
+
 **[Семь дней на Laiu](https://landiunload.github.io/Laiu/Неделя.html?lang=ru)** · Встреться с Лией у ворот, послушай «Подушку для луны» и попробуй договориться с другом. В 12 играх на двоих у каждого своя карточка. [Самостоятельное чтение](https://landiunload.github.io/Laiu/Пересказ.html?lang=ru#solo) начни с 97 коротких и длинных сообщений со знакомыми словами.
 
 **[Seven days of Laiu](https://landiunload.github.io/Laiu/Неделя.html?lang=en)** · Meet Lia at the gate, listen to *A Pillow for the Moon* and try 12 two-player challenges. Each player gets a different card. [Independent reading](https://landiunload.github.io/Laiu/Пересказ.html?lang=en#solo) starts with 97 messages using course vocabulary.

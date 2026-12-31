@@ -628,6 +628,165 @@ compared against the independent materializing reference. -/
   (.error (0,1))
 #guard diagnosisEq (joinInfoDiagnoseChunks [[],[]]) (.ok none)
 
+/-- Evaluate a finite family of projections at one key without first
+materializing all of their values. Stop at the first incompatible value. -/
+def joinSourcesAtFrom {K : Type k} {A : Type u} [DecidableEq A]
+    (current : Option A) (key : K) :
+    List (K → Option A) → Except (A × A) (Option A)
+  | [] => .ok current
+  | source::tail =>
+    match source key with
+    | none => joinSourcesAtFrom current key tail
+    | some value =>
+      match current with
+      | none => joinSourcesAtFrom (some value) key tail
+      | some known =>
+        if known = value then joinSourcesAtFrom current key tail
+        else .error (known,value)
+
+def joinSourcesAt {K : Type k} {A : Type u} [DecidableEq A]
+    (sources : List (K → Option A)) (key : K) :
+    Except (A × A) (Option A) := joinSourcesAtFrom none key sources
+
+theorem join_sources_at_from_eq {K : Type k} {A : Type u} [DecidableEq A]
+    (current : Option A) (key : K) (sources : List (K → Option A)) :
+    joinSourcesAtFrom current key sources =
+      joinInfoDiagnoseFrom current (sources.map (fun source => source key)) := by
+  induction sources generalizing current with
+  | nil => rfl
+  | cons source tail ih =>
+    cases h : source key with
+    | none => simpa [joinSourcesAtFrom,joinInfoDiagnoseFrom,h] using ih current
+    | some y =>
+      cases current with
+      | none => simpa [joinSourcesAtFrom,joinInfoDiagnoseFrom,h] using ih (some y)
+      | some x =>
+        by_cases same : x = y
+        · simpa [joinSourcesAtFrom,joinInfoDiagnoseFrom,h,same] using ih (some x)
+        · simp [joinSourcesAtFrom,joinInfoDiagnoseFrom,h,same]
+
+theorem join_sources_at_eq {K : Type k} {A : Type u} [DecidableEq A]
+    (sources : List (K → Option A)) (key : K) :
+    joinSourcesAt sources key = joinInfoDiagnose (sources.map (fun source => source key)) :=
+  join_sources_at_from_eq none key sources
+
+theorem join_sources_at_value {K : Type k} {A : Type u} [DecidableEq A]
+    (sources : List (K → Option A)) (key : K) :
+    diagnosisValue (joinSourcesAt sources key) =
+      joinInfoList (sources.map (fun source => source key)) := by
+  rw [join_sources_at_eq,join_info_diagnose_eq]
+
+/-- Merge a finite family on an explicit ordered inventory. A refusal
+contains the conflicting key and incompatible known values, not source IDs.
+No value outside this inventory, nor confidence or provenance, is asserted. -/
+def joinManyOn {K : Type k} {A : Type u} [DecidableEq A]
+    (sources : List (K → Option A)) :
+    List K → Except (K × A × A) (List (K × Option A))
+  | [] => .ok []
+  | key::rest =>
+    match joinSourcesAt sources key with
+    | .error (x,y) => .error (key,x,y)
+    | .ok value => (joinManyOn sources rest).map (fun rows => (key,value)::rows)
+
+theorem join_many_on_rows {K : Type k} {A : Type u} [DecidableEq A]
+    (sources : List (K → Option A)) (keys : List K) (rows : List (K × Option A))
+    (ok : joinManyOn sources keys = .ok rows) :
+    rows.map Prod.fst = keys ∧
+      ∀ row ∈ rows, joinInfoList (sources.map (fun source => source row.1)) = some row.2 := by
+  induction keys generalizing rows with
+  | nil =>
+    simp [joinManyOn] at ok
+    subst rows
+    simp
+  | cons key rest ih =>
+    cases h : joinSourcesAt sources key with
+    | error pair =>
+      rcases pair with ⟨x,y⟩
+      simp [joinManyOn,h] at ok
+    | ok value =>
+      cases tail : joinManyOn sources rest with
+      | error err => simp [joinManyOn,h,tail,Except.map] at ok
+      | ok entries =>
+        simp [joinManyOn,h,tail,Except.map] at ok
+        subst rows
+        obtain ⟨order,valid⟩ := ih entries tail
+        constructor
+        · simp [order]
+        · intro row mem
+          rcases List.mem_cons.mp mem with eq | inside
+          · subst row
+            rw [← join_sources_at_value,h]
+            rfl
+          · exact valid row inside
+
+theorem join_many_on_conflict {K : Type k} {A : Type u} [DecidableEq A]
+    (sources : List (K → Option A)) (keys : List K) (key : K) (x y : A)
+    (refused : joinManyOn sources keys = .error (key,x,y)) :
+    key ∈ keys ∧
+      some x ∈ sources.map (fun source => source key) ∧
+      some y ∈ sources.map (fun source => source key) ∧ x ≠ y := by
+  induction keys with
+  | nil => simp [joinManyOn] at refused
+  | cons head rest ih =>
+    cases h : joinSourcesAt sources head with
+    | error pair =>
+      rcases pair with ⟨a,b⟩
+      simp [joinManyOn,h] at refused
+      rcases refused with ⟨rfl,rfl,rfl⟩
+      have sound := join_info_diagnose_sound _ _ _ ((join_sources_at_eq sources _).symm.trans h)
+      exact ⟨by simp,sound⟩
+    | ok value =>
+      cases t : joinManyOn sources rest with
+      | ok rows => simp [joinManyOn,h,t,Except.map] at refused
+      | error err =>
+        have same : err = (key,x,y) := by simpa [joinManyOn,h,t,Except.map] using refused
+        subst err
+        obtain ⟨member,sound⟩ := ih t
+        exact ⟨List.mem_cons_of_mem _ member,sound⟩
+
+/-- A diagnostic conflict has actual supporting projections at the reported
+key. It does not identify a unique source or decide which is trustworthy. -/
+theorem join_many_on_conflict_sources {K : Type k} {A : Type u} [DecidableEq A]
+    (sources : List (K → Option A)) (keys : List K) (key : K) (x y : A)
+    (refused : joinManyOn sources keys = .error (key,x,y)) :
+    ∃ left right, left ∈ sources ∧ right ∈ sources ∧
+      left key = some x ∧ right key = some y ∧ x ≠ y := by
+  obtain ⟨_,hx,hy,neq⟩ := join_many_on_conflict sources keys key x y refused
+  obtain ⟨left,lmem,lval⟩ := List.mem_map.mp hx
+  obtain ⟨right,rmem,rval⟩ := List.mem_map.mp hy
+  exact ⟨left,right,lmem,rmem,lval,rval,neq⟩
+
+private def manyReference (sources : List (Nat → Option Nat)) (keys : List Nat) :
+    Except (Nat × Nat × Nat) (List (Nat × Option Nat)) :=
+  let rows := keys.map (fun key => (key,diagnoseReference (sources.map (fun src => src key))))
+  match rows.find? (fun row =>
+      match row.2 with | .error _ => true | .ok _ => false) with
+  | some (key,.error (x,y)) => .error (key,x,y)
+  | _ => .ok (rows.filterMap (fun row =>
+    match row.2 with | .ok value => some (row.1,value) | .error _ => none))
+
+private def manyEq (left right : Except (Nat × Nat × Nat) (List (Nat × Option Nat))) : Bool :=
+  match left,right with
+  | .error a,.error b => a == b
+  | .ok a,.ok b => a == b
+  | _,_ => false
+
+private def projectionPairs : List (Option Nat × Option Nat) :=
+  [none,some 0,some 1].flatMap (fun a => [none,some 0,some 1].map (fun b => (a,b)))
+
+private def pairProjection (p : Option Nat × Option Nat) (key : Nat) : Option Nat :=
+  if key = 0 then p.1 else p.2
+
+/- All three-projection combinations over two keys, with empty, reordered,
+and duplicate inventories, compared against a separate materializing reference. -/
+#guard projectionPairs.all (fun a => projectionPairs.all (fun b =>
+  projectionPairs.all (fun c =>
+    let sources := [a,b,c].map pairProjection
+    [[],[0],[1],[0,1],[1,0],[0,0],[0,1,0]].all (fun keys =>
+      manyEq (joinManyOn sources keys) (manyReference sources keys)))))
+
+#guard manyEq (joinManyOn ([] : List (Nat → Option Nat)) [0,1]) (.ok [(0,none),(1,none)])
+
 /-- The finite inventory is explicit. Outside it no value is asserted. The
 first conflicting key (in the supplied order) is returned, not a partial
 merged table. Duplicate inventory keys have identical results. -/

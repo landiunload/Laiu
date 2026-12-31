@@ -84,6 +84,88 @@ theorem join_info_no_common_refinement {A : Type u} [DecidableEq A] (a b : Optio
     | some out =>
       exact False.elim (impossible ⟨out,join_info_refines joined⟩)
 
+/-- Join any finite family of partial values for one semantic key.
+Outer none means conflict, while some none means no known value. -/
+def joinInfoList {A : Type u} [DecidableEq A] : List (Option A) → Option (Option A)
+  | [] => some none
+  | head::tail => (joinInfoList tail).bind (joinInfo head)
+
+theorem join_info_list_refines {A : Type u} [DecidableEq A]
+    (values : List (Option A)) (out : Option A)
+    (accepted : joinInfoList values = some out) :
+    ∀ a ∈ values, InfoRefines a out := by
+  induction values generalizing out with
+  | nil => simp
+  | cons head tail ih =>
+    cases h : joinInfoList tail with
+    | none => simp [joinInfoList,h] at accepted
+    | some merged =>
+      have pair : joinInfo head merged = some out := by
+        simpa [joinInfoList,h] using accepted
+      obtain ⟨left,right⟩ := join_info_refines pair
+      intro a member
+      rcases List.mem_cons.mp member with rfl | inside
+      · exact left
+      · exact info_refines_trans (ih merged h a inside) right
+
+theorem join_info_list_least {A : Type u} [DecidableEq A]
+    (values : List (Option A)) (out upper : Option A)
+    (accepted : joinInfoList values = some out)
+    (common : ∀ a ∈ values, InfoRefines a upper) : InfoRefines out upper := by
+  induction values generalizing out with
+  | nil =>
+    simp [joinInfoList] at accepted
+    subst out
+    simp [InfoRefines]
+  | cons head tail ih =>
+    cases h : joinInfoList tail with
+    | none => simp [joinInfoList,h] at accepted
+    | some merged =>
+      have pair : joinInfo head merged = some out := by
+        simpa [joinInfoList,h] using accepted
+      exact join_info_least pair (common head (by simp))
+        (ih merged h (fun a mem => common a (List.mem_cons_of_mem _ mem)))
+
+theorem join_info_list_exists {A : Type u} [DecidableEq A]
+    (values : List (Option A)) :
+    (∃ out, joinInfoList values = some out) ↔
+      ∃ upper, ∀ a ∈ values, InfoRefines a upper := by
+  constructor
+  · rintro ⟨out,h⟩
+    exact ⟨out,join_info_list_refines values out h⟩
+  · rintro ⟨upper,common⟩
+    induction values with
+    | nil => exact ⟨none,rfl⟩
+    | cons head tail ih =>
+      obtain ⟨merged,h⟩ := ih (fun a mem => common a (List.mem_cons_of_mem _ mem))
+      have right := join_info_list_least tail merged upper h
+        (fun a mem => common a (List.mem_cons_of_mem _ mem))
+      have left := common head (by simp)
+      cases pair : joinInfo head merged with
+      | none =>
+        exact False.elim ((join_info_no_common_refinement head merged).1 pair
+          ⟨upper,left,right⟩)
+      | some out =>
+        exact ⟨out,by simp [joinInfoList,h,pair]⟩
+
+example : joinInfoList ([] : List (Option Nat)) = some none ∧
+    joinInfoList [none,some 2,some 2,none] = some (some 2) ∧
+    joinInfoList [none,some 2,none,some 3] = none := by decide
+
+private def joinInfoListCases : Nat → List (List (Option Nat))
+  | 0 => [[]]
+  | n+1 => [] :: ([none,some 0,some 1,some 2].flatMap fun head =>
+      (joinInfoListCases n).map (head :: ·))
+
+private def joinInfoListReference (values : List (Option Nat)) : Option (Option Nat) :=
+  match values.filterMap id with
+  | [] => some none
+  | head::tail => if tail.all (· == head) then some (some head) else none
+
+#guard (joinInfoListCases 5).length == 1365
+#guard (joinInfoListCases 5).all (fun values =>
+  joinInfoList values == joinInfoListReference values)
+
 /-- The finite inventory is explicit. Outside it no value is asserted. The
 first conflicting key (in the supplied order) is returned, not a partial
 merged table. Duplicate inventory keys have identical results. -/

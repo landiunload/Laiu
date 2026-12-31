@@ -1199,4 +1199,266 @@ theorem merge_knowledge_preserves_decisions {E : Type u} {V : Type v} {R : Type 
   have h := merge_knowledge_refines keys left right result lc rc ok
   exact ⟨eval_refines formula bound h.1,eval_refines formula bound h.2⟩
 
+/-- A conflict in a finite family retains the store, full key and
+two incompatible known values. It is not a verdict on either source. -/
+inductive KnowledgeFamilyConflict (E : Type u) (V : Type v) (R : Type w) (F : Type z) (D : Type d) where
+  | free (key : V) (left right : E)
+  | domain (key : D × List E) (left right : List E)
+  | atom (key : Atom E R F) (left right : Bool)
+
+/-- Globally merge a finite family under explicit coverage of every
+source. All three stores are joined once; an error returns no partial state.
+History and provenance are deliberately not part of this semantic view. -/
+def mergeKnowledgeFamily {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] [DecidableEq V] [DecidableEq R] [DecidableEq F] [DecidableEq D]
+    (keys : KnowledgeInventory E V R F D) (sources : List (KnowledgeState E V R F D))
+    (_covered : ∀ source ∈ sources, keys.covers source) :
+    Except (KnowledgeFamilyConflict E V R F D) (KnowledgeState E V R F D) :=
+  match joinManyOn (sources.map (fun src => src.free)) keys.free with
+  | .error (key,x,y) => .error (.free key x y)
+  | .ok free =>
+    match joinManyOn (sources.map (fun src (k : D × List E) => src.domains k.1 k.2)) keys.domains with
+    | .error (key,x,y) => .error (.domain key x y)
+    | .ok domains =>
+      match joinManyOn (sources.map (fun src => src.model)) keys.atoms with
+      | .error (key,x,y) => .error (.atom key x y)
+      | .ok atoms => .ok (stateFromRows free domains atoms)
+
+private theorem family_merged_rows {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] [DecidableEq V] [DecidableEq R] [DecidableEq F] [DecidableEq D]
+    (keys : KnowledgeInventory E V R F D) (sources : List (KnowledgeState E V R F D))
+    (result : KnowledgeState E V R F D) (covered : ∀ source ∈ sources, keys.covers source)
+    (ok : mergeKnowledgeFamily keys sources covered = .ok result) :
+    ∃ free domains atoms,
+      joinManyOn (sources.map (fun src => src.free)) keys.free = .ok free ∧
+      joinManyOn (sources.map (fun src (k : D × List E) => src.domains k.1 k.2)) keys.domains = .ok domains ∧
+      joinManyOn (sources.map (fun src => src.model)) keys.atoms = .ok atoms ∧
+      result = stateFromRows free domains atoms := by
+  unfold mergeKnowledgeFamily at ok
+  split at ok
+  · contradiction
+  · split at ok
+    · contradiction
+    · split at ok
+      · contradiction
+      · cases ok
+        exact ⟨_,_,_,‹_›,‹_›,‹_›,rfl⟩
+
+theorem merge_knowledge_family_refines {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] [DecidableEq V] [DecidableEq R] [DecidableEq F] [DecidableEq D]
+    (keys : KnowledgeInventory E V R F D) (sources : List (KnowledgeState E V R F D))
+    (result : KnowledgeState E V R F D) (covered : ∀ source ∈ sources, keys.covers source)
+    (ok : mergeKnowledgeFamily keys sources covered = .ok result)
+    (source : KnowledgeState E V R F D) (member : source ∈ sources) :
+    SemanticRefines source.free result.free source.domains result.domains source.model result.model := by
+  obtain ⟨free,domains,atoms,hf,hd,ha,rfl⟩ := family_merged_rows keys sources result covered ok
+  have fc : ∀ p ∈ sources.map (fun src => src.free), Covers keys.free p := by
+    intro p mem
+    obtain ⟨src,inside,rfl⟩ := List.mem_map.mp mem
+    exact (covered src inside).1
+  have dc : ∀ p ∈ sources.map (fun src (k : D × List E) => src.domains k.1 k.2),
+      Covers keys.domains p := by
+    intro p mem
+    obtain ⟨src,inside,rfl⟩ := List.mem_map.mp mem
+    exact (covered src inside).2.1
+  have ac : ∀ p ∈ sources.map (fun src => src.model), Covers keys.atoms p := by
+    intro p mem
+    obtain ⟨src,inside,rfl⟩ := List.mem_map.mp mem
+    exact (covered src inside).2.2
+  exact ⟨fun key => join_many_on_refines _ _ _ hf fc _ (List.mem_map.mpr ⟨source,member,rfl⟩) key,
+    fun key args => join_many_on_refines _ _ _ hd dc _ (List.mem_map.mpr ⟨source,member,rfl⟩) (key,args),
+    fun atom => join_many_on_refines _ _ _ ha ac _ (List.mem_map.mpr ⟨source,member,rfl⟩) atom⟩
+
+theorem merge_knowledge_family_least {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] [DecidableEq V] [DecidableEq R] [DecidableEq F] [DecidableEq D]
+    (keys : KnowledgeInventory E V R F D) (sources : List (KnowledgeState E V R F D))
+    (result upper : KnowledgeState E V R F D) (covered : ∀ source ∈ sources, keys.covers source)
+    (ok : mergeKnowledgeFamily keys sources covered = .ok result)
+    (common : ∀ src ∈ sources,
+      SemanticRefines src.free upper.free src.domains upper.domains src.model upper.model) :
+    SemanticRefines result.free upper.free result.domains upper.domains result.model upper.model := by
+  obtain ⟨free,domains,atoms,hf,hd,ha,rfl⟩ := family_merged_rows keys sources result covered ok
+  exact ⟨join_many_on_least _ _ _ hf _ (by
+      intro p mem key
+      obtain ⟨src,inside,rfl⟩ := List.mem_map.mp mem
+      exact (common src inside).free key),
+    fun key args => join_many_on_least _ _ _ hd (fun (k : D × List E) => upper.domains k.1 k.2) (by
+      intro p mem k
+      obtain ⟨src,inside,rfl⟩ := List.mem_map.mp mem
+      exact (common src inside).domains k.1 k.2) (key,args),
+    join_many_on_least _ _ _ ha _ (by
+      intro p mem atom
+      obtain ⟨src,inside,rfl⟩ := List.mem_map.mp mem
+      exact (common src inside).model atom)⟩
+
+theorem merge_knowledge_family_conflict {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] [DecidableEq V] [DecidableEq R] [DecidableEq F] [DecidableEq D]
+    (keys : KnowledgeInventory E V R F D) (sources : List (KnowledgeState E V R F D))
+    (covered : ∀ source ∈ sources, keys.covers source)
+    (conflict : KnowledgeFamilyConflict E V R F D)
+    (refused : mergeKnowledgeFamily keys sources covered = .error conflict) :
+    match conflict with
+    | .free key x y => joinManyOn (sources.map (fun src => src.free)) keys.free = .error (key,x,y)
+    | .domain key x y =>
+      joinManyOn (sources.map (fun src (k : D × List E) => src.domains k.1 k.2)) keys.domains = .error (key,x,y)
+    | .atom key x y => joinManyOn (sources.map (fun src => src.model)) keys.atoms = .error (key,x,y) := by
+  cases hf : joinManyOn (sources.map (fun src => src.free)) keys.free with
+  | error err =>
+    rcases err with ⟨key,x,y⟩
+    simp [mergeKnowledgeFamily,hf] at refused
+    subst conflict
+    rfl
+  | ok free =>
+    cases hd : joinManyOn
+      (sources.map (fun src (k : D × List E) => src.domains k.1 k.2)) keys.domains with
+    | error err =>
+      rcases err with ⟨key,x,y⟩
+      simp [mergeKnowledgeFamily,hf,hd] at refused
+      subst conflict
+      rfl
+    | ok domains =>
+      cases ha : joinManyOn (sources.map (fun src => src.model)) keys.atoms with
+      | error err =>
+        rcases err with ⟨key,x,y⟩
+        simp [mergeKnowledgeFamily,hf,hd,ha] at refused
+        subst conflict
+        rfl
+      | ok atoms => simp [mergeKnowledgeFamily,hf,hd,ha] at refused
+
+theorem merge_knowledge_family_no_common_refinement
+    {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] [DecidableEq V] [DecidableEq R] [DecidableEq F] [DecidableEq D]
+    (keys : KnowledgeInventory E V R F D) (sources : List (KnowledgeState E V R F D))
+    (covered : ∀ source ∈ sources, keys.covers source)
+    (conflict : KnowledgeFamilyConflict E V R F D)
+    (refused : mergeKnowledgeFamily keys sources covered = .error conflict)
+    (upper : KnowledgeState E V R F D)
+    (common : ∀ src ∈ sources,
+      SemanticRefines src.free upper.free src.domains upper.domains src.model upper.model) : False := by
+  have reason := merge_knowledge_family_conflict keys sources covered conflict refused
+  cases conflict with
+  | free key x y =>
+    exact join_many_on_no_common_refinement _ _ _ _ _ reason upper.free (by
+      intro p mem k
+      obtain ⟨src,inside,rfl⟩ := List.mem_map.mp mem
+      exact (common src inside).free k)
+  | domain key x y =>
+    exact join_many_on_no_common_refinement _ _ _ _ _ reason
+      (fun (k : D × List E) => upper.domains k.1 k.2) (by
+      intro p mem k
+      obtain ⟨src,inside,rfl⟩ := List.mem_map.mp mem
+      exact (common src inside).domains k.1 k.2)
+  | atom key x y =>
+    exact join_many_on_no_common_refinement _ _ _ _ _ reason upper.model (by
+      intro p mem k
+      obtain ⟨src,inside,rfl⟩ := List.mem_map.mp mem
+      exact (common src inside).model k)
+
+theorem merge_knowledge_family_exists
+    {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] [DecidableEq V] [DecidableEq R] [DecidableEq F] [DecidableEq D]
+    (keys : KnowledgeInventory E V R F D) (sources : List (KnowledgeState E V R F D))
+    (covered : ∀ source ∈ sources, keys.covers source) :
+    (∃ result, mergeKnowledgeFamily keys sources covered = .ok result) ↔
+      ∃ upper : KnowledgeState E V R F D, ∀ src ∈ sources,
+        SemanticRefines src.free upper.free src.domains upper.domains src.model upper.model := by
+  constructor
+  · rintro ⟨result,ok⟩
+    exact ⟨result,merge_knowledge_family_refines keys sources result covered ok⟩
+  · rintro ⟨upper,common⟩
+    cases h : mergeKnowledgeFamily keys sources covered with
+    | ok result => exact ⟨result,rfl⟩
+    | error conflict =>
+      exact False.elim (merge_knowledge_family_no_common_refinement keys sources covered conflict h upper common)
+
+theorem merge_knowledge_family_preserves_decisions
+    {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] [DecidableEq V] [DecidableEq R] [DecidableEq F] [DecidableEq D]
+    (keys : KnowledgeInventory E V R F D) (sources : List (KnowledgeState E V R F D))
+    (result : KnowledgeState E V R F D) (covered : ∀ source ∈ sources, keys.covers source)
+    (ok : mergeKnowledgeFamily keys sources covered = .ok result)
+    (source : KnowledgeState E V R F D) (member : source ∈ sources)
+    {n : Nat} (formula : Formula E V R F D n) (bound : Fin n → E) :
+    InfoRefines (formula.eval bound source.free source.domains source.model)
+      (formula.eval bound result.free result.domains result.model) :=
+  eval_refines formula bound (merge_knowledge_family_refines keys sources result covered ok source member)
+
+private abbrev FamilyConfig := Option Nat × Option (List Nat) × Option Bool
+
+private def familyTestAtom : Atom Nat Unit Unit := ⟨⟨(),0⟩,[],(),rfl⟩
+private def otherTestAtom : Atom Nat Unit Unit := ⟨⟨(),1⟩,[0],(),rfl⟩
+
+private def familyTestInventory : KnowledgeInventory Nat Unit Unit Unit Unit :=
+  ⟨[()],[((),[])],[familyTestAtom]⟩
+
+private def familyTestState (c : FamilyConfig) : KnowledgeState Nat Unit Unit Unit Unit :=
+  ⟨fun _ => c.1,fun _ args => if args = [] then c.2.1 else none,
+    fun atom => if atom = familyTestAtom then c.2.2 else none⟩
+
+private theorem family_test_state_covered (c : FamilyConfig) :
+    familyTestInventory.covers (familyTestState c) := by
+  refine ⟨?_,?_,?_⟩
+  · intro key _
+    cases key
+    simp [familyTestInventory]
+  · intro key known
+    rcases key with ⟨domain,args⟩
+    cases domain
+    by_cases h : args = []
+    · simp [familyTestInventory,h]
+    · exact False.elim (known (by simp [familyTestState,h]))
+  · intro key known
+    by_cases h : key = familyTestAtom
+    · simp [familyTestInventory,h]
+    · exact False.elim (known (by simp [familyTestState,h]))
+
+private theorem family_test_covered (cs : List FamilyConfig) :
+    ∀ src ∈ cs.map familyTestState, familyTestInventory.covers src := by
+  intro src mem
+  obtain ⟨c,_,rfl⟩ := List.mem_map.mp mem
+  exact family_test_state_covered c
+
+private def familyValueReference {A : Type u} [BEq A] (values : List (Option A)) :
+    Except (A × A) (Option A) :=
+  match values.filterMap id with
+  | [] => .ok none
+  | first::rest =>
+    match rest.find? (· != first) with
+    | none => .ok (some first)
+    | some other => .error (first,other)
+
+private def familyCheck (cs : List FamilyConfig) : Bool :=
+  let got := mergeKnowledgeFamily familyTestInventory (cs.map familyTestState) (family_test_covered cs)
+  match familyValueReference (cs.map (·.1)) with
+  | .error (x,y) =>
+    match got with | .error (.free _ a b) => a == x && b == y | _ => false
+  | .ok free =>
+    match familyValueReference (cs.map (·.2.1)) with
+    | .error (x,y) =>
+      match got with | .error (.domain k a b) => k == ((),[]) && a == x && b == y | _ => false
+    | .ok domain =>
+      match familyValueReference (cs.map (·.2.2)) with
+      | .error (x,y) =>
+        match got with
+        | .error (.atom k a b) => decide (k = familyTestAtom) && a == x && b == y
+        | _ => false
+      | .ok value =>
+        match got with
+        | .ok state =>
+          state.free () == free && state.domains () [] == domain &&
+          state.model familyTestAtom == value && state.domains () [0] == none &&
+          state.model otherTestAtom == none
+        | .error _ => false
+
+private def familyConfigs : List FamilyConfig :=
+  [none,some 0,some 1].flatMap (fun free =>
+    [none,some [],some [0]].flatMap (fun domain =>
+      [none,some false,some true].map (fun atom => (free,domain,atom))))
+
+/- Exercise typed conflict priority and all three semantic stores.
+Known empty domains and known false atoms differ from unknown. -/
+#guard familyConfigs.all (fun a => familyConfigs.all (fun b =>
+  familyConfigs.all (fun c => familyCheck [a,b,c])))
+#guard familyCheck []
+
 end Laiu.OriginQuantification.Dependent

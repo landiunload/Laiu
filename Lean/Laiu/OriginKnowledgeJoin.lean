@@ -1461,4 +1461,119 @@ Known empty domains and known false atoms differ from unknown. -/
   familyConfigs.all (fun c => familyCheck [a,b,c])))
 #guard familyCheck []
 
+/-- Read a semantic projection directly from the original source list.
+This avoids allocating a list of closures before the first conflict is known. -/
+def joinProjectedAtFrom {S : Type v} {K : Type k} {A : Type u} [DecidableEq A]
+    (project : S → K → Option A) (current : Option A) (key : K) :
+    List S → Except (A × A) (Option A)
+  | [] => .ok current
+  | source::tail =>
+    match project source key with
+    | none => joinProjectedAtFrom project current key tail
+    | some value =>
+      match current with
+      | none => joinProjectedAtFrom project (some value) key tail
+      | some known =>
+        if known = value then joinProjectedAtFrom project current key tail
+        else .error (known,value)
+
+theorem join_projected_at_from_eq {S : Type v} {K : Type k} {A : Type u} [DecidableEq A]
+    (project : S → K → Option A) (current : Option A) (key : K) (sources : List S) :
+    joinProjectedAtFrom project current key sources =
+      joinSourcesAtFrom current key (sources.map project) := by
+  induction sources generalizing current with
+  | nil => rfl
+  | cons source tail ih =>
+    cases h : project source key with
+    | none => simpa [joinProjectedAtFrom,joinSourcesAtFrom,h] using ih current
+    | some y =>
+      cases current with
+      | none => simpa [joinProjectedAtFrom,joinSourcesAtFrom,h] using ih (some y)
+      | some x =>
+        by_cases same : x = y
+        · simpa [joinProjectedAtFrom,joinSourcesAtFrom,h,same] using ih (some x)
+        · simp [joinProjectedAtFrom,joinSourcesAtFrom,h,same]
+
+/-- Retain the supplied key order and first conflicting values exactly,
+without constructing a projected source list for each store. -/
+def joinProjectedManyOn {S : Type v} {K : Type k} {A : Type u} [DecidableEq A]
+    (project : S → K → Option A) (sources : List S) :
+    List K → Except (K × A × A) (List (K × Option A))
+  | [] => .ok []
+  | key::rest =>
+    match joinProjectedAtFrom project none key sources with
+    | .error (x,y) => .error (key,x,y)
+    | .ok value => (joinProjectedManyOn project sources rest).map (fun rows => (key,value)::rows)
+
+theorem join_projected_many_on_eq {S : Type v} {K : Type k} {A : Type u} [DecidableEq A]
+    (project : S → K → Option A) (sources : List S) (keys : List K) :
+    joinProjectedManyOn project sources keys = joinManyOn (sources.map project) keys := by
+  induction keys with
+  | nil => rfl
+  | cons key rest ih =>
+    simp only [joinProjectedManyOn,joinManyOn,joinSourcesAt,join_projected_at_from_eq,ih]
+
+/-- Direct family merge. The same coverage premise and exact result
+apply, including the selected store, key and ordered conflict pair. -/
+def mergeKnowledgeFamilyDirect {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] [DecidableEq V] [DecidableEq R] [DecidableEq F] [DecidableEq D]
+    (keys : KnowledgeInventory E V R F D) (sources : List (KnowledgeState E V R F D))
+    (_covered : ∀ source ∈ sources, keys.covers source) :
+    Except (KnowledgeFamilyConflict E V R F D) (KnowledgeState E V R F D) :=
+  match joinProjectedManyOn (fun src => src.free) sources keys.free with
+  | .error (key,x,y) => .error (.free key x y)
+  | .ok free =>
+    match joinProjectedManyOn (fun src (k : D × List E) => src.domains k.1 k.2) sources keys.domains with
+    | .error (key,x,y) => .error (.domain key x y)
+    | .ok domains =>
+      match joinProjectedManyOn (fun src => src.model) sources keys.atoms with
+      | .error (key,x,y) => .error (.atom key x y)
+      | .ok atoms => .ok (stateFromRows free domains atoms)
+
+theorem merge_knowledge_family_direct_eq {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] [DecidableEq V] [DecidableEq R] [DecidableEq F] [DecidableEq D]
+    (keys : KnowledgeInventory E V R F D) (sources : List (KnowledgeState E V R F D))
+    (covered : ∀ source ∈ sources, keys.covers source) :
+    mergeKnowledgeFamilyDirect keys sources covered = mergeKnowledgeFamily keys sources covered := by
+  simp only [mergeKnowledgeFamilyDirect,mergeKnowledgeFamily,join_projected_many_on_eq]
+
+/- Independent previously checked reference, identical inventory and
+values. Vary order and duplicates in the direct projected scan. -/
+#guard projectionPairs.all (fun a => projectionPairs.all (fun b =>
+  projectionPairs.all (fun c =>
+    let sources := [a,b,c]
+    [[],[0],[1],[0,1],[1,0],[0,0],[0,1,0]].all (fun keys =>
+      manyEq (joinProjectedManyOn pairProjection sources keys)
+        (manyReference (sources.map pairProjection) keys)))))
+
+#guard manyEq (joinProjectedManyOn pairProjection ([] : List (Option Nat × Option Nat)) [0,1])
+  (.ok [(0,none),(1,none)])
+
+private def familyDirectCheck (cs : List FamilyConfig) : Bool :=
+  let got := mergeKnowledgeFamilyDirect familyTestInventory (cs.map familyTestState) (family_test_covered cs)
+  match familyValueReference (cs.map (·.1)) with
+  | .error (x,y) =>
+    match got with | .error (.free _ a b) => a == x && b == y | _ => false
+  | .ok free =>
+    match familyValueReference (cs.map (·.2.1)) with
+    | .error (x,y) =>
+      match got with | .error (.domain k a b) => k == ((),[]) && a == x && b == y | _ => false
+    | .ok domain =>
+      match familyValueReference (cs.map (·.2.2)) with
+      | .error (x,y) =>
+        match got with
+        | .error (.atom k a b) => decide (k = familyTestAtom) && a == x && b == y
+        | _ => false
+      | .ok value =>
+        match got with
+        | .ok state =>
+          state.free () == free && state.domains () [] == domain &&
+          state.model familyTestAtom == value && state.domains () [0] == none &&
+          state.model otherTestAtom == none
+        | .error _ => false
+
+#guard familyConfigs.all (fun a => familyConfigs.all (fun b =>
+  familyConfigs.all (fun c => familyDirectCheck [a,b,c])))
+#guard familyDirectCheck []
+
 end Laiu.OriginQuantification.Dependent

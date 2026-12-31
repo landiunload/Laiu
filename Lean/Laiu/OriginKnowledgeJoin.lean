@@ -925,6 +925,132 @@ theorem join_on_least {K : Type k} {A : Type u} [DecidableEq K] [DecidableEq A]
     rw [read_outside rows key outside]
     exact refines_none _
 
+private theorem read_many_joined {K : Type k} {A : Type u} [DecidableEq K] [DecidableEq A]
+    (sources : List (K → Option A)) (rows : List (K × Option A)) (key : K)
+    (mem : key ∈ rows.map Prod.fst)
+    (valid : ∀ row ∈ rows, joinInfoList (sources.map (fun src => src row.1)) = some row.2) :
+    joinInfoList (sources.map (fun src => src key)) = some (readKnowledge key rows) := by
+  induction rows with
+  | nil => simp at mem
+  | cons row rest ih =>
+    rcases row with ⟨other,value⟩
+    by_cases same : key = other
+    · subst other
+      simpa [readKnowledge] using valid (key,value) (List.mem_cons_self ..)
+    · have inside : key ∈ rest.map Prod.fst := by simpa [same] using mem
+      simpa [readKnowledge,same] using ih inside
+        (fun row hm => valid row (List.mem_cons_of_mem _ hm))
+
+theorem join_many_on_read {K : Type k} {A : Type u} [DecidableEq K] [DecidableEq A]
+    (sources : List (K → Option A)) (keys : List K) (rows : List (K × Option A))
+    (ok : joinManyOn sources keys = .ok rows) (key : K) (mem : key ∈ keys) :
+    joinInfoList (sources.map (fun src => src key)) = some (readKnowledge key rows) := by
+  obtain ⟨order,valid⟩ := join_many_on_rows sources keys rows ok
+  exact read_many_joined sources rows key (order.symm ▸ mem) valid
+
+/-- All known values of every input must be covered before claiming a
+global common refinement, not merely a successful scoped join. -/
+theorem join_many_on_refines {K : Type k} {A : Type u} [DecidableEq K] [DecidableEq A]
+    (sources : List (K → Option A)) (keys : List K) (rows : List (K × Option A))
+    (ok : joinManyOn sources keys = .ok rows)
+    (covered : ∀ source ∈ sources, Covers keys source)
+    (source : K → Option A) (member : source ∈ sources) (key : K) :
+    InfoRefines (source key) (readKnowledge key rows) := by
+  by_cases mem : key ∈ keys
+  · exact join_info_list_refines _ _ (join_many_on_read sources keys rows ok key mem)
+      _ (List.mem_map.mpr ⟨source,member,rfl⟩)
+  · have unknown : source key = none := by
+      cases h : source key with
+      | none => rfl
+      | some x => exact False.elim (mem (covered source member key (by simp [h])))
+    rw [unknown]
+    exact refines_none _
+
+/-- Even a scoped successful result refines every global common upper
+bound. Coverage is needed for the result to be a common bound itself. -/
+theorem join_many_on_least {K : Type k} {A : Type u} [DecidableEq K] [DecidableEq A]
+    (sources : List (K → Option A)) (keys : List K) (rows : List (K × Option A))
+    (ok : joinManyOn sources keys = .ok rows) (upper : K → Option A)
+    (common : ∀ source ∈ sources, ∀ key, InfoRefines (source key) (upper key))
+    (key : K) : InfoRefines (readKnowledge key rows) (upper key) := by
+  by_cases mem : key ∈ keys
+  · apply join_info_list_least _ _ _ (join_many_on_read sources keys rows ok key mem)
+    intro a inside
+    obtain ⟨source,member,rfl⟩ := List.mem_map.mp inside
+    exact common source member key
+  · have order := (join_many_on_rows sources keys rows ok).1
+    have outside : key ∉ rows.map Prod.fst := by simpa [order] using mem
+    rw [read_outside rows key outside]
+    exact refines_none _
+
+/-- An observed conflict refutes any global common bound even without
+coverage. It does not choose which projection to trust. -/
+theorem join_many_on_no_common_refinement {K : Type k} {A : Type u} [DecidableEq A]
+    (sources : List (K → Option A)) (keys : List K) (key : K) (x y : A)
+    (refused : joinManyOn sources keys = .error (key,x,y))
+    (upper : K → Option A)
+    (common : ∀ source ∈ sources, ∀ key, InfoRefines (source key) (upper key)) : False := by
+  obtain ⟨left,right,lmem,rmem,lval,rval,neq⟩ :=
+    join_many_on_conflict_sources sources keys key x y refused
+  have a := common left lmem key x lval
+  have b := common right rmem key y rval
+  exact neq (Option.some.inj (a.symm.trans b))
+
+/-- With coverage, finite merge success is equivalent to existence of
+a global common information refinement. An omitted key is not a proof
+of compatibility. -/
+theorem join_many_on_exists {K : Type k} {A : Type u} [DecidableEq K] [DecidableEq A]
+    (sources : List (K → Option A)) (keys : List K)
+    (covered : ∀ source ∈ sources, Covers keys source) :
+    (∃ rows, joinManyOn sources keys = .ok rows) ↔
+      ∃ upper : K → Option A,
+        ∀ source ∈ sources, ∀ key, InfoRefines (source key) (upper key) := by
+  constructor
+  · rintro ⟨rows,ok⟩
+    exact ⟨fun key => readKnowledge key rows,
+      fun source member key => join_many_on_refines sources keys rows ok covered source member key⟩
+  · rintro ⟨upper,common⟩
+    cases h : joinManyOn sources keys with
+    | ok rows => exact ⟨rows,rfl⟩
+    | error err =>
+      rcases err with ⟨key,x,y⟩
+      exact False.elim (join_many_on_no_common_refinement sources keys key x y h upper common)
+
+private def boolProjection (p : Option Nat × Option Nat) (key : Bool) : Option Nat :=
+  if key then p.2 else p.1
+
+private def partialRefines (a b : Option Nat) : Bool :=
+  match a with | none => true | some x => b == some x
+
+private def pairRefines (a b : Option Nat × Option Nat) : Bool :=
+  partialRefines a.1 b.1 && partialRefines a.2 b.2
+
+private def pairCovered (keys : List Bool) (p : Option Nat × Option Nat) : Bool :=
+  (p.1.isNone || keys.contains false) && (p.2.isNone || keys.contains true)
+
+private def coveredJoinCheck (pairs : List (Option Nat × Option Nat)) (keys : List Bool) : Bool :=
+  if pairs.all (pairCovered keys) then
+    let common := fun upper => pairs.all (fun p => pairRefines p upper)
+    match joinManyOn (pairs.map boolProjection) keys with
+    | .error _ => !(projectionPairs.any common)
+    | .ok rows =>
+      let result := (readKnowledge false rows,readKnowledge true rows)
+      common result && projectionPairs.all (fun upper =>
+        !common upper || pairRefines result upper)
+  else true
+
+/- Finite two-key model with nine possible upper bounds. Only covered
+inventories enter the global-success test. -/
+#guard projectionPairs.all (fun a => projectionPairs.all (fun b =>
+  projectionPairs.all (fun c =>
+    [[],[false],[true],[false,true],[true,false],[false,false],[false,true,false]].all
+      (coveredJoinCheck [a,b,c]))))
+
+/- Omitting a conflicting known key can produce a scoped success. -/
+#guard match joinManyOn ([ (none,some 0),(none,some 1) ].map boolProjection) [false] with
+  | .ok rows => rows == [(false,none)]
+  | .error _ => false
+
 /-- An executable view of the three stores; history/provenance is not part
 of this value and must stay separately available to establish trust. -/
 structure KnowledgeState (E : Type u) (V : Type v) (R : Type w) (F : Type z) (D : Type d) where

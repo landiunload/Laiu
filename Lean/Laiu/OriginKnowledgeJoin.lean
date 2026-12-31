@@ -282,6 +282,84 @@ has the same result as the independent known-value reference. -/
 #guard joinInfoChunks ([[],[]] : List (List (Option Nat))) == some none
 #guard joinInfoChunks [[some 2],[],[none,some 2],[some 3]] == none
 
+/-- Mutual information refinement identifies a partial value exactly. -/
+theorem info_refines_antisymm {A : Type u} {a b : Option A}
+    (left : InfoRefines a b) (right : InfoRefines b a) : a = b := by
+  cases a with
+  | none =>
+    cases b with
+    | none => rfl
+    | some y => exact (right y rfl)
+  | some x => exact (left x rfl).symm
+
+/-- The result depends on the set of known values, not the number or order
+of projections or the number of unknowns. This does not identify their
+provenance or observation histories. -/
+theorem join_info_list_same_known {A : Type u} [DecidableEq A]
+    (first second : List (Option A))
+    (same : ∀ x, some x ∈ first ↔ some x ∈ second) :
+    joinInfoList first = joinInfoList second := by
+  have common (upper : Option A) :
+      (∀ a ∈ first, InfoRefines a upper) ↔
+      (∀ a ∈ second, InfoRefines a upper) := by
+    constructor
+    · intro h a mem
+      cases a with
+      | none => exact refines_none _
+      | some x => exact h _ ((same x).2 mem)
+    · intro h a mem
+      cases a with
+      | none => exact refines_none _
+      | some x => exact h _ ((same x).1 mem)
+  cases l : joinInfoList first with
+  | none =>
+    cases r : joinInfoList second with
+    | none => rfl
+    | some out =>
+      have ⟨next,ok⟩ := (join_info_list_exists first).2
+        ⟨out,(common out).2 (join_info_list_refines second out r)⟩
+      simp [l] at ok
+  | some a =>
+    cases r : joinInfoList second with
+    | none =>
+      have ⟨next,ok⟩ := (join_info_list_exists second).2
+        ⟨a,(common a).1 (join_info_list_refines first a l)⟩
+      simp [r] at ok
+    | some b =>
+      have ab := join_info_list_least first a b l
+        ((common b).2 (join_info_list_refines second b r))
+      have ba := join_info_list_least second b a r
+        ((common a).1 (join_info_list_refines first a l))
+      rw [info_refines_antisymm ab ba]
+
+theorem join_info_list_perm {A : Type u} [DecidableEq A]
+    {first second : List (Option A)} (perm : first.Perm second) :
+    joinInfoList first = joinInfoList second :=
+  join_info_list_same_known first second (fun _ => perm.mem_iff)
+
+/-- A finite family yields accepted unknown exactly when there is no
+known member. A conflict is not accepted unknown. -/
+theorem join_info_list_unknown_iff {A : Type u} [DecidableEq A]
+    (values : List (Option A)) :
+    joinInfoList values = some none ↔ ∀ x, some x ∉ values := by
+  constructor
+  · intro h x mem
+    have impossible := join_info_list_refines values none h (some x) mem x rfl
+    contradiction
+  · intro h
+    have eq := join_info_list_same_known values []
+      (fun x => by simp [h x])
+    simpa [joinInfoList] using eq
+
+/- Reorder, duplicate, and remove unknowns in every finite regression input.
+The independent reference also checks the accepted-unknown criterion. -/
+#guard (joinInfoListCases 5).all (fun values =>
+  let expected := joinInfoListReference values
+  joinInfoList values.reverse == expected &&
+  joinInfoList (none :: (values ++ values)) == expected &&
+  joinInfoList (values.filter Option.isSome) == expected &&
+  (expected == some none) == values.all Option.isNone)
+
 /-- The finite inventory is explicit. Outside it no value is asserted. The
 first conflicting key (in the supplied order) is returned, not a partial
 merged table. Duplicate inventory keys have identical results. -/

@@ -848,4 +848,231 @@ private def finiteFamilyCheck (cs : List FamilyConfig) : Bool :=
   | .error (.atom k),.error (.free _ x y) => decide (k = familyAtom) && x == 0 && y == 1
   | _,_ => false
 
+/-- Ingest two ordered batches without changing the first refused key. -/
+theorem ingest_facts_append {K : Type k} {A : Type u} [DecidableEq K] [DecidableEq A]
+    (facts : CheckedFacts K A) (first second : List (K × A)) :
+    facts.ingest (first ++ second) =
+      match facts.ingest first with
+      | .error key => .error key
+      | .ok updated => updated.ingest second := by
+  induction first generalizing facts with
+  | nil => rfl
+  | cons entry rest ih =>
+    cases h : facts.insert entry with
+    | error err => simp [CheckedFacts.ingest,h]
+    | ok middle => simpa [CheckedFacts.ingest,h] using ih middle
+
+/-- Ingest records from original sources without flattening their lists.
+The order of sources and records is preserved, including refusals. -/
+def CheckedFacts.ingestProjected {S : Type v} {K : Type k} {A : Type u}
+    [DecidableEq K] [DecidableEq A] (project : S → List (K × A))
+    (facts : CheckedFacts K A) : List S → Except K (CheckedFacts K A)
+  | [] => .ok facts
+  | source::rest =>
+    match facts.ingest (project source) with
+    | .error key => .error key
+    | .ok updated => updated.ingestProjected project rest
+
+theorem ingest_projected_eq {S : Type v} {K : Type k} {A : Type u}
+    [DecidableEq K] [DecidableEq A] (project : S → List (K × A))
+    (facts : CheckedFacts K A) (sources : List S) :
+    facts.ingestProjected project sources = facts.ingest (sources.flatMap project) := by
+  induction sources generalizing facts with
+  | nil => rfl
+  | cons source rest ih =>
+    cases h : facts.ingest (project source) with
+    | error key => simp [CheckedFacts.ingestProjected,List.flatMap_cons,ingest_facts_append,h]
+    | ok middle =>
+      simpa [CheckedFacts.ingestProjected,List.flatMap_cons,ingest_facts_append,h] using ih middle
+
+section StoreFamilies
+
+variable {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+variable [DecidableEq E] [DecidableEq V] [DecidableEq R] [DecidableEq F] [DecidableEq D]
+
+/-- Store-first finite merge alternative: all free records, all domains,
+then all atoms, each in original source and row order. A conflict skips
+subsequent stores. This deliberately does NOT preserve the source-first
+diagnostic priority of mergeFamilyFrom when several conflicts exist. -/
+def FiniteKnowledge.mergeFamilyByStoreFrom (current : FiniteKnowledge E V R F D)
+    (sources : List (FiniteKnowledge E V R F D)) :
+    Except (KnowledgeConflict E V R F D) (FiniteKnowledge E V R F D) :=
+  match current.free.ingestProjected (fun src => src.free.rows) sources with
+  | .error key => .error (.free key)
+  | .ok free =>
+    match current.domains.ingestProjected (fun src => src.domains.rows) sources with
+    | .error key => .error (.domain key)
+    | .ok domains =>
+      match current.atoms.ingestProjected (fun src => src.atoms.rows) sources with
+      | .error key => .error (.atom key)
+      | .ok atoms => .ok ⟨free,domains,atoms⟩
+
+def FiniteKnowledge.mergeFamilyByStore (sources : List (FiniteKnowledge E V R F D)) :
+    Except (KnowledgeConflict E V R F D) (FiniteKnowledge E V R F D) :=
+  FiniteKnowledge.empty.mergeFamilyByStoreFrom sources
+
+theorem finite_merge_by_store_from_eq
+    (current : FiniteKnowledge E V R F D) (sources : List (FiniteKnowledge E V R F D)) :
+    current.mergeFamilyByStoreFrom sources =
+      current.ingest (sources.flatMap (fun src => src.free.rows))
+        (sources.flatMap (fun src => src.domains.rows))
+        (sources.flatMap (fun src => src.atoms.rows)) := by
+  simp only [FiniteKnowledge.mergeFamilyByStoreFrom,FiniteKnowledge.ingest,ingest_projected_eq]
+
+theorem finite_merge_by_store_eq (sources : List (FiniteKnowledge E V R F D)) :
+    FiniteKnowledge.mergeFamilyByStore sources =
+      FiniteKnowledge.fromRecords (sources.flatMap (fun src => src.free.rows))
+        (sources.flatMap (fun src => src.domains.rows))
+        (sources.flatMap (fun src => src.atoms.rows)) :=
+  finite_merge_by_store_from_eq FiniteKnowledge.empty sources
+
+/-- Successful source-first merges produce the identical certified rows
+in the store-first path, not merely an equivalent functional view. -/
+theorem finite_merge_by_store_from_accepted (current result : FiniteKnowledge E V R F D)
+    (sources : List (FiniteKnowledge E V R F D))
+    (ok : current.mergeFamilyFrom sources = .ok result) :
+    current.mergeFamilyByStoreFrom sources = .ok result := by
+  induction sources generalizing current result with
+  | nil =>
+    simp [FiniteKnowledge.mergeFamilyFrom] at ok
+    subst result
+    rfl
+  | cons source rest ih =>
+    cases h : current.merge source with
+    | error key => simp [FiniteKnowledge.mergeFamilyFrom,h] at ok
+    | ok middle =>
+      have tail : middle.mergeFamilyFrom rest = .ok result := by
+        simpa [FiniteKnowledge.mergeFamilyFrom,h] using ok
+      have parts := finite_ingest_components current middle source.free.rows source.domains.rows source.atoms.rows h
+      simpa [FiniteKnowledge.mergeFamilyByStoreFrom,CheckedFacts.ingestProjected,
+        parts.1,parts.2.1,parts.2.2] using ih middle result tail
+
+theorem finite_merge_by_store_accepted (sources : List (FiniteKnowledge E V R F D))
+    (result : FiniteKnowledge E V R F D) (ok : FiniteKnowledge.mergeFamily sources = .ok result) :
+    FiniteKnowledge.mergeFamilyByStore sources = .ok result :=
+  finite_merge_by_store_from_accepted FiniteKnowledge.empty result sources ok
+
+theorem finite_merge_by_store_refines (sources : List (FiniteKnowledge E V R F D))
+    (result : FiniteKnowledge E V R F D)
+    (ok : FiniteKnowledge.mergeFamilyByStore sources = .ok result)
+    (source : FiniteKnowledge E V R F D) (member : source ∈ sources) :
+    SemanticRefines source.state.free result.state.free source.state.domains result.state.domains
+      source.state.model result.state.model := by
+  rw [finite_merge_by_store_eq] at ok
+  have exacts := finite_records_exact _ _ _ result ok
+  exact ⟨fun key value known => (exacts.1 key value).2 (List.mem_flatMap.mpr
+      ⟨source,member,(checked_facts_read_iff source.free key value).1 known⟩),
+    fun key args value known => (exacts.2.1 key args value).2 (List.mem_flatMap.mpr
+      ⟨source,member,(checked_facts_read_iff source.domains (key,args) value).1 known⟩),
+    fun key value known => (exacts.2.2 key value).2 (List.mem_flatMap.mpr
+      ⟨source,member,(checked_facts_read_iff source.atoms key value).1 known⟩)⟩
+
+theorem finite_merge_by_store_acceptance_iff (sources : List (FiniteKnowledge E V R F D)) :
+    (∃ result, FiniteKnowledge.mergeFamilyByStore sources = .ok result) ↔
+      ∃ result, FiniteKnowledge.mergeFamily sources = .ok result := by
+  constructor
+  · rintro ⟨result,accepted⟩
+    exact (finite_merge_family_exists sources).2
+      ⟨result.state,finite_merge_by_store_refines sources result accepted⟩
+  · rintro ⟨result,accepted⟩
+    exact ⟨result,finite_merge_by_store_accepted sources result accepted⟩
+
+theorem finite_merge_by_store_success_exact (sources : List (FiniteKnowledge E V R F D))
+    (result : FiniteKnowledge E V R F D) :
+    FiniteKnowledge.mergeFamilyByStore sources = .ok result ↔
+      FiniteKnowledge.mergeFamily sources = .ok result := by
+  constructor
+  · intro accepted
+    obtain ⟨other,ok⟩ := (finite_merge_by_store_acceptance_iff sources).1 ⟨result,accepted⟩
+    have equality := (finite_merge_by_store_accepted sources other ok).symm.trans accepted
+    cases equality
+    exact ok
+  · exact finite_merge_by_store_accepted sources result
+
+/-- Every refused key has two actual incompatible supplied values in
+the reported store. The records, not a conjectured missing key, witness
+the conflict; this still does not select a trustworthy source. -/
+theorem finite_merge_by_store_conflict (sources : List (FiniteKnowledge E V R F D))
+    (key : KnowledgeConflict E V R F D)
+    (refused : FiniteKnowledge.mergeFamilyByStore sources = .error key) :
+    match key with
+    | .free k => ∃ a b, a ≠ b ∧
+        (∃ src ∈ sources, src.state.free k = some a) ∧
+        (∃ src ∈ sources, src.state.free k = some b)
+    | .domain k => ∃ a b, a ≠ b ∧
+        (∃ src ∈ sources, src.state.domains k.1 k.2 = some a) ∧
+        (∃ src ∈ sources, src.state.domains k.1 k.2 = some b)
+    | .atom k => ∃ a b, a ≠ b ∧
+        (∃ src ∈ sources, src.state.model k = some a) ∧
+        (∃ src ∈ sources, src.state.model k = some b) := by
+  rw [finite_merge_by_store_eq] at refused
+  have witness := finite_records_conflict _ _ _ key refused
+  cases key with
+  | free k =>
+    obtain ⟨a,b,neq,ha,hb⟩ := witness
+    obtain ⟨sa,ma,ra⟩ := List.mem_flatMap.mp ha
+    obtain ⟨sb,mb,rb⟩ := List.mem_flatMap.mp hb
+    exact ⟨a,b,neq,⟨sa,ma,(checked_facts_read_iff sa.free k a).2 ra⟩,
+      ⟨sb,mb,(checked_facts_read_iff sb.free k b).2 rb⟩⟩
+  | domain k =>
+    obtain ⟨a,b,neq,ha,hb⟩ := witness
+    obtain ⟨sa,ma,ra⟩ := List.mem_flatMap.mp ha
+    obtain ⟨sb,mb,rb⟩ := List.mem_flatMap.mp hb
+    exact ⟨a,b,neq,⟨sa,ma,(checked_facts_read_iff sa.domains k a).2 ra⟩,
+      ⟨sb,mb,(checked_facts_read_iff sb.domains k b).2 rb⟩⟩
+  | atom k =>
+    obtain ⟨a,b,neq,ha,hb⟩ := witness
+    obtain ⟨sa,ma,ra⟩ := List.mem_flatMap.mp ha
+    obtain ⟨sb,mb,rb⟩ := List.mem_flatMap.mp hb
+    exact ⟨a,b,neq,⟨sa,ma,(checked_facts_read_iff sa.atoms k a).2 ra⟩,
+      ⟨sb,mb,(checked_facts_read_iff sb.atoms k b).2 rb⟩⟩
+
+end StoreFamilies
+
+private def projectedRecordEq (a b : Except Nat (CheckedFacts Nat Nat)) : Bool :=
+  match a,b with
+  | .error x,.error y => x == y
+  | .ok x,.ok y => x.rows == y.rows
+  | _,_ => false
+
+private def recordConfigs : List (List (Nat × Nat)) :=
+  [[],[(0,0)],[(0,1)],[(1,0)],[(1,1)],[(0,0),(1,1)],[(1,0),(0,1)],
+    [(0,0),(0,0)],[(1,0),(1,1)]]
+
+#guard recordConfigs.all (fun a => recordConfigs.all (fun b =>
+  recordConfigs.all (fun c =>
+    let sources := [a,b,c]
+    projectedRecordEq (CheckedFacts.empty.ingestProjected id sources)
+      (CheckedFacts.fromRecords sources.flatten))))
+
+private def storeFamilyCheck (cs : List FamilyConfig) : Bool :=
+  let states := cs.map finiteSource
+  let old := FiniteKnowledge.mergeFamily states
+  let byStore := FiniteKnowledge.mergeFamilyByStore states
+  let flat := FiniteKnowledge.fromRecords (states.flatMap (fun src => src.free.rows))
+    (states.flatMap (fun src => src.domains.rows)) (states.flatMap (fun src => src.atoms.rows))
+  let sameRows (left right : FamilyFinite) : Bool :=
+    left.free.rows == right.free.rows && left.domains.rows == right.domains.rows &&
+      decide (left.atoms.rows = right.atoms.rows)
+  let sameConflict (a b : KnowledgeConflict Nat Unit Unit Unit Unit) : Bool :=
+    match a,b with
+    | .free x,.free y => x == y
+    | .domain x,.domain y => x == y
+    | .atom x,.atom y => decide (x = y)
+    | _,_ => false
+  match old,byStore,flat with
+  | .ok a,.ok b,.ok c => sameRows a b && sameRows b c
+  | .error _,.error b,.error c => sameConflict b c
+  | _,_,_ => false
+
+#guard finiteFamilyConfig.all (fun a => finiteFamilyConfig.all (fun b =>
+  finiteFamilyConfig.all (fun c => storeFamilyCheck [a,b,c])))
+#guard storeFamilyCheck []
+
+#guard
+  let states := [(some 0,none,some false),(some 0,none,some true),(some 1,none,none)].map finiteSource
+  match FiniteKnowledge.mergeFamily states,FiniteKnowledge.mergeFamilyByStore states with
+  | .error (.atom k),.error (.free _) => decide (k = familyAtom)
+  | _,_ => false
+
 end Laiu.OriginQuantification.Dependent

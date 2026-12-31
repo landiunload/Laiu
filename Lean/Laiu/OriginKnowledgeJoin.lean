@@ -559,6 +559,75 @@ materializing reference, as well as equality to the old join. -/
   diagnosisEq (joinInfoDiagnose values) (diagnoseReference values) &&
   diagnosisValue (joinInfoDiagnose values) == joinInfoListReference values)
 
+/-- A successful diagnostic prefix passes its retained value to the next
+batch. A failed prefix preserves the same pair and never inspects the suffix. -/
+theorem join_info_diagnose_from_append {A : Type u} [DecidableEq A]
+    (current : Option A) (first second : List (Option A)) :
+    joinInfoDiagnoseFrom current (first ++ second) =
+      (joinInfoDiagnoseFrom current first).bind
+        (fun next => joinInfoDiagnoseFrom next second) := by
+  induction first generalizing current with
+  | nil => rfl
+  | cons head tail ih =>
+    cases head with
+    | none => simpa [joinInfoDiagnoseFrom] using ih current
+    | some y =>
+      cases current with
+      | none => simpa [joinInfoDiagnoseFrom] using ih (some y)
+      | some x =>
+        by_cases h : x = y
+        · simpa [joinInfoDiagnoseFrom,h] using ih (some x)
+        · simp [joinInfoDiagnoseFrom,h,Except.bind]
+
+/-- Process batches without materializing their flattened list. The order
+of batches and members is preserved, including the diagnostic pair. -/
+def joinInfoDiagnoseChunksFrom {A : Type u} [DecidableEq A] (current : Option A) :
+    List (List (Option A)) → Except (A × A) (Option A)
+  | [] => .ok current
+  | chunk::rest =>
+    match joinInfoDiagnoseFrom current chunk with
+    | .error pair => .error pair
+    | .ok next => joinInfoDiagnoseChunksFrom next rest
+
+def joinInfoDiagnoseChunks {A : Type u} [DecidableEq A]
+    (chunks : List (List (Option A))) : Except (A × A) (Option A) :=
+  joinInfoDiagnoseChunksFrom none chunks
+
+theorem join_info_diagnose_chunks_from_eq {A : Type u} [DecidableEq A]
+    (current : Option A) (chunks : List (List (Option A))) :
+    joinInfoDiagnoseChunksFrom current chunks = joinInfoDiagnoseFrom current chunks.flatten := by
+  induction chunks generalizing current with
+  | nil => rfl
+  | cons chunk rest ih =>
+    simp only [List.flatten_cons,join_info_diagnose_from_append]
+    cases h : joinInfoDiagnoseFrom current chunk <;>
+      simp [joinInfoDiagnoseChunksFrom,h,Except.bind,ih]
+
+theorem join_info_diagnose_chunks_eq {A : Type u} [DecidableEq A]
+    (chunks : List (List (Option A))) :
+    joinInfoDiagnoseChunks chunks = joinInfoDiagnose chunks.flatten := by
+  exact join_info_diagnose_chunks_from_eq none chunks
+
+/-- A diagnostic batch boundary cannot create or change a conflict.
+Forgetting the pair is exactly the existing non-diagnostic batch result. -/
+theorem join_info_diagnose_chunks_value {A : Type u} [DecidableEq A]
+    (chunks : List (List (Option A))) :
+    diagnosisValue (joinInfoDiagnoseChunks chunks) = joinInfoChunks chunks := by
+  rw [join_info_diagnose_chunks_eq,join_info_diagnose_eq,join_info_chunks_eq]
+
+/- Every pair of lists of length at most three, with an empty middle batch,
+compared against the independent materializing reference. -/
+#guard (joinInfoListCases 3).all (fun first =>
+  (joinInfoListCases 3).all (fun second =>
+    diagnosisEq (joinInfoDiagnoseChunks [first,[],second])
+      (diagnoseReference (first ++ second)) &&
+    diagnosisValue (joinInfoDiagnoseChunks [first,[],second]) ==
+      joinInfoChunks [first,[],second]))
+
+#guard diagnosisEq (joinInfoDiagnoseChunks [[some 0],[],[none,some 1],[some 2]])
+  (.error (0,1))
+#guard diagnosisEq (joinInfoDiagnoseChunks [[],[]]) (.ok none)
+
 /-- The finite inventory is explicit. Outside it no value is asserted. The
 first conflicting key (in the supplied order) is returned, not a partial
 merged table. Duplicate inventory keys have identical results. -/

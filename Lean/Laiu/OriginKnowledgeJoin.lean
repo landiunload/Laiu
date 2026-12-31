@@ -443,6 +443,122 @@ theorem join_info_list_conflict_iff {A : Type u} [DecidableEq A]
     (joinInfoList values == some (some x)) ==
       (known.contains x && known.all (· == x))))
 
+/-- Like the forward join, but retain an incompatible pair when the first
+mismatch with the accumulated known value is encountered. This reports
+values, not their source identities or immutable observation history. -/
+def joinInfoDiagnoseFrom {A : Type u} [DecidableEq A] (current : Option A) :
+    List (Option A) → Except (A × A) (Option A)
+  | [] => .ok current
+  | none::tail => joinInfoDiagnoseFrom current tail
+  | some value::tail =>
+    match current with
+    | none => joinInfoDiagnoseFrom (some value) tail
+    | some known =>
+      if known = value then joinInfoDiagnoseFrom current tail
+      else .error (known,value)
+
+def joinInfoDiagnose {A : Type u} [DecidableEq A] (values : List (Option A)) :
+    Except (A × A) (Option A) := joinInfoDiagnoseFrom none values
+
+/-- Forget only the diagnostic payload, preserving conflict versus unknown. -/
+def diagnosisValue {A : Type u} : Except (A × A) (Option A) → Option (Option A)
+  | .error _ => none
+  | .ok value => some value
+
+theorem join_info_diagnose_from_eq {A : Type u} [DecidableEq A]
+    (current : Option A) (values : List (Option A)) :
+    diagnosisValue (joinInfoDiagnoseFrom current values) =
+      joinInfoListFrom current values := by
+  induction values generalizing current with
+  | nil => rfl
+  | cons head tail ih =>
+    cases head with
+    | none =>
+      cases current <;> simpa [joinInfoDiagnoseFrom,joinInfoListFrom,joinInfo] using ih _
+    | some y =>
+      cases current with
+      | none => simpa [joinInfoDiagnoseFrom,joinInfoListFrom,joinInfo] using ih (some y)
+      | some x =>
+        by_cases h : x = y
+        · simpa [joinInfoDiagnoseFrom,joinInfoListFrom,joinInfo,h] using ih (some x)
+        · simp [joinInfoDiagnoseFrom,joinInfoListFrom,joinInfo,h,diagnosisValue]
+
+theorem join_info_diagnose_eq {A : Type u} [DecidableEq A]
+    (values : List (Option A)) :
+    diagnosisValue (joinInfoDiagnose values) = joinInfoList values := by
+  rw [joinInfoDiagnose,join_info_diagnose_from_eq,← joinInfoListForward,
+    join_info_list_forward_eq]
+
+/-- Every reported conflict consists of two distinct actual input values.
+The initial accumulator counts as an input in the generalized version. -/
+theorem join_info_diagnose_from_sound {A : Type u} [DecidableEq A]
+    (current : Option A) (values : List (Option A)) (x y : A)
+    (refused : joinInfoDiagnoseFrom current values = .error (x,y)) :
+    some x ∈ current::values ∧ some y ∈ current::values ∧ x ≠ y := by
+  induction values generalizing current with
+  | nil => simp [joinInfoDiagnoseFrom] at refused
+  | cons head tail ih =>
+    have lift (next : Option A) (source : next = current ∨ next = head)
+        (err : joinInfoDiagnoseFrom next tail = .error (x,y)) :
+        some x ∈ current::head::tail ∧ some y ∈ current::head::tail ∧ x ≠ y := by
+      obtain ⟨hx,hy,neq⟩ := ih next err
+      have promote (a : Option A) (mem : a ∈ next::tail) :
+          a ∈ current::head::tail := by
+        rcases List.mem_cons.mp mem with eq | inside
+        · rcases source with same | same <;> simp [eq,same]
+        · simp [inside]
+      exact ⟨promote _ hx,promote _ hy,neq⟩
+    cases head with
+    | none => exact lift current (Or.inl rfl) (by simpa [joinInfoDiagnoseFrom] using refused)
+    | some v =>
+      cases current with
+      | none =>
+        exact lift (some v) (Or.inr rfl) (by simpa [joinInfoDiagnoseFrom] using refused)
+      | some w =>
+        by_cases same : w = v
+        · exact lift (some w) (Or.inl rfl)
+            (by simpa [joinInfoDiagnoseFrom,same] using refused)
+        · simp [joinInfoDiagnoseFrom,same] at refused
+          rcases refused with ⟨rfl,rfl⟩
+          exact ⟨by simp,by simp,same⟩
+
+theorem join_info_diagnose_sound {A : Type u} [DecidableEq A]
+    (values : List (Option A)) (x y : A)
+    (refused : joinInfoDiagnose values = .error (x,y)) :
+    some x ∈ values ∧ some y ∈ values ∧ x ≠ y := by
+  simpa using join_info_diagnose_from_sound none values x y refused
+
+theorem join_info_diagnose_conflict_iff {A : Type u} [DecidableEq A]
+    (values : List (Option A)) :
+    (∃ x y, joinInfoDiagnose values = .error (x,y)) ↔ joinInfoList values = none := by
+  rw [← join_info_diagnose_eq]
+  cases h : joinInfoDiagnose values with
+  | error pair =>
+    rcases pair with ⟨x,y⟩
+    simp [diagnosisValue]
+  | ok value => simp [diagnosisValue]
+
+private def diagnosisEq (left right : Except (Nat × Nat) (Option Nat)) : Bool :=
+  match left,right with
+  | .error a,.error b => a == b
+  | .ok a,.ok b => a == b
+  | _,_ => false
+
+private def diagnoseReference (values : List (Option Nat)) :
+    Except (Nat × Nat) (Option Nat) :=
+  match values.filterMap id with
+  | [] => .ok none
+  | head::tail =>
+    match tail.find? (· != head) with
+    | none => .ok (some head)
+    | some value => .error (head,value)
+
+/- Check exact pair and successful unknown/known against an independent
+materializing reference, as well as equality to the old join. -/
+#guard (joinInfoListCases 5).all (fun values =>
+  diagnosisEq (joinInfoDiagnose values) (diagnoseReference values) &&
+  diagnosisValue (joinInfoDiagnose values) == joinInfoListReference values)
+
 /-- The finite inventory is explicit. Outside it no value is asserted. The
 first conflicting key (in the supplied order) is returned, not a partial
 merged table. Duplicate inventory keys have identical results. -/

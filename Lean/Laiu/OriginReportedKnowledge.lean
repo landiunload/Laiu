@@ -348,4 +348,195 @@ private def testAppend (before after : TestReports) (approve : Nat → Nat → B
   | .error (.atom k),.error (.free _) => decide (k = reportAtom)
   | _,_ => false
 
+/-- Check equality of the known facts with a list of admitted records.
+Both directions are necessary: no new incompatible or additional fact,
+and no existing fact left without support. Duplicates and order do not
+matter to the semantic projection, but the original reports remain evidence. -/
+def factsMatchRows {K : Type k} {A : Type u} [DecidableEq K] [DecidableEq A]
+    (facts : CheckedFacts K A) (rows : List (K × A)) : Bool :=
+  rows.all (fun row => decide (facts.read row.1 = some row.2)) &&
+    facts.rows.all (fun row => decide (row ∈ rows))
+
+theorem facts_match_rows_iff {K : Type k} {A : Type u} [DecidableEq K] [DecidableEq A]
+    (facts : CheckedFacts K A) (rows : List (K × A)) :
+    factsMatchRows facts rows = true ↔
+      ∀ key value, facts.read key = some value ↔ (key,value) ∈ rows := by
+  simp only [factsMatchRows,Bool.and_eq_true,List.all_eq_true,decide_eq_true_eq]
+  constructor
+  · intro h key value
+    exact ⟨fun known => h.2 (key,value) ((checked_facts_read_iff facts key value).1 known),
+      fun mem => h.1 (key,value) mem⟩
+  · intro h
+    exact ⟨fun row mem => (h row.1 row.2).2 (by simpa using mem),
+      fun row mem => (h row.1 row.2).1
+        ((checked_facts_read_iff facts row.1 row.2).2 (by simpa using mem))⟩
+
+/-- Validate an existing semantic table against the current selection
+without building another certified table. This is semantic equality,
+not validation of source identity, order of records or exact replay proof. -/
+def reportProjectionMatches {S : Type s} {I : Type i} {K : Type k} {A : Type u}
+    [DecidableEq K] [DecidableEq A] (approve : S → I → Bool)
+    (reports : List (FactReport S I K A)) (facts : CheckedFacts K A) : Bool :=
+  factsMatchRows facts (selectedRows approve reports)
+
+theorem report_projection_matches_exact {S : Type s} {I : Type i} {K : Type k} {A : Type u}
+    [DecidableEq K] [DecidableEq A] (approve : S → I → Bool)
+    (reports : List (FactReport S I K A)) (facts : CheckedFacts K A) :
+    reportProjectionMatches approve reports facts = true ↔
+      ∀ key value, facts.read key = some value ↔ supports approve reports key value := by
+  simp only [reportProjectionMatches,facts_match_rows_iff,selected_rows_exact]
+
+private theorem option_same_of_known {A : Type u} (a b : Option A)
+    (h : ∀ value, a = some value ↔ b = some value) : a = b := by
+  cases a with
+  | none =>
+    cases b with
+    | none => rfl
+    | some value => have impossible := (h value).2 rfl; contradiction
+  | some value => exact ((h value).1 rfl).symm
+
+theorem report_projection_matches_iff {S : Type s} {I : Type i} {K : Type k} {A : Type u}
+    [DecidableEq K] [DecidableEq A] (approve : S → I → Bool)
+    (reports : List (FactReport S I K A)) (facts : CheckedFacts K A) :
+    reportProjectionMatches approve reports facts = true ↔
+      ∃ result, projectReports approve reports = .ok result ∧
+        ∀ key, facts.read key = result.read key := by
+  rw [report_projection_matches_exact]
+  constructor
+  · intro matched
+    have consistent : ∀ key a b, supports approve reports key a → supports approve reports key b → a = b := by
+      intro key a b ha hb
+      exact Option.some.inj (((matched key a).2 ha).symm.trans ((matched key b).2 hb))
+    obtain ⟨result,accepted⟩ := (project_reports_acceptance_iff approve reports).2 consistent
+    exact ⟨result,accepted,fun key => option_same_of_known _ _ (fun value =>
+      (matched key value).trans (project_reports_exact approve reports result accepted key value).symm)⟩
+  · rintro ⟨result,accepted,same⟩ key value
+    rw [same]
+    exact project_reports_exact approve reports result accepted key value
+
+section SelectionRevision
+
+variable {S : Type s} {I : Type i} {E : Type u} {V : Type v}
+  {R : Type w} {F : Type z} {D : Type d}
+variable [DecidableEq E] [DecidableEq V] [DecidableEq R] [DecidableEq F] [DecidableEq D]
+
+/-- Decide whether a revised selection has exactly the same known
+semantic state. A true result is not a proof that the old certified rows
+are the exact current replay or that supporting evidence stayed unchanged. -/
+def ReportedKnowledge.selectionMatches (reports : ReportedKnowledge S I E V R F D)
+    (approve : S → I → Bool) (facts : FiniteKnowledge E V R F D) : Bool :=
+  reportProjectionMatches approve reports.free facts.free &&
+    (reportProjectionMatches approve reports.domains facts.domains &&
+      reportProjectionMatches approve reports.atoms facts.atoms)
+
+theorem reported_selection_matches_exact (reports : ReportedKnowledge S I E V R F D)
+    (approve : S → I → Bool) (facts : FiniteKnowledge E V R F D) :
+    reports.selectionMatches approve facts = true ↔
+      (∀ key value, facts.state.free key = some value ↔ supports approve reports.free key value) ∧
+      (∀ key args value, facts.state.domains key args = some value ↔
+        supports approve reports.domains (key,args) value) ∧
+      (∀ key value, facts.state.model key = some value ↔ supports approve reports.atoms key value) := by
+  simp only [ReportedKnowledge.selectionMatches,Bool.and_eq_true,report_projection_matches_exact,
+    FiniteKnowledge.state]
+  constructor
+  · rintro ⟨f,d,a⟩
+    exact ⟨f,fun key args => d (key,args),a⟩
+  · rintro ⟨f,d,a⟩
+    exact ⟨f,fun key => d key.1 key.2,a⟩
+
+/-- Necessary and sufficient for an accepted full replay with equal
+semantic state. The accepted finite row order may differ even when
+every formula evaluation is unchanged. -/
+theorem reported_selection_matches_iff (reports : ReportedKnowledge S I E V R F D)
+    (approve : S → I → Bool) (facts : FiniteKnowledge E V R F D) :
+    reports.selectionMatches approve facts = true ↔
+      ∃ result, reports.project approve = .ok result ∧ facts.state = result.state := by
+  constructor
+  · intro matched
+    have stores : reportProjectionMatches approve reports.free facts.free = true ∧
+        reportProjectionMatches approve reports.domains facts.domains = true ∧
+        reportProjectionMatches approve reports.atoms facts.atoms = true := by
+      simpa only [ReportedKnowledge.selectionMatches,Bool.and_eq_true] using matched
+    obtain ⟨f,hf,sf⟩ := (report_projection_matches_iff approve reports.free facts.free).1 stores.1
+    obtain ⟨d,hd,sd⟩ := (report_projection_matches_iff approve reports.domains facts.domains).1 stores.2.1
+    obtain ⟨a,ha,sa⟩ := (report_projection_matches_iff approve reports.atoms facts.atoms).1 stores.2.2
+    let result : FiniteKnowledge E V R F D := ⟨f,d,a⟩
+    have ok : reports.project approve = .ok result := by
+      unfold projectReports CheckedFacts.fromRecords at hf hd ha
+      simp only [ReportedKnowledge.project,FiniteKnowledge.fromRecords,FiniteKnowledge.ingest,FiniteKnowledge.empty,
+        hf,hd,ha,result]
+    refine ⟨result,ok,?_⟩
+    change KnowledgeState.mk facts.free.read (fun key args => facts.domains.read (key,args)) facts.atoms.read =
+      KnowledgeState.mk f.read (fun key args => d.read (key,args)) a.read
+    simp only [KnowledgeState.mk.injEq]
+    exact ⟨funext sf,funext (fun key => funext (fun args => sd (key,args))),funext sa⟩
+  · rintro ⟨result,accepted,same⟩
+    apply (reported_selection_matches_exact reports approve facts).2
+    rw [same]
+    exact reported_knowledge_exact reports approve result accepted
+
+theorem reported_selection_matches_eval (reports : ReportedKnowledge S I E V R F D)
+    (approve : S → I → Bool) (facts result : FiniteKnowledge E V R F D)
+    (matched : reports.selectionMatches approve facts = true)
+    (accepted : reports.project approve = .ok result)
+    {n : Nat} (formula : Formula E V R F D n) (bound : Fin n → E) :
+    formula.eval bound facts.state.free facts.state.domains facts.state.model =
+      formula.eval bound result.state.free result.state.domains result.state.model := by
+  obtain ⟨other,ok,same⟩ := (reported_selection_matches_iff reports approve facts).1 matched
+  have eq := ok.symm.trans accepted
+  cases eq
+  rw [same]
+
+end SelectionRevision
+
+private def revisionCheck (reports : TestReports) (old new : Nat → Nat → Bool) : Bool :=
+  match reports.project old with
+  | .error _ => true
+  | .ok facts =>
+    let expected := match reports.project new with
+      | .error _ => false
+      | .ok current => facts.state.free () == current.state.free () &&
+          facts.state.domains () [] == current.state.domains () [] &&
+          facts.state.model reportAtom == current.state.model reportAtom
+    reports.selectionMatches new facts == expected
+
+private def revisionPolicies : List (Nat → Nat → Bool) :=
+  [fun _ _ => true,fun src _ => src == 0,fun src _ => src == 1,fun _ _ => false]
+
+-- Two reports, all ordered selection-policy pairs with accepted caches.
+#guard reportConfigs.all (fun a => reportConfigs.all (fun b =>
+  let reports := (makeReports 0 0 a).append (makeReports 1 1 b)
+  revisionPolicies.all (fun old => revisionPolicies.all (revisionCheck reports old))))
+
+-- A different supporting event can replace a revoked one without changing
+-- semantic facts, but a conflicting new selected event must be rejected.
+#guard reportConfigs.all (fun a => reportConfigs.all (fun b =>
+  reportConfigs.all (fun c =>
+    let reports := ((makeReports 0 0 a).append (makeReports 1 1 b)).append (makeReports 0 2 c)
+    revisionCheck reports (fun _ event => event != 2) (fun _ event => event != 0))))
+
+-- Same values, different first-seen ordering: semantic equality does NOT
+-- certify the old table as precisely the new replay.
+#guard
+  let reports : List (FactReport Nat Nat Nat Nat) :=
+    [⟨0,0,0,some 7⟩,⟨0,1,1,some 8⟩,⟨0,2,0,some 7⟩]
+  match projectReports (fun _ event => event != 2) reports,
+      projectReports (fun _ event => event != 0) reports with
+  | .ok old,.ok changed =>
+    reportProjectionMatches (fun _ event => event != 0) reports old &&
+      old.rows != changed.rows && old.read 0 == changed.read 0 && old.read 1 == changed.read 1
+  | _,_ => false
+
+-- Both directions are required: removal of a last support, addition of
+-- a new fact or a changed value cannot masquerade as an unchanged table.
+#guard
+  let reports := makeReports 0 0 (some 0,none,none)
+  match reports.project (fun _ _ => true) with
+  | .error _ => false
+  | .ok old =>
+    !(reports.selectionMatches (fun _ _ => false) old) &&
+      !((reports.append (makeReports 0 1 (none,some [],none))).selectionMatches (fun _ _ => true) old) &&
+      !((reports.append (makeReports 0 1 (some 1,none,none))).selectionMatches (fun _ _ => true) old) &&
+      (reports.append (makeReports 1 1 (some 0,none,none))).selectionMatches (fun src _ => src == 1) old
+
 end Laiu.OriginQuantification.Dependent

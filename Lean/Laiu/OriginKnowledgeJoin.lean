@@ -166,6 +166,70 @@ private def joinInfoListReference (values : List (Option Nat)) : Option (Option 
 #guard (joinInfoListCases 5).all (fun values =>
   joinInfoList values == joinInfoListReference values)
 
+/-- Rebracketing a finite join preserves both conflict and unknown. -/
+theorem join_info_assoc {A : Type u} [DecidableEq A] (a b c : Option A) :
+    (joinInfo a b).bind (fun x => joinInfo x c) =
+      (joinInfo b c).bind (joinInfo a) := by
+  cases a with
+  | none =>
+    cases b with
+    | none => rfl
+    | some y =>
+      cases c with
+      | none => rfl
+      | some z => by_cases h : y = z <;> simp [joinInfo,h]
+  | some x =>
+    cases b with
+    | none => rfl
+    | some y =>
+      cases c with
+      | none => by_cases h : x = y <;> simp [joinInfo,h]
+      | some z =>
+        by_cases hxy : x = y
+        · subst y
+          by_cases hxz : x = z <;> simp [joinInfo,hxz]
+        · by_cases hyz : y = z
+          · subst z
+            simp [joinInfo,hxy]
+          · simp [joinInfo,hxy,hyz]
+
+/-- Stream from the left with a constant-size accumulator. Once a conflict
+is seen, the suffix is immaterial for this operation's conflict-only result.
+This favors early conflicts, not conflicts near the end of the input. -/
+def joinInfoListFrom {A : Type u} [DecidableEq A] (current : Option A) :
+    List (Option A) → Option (Option A)
+  | [] => some current
+  | head::tail =>
+    match joinInfo current head with
+    | none => none
+    | some next => joinInfoListFrom next tail
+
+def joinInfoListForward {A : Type u} [DecidableEq A] (values : List (Option A)) :
+    Option (Option A) := joinInfoListFrom none values
+
+theorem join_info_list_from_eq {A : Type u} [DecidableEq A]
+    (current : Option A) (values : List (Option A)) :
+    joinInfoListFrom current values = (joinInfoList values).bind (joinInfo current) := by
+  induction values generalizing current with
+  | nil => cases current <;> rfl
+  | cons head tail ih =>
+    cases h : joinInfoList tail with
+    | none =>
+      cases j : joinInfo current head <;>
+        simp [joinInfoListFrom,joinInfoList,j,h,ih]
+    | some out =>
+      have assoc := join_info_assoc current head out
+      cases j : joinInfo current head <;>
+        simpa [joinInfoListFrom,joinInfoList,j,h,ih] using assoc
+
+theorem join_info_list_forward_eq {A : Type u} [DecidableEq A]
+    (values : List (Option A)) : joinInfoListForward values = joinInfoList values := by
+  rw [joinInfoListForward,join_info_list_from_eq]
+  cases joinInfoList values <;> rfl
+
+#guard (joinInfoListCases 5).all (fun values =>
+  joinInfoListForward values == joinInfoListReference values)
+
 /-- The finite inventory is explicit. Outside it no value is asserted. The
 first conflicting key (in the supplied order) is returned, not a partial
 merged table. Duplicate inventory keys have identical results. -/

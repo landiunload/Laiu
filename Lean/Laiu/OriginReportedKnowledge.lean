@@ -143,4 +143,209 @@ theorem reported_knowledge_conflict {S : Type s} {I : Type i} {E : Type u} {V : 
   have witness := finite_records_conflict _ _ _ conflict refused
   cases conflict <;> simpa only [selected_rows_exact] using witness
 
+theorem selected_rows_append {S : Type s} {I : Type i} {K : Type k} {A : Type u}
+    (approve : S → I → Bool) (before after : List (FactReport S I K A)) :
+    selectedRows approve (before ++ after) =
+      selectedRows approve before ++ selectedRows approve after := by
+  simp [selectedRows,List.filterMap_append]
+
+theorem supports_append {S : Type s} {I : Type i} {K : Type k} {A : Type u}
+    (approve : S → I → Bool) (before after : List (FactReport S I K A)) (key : K) (value : A) :
+    supports approve (before ++ after) key value ↔
+      supports approve before key value ∨ supports approve after key value := by
+  rw [← selected_rows_exact,selected_rows_append,List.mem_append,
+    selected_rows_exact,selected_rows_exact]
+
+/-- Import only selected, known reports into an existing certified table.
+Unknown and unselected reports are skipped, not interpreted as retractions.
+The caller retains the evidence list; this operation does not authenticate
+labels, change an approval policy or assign source priority. -/
+def projectReportsFrom {S : Type s} {I : Type i} {K : Type k} {A : Type u}
+    [DecidableEq K] [DecidableEq A] (approve : S → I → Bool)
+    (facts : CheckedFacts K A) : List (FactReport S I K A) → Except K (CheckedFacts K A)
+  | [] => .ok facts
+  | report::rest =>
+    match report.selectedRow approve with
+    | none => projectReportsFrom approve facts rest
+    | some row =>
+      match facts.insert row with
+      | .error key => .error key
+      | .ok updated => projectReportsFrom approve updated rest
+
+theorem project_reports_from_eq {S : Type s} {I : Type i} {K : Type k} {A : Type u}
+    [DecidableEq K] [DecidableEq A] (approve : S → I → Bool)
+    (facts : CheckedFacts K A) (reports : List (FactReport S I K A)) :
+    projectReportsFrom approve facts reports = facts.ingest (selectedRows approve reports) := by
+  induction reports generalizing facts with
+  | nil => rfl
+  | cons report rest ih =>
+    cases h : report.selectedRow approve with
+    | none => simpa [projectReportsFrom,selectedRows,h] using ih facts
+    | some row =>
+      cases ins : facts.insert row with
+      | error key => simp [projectReportsFrom,selectedRows,h,CheckedFacts.ingest,ins]
+      | ok updated =>
+        simpa [projectReportsFrom,selectedRows,h,CheckedFacts.ingest,ins] using ih updated
+
+theorem project_reports_append_exact {S : Type s} {I : Type i} {K : Type k} {A : Type u}
+    [DecidableEq K] [DecidableEq A] (approve : S → I → Bool)
+    (before after : List (FactReport S I K A)) (facts : CheckedFacts K A)
+    (accepted : projectReports approve before = .ok facts) :
+    projectReports approve (before ++ after) = projectReportsFrom approve facts after := by
+  rw [project_reports_from_eq]
+  unfold projectReports CheckedFacts.fromRecords at accepted ⊢
+  rw [selected_rows_append,ingest_facts_append,accepted]
+
+section ReportAppend
+
+variable {S : Type s} {I : Type i} {E : Type u} {V : Type v}
+  {R : Type w} {F : Type z} {D : Type d}
+variable [DecidableEq E] [DecidableEq V] [DecidableEq R] [DecidableEq F] [DecidableEq D]
+
+/-- Retain all reports in their original order within each store,
+including inadmissible or incompatible evidence. -/
+def ReportedKnowledge.append (before after : ReportedKnowledge S I E V R F D) :
+    ReportedKnowledge S I E V R F D :=
+  ⟨before.free ++ after.free,before.domains ++ after.domains,before.atoms ++ after.atoms⟩
+
+/-- Extend an accepted prefix using exactly the same selection policy.
+The proof is erased at runtime. A changed policy or refused prefix needs
+a fresh projection; stale facts cannot be claimed as its accepted prefix.
+Unknown reports do not retract known facts. -/
+def ReportedKnowledge.projectAppend
+    (before after : ReportedKnowledge S I E V R F D) (approve : S → I → Bool)
+    (facts : FiniteKnowledge E V R F D) (_accepted : before.project approve = .ok facts) :
+    Except (KnowledgeConflict E V R F D) (FiniteKnowledge E V R F D) :=
+  match projectReportsFrom approve facts.free after.free with
+  | .error key => .error (.free key)
+  | .ok free =>
+    match projectReportsFrom approve facts.domains after.domains with
+    | .error key => .error (.domain key)
+    | .ok domains =>
+      match projectReportsFrom approve facts.atoms after.atoms with
+      | .error key => .error (.atom key)
+      | .ok atoms => .ok ⟨free,domains,atoms⟩
+
+private theorem reported_prefix_parts
+    (before : ReportedKnowledge S I E V R F D) (approve : S → I → Bool)
+    (facts : FiniteKnowledge E V R F D) (accepted : before.project approve = .ok facts) :
+    (CheckedFacts.empty : CheckedFacts V E).ingest (selectedRows approve before.free) = .ok facts.free ∧
+    (CheckedFacts.empty : CheckedFacts (D × List E) (List E)).ingest
+      (selectedRows approve before.domains) = .ok facts.domains ∧
+    (CheckedFacts.empty : CheckedFacts (Atom E R F) Bool).ingest
+      (selectedRows approve before.atoms) = .ok facts.atoms := by
+  unfold ReportedKnowledge.project FiniteKnowledge.fromRecords FiniteKnowledge.ingest at accepted
+  split at accepted
+  · contradiction
+  · split at accepted
+    · contradiction
+    · split at accepted
+      · contradiction
+      · cases accepted
+        exact ⟨‹_›,‹_›,‹_›⟩
+
+/-- Full replay and incremental projection are identical, including the
+first refused store/key, provided the old prefix was accepted under the
+same selection. Original evidence is retained separately by append. -/
+theorem reported_project_append_exact
+    (before after : ReportedKnowledge S I E V R F D) (approve : S → I → Bool)
+    (facts : FiniteKnowledge E V R F D) (accepted : before.project approve = .ok facts) :
+    (before.append after).project approve = before.projectAppend after approve facts accepted := by
+  have parts := reported_prefix_parts before approve facts accepted
+  simp only [ReportedKnowledge.append,ReportedKnowledge.project,FiniteKnowledge.fromRecords,
+    FiniteKnowledge.ingest,FiniteKnowledge.empty,selected_rows_append,ingest_facts_append,ReportedKnowledge.projectAppend,
+    project_reports_from_eq,parts.1,parts.2.1,parts.2.2]
+  cases hf : facts.free.ingest (selectedRows approve after.free) <;>
+    cases hd : facts.domains.ingest (selectedRows approve after.domains) <;>
+    cases ha : facts.atoms.ingest (selectedRows approve after.atoms) <;>
+    simp_all
+
+theorem reported_project_append_refines
+    (before after : ReportedKnowledge S I E V R F D) (approve : S → I → Bool)
+    (facts result : FiniteKnowledge E V R F D) (accepted : before.project approve = .ok facts)
+    (ok : before.projectAppend after approve facts accepted = .ok result) :
+    SemanticRefines facts.state.free result.state.free facts.state.domains result.state.domains
+      facts.state.model result.state.model := by
+  have replay := (reported_project_append_exact before after approve facts accepted).trans ok
+  have prev := reported_knowledge_exact before approve facts accepted
+  have curr := reported_knowledge_exact (before.append after) approve result replay
+  exact ⟨fun key value known => (curr.1 key value).2
+      ((supports_append approve before.free after.free key value).2 (Or.inl ((prev.1 key value).1 known))),
+    fun key args value known => (curr.2.1 key args value).2
+      ((supports_append approve before.domains after.domains (key,args) value).2
+        (Or.inl ((prev.2.1 key args value).1 known))),
+    fun key value known => (curr.2.2 key value).2
+      ((supports_append approve before.atoms after.atoms key value).2 (Or.inl ((prev.2.2 key value).1 known)))⟩
+
+theorem reported_append_preserves_decisions
+    (before after : ReportedKnowledge S I E V R F D) (approve : S → I → Bool)
+    (facts result : FiniteKnowledge E V R F D) (accepted : before.project approve = .ok facts)
+    (ok : before.projectAppend after approve facts accepted = .ok result)
+    {n : Nat} (formula : Formula E V R F D n) (bound : Fin n → E) :
+    InfoRefines (formula.eval bound facts.state.free facts.state.domains facts.state.model)
+      (formula.eval bound result.state.free result.state.domains result.state.model) :=
+  eval_refines formula bound (reported_project_append_refines before after approve facts result accepted ok)
+
+end ReportAppend
+
+private abbrev TestReports := ReportedKnowledge Nat Nat Nat Unit Unit Unit Unit
+private abbrev TestFinite := FiniteKnowledge Nat Unit Unit Unit Unit
+private abbrev TestConfig := Option Nat × Option (List Nat) × Option Bool
+
+private def reportAtom : Atom Nat Unit Unit := ⟨⟨(),0⟩,[],(),rfl⟩
+
+private def makeReports (source event : Nat) (c : TestConfig) : TestReports :=
+  ⟨[⟨source,event,(),c.1⟩],[⟨source,event,((),[]),c.2.1⟩],[⟨source,event,reportAtom,c.2.2⟩]⟩
+
+private def reportConfigs : List TestConfig :=
+  [none,some 0,some 1].flatMap (fun free =>
+    [none,some [],some [0]].flatMap (fun domain =>
+      [none,some false,some true].map (fun atom => (free,domain,atom))))
+
+private def projectionEq
+    (x y : Except (KnowledgeConflict Nat Unit Unit Unit Unit) TestFinite) : Bool :=
+  match x,y with
+  | .ok a,.ok b => a.free.rows == b.free.rows && a.domains.rows == b.domains.rows &&
+      decide (a.atoms.rows = b.atoms.rows)
+  | .error (.free a),.error (.free b) => a == b
+  | .error (.domain a),.error (.domain b) => a == b
+  | .error (.atom a),.error (.atom b) => decide (a = b)
+  | _,_ => false
+
+private def testAppend (before after : TestReports) (approve : Nat → Nat → Bool) : Bool :=
+  match h : before.project approve with
+  | .error _ => true
+  | .ok facts => projectionEq ((before.append after).project approve)
+      (before.projectAppend after approve facts h)
+
+-- Three report batches, with two sources, distinct event labels, unknown,
+-- known false, known empty domains, duplicate values and conflicts.
+#guard reportConfigs.all (fun a => reportConfigs.all (fun b =>
+  reportConfigs.all (fun c =>
+    let before := (makeReports 0 0 a).append (makeReports 1 1 b)
+    let after := makeReports 0 2 c
+    [fun _ _ => true,fun src _ => src == 0,fun _ event => event != 1,fun _ _ => false].all
+      (testAppend before after))))
+
+#guard testAppend (⟨[],[],[]⟩ : TestReports) (⟨[],[],[]⟩ : TestReports) (fun _ _ => true)
+
+-- Reusing a table selected under another approval policy is invalid:
+-- the raw importer can carry a fact, but the new projection has revoked it.
+#guard
+  let before := makeReports 0 0 (some 1,none,none)
+  match before.project (fun _ _ => true),before.project (fun _ _ => false) with
+  | .ok old,.ok changed =>
+    old.state.free () == some 1 && changed.state.free () == none &&
+      !(projectionEq (.ok old) (.ok changed))
+  | _,_ => false
+
+-- A previously refused prefix is not an incremental cache. A new free
+-- refusal takes precedence over an old atom refusal under full replay.
+#guard
+  let before := (makeReports 0 0 (some 0,none,some false)).append (makeReports 1 1 (some 0,none,some true))
+  let after := makeReports 0 2 (some 1,none,none)
+  match before.project (fun _ _ => true),(before.append after).project (fun _ _ => true) with
+  | .error (.atom k),.error (.free _) => decide (k = reportAtom)
+  | _,_ => false
+
 end Laiu.OriginQuantification.Dependent

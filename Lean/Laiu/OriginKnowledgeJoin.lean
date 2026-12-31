@@ -360,6 +360,89 @@ The independent reference also checks the accepted-unknown criterion. -/
   joinInfoList (values.filter Option.isSome) == expected &&
   (expected == some none) == values.all Option.isNone)
 
+/-- An accepted known result actually occurs among the inputs. -/
+theorem join_info_list_known_member {A : Type u} [DecidableEq A]
+    (values : List (Option A)) (x : A)
+    (accepted : joinInfoList values = some (some x)) :
+    some x ∈ values := by
+  by_cases member : some x ∈ values
+  · exact member
+  · have allUnknown : ∀ a ∈ values, InfoRefines a none := by
+      intro a mem
+      cases a with
+      | none => exact refines_none _
+      | some y =>
+        have same := join_info_list_refines values (some x) accepted (some y) mem y rfl
+        have eq := Option.some.inj same
+        subst y
+        exact False.elim (member mem)
+    have impossible := join_info_list_least values (some x) none accepted allUnknown x rfl
+    contradiction
+
+/-- A known result has both a supporting member and agreement of every
+known input. A complete ordered value is compared as a whole. -/
+theorem join_info_list_known_iff {A : Type u} [DecidableEq A]
+    (values : List (Option A)) (x : A) :
+    joinInfoList values = some (some x) ↔
+      some x ∈ values ∧ ∀ y, some y ∈ values → y = x := by
+  constructor
+  · intro accepted
+    refine ⟨join_info_list_known_member values x accepted,?_⟩
+    intro y mem
+    exact (Option.some.inj
+      (join_info_list_refines values (some x) accepted (some y) mem y rfl)).symm
+  · rintro ⟨member,agreement⟩
+    have same : ∀ y, some y ∈ values ↔ some y ∈ [some x] := by
+      intro y
+      constructor
+      · intro mem
+        simp [agreement y mem]
+      · intro mem
+        have eq : y = x := by simpa using mem
+        subst y
+        exact member
+    simpa [joinInfoList,joinInfo] using
+      join_info_list_same_known values [some x] same
+
+/-- A conflict is equivalent to an incompatible pair of known members,
+not just a failed attempt to find a common value. -/
+theorem join_info_list_conflict_iff {A : Type u} [DecidableEq A]
+    (values : List (Option A)) :
+    joinInfoList values = none ↔
+      ∃ x y, some x ∈ values ∧ some y ∈ values ∧ x ≠ y := by
+  constructor
+  · intro conflict
+    induction values with
+    | nil => simp [joinInfoList] at conflict
+    | cons head tail ih =>
+      cases h : joinInfoList tail with
+      | none =>
+        obtain ⟨x,y,hx,hy,neq⟩ := ih h
+        exact ⟨x,y,List.mem_cons_of_mem _ hx,List.mem_cons_of_mem _ hy,neq⟩
+      | some merged =>
+        have pair : joinInfo head merged = none := by
+          simpa [joinInfoList,h] using conflict
+        obtain ⟨x,y,hx,hy,neq⟩ := (join_info_conflict head merged).1 pair
+        have mem : some y ∈ tail :=
+          join_info_list_known_member tail y (by simpa [hy] using h)
+        exact ⟨x,y,by simp [hx],List.mem_cons_of_mem _ mem,neq⟩
+  · rintro ⟨x,y,hx,hy,neq⟩
+    cases joined : joinInfoList values with
+    | none => rfl
+    | some out =>
+      have left := join_info_list_refines values out joined (some x) hx x rfl
+      have right := join_info_list_refines values out joined (some y) hy y rfl
+      exact False.elim (neq (Option.some.inj (left.symm.trans right)))
+
+/- Independent pairwise conflict and supporting-member tests. -/
+#guard (joinInfoListCases 5).all (fun values =>
+  let known := values.filterMap id
+  let failed := known.any (fun x => known.any (fun y => x != y))
+  (joinInfoList values == none) == failed &&
+  [0,1,2].all (fun x =>
+    (joinInfoList values == some (some x)) ==
+      (known.contains x && known.all (· == x))))
+
 /-- The finite inventory is explicit. Outside it no value is asserted. The
 first conflicting key (in the supplied order) is returned, not a partial
 merged table. Duplicate inventory keys have identical results. -/

@@ -556,4 +556,296 @@ theorem finite_merge_preserves_decisions {E : Type u} {V : Type v} {R : Type w} 
   have h := finite_merge_refines left right result ok
   exact ⟨eval_refines formula bound h.1,eval_refines formula bound h.2⟩
 
+section FiniteFamilies
+
+variable {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+variable [DecidableEq E] [DecidableEq V] [DecidableEq R] [DecidableEq F] [DecidableEq D]
+
+/-- Merge a sequence of certified finite records without manufacturing
+an external inventory or materializing a list of projections. The first
+refusal follows source order, then that source's store and row order.
+This is a finite state, not an observation history. -/
+def FiniteKnowledge.mergeFamilyFrom (current : FiniteKnowledge E V R F D) :
+    List (FiniteKnowledge E V R F D) →
+      Except (KnowledgeConflict E V R F D) (FiniteKnowledge E V R F D)
+  | [] => .ok current
+  | source::rest =>
+    match current.merge source with
+    | .error conflict => .error conflict
+    | .ok updated => updated.mergeFamilyFrom rest
+
+def FiniteKnowledge.mergeFamily (sources : List (FiniteKnowledge E V R F D)) :
+    Except (KnowledgeConflict E V R F D) (FiniteKnowledge E V R F D) :=
+  FiniteKnowledge.empty.mergeFamilyFrom sources
+
+omit [DecidableEq E] [DecidableEq V] [DecidableEq R] [DecidableEq F] [DecidableEq D] in
+private theorem finite_state_refl (s : KnowledgeState E V R F D) :
+    SemanticRefines s.free s.free s.domains s.domains s.model s.model :=
+  ⟨fun key => info_refines_refl (s.free key),fun key args => info_refines_refl (s.domains key args),
+    fun atom => info_refines_refl (s.model atom)⟩
+
+omit [DecidableEq E] [DecidableEq V] [DecidableEq R] [DecidableEq F] [DecidableEq D] in
+private theorem finite_state_trans (a b c : KnowledgeState E V R F D)
+    (ab : SemanticRefines a.free b.free a.domains b.domains a.model b.model)
+    (bc : SemanticRefines b.free c.free b.domains c.domains b.model c.model) :
+    SemanticRefines a.free c.free a.domains c.domains a.model c.model :=
+  ⟨fun key => info_refines_trans (ab.free key) (bc.free key),
+    fun key args => info_refines_trans (ab.domains key args) (bc.domains key args),
+    fun atom => info_refines_trans (ab.model atom) (bc.model atom)⟩
+
+private theorem finite_empty_refines (upper : KnowledgeState E V R F D) :
+    let empty : FiniteKnowledge E V R F D := FiniteKnowledge.empty
+    SemanticRefines empty.state.free upper.free empty.state.domains upper.domains empty.state.model upper.model := by
+  constructor <;> simp [FiniteKnowledge.empty,FiniteKnowledge.state,CheckedFacts.empty,
+    CheckedFacts.read,readFact,InfoRefines]
+
+theorem finite_merge_family_from_refines
+    (current result : FiniteKnowledge E V R F D) (sources : List (FiniteKnowledge E V R F D))
+    (ok : current.mergeFamilyFrom sources = .ok result)
+    (source : FiniteKnowledge E V R F D) (member : source ∈ current::sources) :
+    SemanticRefines source.state.free result.state.free source.state.domains result.state.domains
+      source.state.model result.state.model := by
+  induction sources generalizing current result source with
+  | nil =>
+    simp [FiniteKnowledge.mergeFamilyFrom] at ok
+    subst result
+    simp at member
+    subst source
+    exact finite_state_refl _
+  | cons head rest ih =>
+    cases h : current.merge head with
+    | error err => simp [FiniteKnowledge.mergeFamilyFrom,h] at ok
+    | ok middle =>
+      have tail : middle.mergeFamilyFrom rest = .ok result := by
+        simpa [FiniteKnowledge.mergeFamilyFrom,h] using ok
+      have step := finite_merge_refines current head middle h
+      have onward : SemanticRefines middle.state.free result.state.free
+          middle.state.domains result.state.domains middle.state.model result.state.model :=
+        ih middle result tail middle (by simp)
+      rcases List.mem_cons.mp member with eq | inside
+      · subst source
+        exact finite_state_trans _ _ _ step.1 onward
+      · rcases List.mem_cons.mp inside with eq | remaining
+        · subst source
+          exact finite_state_trans _ _ _ step.2 onward
+        · exact ih middle result tail source (List.mem_cons_of_mem _ remaining)
+
+theorem finite_merge_family_from_least
+    (current result : FiniteKnowledge E V R F D) (sources : List (FiniteKnowledge E V R F D))
+    (ok : current.mergeFamilyFrom sources = .ok result) (upper : KnowledgeState E V R F D)
+    (common : ∀ src ∈ current::sources,
+      SemanticRefines src.state.free upper.free src.state.domains upper.domains src.state.model upper.model) :
+    SemanticRefines result.state.free upper.free result.state.domains upper.domains result.state.model upper.model := by
+  induction sources generalizing current result with
+  | nil =>
+    simp [FiniteKnowledge.mergeFamilyFrom] at ok
+    subst result
+    exact common current (by simp)
+  | cons head rest ih =>
+    cases h : current.merge head with
+    | error err => simp [FiniteKnowledge.mergeFamilyFrom,h] at ok
+    | ok middle =>
+      have tail : middle.mergeFamilyFrom rest = .ok result := by
+        simpa [FiniteKnowledge.mergeFamilyFrom,h] using ok
+      have mid := finite_merge_least current head middle upper h
+        (common current (by simp)) (common head (by simp))
+      apply ih middle result tail
+      intro src mem
+      rcases List.mem_cons.mp mem with eq | inside
+      · subst src
+        exact mid
+      · exact common src (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ inside))
+
+theorem finite_merge_family_from_no_common_refinement
+    (current : FiniteKnowledge E V R F D) (sources : List (FiniteKnowledge E V R F D))
+    (conflict : KnowledgeConflict E V R F D) (refused : current.mergeFamilyFrom sources = .error conflict)
+    (upper : KnowledgeState E V R F D)
+    (common : ∀ src ∈ current::sources,
+      SemanticRefines src.state.free upper.free src.state.domains upper.domains src.state.model upper.model) :
+    False := by
+  induction sources generalizing current with
+  | nil => simp [FiniteKnowledge.mergeFamilyFrom] at refused
+  | cons head rest ih =>
+    cases h : current.merge head with
+    | error err =>
+      exact finite_merge_no_common_refinement current head upper err h
+        (common current (by simp)) (common head (by simp))
+    | ok middle =>
+      have tail : middle.mergeFamilyFrom rest = .error conflict := by
+        simpa [FiniteKnowledge.mergeFamilyFrom,h] using refused
+      have mid := finite_merge_least current head middle upper h
+        (common current (by simp)) (common head (by simp))
+      apply ih middle tail
+      intro src mem
+      rcases List.mem_cons.mp mem with eq | inside
+      · subst src
+        exact mid
+      · exact common src (List.mem_cons_of_mem _ (List.mem_cons_of_mem _ inside))
+
+theorem finite_merge_family_refines
+    (sources : List (FiniteKnowledge E V R F D)) (result : FiniteKnowledge E V R F D)
+    (ok : FiniteKnowledge.mergeFamily sources = .ok result)
+    (source : FiniteKnowledge E V R F D) (member : source ∈ sources) :
+    SemanticRefines source.state.free result.state.free source.state.domains result.state.domains
+      source.state.model result.state.model :=
+  finite_merge_family_from_refines FiniteKnowledge.empty result sources ok source
+    (List.mem_cons_of_mem _ member)
+
+theorem finite_merge_family_least
+    (sources : List (FiniteKnowledge E V R F D)) (result : FiniteKnowledge E V R F D)
+    (ok : FiniteKnowledge.mergeFamily sources = .ok result) (upper : KnowledgeState E V R F D)
+    (common : ∀ src ∈ sources,
+      SemanticRefines src.state.free upper.free src.state.domains upper.domains src.state.model upper.model) :
+    SemanticRefines result.state.free upper.free result.state.domains upper.domains result.state.model upper.model := by
+  apply finite_merge_family_from_least FiniteKnowledge.empty result sources ok upper
+  intro src mem
+  rcases List.mem_cons.mp mem with eq | inside
+  · subst src
+    exact finite_empty_refines upper
+  · exact common src inside
+
+theorem finite_merge_family_no_common_refinement
+    (sources : List (FiniteKnowledge E V R F D)) (conflict : KnowledgeConflict E V R F D)
+    (refused : FiniteKnowledge.mergeFamily sources = .error conflict)
+    (upper : KnowledgeState E V R F D)
+    (common : ∀ src ∈ sources,
+      SemanticRefines src.state.free upper.free src.state.domains upper.domains src.state.model upper.model) :
+    False := by
+  apply finite_merge_family_from_no_common_refinement FiniteKnowledge.empty sources conflict refused upper
+  intro src mem
+  rcases List.mem_cons.mp mem with eq | inside
+  · subst src
+    exact finite_empty_refines upper
+  · exact common src inside
+
+theorem finite_merge_family_exists (sources : List (FiniteKnowledge E V R F D)) :
+    (∃ result, FiniteKnowledge.mergeFamily sources = .ok result) ↔
+      ∃ upper : KnowledgeState E V R F D, ∀ src ∈ sources,
+        SemanticRefines src.state.free upper.free src.state.domains upper.domains src.state.model upper.model := by
+  constructor
+  · rintro ⟨result,ok⟩
+    exact ⟨result.state,finite_merge_family_refines sources result ok⟩
+  · rintro ⟨upper,common⟩
+    cases h : FiniteKnowledge.mergeFamily sources with
+    | ok result => exact ⟨result,rfl⟩
+    | error conflict =>
+      exact False.elim (finite_merge_family_no_common_refinement sources conflict h upper common)
+
+theorem finite_merge_family_preserves_decisions
+    (sources : List (FiniteKnowledge E V R F D)) (result : FiniteKnowledge E V R F D)
+    (ok : FiniteKnowledge.mergeFamily sources = .ok result)
+    (source : FiniteKnowledge E V R F D) (member : source ∈ sources)
+    {n : Nat} (formula : Formula E V R F D n) (bound : Fin n → E) :
+    InfoRefines (formula.eval bound source.state.free source.state.domains source.state.model)
+      (formula.eval bound result.state.free result.state.domains result.state.model) :=
+  eval_refines formula bound (finite_merge_family_refines sources result ok source member)
+
+/-- Derive an inventory directly from certified finite sources.
+Duplicate keys here are harmless; each known key has a supporting record. -/
+def FiniteKnowledge.familyInventory (sources : List (FiniteKnowledge E V R F D)) :
+    KnowledgeInventory E V R F D :=
+  ⟨sources.flatMap (fun src => src.inventory.free),
+    sources.flatMap (fun src => src.inventory.domains),
+    sources.flatMap (fun src => src.inventory.atoms)⟩
+
+theorem finite_family_inventory_covered (sources : List (FiniteKnowledge E V R F D))
+    (source : KnowledgeState E V R F D) (member : source ∈ sources.map FiniteKnowledge.state) :
+    (FiniteKnowledge.familyInventory sources).covers source := by
+  obtain ⟨src,inside,rfl⟩ := List.mem_map.mp member
+  have cov := finite_knowledge_covered src
+  exact ⟨fun key known => List.mem_flatMap.mpr ⟨src,inside,cov.1 key known⟩,
+    fun key known => List.mem_flatMap.mpr ⟨src,inside,cov.2.1 key known⟩,
+    fun key known => List.mem_flatMap.mpr ⟨src,inside,cov.2.2 key known⟩⟩
+
+theorem finite_merge_family_view_exact
+    (sources : List (FiniteKnowledge E V R F D)) (result : FiniteKnowledge E V R F D)
+    (accepted : FiniteKnowledge.mergeFamily sources = .ok result)
+    (keys : KnowledgeInventory E V R F D)
+    (covered : ∀ src ∈ sources.map FiniteKnowledge.state, keys.covers src)
+    (view : KnowledgeState E V R F D)
+    (same : mergeKnowledgeFamilyDirect keys (sources.map FiniteKnowledge.state) covered = .ok view) :
+    result.state = view := by
+  rw [merge_knowledge_family_direct_eq] at same
+  have l := finite_merge_family_least sources result accepted view (by
+    intro src mem
+    exact merge_knowledge_family_refines keys (sources.map FiniteKnowledge.state) view covered same
+      src.state (List.mem_map.mpr ⟨src,mem,rfl⟩))
+  have r := merge_knowledge_family_least keys (sources.map FiniteKnowledge.state) view result.state covered same (by
+    intro src mem
+    obtain ⟨s,inside,rfl⟩ := List.mem_map.mp mem
+    exact finite_merge_family_refines sources result accepted s inside)
+  cases h : result.state
+  rcases view with ⟨free,domains,model⟩
+  rw [h] at l r
+  simp only [KnowledgeState.mk.injEq]
+  exact ⟨funext (fun k => info_refines_antisymmetric (l.free k) (r.free k)),
+    funext (fun k => funext (fun args => info_refines_antisymmetric (l.domains k args) (r.domains k args))),
+    funext (fun key => info_refines_antisymmetric (l.model key) (r.model key))⟩
+
+theorem finite_merge_family_view_acceptance_iff
+    (sources : List (FiniteKnowledge E V R F D)) (keys : KnowledgeInventory E V R F D)
+    (covered : ∀ src ∈ sources.map FiniteKnowledge.state, keys.covers src) :
+    (∃ result, FiniteKnowledge.mergeFamily sources = .ok result) ↔
+      ∃ view, mergeKnowledgeFamilyDirect keys (sources.map FiniteKnowledge.state) covered = .ok view := by
+  simp only [merge_knowledge_family_direct_eq,finite_merge_family_exists,merge_knowledge_family_exists]
+  constructor
+  · rintro ⟨upper,common⟩
+    refine ⟨upper,?_⟩
+    intro src mem
+    obtain ⟨s,inside,rfl⟩ := List.mem_map.mp mem
+    exact common s inside
+  · rintro ⟨upper,common⟩
+    exact ⟨upper,fun src mem => common src.state (List.mem_map.mpr ⟨src,mem,rfl⟩)⟩
+
+end FiniteFamilies
+
+
+private abbrev FamilyConfig := Option Nat × Option (List Nat) × Option Bool
+private abbrev FamilyFinite := FiniteKnowledge Nat Unit Unit Unit Unit
+
+private def familyAtom : Atom Nat Unit Unit := ⟨⟨(),0⟩,[],(),rfl⟩
+
+private def singleFact {K A : Type} (key : K) (value : Option A) : CheckedFacts K A :=
+  match value with
+  | none => CheckedFacts.empty
+  | some v => ⟨[(key,v)],by simp⟩
+
+private def finiteSource (c : FamilyConfig) : FamilyFinite :=
+  ⟨singleFact () c.1,singleFact ((),[]) c.2.1,singleFact familyAtom c.2.2⟩
+
+private def finiteFamilyConfig : List FamilyConfig :=
+  [none,some 0,some 1].flatMap (fun free =>
+    [none,some [],some [0]].flatMap (fun domain =>
+      [none,some false,some true].map (fun atom => (free,domain,atom))))
+
+private def finiteFamilyCheck (cs : List FamilyConfig) : Bool :=
+  let states := cs.map finiteSource
+  let keys := FiniteKnowledge.familyInventory states
+  let current := FiniteKnowledge.mergeFamily states
+  let view := mergeKnowledgeFamilyDirect keys (states.map FiniteKnowledge.state)
+    (finite_family_inventory_covered states)
+  match current,view with
+  | .error _,.error _ => true
+  | .ok result,.ok expected =>
+    result.state.free () == expected.free () &&
+    result.state.domains () [] == expected.domains () [] &&
+    result.state.model familyAtom == expected.model familyAtom &&
+    result.state.domains () [0] == none
+  | _,_ => false
+
+-- Conflict diagnostics need not have the same ordering across stores.
+#guard finiteFamilyConfig.all (fun a => finiteFamilyConfig.all (fun b =>
+  finiteFamilyConfig.all (fun c => finiteFamilyCheck [a,b,c])))
+#guard finiteFamilyCheck []
+
+-- Earlier source conflict in an atom takes precedence over a later free
+-- conflict in the finite fold, whereas the projection-first view checks free.
+#guard
+  let states := [(some 0,none,some false),(some 0,none,some true),(some 1,none,none)].map finiteSource
+  let keys := FiniteKnowledge.familyInventory states
+  match FiniteKnowledge.mergeFamily states,
+      mergeKnowledgeFamilyDirect keys (states.map FiniteKnowledge.state) (finite_family_inventory_covered states) with
+  | .error (.atom k),.error (.free _ x y) => decide (k = familyAtom) && x == 0 && y == 1
+  | _,_ => false
+
 end Laiu.OriginQuantification.Dependent

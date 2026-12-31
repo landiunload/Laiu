@@ -230,6 +230,58 @@ theorem join_info_list_forward_eq {A : Type u} [DecidableEq A]
 #guard (joinInfoListCases 5).all (fun values =>
   joinInfoListForward values == joinInfoListReference values)
 
+/-- Joining successive batches is equivalent to joining their concatenation,
+including the distinction between conflict and accepted unknown. -/
+theorem join_info_list_from_append {A : Type u} [DecidableEq A]
+    (current : Option A) (first second : List (Option A)) :
+    joinInfoListFrom current (first ++ second) =
+      (joinInfoListFrom current first).bind
+        (fun next => joinInfoListFrom next second) := by
+  induction first generalizing current with
+  | nil => rfl
+  | cons head tail ih =>
+    cases h : joinInfo current head <;>
+      simp [joinInfoListFrom,h,ih]
+
+/-- Consume batches directly instead of materializing their flattened list.
+A conflict aborts both the current batch and the remainder. -/
+def joinInfoChunksFrom {A : Type u} [DecidableEq A] (current : Option A) :
+    List (List (Option A)) → Option (Option A)
+  | [] => some current
+  | chunk::rest =>
+    match joinInfoListFrom current chunk with
+    | none => none
+    | some next => joinInfoChunksFrom next rest
+
+def joinInfoChunks {A : Type u} [DecidableEq A]
+    (chunks : List (List (Option A))) : Option (Option A) :=
+  joinInfoChunksFrom none chunks
+
+theorem join_info_chunks_from_eq {A : Type u} [DecidableEq A]
+    (current : Option A) (chunks : List (List (Option A))) :
+    joinInfoChunksFrom current chunks = joinInfoListFrom current chunks.flatten := by
+  induction chunks generalizing current with
+  | nil => rfl
+  | cons chunk rest ih =>
+    simp only [List.flatten_cons,join_info_list_from_append]
+    cases h : joinInfoListFrom current chunk <;>
+      simp [joinInfoChunksFrom,h,ih]
+
+theorem join_info_chunks_eq {A : Type u} [DecidableEq A]
+    (chunks : List (List (Option A))) :
+    joinInfoChunks chunks = joinInfoList chunks.flatten := by
+  rw [joinInfoChunks,join_info_chunks_from_eq,← joinInfoListForward,
+    join_info_list_forward_eq]
+
+/- Every pair of lists of length at most three, including empty batches,
+has the same result as the independent known-value reference. -/
+#guard (joinInfoListCases 3).all (fun first =>
+  (joinInfoListCases 3).all (fun second =>
+    joinInfoChunks [first,[],second] == joinInfoListReference (first ++ second)))
+
+#guard joinInfoChunks ([[],[]] : List (List (Option Nat))) == some none
+#guard joinInfoChunks [[some 2],[],[none,some 2],[some 3]] == none
+
 /-- The finite inventory is explicit. Outside it no value is asserted. The
 first conflicting key (in the supplied order) is returned, not a partial
 merged table. Duplicate inventory keys have identical results. -/

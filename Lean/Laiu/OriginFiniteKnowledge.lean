@@ -1218,4 +1218,178 @@ private def commonRecordsCheck (a b : List (Nat × Nat)) : Bool :=
   | _,_ => true
 #guard recordConfigs.all fun a => recordConfigs.all (commonRecordsCheck a)
 
+/-- Filter the first certified table once, checking the same complete
+record in every projected source. A failed membership check short
+circuits that row; no intermediate common tables are materialized. -/
+def CheckedFacts.commonProjected {S : Type v} {K : Type k} {A : Type u}
+    [DecidableEq K] [DecidableEq A] (first : CheckedFacts K A)
+    (project : S → CheckedFacts K A) (rest : List S) : CheckedFacts K A :=
+  match rest with
+  | [] => first
+  | source::tail =>
+    ⟨first.rows.filter (fun row =>
+        (source::tail).all (fun other => decide ((project other).read row.1 = some row.2))),
+      List.Pairwise.sublist List.filter_sublist first.unique⟩
+
+theorem common_projected_exact {S : Type v} {K : Type k} {A : Type u}
+    [DecidableEq K] [DecidableEq A] (first : CheckedFacts K A)
+    (project : S → CheckedFacts K A) (rest : List S) (key : K) (value : A) :
+    (first.commonProjected project rest).read key = some value ↔
+      first.read key = some value ∧
+        ∀ source ∈ rest, (project source).read key = some value := by
+  cases rest with
+  | nil => simp [CheckedFacts.commonProjected]
+  | cons source tail =>
+    rw [checked_facts_read_iff,checked_facts_read_iff first]
+    simp [CheckedFacts.commonProjected,List.all_eq_true]
+
+theorem common_projected_nil {S : Type v} {K : Type k} {A : Type u}
+    [DecidableEq K] [DecidableEq A] (first : CheckedFacts K A)
+    (project : S → CheckedFacts K A) :
+    first.commonProjected project [] = first := by
+  rfl
+
+theorem common_projected_cons {S : Type v} {K : Type k} {A : Type u}
+    [DecidableEq K] [DecidableEq A] (first : CheckedFacts K A)
+    (project : S → CheckedFacts K A) (source : S) (rest : List S) :
+    first.commonProjected project (source::rest) =
+      (first.common (project source)).commonProjected project rest := by
+  cases rest <;>
+    simp [CheckedFacts.commonProjected,CheckedFacts.common,List.all_cons,List.filter_filter,Bool.and_comm]
+
+theorem common_projected_fold {S : Type v} {K : Type k} {A : Type u}
+    [DecidableEq K] [DecidableEq A] (first : CheckedFacts K A)
+    (project : S → CheckedFacts K A) (rest : List S) :
+    first.commonProjected project rest =
+      rest.foldl (fun current source => current.common (project source)) first := by
+  induction rest generalizing first with
+  | nil => simp [common_projected_nil]
+  | cons source rest ih =>
+    rw [common_projected_cons,List.foldl_cons,ih]
+
+/-- The nonempty family is represented by its first member and the
+remaining sources. Every returned known value occurs in every source.
+The first member determines physical record order, even for repeats. -/
+def FiniteKnowledge.commonWithRest {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] [DecidableEq V] [DecidableEq R] [DecidableEq F] [DecidableEq D]
+    (first : FiniteKnowledge E V R F D) (rest : List (FiniteKnowledge E V R F D)) :
+    FiniteKnowledge E V R F D :=
+  ⟨first.free.commonProjected FiniteKnowledge.free rest,
+   first.domains.commonProjected FiniteKnowledge.domains rest,
+   first.atoms.commonProjected FiniteKnowledge.atoms rest⟩
+
+/-- An empty collection has no designated finite common view. This is
+distinct from a nonempty collection whose shared knowledge is empty. -/
+def FiniteKnowledge.commonFamily {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] [DecidableEq V] [DecidableEq R] [DecidableEq F] [DecidableEq D] :
+    List (FiniteKnowledge E V R F D) → Option (FiniteKnowledge E V R F D)
+  | [] => none
+  | first::rest => some (first.commonWithRest rest)
+
+theorem finite_common_family_none_iff {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] [DecidableEq V] [DecidableEq R] [DecidableEq F] [DecidableEq D]
+    (sources : List (FiniteKnowledge E V R F D)) :
+    FiniteKnowledge.commonFamily sources = none ↔ sources = [] := by
+  cases sources <;> simp [FiniteKnowledge.commonFamily]
+
+theorem finite_common_with_rest_fold {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] [DecidableEq V] [DecidableEq R] [DecidableEq F] [DecidableEq D]
+    (first : FiniteKnowledge E V R F D) (rest : List (FiniteKnowledge E V R F D)) :
+    first.commonWithRest rest = rest.foldl FiniteKnowledge.common first := by
+  induction rest generalizing first with
+  | nil =>
+    cases first
+    simp [FiniteKnowledge.commonWithRest,common_projected_nil]
+  | cons source rest ih =>
+    rw [List.foldl_cons,← ih (first.common source)]
+    simp [FiniteKnowledge.commonWithRest,FiniteKnowledge.common,common_projected_cons]
+
+theorem finite_common_with_rest_exact {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] [DecidableEq V] [DecidableEq R] [DecidableEq F] [DecidableEq D]
+    (first : FiniteKnowledge E V R F D) (rest : List (FiniteKnowledge E V R F D)) :
+    (∀ key value, (first.commonWithRest rest).state.free key = some value ↔
+        ∀ source ∈ first::rest, source.state.free key = some value) ∧
+    (∀ key args value, (first.commonWithRest rest).state.domains key args = some value ↔
+        ∀ source ∈ first::rest, source.state.domains key args = some value) ∧
+    (∀ key value, (first.commonWithRest rest).state.model key = some value ↔
+        ∀ source ∈ first::rest, source.state.model key = some value) := by
+  constructor
+  · intro key value
+    simpa [FiniteKnowledge.commonWithRest,FiniteKnowledge.state,List.forall_mem_cons] using
+      common_projected_exact first.free FiniteKnowledge.free rest key value
+  · constructor
+    · intro key args value
+      simpa [FiniteKnowledge.commonWithRest,FiniteKnowledge.state,List.forall_mem_cons] using
+        common_projected_exact first.domains FiniteKnowledge.domains rest (key,args) value
+    · intro key value
+      simpa [FiniteKnowledge.commonWithRest,FiniteKnowledge.state,List.forall_mem_cons] using
+        common_projected_exact first.atoms FiniteKnowledge.atoms rest key value
+
+theorem finite_common_with_rest_lower {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] [DecidableEq V] [DecidableEq R] [DecidableEq F] [DecidableEq D]
+    (first : FiniteKnowledge E V R F D) (rest : List (FiniteKnowledge E V R F D))
+    (source : FiniteKnowledge E V R F D) (mem : source ∈ first::rest) :
+    SemanticRefines (first.commonWithRest rest).state.free source.state.free
+      (first.commonWithRest rest).state.domains source.state.domains
+      (first.commonWithRest rest).state.model source.state.model := by
+  have h := finite_common_with_rest_exact first rest
+  exact ⟨fun key value known => (h.1 key value).1 known source mem,
+    fun key args value known => (h.2.1 key args value).1 known source mem,
+    fun key value known => (h.2.2 key value).1 known source mem⟩
+
+theorem finite_common_with_rest_greatest {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] [DecidableEq V] [DecidableEq R] [DecidableEq F] [DecidableEq D]
+    (first : FiniteKnowledge E V R F D) (rest : List (FiniteKnowledge E V R F D))
+    (lower : KnowledgeState E V R F D)
+    (h : ∀ source ∈ first::rest, SemanticRefines lower.free source.state.free
+      lower.domains source.state.domains lower.model source.state.model) :
+    SemanticRefines lower.free (first.commonWithRest rest).state.free
+      lower.domains (first.commonWithRest rest).state.domains
+      lower.model (first.commonWithRest rest).state.model := by
+  have exactFacts := finite_common_with_rest_exact first rest
+  exact ⟨fun key value known => (exactFacts.1 key value).2
+      (fun source mem => (h source mem).free key value known),
+    fun key args value known => (exactFacts.2.1 key args value).2
+      (fun source mem => (h source mem).domains key args value known),
+    fun key value known => (exactFacts.2.2 key value).2
+      (fun source mem => (h source mem).model key value known)⟩
+
+theorem finite_common_with_rest_preserves_decisions {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] [DecidableEq V] [DecidableEq R] [DecidableEq F] [DecidableEq D]
+    {n : Nat} (formula : Formula E V R F D n) (bound : Fin n → E)
+    (first : FiniteKnowledge E V R F D) (rest : List (FiniteKnowledge E V R F D))
+    (source : FiniteKnowledge E V R F D) (mem : source ∈ first::rest) :
+    InfoRefines
+      (formula.eval bound (first.commonWithRest rest).state.free
+        (first.commonWithRest rest).state.domains (first.commonWithRest rest).state.model)
+      (formula.eval bound source.state.free source.state.domains source.state.model) :=
+  eval_refines formula bound (finite_common_with_rest_lower first rest source mem)
+
+private def familyCommonRowsEq (a b : FamilyFinite) : Bool :=
+  a.free.rows == b.free.rows && a.domains.rows == b.domains.rows &&
+    decide (a.atoms.rows = b.atoms.rows)
+
+private def familyCommonCheck (a b c : FamilyConfig) : Bool :=
+  let first := finiteSource a
+  let rest := [finiteSource b,finiteSource c]
+  let out := first.commonWithRest rest
+  let reference := rest.foldl FiniteKnowledge.common first
+  familyCommonRowsEq out reference &&
+  out.state.free () == (if a.1 = b.1 ∧ a.1 = c.1 then a.1 else none) &&
+  out.state.domains () [] ==
+    (if a.2.1 = b.2.1 ∧ a.2.1 = c.2.1 then a.2.1 else none) &&
+  out.state.model familyAtom ==
+    (if a.2.2 = b.2.2 ∧ a.2.2 = c.2.2 then a.2.2 else none)
+
+#guard finiteFamilyConfig.all fun a =>
+  finiteFamilyConfig.all fun b => finiteFamilyConfig.all (familyCommonCheck a b)
+
+#guard (FiniteKnowledge.commonFamily ([] : List FamilyFinite)).isNone
+#guard (FiniteKnowledge.commonFamily [commonLeft,commonRight]).isSome
+#guard familyCommonRowsEq (commonLeft.commonWithRest []) commonLeft
+#guard familyCommonRowsEq (commonLeft.commonWithRest [commonLeft,commonLeft]) commonLeft
+#guard commonEval (commonLeft.commonWithRest [commonRight,commonLeft]) == none
+#guard ((finiteSource (none,some [],none)).commonWithRest
+  [finiteSource (none,some [],none),finiteSource (none,some [],none)]).state.domains () [] == some []
+
 end Laiu.OriginQuantification.Dependent

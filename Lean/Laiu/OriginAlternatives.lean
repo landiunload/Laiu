@@ -108,9 +108,79 @@ theorem eval_alternatives_preserves_known {E : Type u} {V : Type v} {R : Type w}
   apply (eval_alternatives_agreed_iff formula bound family b).2
   exact ⟨nonempty,fun a _ => eval_refines formula bound a.refines b known⟩
 
+/-- Evaluate only the prefix required to decide consensus. A missing
+first result or a later missing/different result is absorbing; the
+suffix is not evaluated. This has the same three outcomes as consensus
+and does not distinguish reasons inside unresolved. -/
+def consensusBy {A : Type u} (evaluate : A → Option Bool) : List A → Consensus
+  | [] => .empty
+  | first::rest =>
+    match evaluate first with
+    | none => .unresolved
+    | some value =>
+      if rest.all (fun source => evaluate source == some value) then .agreed value else .unresolved
+
+theorem consensus_by_exact {A : Type u} (evaluate : A → Option Bool) (sources : List A) :
+    consensusBy evaluate sources = consensus (sources.map evaluate) := by
+  cases sources with
+  | nil => rfl
+  | cons first rest =>
+    cases h : evaluate first <;> simp [consensusBy,consensus,h,List.all_map,Function.comp_def]
+
+/-- Once a prefix has failed consensus, no choice of suffix evaluations
+can restore it. This justifies stopping at the first missing or
+incompatible decision without treating the whole family as empty. -/
+theorem consensus_by_unresolved_append {A : Type u} (evaluate : A → Option Bool)
+    (pre post : List A) (failed : consensusBy evaluate pre = .unresolved) :
+    consensusBy evaluate (pre ++ post) = .unresolved := by
+  cases pre with
+  | nil => simp [consensusBy] at failed
+  | cons first rest =>
+    cases h : evaluate first with
+    | none => simp [consensusBy,h]
+    | some value =>
+      cases all : rest.all (fun source => evaluate source == some value) with
+      | false => simp [consensusBy,h,List.all_append,all]
+      | true => simp [consensusBy,h,all] at failed
+
+/-- Streaming counterpart of the original map-and-consensus path.
+This skips evaluation of trailing supplied alternatives on failure. -/
+def Formula.evalAlternativesStreaming {E : Type u} {V : Type v} {R : Type w} {F : Type z}
+    {D : Type d} {n : Nat} (formula : Formula E V R F D n) (bound : Fin n → E)
+    {free₀ : V → Option E} {domains₀ : Domains E D} {model₀ : Atom E R F → Option Bool}
+    (family : List (Alternative free₀ domains₀ model₀)) : Consensus :=
+  consensusBy (fun a => formula.eval bound a.free a.domains a.model) family
+
+theorem eval_alternatives_streaming_exact {E : Type u} {V : Type v} {R : Type w} {F : Type z}
+    {D : Type d} {n : Nat} (formula : Formula E V R F D n) (bound : Fin n → E)
+    {free₀ : V → Option E} {domains₀ : Domains E D} {model₀ : Atom E R F → Option Bool}
+    (family : List (Alternative free₀ domains₀ model₀)) :
+    formula.evalAlternativesStreaming bound family = formula.evalAlternatives bound family := by
+  unfold Formula.evalAlternativesStreaming Formula.evalAlternatives
+  exact consensus_by_exact _ _
+
+/-- One-shot evaluation of an arbitrary finite family without first
+constructing its common view; useful when preparation cannot be reused. -/
+def Formula.evalFiniteAlternativesStreaming {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] [DecidableEq V] [DecidableEq R] [DecidableEq F] [DecidableEq D]
+    {n : Nat} (formula : Formula E V R F D n) (bound : Fin n → E)
+    (family : List (FiniteKnowledge E V R F D)) : Consensus :=
+  consensusBy (fun source => formula.eval bound source.state.free source.state.domains source.state.model) family
+
+theorem eval_finite_alternatives_streaming_exact {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] [DecidableEq V] [DecidableEq R] [DecidableEq F] [DecidableEq D]
+    {n : Nat} (formula : Formula E V R F D n) (bound : Fin n → E)
+    (family : List (FiniteKnowledge E V R F D)) :
+    formula.evalFiniteAlternativesStreaming bound family =
+      consensus (family.map fun source =>
+        formula.eval bound source.state.free source.state.domains source.state.model) := by
+  unfold Formula.evalFiniteAlternativesStreaming
+  exact consensus_by_exact _ _
+
 /-- A known decision in the certified shared predecessor is already
 a decision for every supplied alternative. An unknown predecessor is
-only a reason to run the original evaluator, never to report unresolved
+only a reason to run the streaming evaluator with the original result,
+never to report unresolved
 without looking at the family. Empty remains a separate outcome. -/
 def Formula.evalAlternativesShared {E : Type u} {V : Type v} {R : Type w} {F : Type z}
     {D : Type d} {n : Nat} (formula : Formula E V R F D n) (bound : Fin n → E)
@@ -121,7 +191,7 @@ def Formula.evalAlternativesShared {E : Type u} {V : Type v} {R : Type w} {F : T
   | _::_ =>
     match formula.eval bound free₀ domains₀ model₀ with
     | some b => .agreed b
-    | none => formula.evalAlternatives bound family
+    | none => formula.evalAlternativesStreaming bound family
 
 theorem eval_alternatives_shared_exact {E : Type u} {V : Type v} {R : Type w} {F : Type z}
     {D : Type d} {n : Nat} (formula : Formula E V R F D n) (bound : Fin n → E)
@@ -132,7 +202,7 @@ theorem eval_alternatives_shared_exact {E : Type u} {V : Type v} {R : Type w} {F
   | nil => rfl
   | cons head tail =>
     cases known : formula.eval bound free₀ domains₀ model₀ with
-    | none => simp [Formula.evalAlternativesShared,known]
+    | none => simp [Formula.evalAlternativesShared,known,eval_alternatives_streaming_exact]
     | some b =>
       have agreed := eval_alternatives_preserves_known formula bound (head::tail)
         (by simp) b known
@@ -237,6 +307,8 @@ private def commonTestCase (a b c : CommonTestFacts) : Bool :=
   commonTestFormulas.all (fun f =>
     let expected := consensus ([a,b,c].map (commonTestResult f))
     f.evalAlternatives Fin.elim0 prepared.members == expected &&
+    f.evalAlternativesStreaming Fin.elim0 prepared.members == expected &&
+    f.evalFiniteAlternativesStreaming Fin.elim0 [a,b,c] == expected &&
     f.evalAlternativesShared Fin.elim0 prepared.members == expected &&
     f.evalFiniteAlternativesWithCommon Fin.elim0 [a,b,c] == expected)
 #guard commonTestStates.all fun a => commonTestStates.all fun b =>
@@ -258,5 +330,28 @@ private def commonTestShared := commonTestLeft.prepareAlternatives [commonTestRi
 #guard commonTestP.evalFiniteAlternativesWithCommon Fin.elim0 [commonTestLeft] == .agreed true
 #guard commonTestP.evalAlternativesShared Fin.elim0
   ([] : List (Alternative commonTestLeft.state.free commonTestLeft.state.domains commonTestLeft.state.model)) == .empty
+
+private def consensusSequences : Nat → List (List (Option Bool))
+  | 0 => [[]]
+  | n+1 => commonTestOptions.flatMap fun value =>
+    (consensusSequences n).map (value::·)
+
+#guard (List.range 7).all fun n => (consensusSequences n).all fun values =>
+  consensusBy id values == consensus values &&
+  consensusBy (fun v => v.map (!·)) values == consensus (values.map (fun v => v.map (!·)))
+
+private def consensusShortSequences := (List.range 4).flatMap consensusSequences
+#guard consensusShortSequences.all fun pre => consensusShortSequences.all fun post =>
+  if consensusBy id pre == .unresolved then
+    consensusBy id (pre ++ post) == .unresolved
+  else true
+
+#guard consensusBy id ([] : List (Option Bool)) == .empty
+#guard consensusBy id [none,some true,some true] == .unresolved
+#guard consensusBy id [some true,some false,some true] == .unresolved
+#guard consensusBy id [some false,some false,none] == .unresolved
+#guard consensusBy id [some false,some false] == .agreed false
+#guard commonTestDisj.evalFiniteAlternativesStreaming Fin.elim0
+  [commonTestLeft,commonTestRight] == .agreed true
 
 end Laiu.OriginQuantification.Dependent

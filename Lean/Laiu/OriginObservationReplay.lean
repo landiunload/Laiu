@@ -1179,4 +1179,158 @@ private def batchNext := batchStep.1.refreshDiagnosed (.bounded 2) cacheLost
 #guard decide (((DecisionBatch.prepare .raw cacheStart ([] : List BatchQuery)).refreshDiagnosed
   .compact cacheLost).2 = [])
 
+/-- Compose independently prepared query plans without evaluating their
+formulas again. Exact query indices and certificates (including duplicate
+queries and different origin states) are retained; agreement with a
+particular state must still be checked by the caller. -/
+def DecisionBatch.append {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] {left right : List (DecisionQuery E V R F D)}
+    (first : DecisionBatch left) (second : DecisionBatch right) :
+    DecisionBatch (left ++ right) :=
+  match first with
+  | .nil => second
+  | .cons head tail => .cons head (tail.append second)
+
+/-- Split at the typed query-prefix boundary, not by truth value or
+query equality. Duplicate slots and their exact certificates remain
+distinguishable. -/
+def DecisionBatch.split {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] {right : List (DecisionQuery E V R F D)} :
+    (left : List (DecisionQuery E V R F D)) → DecisionBatch (left ++ right) →
+    DecisionBatch left × DecisionBatch right
+  | [], batch => (.nil,batch)
+  | _::rest, .cons head tail =>
+    let parts := DecisionBatch.split rest tail
+    (.cons head parts.1,parts.2)
+
+theorem batch_split_append {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] {left right : List (DecisionQuery E V R F D)}
+    (first : DecisionBatch left) (second : DecisionBatch right) :
+    (first.append second).split left = (first,second) := by
+  induction first with
+  | nil => rfl
+  | cons head tail ih =>
+    simp [DecisionBatch.append,DecisionBatch.split,ih]
+
+theorem batch_append_split {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] {right : List (DecisionQuery E V R F D)}
+    (left : List (DecisionQuery E V R F D)) (batch : DecisionBatch (left ++ right)) :
+    let parts := batch.split left
+    parts.1.append parts.2 = batch := by
+  induction left with
+  | nil => rfl
+  | cons query rest ih =>
+    cases batch with
+    | cons head tail =>
+      simp [DecisionBatch.split,DecisionBatch.append,ih]
+
+theorem batch_append_results {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] {left right : List (DecisionQuery E V R F D)}
+    (first : DecisionBatch left) (second : DecisionBatch right) :
+    (first.append second).results = first.results ++ second.results := by
+  induction first with
+  | nil => rfl
+  | cons head tail ih => simp [DecisionBatch.append,DecisionBatch.results,ih]
+
+theorem batch_append_matches {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] {left right : List (DecisionQuery E V R F D)}
+    (first : DecisionBatch left) (second : DecisionBatch right)
+    (state : KnowledgeState E V R F D) :
+    (first.append second).matchesAll state = (first.matchesAll state && second.matchesAll state) := by
+  induction first with
+  | nil => rfl
+  | cons head tail ih =>
+    simp [DecisionBatch.append,DecisionBatch.matchesAll,ih,Bool.and_assoc]
+
+theorem batch_append_changes {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] {left right : List (DecisionQuery E V R F D)}
+    (first : DecisionBatch left) (second : DecisionBatch right)
+    (state : KnowledgeState E V R F D) :
+    (first.append second).firstChanges state =
+      first.firstChanges state ++ second.firstChanges state := by
+  induction first with
+  | nil => rfl
+  | cons head tail ih =>
+    simp [DecisionBatch.append,DecisionBatch.firstChanges,ih]
+
+theorem batch_prepare_append {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] [DecidableEq V] [DecidableEq R] [DecidableEq F] [DecidableEq D]
+    (left right : List (DecisionQuery E V R F D))
+    (policy : ObservationCapturePolicy) (state : KnowledgeState E V R F D) :
+    DecisionBatch.prepare policy state (left ++ right) =
+      (DecisionBatch.prepare policy state left).append (DecisionBatch.prepare policy state right) := by
+  induction left with
+  | nil => rfl
+  | cons head tail ih => simp [DecisionBatch.prepare,DecisionBatch.append,ih]
+
+theorem batch_refresh_append {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] [DecidableEq V] [DecidableEq R] [DecidableEq F] [DecidableEq D]
+    {left right : List (DecisionQuery E V R F D)}
+    (first : DecisionBatch left) (second : DecisionBatch right)
+    (policy : ObservationCapturePolicy) (state : KnowledgeState E V R F D) :
+    (first.append second).refreshDiagnosed policy state =
+      ((first.refreshDiagnosed policy state).1.append (second.refreshDiagnosed policy state).1,
+       (first.refreshDiagnosed policy state).2 ++ (second.refreshDiagnosed policy state).2) := by
+  induction first with
+  | nil => rfl
+  | cons head tail ih =>
+    simp [DecisionBatch.append,DecisionBatch.refreshDiagnosed,ih]
+
+private def batchLeft : List BatchQuery :=
+  [⟨0,cacheAny,Fin.elim0⟩,⟨1,cacheAtom (.variable (.inl 0)),fun _ => false⟩]
+private def batchRight : List BatchQuery :=
+  [⟨1,cacheAtom (.variable (.inl 0)),fun _ => true⟩,⟨0,cacheAny,Fin.elim0⟩]
+
+private abbrev BatchStoredRow :=
+    List (Nat × Option Bool) × List ((Nat × List Bool) × Option (List Bool)) ×
+      List (Atom Bool Nat Nat × Option Bool)
+
+private def storedRowsEqual : List BatchStoredRow → List BatchStoredRow → Bool
+  | [],[] => true
+  | x::xs,y::ys => decide (x.1 = y.1 ∧ x.2.1 = y.2.1 ∧ x.2.2 = y.2.2) && storedRowsEqual xs ys
+  | _,_ => false
+
+private def batchStoredRows {queries : List BatchQuery} (batch : DecisionBatch queries) :
+    List BatchStoredRow :=
+  match batch with
+  | .nil => []
+  | .cons head rest => (head.rows.free,head.rows.domains,head.rows.atoms)::batchStoredRows rest
+
+private def batchComposeCase (old : RevisionState) : Bool :=
+  ([ObservationCapturePolicy.raw,.compact,.bounded 2]).all fun policy =>
+    let first := DecisionBatch.prepare policy old batchLeft
+    cacheStates.all (fun current =>
+      let second := DecisionBatch.prepare policy current batchRight
+      let combined := first.append second
+      let parts := combined.split batchLeft
+      let refreshed := combined.refreshDiagnosed policy current
+      let a := first.refreshDiagnosed policy current
+      let b := second.refreshDiagnosed policy current
+      combined.results == first.results ++ second.results &&
+      storedRowsEqual (batchStoredRows combined) (batchStoredRows first ++ batchStoredRows second) &&
+      storedRowsEqual (batchStoredRows parts.1) (batchStoredRows first) &&
+      storedRowsEqual (batchStoredRows parts.2) (batchStoredRows second) &&
+      (combined.matchesAll current == (first.matchesAll current && second.matchesAll current)) &&
+      decide (combined.firstChanges current = first.firstChanges current ++ second.firstChanges current) &&
+      refreshed.1.results == (a.1.results ++ b.1.results) &&
+      storedRowsEqual (batchStoredRows refreshed.1) (batchStoredRows a.1 ++ batchStoredRows b.1) &&
+      decide (refreshed.2 = a.2 ++ b.2))
+#guard cacheStates.all batchComposeCase
+
+-- Identical query slots prepared against distinct states can record
+-- different observations; concatenation is not a proof of agreement.
+private def repeatedQuery : List BatchQuery := [⟨0,cacheAny,Fin.elim0⟩]
+private def independentA := DecisionBatch.prepare .raw cacheStart repeatedQuery
+private def independentB := DecisionBatch.prepare .compact cacheLost repeatedQuery
+private def independentBoth := independentA.append independentB
+#guard !(independentBoth.matchesAll cacheLost)
+#guard (independentBoth.firstChanges cacheLost).map Option.isSome == [true,false]
+#guard (independentBoth.refreshDiagnosed .raw cacheLost).1.matchesAll cacheLost
+#guard storedRowsEqual (batchStoredRows (independentBoth.split repeatedQuery).1)
+  (batchStoredRows independentA)
+#guard storedRowsEqual (batchStoredRows (independentBoth.split repeatedQuery).2)
+  (batchStoredRows independentB)
+#guard ((DecisionBatch.prepare .raw cacheStart ([] : List BatchQuery)).append independentB).results ==
+  independentB.results
+
 end Laiu.OriginQuantification.Dependent

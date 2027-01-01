@@ -1584,4 +1584,259 @@ private def originCheck (approve : Nat → Nat → Bool)
     | .error 0 => true
     | _ => false)
 
+
+/-- Change in distinct labels supporting one exact known fact after changing
+the selection policy over the SAME report list. Each bucket is ordered by
+first supporting occurrence. Labels are not independent sources or votes. -/
+structure OriginSelectionDelta (S : Type s) (I : Type i) where
+  retained : List (S × I)
+  withdrawn : List (S × I)
+  admitted : List (S × I)
+  deriving DecidableEq, Repr
+
+private def collectOriginSelectionDelta {S : Type s} {I : Type i} {K : Type k} {A : Type u}
+    [DecidableEq S] [DecidableEq I] [DecidableEq K] [DecidableEq A]
+    (before after : S → I → Bool) (key : K) (value : A)
+    (acc : OriginSelectionDelta S I) : List (FactReport S I K A) → OriginSelectionDelta S I
+  | [] => acc
+  | report :: rest =>
+    let next :=
+      if report.key == key && report.value == some value then
+        let pair := (report.source,report.event)
+        match before report.source report.event, after report.source report.event with
+        | true,true => {acc with retained := rememberOrigin acc.retained pair}
+        | true,false => {acc with withdrawn := rememberOrigin acc.withdrawn pair}
+        | false,true => {acc with admitted := rememberOrigin acc.admitted pair}
+        | false,false => acc
+      else acc
+    collectOriginSelectionDelta before after key value next rest
+
+/-- Classify support in one scan, deduplicating only within each disjoint
+policy class. No comparison across buckets is needed: a pair has fixed
+before/after selection. A policy change can replace all support without
+changing the known fact. Does not revise a projection, authenticate labels,
+or compare different report histories. -/
+def originSelectionDelta {S : Type s} {I : Type i} {K : Type k} {A : Type u}
+    [DecidableEq S] [DecidableEq I] [DecidableEq K] [DecidableEq A]
+    (before after : S → I → Bool) (reports : List (FactReport S I K A))
+    (key : K) (value : A) : OriginSelectionDelta S I :=
+  let acc := collectOriginSelectionDelta before after key value ⟨[],[],[]⟩ reports
+  ⟨acc.retained.reverse,acc.withdrawn.reverse,acc.admitted.reverse⟩
+
+private theorem collect_origin_selection_delta_exact
+    {S : Type s} {I : Type i} {K : Type k} {A : Type u}
+    [DecidableEq S] [DecidableEq I] [DecidableEq K] [DecidableEq A]
+    (before after : S → I → Bool) (reports : List (FactReport S I K A))
+    (key : K) (value : A) (acc : OriginSelectionDelta S I) :
+    collectOriginSelectionDelta before after key value acc reports =
+      ⟨collectSupportingOrigins (fun s i => before s i && after s i) key value acc.retained reports,
+       collectSupportingOrigins (fun s i => before s i && !after s i) key value acc.withdrawn reports,
+       collectSupportingOrigins (fun s i => !before s i && after s i) key value acc.admitted reports⟩ := by
+  induction reports generalizing acc with
+  | nil => cases acc; rfl
+  | cons r rest ih =>
+    cases b : before r.source r.event <;> cases a : after r.source r.event <;>
+      cases k : (r.key == key) <;> cases v : (r.value == some value) <;>
+      simp [collectOriginSelectionDelta,collectSupportingOrigins,b,a,k,v,ih]
+
+/-- Exact literal output (including bucket order) of three independent
+support scans under the intersection, withdrawal and admission policies. -/
+theorem origin_selection_delta_exact {S : Type s} {I : Type i} {K : Type k} {A : Type u}
+    [DecidableEq S] [DecidableEq I] [DecidableEq K] [DecidableEq A]
+    (before after : S → I → Bool) (reports : List (FactReport S I K A))
+    (key : K) (value : A) :
+    originSelectionDelta before after reports key value =
+      ⟨supportingOrigins (fun s i => before s i && after s i) reports key value,
+       supportingOrigins (fun s i => before s i && !after s i) reports key value,
+       supportingOrigins (fun s i => !before s i && after s i) reports key value⟩ := by
+  simp only [originSelectionDelta,collect_origin_selection_delta_exact,supportingOrigins]
+
+/-- Selection depends only on the supplied pair, not on the report
+occurrence. For one unchanged report history, pair membership factors
+into raw support and the policy evaluated at that pair. -/
+theorem supporting_origins_policy_iff {S : Type s} {I : Type i} {K : Type k} {A : Type u}
+    [DecidableEq S] [DecidableEq I] [DecidableEq K] [DecidableEq A]
+    (approve : S → I → Bool) (reports : List (FactReport S I K A))
+    (key : K) (value : A) (origin : S × I) :
+    origin ∈ supportingOrigins approve reports key value ↔
+      approve origin.1 origin.2 = true ∧
+        origin ∈ supportingOrigins (fun _ _ => true) reports key value := by
+  rw [supporting_origins_exact,supporting_origins_exact]
+  constructor
+  · rintro ⟨r,mem,accepted,k,v,rfl⟩
+    exact ⟨accepted,r,mem,rfl,k,v,rfl⟩
+  · rintro ⟨accepted,r,mem,_,k,v,eq⟩
+    exact ⟨r,mem,by simpa [eq] using accepted,k,v,eq⟩
+
+theorem origin_selection_retained_iff {S : Type s} {I : Type i} {K : Type k} {A : Type u}
+    [DecidableEq S] [DecidableEq I] [DecidableEq K] [DecidableEq A]
+    (before after : S → I → Bool) (reports : List (FactReport S I K A))
+    (key : K) (value : A) (origin : S × I) :
+    origin ∈ (originSelectionDelta before after reports key value).retained ↔
+      origin ∈ supportingOrigins before reports key value ∧
+      origin ∈ supportingOrigins after reports key value := by
+  rw [origin_selection_delta_exact]
+  change origin ∈ supportingOrigins (fun s i => before s i && after s i) reports key value ↔ _
+  rw [supporting_origins_policy_iff (fun s i => before s i && after s i),
+    supporting_origins_policy_iff before,supporting_origins_policy_iff after]
+  cases before origin.1 origin.2 <;> cases after origin.1 origin.2 <;> simp
+
+theorem origin_selection_withdrawn_iff {S : Type s} {I : Type i} {K : Type k} {A : Type u}
+    [DecidableEq S] [DecidableEq I] [DecidableEq K] [DecidableEq A]
+    (before after : S → I → Bool) (reports : List (FactReport S I K A))
+    (key : K) (value : A) (origin : S × I) :
+    origin ∈ (originSelectionDelta before after reports key value).withdrawn ↔
+      origin ∈ supportingOrigins before reports key value ∧
+      origin ∉ supportingOrigins after reports key value := by
+  rw [origin_selection_delta_exact]
+  change origin ∈ supportingOrigins (fun s i => before s i && !after s i) reports key value ↔ _
+  rw [supporting_origins_policy_iff (fun s i => before s i && !after s i),
+    supporting_origins_policy_iff before,supporting_origins_policy_iff after]
+  cases before origin.1 origin.2 <;> cases after origin.1 origin.2 <;> simp
+
+theorem origin_selection_admitted_iff {S : Type s} {I : Type i} {K : Type k} {A : Type u}
+    [DecidableEq S] [DecidableEq I] [DecidableEq K] [DecidableEq A]
+    (before after : S → I → Bool) (reports : List (FactReport S I K A))
+    (key : K) (value : A) (origin : S × I) :
+    origin ∈ (originSelectionDelta before after reports key value).admitted ↔
+      origin ∉ supportingOrigins before reports key value ∧
+      origin ∈ supportingOrigins after reports key value := by
+  rw [origin_selection_delta_exact]
+  change origin ∈ supportingOrigins (fun s i => !before s i && after s i) reports key value ↔ _
+  rw [supporting_origins_policy_iff (fun s i => !before s i && after s i),
+    supporting_origins_policy_iff before,supporting_origins_policy_iff after]
+  cases before origin.1 origin.2 <;> cases after origin.1 origin.2 <;> simp
+
+/-- Every bucket has no duplicate labels. The membership theorems make
+the three buckets pairwise disjoint; their concatenation is not an
+assertion about the original interleaving of distinct pairs. -/
+theorem origin_selection_delta_nodup {S : Type s} {I : Type i} {K : Type k} {A : Type u}
+    [DecidableEq S] [DecidableEq I] [DecidableEq K] [DecidableEq A]
+    (before after : S → I → Bool) (reports : List (FactReport S I K A))
+    (key : K) (value : A) :
+    (originSelectionDelta before after reports key value).retained.Nodup ∧
+    (originSelectionDelta before after reports key value).withdrawn.Nodup ∧
+    (originSelectionDelta before after reports key value).admitted.Nodup := by
+  rw [origin_selection_delta_exact]
+  exact ⟨supporting_origins_nodup _ _ _ _,supporting_origins_nodup _ _ _ _,
+    supporting_origins_nodup _ _ _ _⟩
+
+private theorem list_nonempty_member {P : Type _} (xs : List P) :
+    xs ≠ [] ↔ ∃ p, p ∈ xs := by
+  cases xs with
+  | nil => simp
+  | cons p rest =>
+    constructor
+    · intro _
+      exact ⟨p,List.mem_cons_self⟩
+    · intro _ h
+      contradiction
+
+/-- Support before the policy change exists iff some retained or withdrawn
+pair exists. This does not require the prior projection to be accepted. -/
+theorem origin_selection_old_support_iff {S : Type s} {I : Type i} {K : Type k} {A : Type u}
+    [DecidableEq S] [DecidableEq I] [DecidableEq K] [DecidableEq A]
+    (before after : S → I → Bool) (reports : List (FactReport S I K A))
+    (key : K) (value : A) :
+    supports before reports key value ↔
+      (originSelectionDelta before after reports key value).retained ≠ [] ∨
+      (originSelectionDelta before after reports key value).withdrawn ≠ [] := by
+  rw [← supporting_origins_nonempty_iff before]
+  simp only [list_nonempty_member,origin_selection_retained_iff,origin_selection_withdrawn_iff]
+  constructor
+  · rintro ⟨p,mem⟩
+    by_cases h : p ∈ supportingOrigins after reports key value
+    · exact Or.inl ⟨p,mem,h⟩
+    · exact Or.inr ⟨p,mem,h⟩
+  · rintro (⟨p,mem,_⟩ | ⟨p,mem,_⟩)
+    · exact ⟨p,mem⟩
+    · exact ⟨p,mem⟩
+
+/-- Even loss of all old labels need not remove a supported fact: a newly
+admitted label may support it. Acceptance remains a separate condition. -/
+theorem origin_selection_new_support_iff {S : Type s} {I : Type i} {K : Type k} {A : Type u}
+    [DecidableEq S] [DecidableEq I] [DecidableEq K] [DecidableEq A]
+    (before after : S → I → Bool) (reports : List (FactReport S I K A))
+    (key : K) (value : A) :
+    supports after reports key value ↔
+      (originSelectionDelta before after reports key value).retained ≠ [] ∨
+      (originSelectionDelta before after reports key value).admitted ≠ [] := by
+  rw [← supporting_origins_nonempty_iff after]
+  simp only [list_nonempty_member,origin_selection_retained_iff,origin_selection_admitted_iff]
+  constructor
+  · rintro ⟨p,mem⟩
+    by_cases h : p ∈ supportingOrigins before reports key value
+    · exact Or.inl ⟨p,h,mem⟩
+    · exact Or.inr ⟨p,h,mem⟩
+  · rintro (⟨p,_,mem⟩ | ⟨p,_,mem⟩)
+    · exact ⟨p,mem⟩
+    · exact ⟨p,mem⟩
+
+theorem origin_selection_projected_new_known_iff
+    {S : Type s} {I : Type i} {K : Type k} {A : Type u}
+    [DecidableEq S] [DecidableEq I] [DecidableEq K] [DecidableEq A]
+    (before after : S → I → Bool) (reports : List (FactReport S I K A))
+    (facts : CheckedFacts K A) (accepted : projectReports after reports = .ok facts)
+    (key : K) (value : A) :
+    facts.read key = some value ↔
+      (originSelectionDelta before after reports key value).retained ≠ [] ∨
+      (originSelectionDelta before after reports key value).admitted ≠ [] :=
+  (project_reports_exact after reports facts accepted key value).trans
+    (origin_selection_new_support_iff before after reports key value)
+
+private def deltaCheck (before after : Nat → Nat → Bool)
+    (reports : List (FactReport Nat Nat Nat Nat)) (key value : Nat) : Bool :=
+  let old := supportingOrigins before reports key value
+  let new := supportingOrigins after reports key value
+  let expected : OriginSelectionDelta Nat Nat :=
+    ⟨old.filter (fun p => new.contains p),old.filter (fun p => !(new.contains p)),
+      new.filter (fun p => !(old.contains p))⟩
+  decide (originSelectionDelta before after reports key value = expected)
+
+private def originDeltaPolicies : List (Nat → Nat → Bool) :=
+  [fun _ _ => true,fun src _ => src == 0,fun _ event => event == 1,fun _ _ => false]
+
+-- An independent reference partitions two separately collected ordered lists.
+#guard originReports.all (fun a => originReports.all (fun b => originReports.all (fun c =>
+  originDeltaPolicies.all fun before => originDeltaPolicies.all fun after =>
+    [0,1].all (deltaCheck before after [a,b,c] 0))))
+
+-- Replacing every supporting pair does not remove a known value.
+#guard
+  let reports : List (FactReport Nat Nat Nat Nat) :=
+    [⟨0,3,0,some 7⟩,⟨1,4,0,some 7⟩,⟨1,4,0,some 7⟩]
+  let before := fun src _ => src == 0
+  let after := fun src _ => src == 1
+  decide (originSelectionDelta before after reports 0 7 =
+    (⟨[],[(0,3)],[(1,4)]⟩ : OriginSelectionDelta Nat Nat)) &&
+  (match projectReports before reports,projectReports after reports with
+    | .ok old,.ok new => old.read 0 == some 7 && new.read 0 == some 7
+    | _,_ => false)
+
+-- Withdrawal of the final supporting pair means unknown, not false.
+#guard
+  let reports : List (FactReport Nat Nat Nat Bool) :=
+    [⟨0,3,0,some false⟩,⟨1,4,0,none⟩]
+  let before := fun src _ => src == 0
+  let after := fun src _ => src == 1
+  decide (originSelectionDelta before after reports 0 false =
+    (⟨[],[(0,3)],[]⟩ : OriginSelectionDelta Nat Nat)) &&
+  (match projectReports after reports with
+    | .ok facts => facts.read 0 == none
+    | _ => false)
+
+-- Retained support does not certify projection after admitting a conflicting value.
+#guard
+  let reports : List (FactReport Nat Nat Nat Nat) :=
+    [⟨0,3,0,some 7⟩,⟨1,4,0,some 8⟩]
+  let before := fun src _ => src == 0
+  let after := fun _ _ => true
+  decide (originSelectionDelta before after reports 0 7 =
+    (⟨[(0,3)],[],[]⟩ : OriginSelectionDelta Nat Nat)) &&
+  decide (originSelectionDelta before after reports 0 8 =
+    (⟨[],[],[(1,4)]⟩ : OriginSelectionDelta Nat Nat)) &&
+  (match projectReports after reports with
+    | .error 0 => true
+    | _ => false)
+
 end Laiu.OriginQuantification.Dependent

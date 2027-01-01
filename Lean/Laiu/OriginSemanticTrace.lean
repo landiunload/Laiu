@@ -620,6 +620,87 @@ theorem summarize_decision_exact {A : Type u} {T : Type v} (decisive : Bool)
     simp
     exact Prod.ext witness rfl
 
+/-- Summarize directly with a missing-value flag and reversed trace
+chunks. A decisive witness discards accumulated chunks exactly as in the
+collector; otherwise flatten once in original member order. -/
+private def summarizeDecisionFrom {A : Type u} {T : Type v} (decisive : Bool)
+    (run : A → Option Bool × List T) (missing : Bool) (rev : List (List T)) :
+    List A → Option Bool × List T
+  | [] => (if missing then none else some (!decisive),rev.reverse.flatten)
+  | e::rest =>
+    let head := run e
+    if head.1 = some decisive then head
+    else summarizeDecisionFrom decisive run (missing || (head.1 == none)) (head.2::rev) rest
+
+private theorem summarize_from_exact {A : Type u} {T : Type v} (decisive : Bool)
+    (run : A → Option Bool × List T) (missing : Bool) (rev : List (List T)) (members : List A) :
+    summarizeDecisionFrom decisive run missing rev members =
+      match collectDecisionResults decisive run members with
+      | .inl result => result
+      | .inr values =>
+        (if missing || values.any (fun value => value.1 == none) then none else some (!decisive),
+          rev.reverse.flatten ++ (values.map Prod.snd).flatten) := by
+  induction members generalizing missing rev with
+  | nil => simp [summarizeDecisionFrom,collectDecisionResults]
+  | cons e rest ih =>
+    simp only [summarizeDecisionFrom,collectDecisionResults]
+    split
+    · simp_all
+    · rw [ih]
+      cases collected : collectDecisionResults decisive run rest
+      · rfl
+      · simp [List.reverse_cons,List.flatten_append,List.append_assoc]
+        cases missing <;> rfl
+
+private theorem collected_no_decisive {A : Type u} {T : Type v} (decisive : Bool)
+    (run : A → Option Bool × List T) (members : List A)
+    (values : List (Option Bool × List T))
+    (collected : collectDecisionResults decisive run members = .inr values) :
+    some decisive ∉ values.map Prod.fst := by
+  induction members generalizing values with
+  | nil =>
+    simp [collectDecisionResults] at collected
+    subst values
+    simp
+  | cons e rest ih =>
+    by_cases h : (run e).1 = some decisive
+    · simp [collectDecisionResults,h] at collected
+    · cases suffix : collectDecisionResults decisive run rest with
+      | inl result => simp [collectDecisionResults,h,suffix] at collected
+      | inr results =>
+        simp [collectDecisionResults,h,suffix] at collected
+        subst values
+        have absent := ih results suffix
+        simp [Ne.symm h,absent]
+
+private theorem decision_truth_missing (decisive : Bool)
+    (values : List (Option Bool)) (absent : some decisive ∉ values) :
+    decisionTruth decisive values =
+      if values.any (· == none) then none else some (!decisive) := by
+  cases decisive <;> by_cases h : none ∈ values <;>
+    simp [decisionTruth,someTruth,allTruth,absent,h]
+
+def summarizeDecisionDirect {A : Type u} {T : Type v} (decisive : Bool)
+    (run : A → Option Bool × List T) (members : List A) : Option Bool × List T :=
+  summarizeDecisionFrom decisive run false [] members
+
+/-- Literal equality with the independent collector-based summary,
+including first witness, unknown and the ordered multiplicity of reads. -/
+theorem summarize_decision_direct_eq {A : Type u} {T : Type v} (decisive : Bool)
+    (run : A → Option Bool × List T) (members : List A) :
+    summarizeDecisionDirect decisive run members = summarizeDecision decisive run members := by
+  rw [summarizeDecisionDirect,summarize_from_exact,summarizeDecision,
+    collect_decision_results_tail_exact]
+  cases collected : collectDecisionResults decisive run members with
+  | inl result => rfl
+  | inr values =>
+    have absent := collected_no_decisive decisive run members values collected
+    change (if values.any (fun value => value.1 == none) then none else some (!decisive),
+      (values.map Prod.snd).flatten) =
+      (decisionTruth decisive (values.map Prod.fst),(values.map Prod.snd).flatten)
+    rw [decision_truth_missing decisive _ absent,List.any_map]
+    rfl
+
 /-- Fused evaluation and certificate construction. Connective children
 and quantifier members are evaluated at most once by this recursion.
 If a decisive result is discovered later, previously collected nondecisive
@@ -750,5 +831,14 @@ private def tailCollectorCase (target : Bool) (values : List (Option Bool)) : Bo
 -- The first decisive member is returned alone, even when later ones agree.
 #guard decide (collectDecisionResultsTail false (fun k : Nat => (some (k == 0),[k])) [0,1,2] =
   .inl (some false,[1]))
+
+
+-- Compare literal result and full trace, including empty child traces and
+-- repeated keys, against the independently collected summary.
+private def directSummaryCase (target : Bool) (values : List (Option Bool)) : Bool :=
+  let keys := List.range values.length
+  let run := fun k => (values[k]!,if k % 3 == 0 then [] else [k,k+1,k])
+  decide (summarizeDecisionDirect target run keys = summarizeDecision target run keys)
+#guard fusedAllSequences.all (fun values => directSummaryCase true values && directSummaryCase false values)
 
 end Laiu.OriginQuantification.Dependent

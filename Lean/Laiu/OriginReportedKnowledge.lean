@@ -1085,4 +1085,265 @@ private def materializedRestrictionCheck (reports : TestReports) (prior mask : N
 #guard materializedRestrictionCheck (makeReports 0 0 (some 0,some [],some false))
   (fun _ _ => true) (fun _ _ => false)
 
+
+/-- Keep exactly those old certified rows which belong to the supplied
+new selected row list, preserving their relative order. No assumption
+about the origin or age of the old table is needed. -/
+def CheckedFacts.retainRows {K : Type k} {A : Type u} [DecidableEq K] [DecidableEq A]
+    (facts : CheckedFacts K A) (selected : List (K × A)) : CheckedFacts K A :=
+  ⟨facts.rows.filter (fun row => decide (row ∈ selected)),
+    List.Pairwise.sublist List.filter_sublist facts.unique⟩
+
+/-- Revise an arbitrary certified table using only the currently
+selected known rows. Drop all unsupported old answers first, then
+ingest only rows not already retained. Refuse genuine incompatibility
+without returning a partial state. A retained answer may cause an
+earlier refusal than a fresh replay, so the first conflict key can
+differ. The remaining old rows keep their order as a suffix. -/
+def CheckedFacts.reviseRows {K : Type k} {A : Type u} [DecidableEq K] [DecidableEq A]
+    (facts : CheckedFacts K A) (selected : List (K × A)) : Except K (CheckedFacts K A) :=
+  let retained := facts.retainRows selected
+  retained.ingest (selected.filter fun row => decide (row ∉ retained.rows))
+
+private theorem revision_rows_union {K : Type k} {A : Type u} [DecidableEq K] [DecidableEq A]
+    (facts : CheckedFacts K A) (selected : List (K × A)) (row : K × A) :
+    row ∈ (facts.retainRows selected).rows ++
+        selected.filter (fun x => decide (x ∉ (facts.retainRows selected).rows)) ↔ row ∈ selected := by
+  simp only [CheckedFacts.retainRows,List.mem_append,List.mem_filter,decide_eq_true_eq]
+  by_cases old : row ∈ facts.rows <;> by_cases current : row ∈ selected <;> simp [old,current]
+
+theorem revise_rows_exact {K : Type k} {A : Type u} [DecidableEq K] [DecidableEq A]
+    (facts result : CheckedFacts K A) (selected : List (K × A))
+    (accepted : facts.reviseRows selected = .ok result) (key : K) (value : A) :
+    result.read key = some value ↔ (key,value) ∈ selected := by
+  rw [checked_facts_read_iff]
+  unfold CheckedFacts.reviseRows at accepted
+  rw [ingest_fact_members _ _ _ accepted (key,value)]
+  exact (by rw [← List.mem_append]; exact revision_rows_union facts selected (key,value))
+
+theorem revise_rows_conflict {K : Type k} {A : Type u} [DecidableEq K] [DecidableEq A]
+    (facts : CheckedFacts K A) (selected : List (K × A)) (key : K)
+    (refused : facts.reviseRows selected = .error key) :
+    ∃ a b, a ≠ b ∧ (key,a) ∈ selected ∧ (key,b) ∈ selected := by
+  unfold CheckedFacts.reviseRows at refused
+  obtain ⟨a,b,ne,ha,hb⟩ := ingest_fact_conflict _ _ _ refused
+  exact ⟨a,b,ne,(revision_rows_union facts selected (key,a)).1 ha,
+    (revision_rows_union facts selected (key,b)).1 hb⟩
+
+theorem revise_rows_acceptance_iff {K : Type k} {A : Type u} [DecidableEq K] [DecidableEq A]
+    (facts : CheckedFacts K A) (selected : List (K × A)) :
+    (∃ result, facts.reviseRows selected = .ok result) ↔
+      (∃ result, CheckedFacts.fromRecords selected = .ok result) := by
+  rw [from_records_no_conflicts]
+  constructor
+  · rintro ⟨result,accepted⟩ key a b ha hb
+    exact Option.some.inj (((revise_rows_exact facts result selected accepted key a).2 ha).symm.trans
+      ((revise_rows_exact facts result selected accepted key b).2 hb))
+  · intro consistent
+    cases found : facts.reviseRows selected with
+    | ok result => exact ⟨result,rfl⟩
+    | error key =>
+      obtain ⟨a,b,ne,ha,hb⟩ := revise_rows_conflict facts selected key found
+      exact False.elim (ne (consistent key a b ha hb))
+
+private theorem insert_keeps_suffix {K : Type k} {A : Type u} [DecidableEq K] [DecidableEq A]
+    (facts result : CheckedFacts K A) (entry : K × A)
+    (accepted : facts.insert entry = .ok result) :
+    ∃ added : List (K × A), result.rows = added ++ facts.rows := by
+  unfold CheckedFacts.insert at accepted
+  split at accepted
+  · cases accepted
+    exact ⟨[entry],rfl⟩
+  · split at accepted
+    · cases accepted
+      exact ⟨[],rfl⟩
+    · contradiction
+
+private theorem ingest_keeps_suffix {K : Type k} {A : Type u} [DecidableEq K] [DecidableEq A]
+    (facts result : CheckedFacts K A) (rows : List (K × A))
+    (accepted : facts.ingest rows = .ok result) :
+    ∃ added : List (K × A), result.rows = added ++ facts.rows := by
+  induction rows generalizing facts result with
+  | nil =>
+    simp [CheckedFacts.ingest] at accepted
+    subst result
+    exact ⟨[],rfl⟩
+  | cons entry rest ih =>
+    cases h : facts.insert entry with
+    | error key => simp [CheckedFacts.ingest,h] at accepted
+    | ok middle =>
+      simp only [CheckedFacts.ingest,h] at accepted
+      obtain ⟨pre₁,rows₁⟩ := insert_keeps_suffix facts middle entry h
+      obtain ⟨pre₂,rows₂⟩ := ih middle result accepted
+      exact ⟨pre₂ ++ pre₁,by rw [rows₂,rows₁,List.append_assoc]⟩
+
+/-- The survivor rows remain the exact suffix of an accepted revision,
+in the old order. New genuinely imported keys are prepended. -/
+theorem revise_rows_keeps_retained_suffix {K : Type k} {A : Type u} [DecidableEq K] [DecidableEq A]
+    (facts result : CheckedFacts K A) (selected : List (K × A))
+    (accepted : facts.reviseRows selected = .ok result) :
+    ∃ added : List (K × A), result.rows = added ++ (facts.retainRows selected).rows :=
+  ingest_keeps_suffix _ _ _ accepted
+
+section ArbitraryRevision
+
+variable {S : Type s} {I : Type i} {E : Type u} {V : Type v}
+  {R : Type w} {F : Type z} {D : Type d}
+variable [DecidableEq E] [DecidableEq V] [DecidableEq R] [DecidableEq F] [DecidableEq D]
+
+/-- Rebuild the semantic view after an arbitrary change of selected
+evidence, while reusing supported old certified rows. No old policy,
+accepted replay or narrowing assumption is required; all surviving
+and newly imported answers must have current selected support.
+Each store is handled in its usual order, but the first conflict key
+inside a store need not equal the fresh-replay diagnostic. -/
+def ReportedKnowledge.reviseSelection (reports : ReportedKnowledge S I E V R F D)
+    (approve : S → I → Bool) (previous : FiniteKnowledge E V R F D) :
+    Except (KnowledgeConflict E V R F D) (FiniteKnowledge E V R F D) :=
+  match previous.free.reviseRows (selectedRows approve reports.free) with
+  | .error key => .error (.free key)
+  | .ok free =>
+    match previous.domains.reviseRows (selectedRows approve reports.domains) with
+    | .error key => .error (.domain key)
+    | .ok domains =>
+      match previous.atoms.reviseRows (selectedRows approve reports.atoms) with
+      | .error key => .error (.atom key)
+      | .ok atoms => .ok ⟨free,domains,atoms⟩
+
+theorem reported_revise_selection_matches (reports : ReportedKnowledge S I E V R F D)
+    (approve : S → I → Bool) (previous result : FiniteKnowledge E V R F D)
+    (accepted : reports.reviseSelection approve previous = .ok result) :
+    reports.selectionMatches approve result = true := by
+  cases hf : previous.free.reviseRows (selectedRows approve reports.free) with
+  | error key => simp [ReportedKnowledge.reviseSelection,hf] at accepted
+  | ok free =>
+    cases hd : previous.domains.reviseRows (selectedRows approve reports.domains) with
+    | error key => simp [ReportedKnowledge.reviseSelection,hf,hd] at accepted
+    | ok domains =>
+      cases ha : previous.atoms.reviseRows (selectedRows approve reports.atoms) with
+      | error key => simp [ReportedKnowledge.reviseSelection,hf,hd,ha] at accepted
+      | ok atoms =>
+        simp only [ReportedKnowledge.reviseSelection,hf,hd,ha,Except.ok.injEq] at accepted
+        subst result
+        apply (reported_selection_matches_exact reports approve _).2
+        exact ⟨fun k v => (revise_rows_exact _ _ _ hf k v).trans (selected_rows_exact _ _ _ _),
+          fun k args v => (revise_rows_exact _ _ _ hd (k,args) v).trans (selected_rows_exact _ _ _ _),
+          fun k v => (revise_rows_exact _ _ _ ha k v).trans (selected_rows_exact _ _ _ _)⟩
+
+theorem reported_revise_selection_conflict (reports : ReportedKnowledge S I E V R F D)
+    (approve : S → I → Bool) (previous : FiniteKnowledge E V R F D)
+    (conflict : KnowledgeConflict E V R F D)
+    (refused : reports.reviseSelection approve previous = .error conflict) :
+    match conflict with
+    | .free key => ∃ a b, a ≠ b ∧ supports approve reports.free key a ∧ supports approve reports.free key b
+    | .domain key => ∃ a b, a ≠ b ∧ supports approve reports.domains key a ∧ supports approve reports.domains key b
+    | .atom key => ∃ a b, a ≠ b ∧ supports approve reports.atoms key a ∧ supports approve reports.atoms key b := by
+  cases hf : previous.free.reviseRows (selectedRows approve reports.free) with
+  | error key =>
+    simp [ReportedKnowledge.reviseSelection,hf] at refused
+    subst conflict
+    obtain ⟨a,b,ne,ha,hb⟩ := revise_rows_conflict _ _ _ hf
+    exact ⟨a,b,ne,(selected_rows_exact _ _ _ _).1 ha,(selected_rows_exact _ _ _ _).1 hb⟩
+  | ok free =>
+    cases hd : previous.domains.reviseRows (selectedRows approve reports.domains) with
+    | error key =>
+      simp [ReportedKnowledge.reviseSelection,hf,hd] at refused
+      subst conflict
+      obtain ⟨a,b,ne,ha,hb⟩ := revise_rows_conflict _ _ _ hd
+      exact ⟨a,b,ne,(selected_rows_exact _ _ _ _).1 ha,(selected_rows_exact _ _ _ _).1 hb⟩
+    | ok domains =>
+      cases ha : previous.atoms.reviseRows (selectedRows approve reports.atoms) with
+      | error key =>
+        simp [ReportedKnowledge.reviseSelection,hf,hd,ha] at refused
+        subst conflict
+        obtain ⟨a,b,ne,ma,mb⟩ := revise_rows_conflict _ _ _ ha
+        exact ⟨a,b,ne,(selected_rows_exact _ _ _ _).1 ma,(selected_rows_exact _ _ _ _).1 mb⟩
+      | ok atoms => simp [ReportedKnowledge.reviseSelection,hf,hd,ha] at refused
+
+theorem reported_revise_selection_replay (reports : ReportedKnowledge S I E V R F D)
+    (approve : S → I → Bool) (previous result : FiniteKnowledge E V R F D)
+    (accepted : reports.reviseSelection approve previous = .ok result) :
+    ∃ replay, reports.project approve = .ok replay ∧ result.state = replay.state :=
+  (reported_selection_matches_iff reports approve result).1
+    (reported_revise_selection_matches reports approve previous result accepted)
+
+theorem reported_revise_selection_acceptance_iff (reports : ReportedKnowledge S I E V R F D)
+    (approve : S → I → Bool) (previous : FiniteKnowledge E V R F D) :
+    (∃ result, reports.reviseSelection approve previous = .ok result) ↔
+      (∃ replay, reports.project approve = .ok replay) := by
+  constructor
+  · rintro ⟨result,accepted⟩
+    obtain ⟨replay,ok,_⟩ := reported_revise_selection_replay reports approve previous result accepted
+    exact ⟨replay,ok⟩
+  · rintro ⟨replay,ok⟩
+    have known := reported_knowledge_exact reports approve replay ok
+    cases h : reports.reviseSelection approve previous with
+    | ok result => exact ⟨result,rfl⟩
+    | error key =>
+      have bad := reported_revise_selection_conflict reports approve previous key h
+      cases key with
+      | free k =>
+        obtain ⟨a,b,ne,ha,hb⟩ := bad
+        exact False.elim (ne (Option.some.inj (((known.1 k a).2 ha).symm.trans ((known.1 k b).2 hb))))
+      | domain k =>
+        obtain ⟨a,b,ne,ha,hb⟩ := bad
+        exact False.elim (ne (Option.some.inj (((known.2.1 k.1 k.2 a).2 ha).symm.trans ((known.2.1 k.1 k.2 b).2 hb))))
+      | atom k =>
+        obtain ⟨a,b,ne,ha,hb⟩ := bad
+        exact False.elim (ne (Option.some.inj (((known.2.2 k a).2 ha).symm.trans ((known.2.2 k b).2 hb))))
+
+end ArbitraryRevision
+
+private def arbitraryRevisionFrom (reports : TestReports) (revised : Nat → Nat → Bool)
+    (facts : TestFinite) : Bool :=
+  match reports.project revised,reports.reviseSelection revised facts with
+  | .ok expected,.ok actual =>
+    actual.state.free () == expected.state.free () &&
+    actual.state.domains () [] == expected.state.domains () [] &&
+    actual.state.model reportAtom == expected.state.model reportAtom &&
+    reports.selectionMatches revised actual
+  | .error _,.error _ => true
+  | _,_ => false
+
+private def arbitraryRevisionCheck (reports : TestReports) (prior revised : Nat → Nat → Bool) : Bool :=
+  match reports.project prior with
+  | .error _ => arbitraryRevisionFrom reports revised .empty
+  | .ok facts => arbitraryRevisionFrom reports revised facts
+
+#guard reportConfigs.all fun a => reportConfigs.all fun b =>
+  let reports := (makeReports 0 0 a).append (makeReports 1 1 b)
+  revisionPolicies.all fun prior => revisionPolicies.all (arbitraryRevisionCheck reports prior)
+
+#guard reportConfigs.all fun a => reportConfigs.all fun b => reportConfigs.all fun c =>
+  let reports := ((makeReports 0 0 a).append (makeReports 1 1 b)).append (makeReports 0 2 c)
+  arbitraryRevisionCheck reports (fun _ event => event != 2) (fun _ event => event != 0)
+
+-- Replacing an old unsupported answer is valid, not a conflict.
+-- New keys prepend in first-import order, old surviving rows stay as suffix.
+#guard
+  match CheckedFacts.fromRecords ([(0,7),(1,8),(2,9)] : List (Nat × Nat)) with
+  | .error _ => false
+  | .ok old =>
+    match old.reviseRows [(1,8),(0,10),(3,11),(1,8)] with
+    | .error _ => false
+    | .ok result => result.rows == [(3,11),(0,10),(1,8)] &&
+      result.read 0 == some 10 && result.read 2 == none
+
+-- Genuine same-store conflict order can differ from fresh replay.
+#guard
+  match CheckedFacts.fromRecords ([(0,7)] : List (Nat × Nat)) with
+  | .error _ => false
+  | .ok old =>
+    let rows := [(0,8),(1,0),(1,1),(0,7)]
+    match CheckedFacts.fromRecords rows,old.reviseRows rows with
+    | .error 1,.error 0 => true
+    | _,_ => false
+
+#guard arbitraryRevisionCheck
+  ((makeReports 0 0 (some 0,some [],some false)).append (makeReports 1 1 (some 1,some [0],some true)))
+  (fun src _ => src == 0) (fun src _ => src == 1)
+#guard arbitraryRevisionCheck
+  ((makeReports 0 0 (some 0,some [],some false)).append (makeReports 1 1 (some 1,some [0],some true)))
+  (fun src _ => src == 0) (fun _ _ => true)
+
 end Laiu.OriginQuantification.Dependent

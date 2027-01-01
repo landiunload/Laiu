@@ -773,4 +773,173 @@ private def diagnosticRevisionCheck (reports : TestReports) (old new : Nat → N
     | some (.atom (.differentKnown k false true)) => decide (k = reportAtom)
     | _ => false
 
+
+/-- Existence of a currently selected, known supporting report. Unlike
+supportingReports this need not construct the list or visit its suffix
+after a match. It is not a count or a source-identity assertion. -/
+def hasReportSupport {S : Type s} {I : Type i} {K : Type k} {A : Type u}
+    [DecidableEq K] [DecidableEq A] (approve : S → I → Bool)
+    (reports : List (FactReport S I K A)) (key : K) (value : A) : Bool :=
+  reports.any fun r => approve r.source r.event && r.key == key && r.value == some value
+
+theorem has_report_support_iff {S : Type s} {I : Type i} {K : Type k} {A : Type u}
+    [DecidableEq K] [DecidableEq A] (approve : S → I → Bool)
+    (reports : List (FactReport S I K A)) (key : K) (value : A) :
+    hasReportSupport approve reports key value = true ↔ supports approve reports key value := by
+  simp [hasReportSupport,supports,List.any_eq_true,and_assoc]
+
+/-- Retain the old certified rows in their original order exactly when
+their full known answer still has selected support. Never import new
+answers here; a caller must establish the appropriate coverage. -/
+def CheckedFacts.retainSupported {S : Type s} {I : Type i} {K : Type k} {A : Type u}
+    [DecidableEq K] [DecidableEq A] (facts : CheckedFacts K A)
+    (approve : S → I → Bool) (reports : List (FactReport S I K A)) : CheckedFacts K A :=
+  ⟨facts.rows.filter (fun row => hasReportSupport approve reports row.1 row.2),
+    List.Pairwise.sublist List.filter_sublist facts.unique⟩
+
+theorem retain_supported_exact {S : Type s} {I : Type i} {K : Type k} {A : Type u}
+    [DecidableEq K] [DecidableEq A] (facts : CheckedFacts K A)
+    (approve : S → I → Bool) (reports : List (FactReport S I K A)) (key : K) (value : A) :
+    (facts.retainSupported approve reports).read key = some value ↔
+      facts.read key = some value ∧ supports approve reports key value := by
+  rw [checked_facts_read_iff,checked_facts_read_iff facts]
+  simp [CheckedFacts.retainSupported,has_report_support_iff]
+
+/-- A narrower selection cannot introduce a report previously excluded.
+Nothing here equates distinct source or event labels, or asserts truth. -/
+def SelectionNarrows {S : Type s} {I : Type i} (prior revised : S → I → Bool) : Prop :=
+  ∀ source event, revised source event = true → prior source event = true
+
+theorem supports_narrow {S : Type s} {I : Type i} {K : Type k} {A : Type u}
+    {prior revised : S → I → Bool} (narrow : SelectionNarrows prior revised)
+    (reports : List (FactReport S I K A)) (key : K) (value : A) :
+    supports revised reports key value → supports prior reports key value := by
+  rintro ⟨report,mem,accepted,keyEq,val⟩
+  exact ⟨report,mem,narrow _ _ accepted,keyEq,val⟩
+
+section NarrowSelection
+
+variable {S : Type s} {I : Type i} {E : Type u} {V : Type v}
+  {R : Type w} {F : Type z} {D : Type d}
+variable [DecidableEq E] [DecidableEq V] [DecidableEq R] [DecidableEq F] [DecidableEq D]
+
+/-- Revise the semantic view after a certified narrowing of selection
+over the same retained evidence. The proof of semantic equality under
+the prior selection and the narrowing proof are erased at runtime.
+The old row order is retained, not necessarily the new replay order.
+An unknown report does not negate another surviving known support. -/
+def ReportedKnowledge.restrictSelection (reports : ReportedKnowledge S I E V R F D)
+    (prior revised : S → I → Bool) (facts : FiniteKnowledge E V R F D)
+    (_matched : reports.selectionMatches prior facts = true)
+    (_narrow : SelectionNarrows prior revised) : FiniteKnowledge E V R F D :=
+  ⟨facts.free.retainSupported revised reports.free,
+   facts.domains.retainSupported revised reports.domains,
+   facts.atoms.retainSupported revised reports.atoms⟩
+
+theorem reported_restrict_selection_matches (reports : ReportedKnowledge S I E V R F D)
+    (prior revised : S → I → Bool) (facts : FiniteKnowledge E V R F D)
+    (matched : reports.selectionMatches prior facts = true)
+    (narrow : SelectionNarrows prior revised) :
+    reports.selectionMatches revised (reports.restrictSelection prior revised facts matched narrow) = true := by
+  have old := (reported_selection_matches_exact reports prior facts).1 matched
+  apply (reported_selection_matches_exact reports revised _).2
+  refine ⟨?_,?_,?_⟩
+  · intro key value
+    change (facts.free.retainSupported revised reports.free).read key = some value ↔ _
+    rw [retain_supported_exact,show facts.free.read key = some value ↔ supports prior reports.free key value from old.1 key value]
+    exact ⟨And.right,fun h => ⟨supports_narrow narrow _ _ _ h,h⟩⟩
+  · intro key args value
+    change (facts.domains.retainSupported revised reports.domains).read (key,args) = some value ↔ _
+    rw [retain_supported_exact,show facts.domains.read (key,args) = some value ↔ supports prior reports.domains (key,args) value from old.2.1 key args value]
+    exact ⟨And.right,fun h => ⟨supports_narrow narrow _ _ _ h,h⟩⟩
+  · intro key value
+    change (facts.atoms.retainSupported revised reports.atoms).read key = some value ↔ _
+    rw [retain_supported_exact,show facts.atoms.read key = some value ↔ supports prior reports.atoms key value from old.2.2 key value]
+    exact ⟨And.right,fun h => ⟨supports_narrow narrow _ _ _ h,h⟩⟩
+
+/-- A fresh narrowed replay is accepted and has exactly the same state;
+its physical row order need not match the retained table. -/
+theorem reported_restrict_selection_replay (reports : ReportedKnowledge S I E V R F D)
+    (prior revised : S → I → Bool) (facts : FiniteKnowledge E V R F D)
+    (matched : reports.selectionMatches prior facts = true)
+    (narrow : SelectionNarrows prior revised) :
+    ∃ replay, reports.project revised = .ok replay ∧
+      (reports.restrictSelection prior revised facts matched narrow).state = replay.state :=
+  (reported_selection_matches_iff reports revised _).1
+    (reported_restrict_selection_matches reports prior revised facts matched narrow)
+
+/-- Narrowing may lose previously decisive information, but cannot
+introduce a different known answer when using the same evidence. -/
+theorem reported_restrict_selection_refines (reports : ReportedKnowledge S I E V R F D)
+    (prior revised : S → I → Bool) (facts : FiniteKnowledge E V R F D)
+    (matched : reports.selectionMatches prior facts = true)
+    (narrow : SelectionNarrows prior revised) :
+    let restricted := reports.restrictSelection prior revised facts matched narrow
+    SemanticRefines restricted.state.free facts.state.free
+      restricted.state.domains facts.state.domains restricted.state.model facts.state.model := by
+  refine ⟨?_,?_,?_⟩
+  · intro key value known
+    exact ((retain_supported_exact facts.free revised reports.free key value).1 known).1
+  · intro key args value known
+    exact ((retain_supported_exact facts.domains revised reports.domains (key,args) value).1 known).1
+  · intro key value known
+    exact ((retain_supported_exact facts.atoms revised reports.atoms key value).1 known).1
+
+end NarrowSelection
+
+private def narrowingCheck (reports : TestReports) (prior mask : Nat → Nat → Bool) : Bool :=
+  let revised := fun src event => prior src event && mask src event
+  match oldOk : reports.project prior with
+  | .error _ => true
+  | .ok facts =>
+    let restricted := reports.restrictSelection prior revised facts
+      ((reported_selection_matches_iff reports prior facts).2 ⟨facts,oldOk,rfl⟩)
+      (by intro src event h
+          have both : prior src event = true ∧ mask src event = true := by
+            simpa only [revised,Bool.and_eq_true] using h
+          exact both.1)
+    match reports.project revised with
+    | .error _ => false
+    | .ok fresh =>
+      restricted.state.free () == fresh.state.free () &&
+      restricted.state.domains () [] == fresh.state.domains () [] &&
+      restricted.state.model reportAtom == fresh.state.model reportAtom &&
+      reports.selectionMatches revised restricted &&
+      restricted.free.rows.all (fun r => decide (r ∈ facts.free.rows)) &&
+      restricted.domains.rows.all (fun r => decide (r ∈ facts.domains.rows)) &&
+      restricted.atoms.rows.all (fun r => decide (r ∈ facts.atoms.rows))
+
+private def narrowMasks : List (Nat → Nat → Bool) :=
+  [fun _ _ => true,fun src _ => src == 0,fun _ event => event != 0,
+   fun _ event => event != 1,fun _ event => event != 2,fun _ _ => false]
+
+#guard reportConfigs.all fun a => reportConfigs.all fun b =>
+  let reports := (makeReports 0 0 a).append (makeReports 1 1 b)
+  revisionPolicies.all fun prior => narrowMasks.all (narrowingCheck reports prior)
+
+#guard reportConfigs.all fun a => reportConfigs.all fun b => reportConfigs.all fun c =>
+  let reports := ((makeReports 0 0 a).append (makeReports 1 1 b)).append (makeReports 0 2 c)
+  narrowingCheck reports (fun _ _ => true) (fun _ e => e != 0)
+
+-- The retained row order may differ from that of the fresh replay:
+-- the surviving support for key 0 appears after key 1.
+#guard
+  let evidence : List (FactReport Nat Nat Nat Nat) :=
+    [⟨0,0,0,some 7⟩,⟨0,1,1,some 8⟩,⟨0,2,0,some 7⟩,⟨0,3,1,none⟩]
+  match projectReports (fun _ _ => true) evidence,
+      projectReports (fun _ e => e != 0) evidence with
+  | .ok old,.ok fresh =>
+    let retained := old.retainSupported (fun _ e => e != 0) evidence
+    retained.rows == old.rows && retained.rows != fresh.rows &&
+      retained.read 0 == fresh.read 0 && retained.read 1 == fresh.read 1
+  | _,_ => false
+
+-- Last support withdrawal versus duplicate survival, known empty domain
+-- and known false are preserved as values, not collapsed to unknown.
+#guard narrowingCheck
+  ((makeReports 0 0 (some 0,some [],some false)).append (makeReports 1 1 (none,some [],some false)))
+  (fun _ _ => true) (fun _ e => e == 1)
+#guard narrowingCheck (makeReports 0 0 (some 0,some [],some false))
+  (fun _ _ => true) (fun _ _ => false)
+
 end Laiu.OriginQuantification.Dependent

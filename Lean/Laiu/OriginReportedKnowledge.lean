@@ -1346,4 +1346,242 @@ private def arbitraryRevisionCheck (reports : TestReports) (prior revised : Nat 
   ((makeReports 0 0 (some 0,some [],some false)).append (makeReports 1 1 (some 1,some [0],some true)))
   (fun src _ => src == 0) (fun _ _ => true)
 
+
+private def rememberOrigin {P : Type _} [BEq P]
+    (seen : List P) (origin : P) : List P :=
+  if seen.any (origin == ·) then seen else origin :: seen
+
+private theorem remember_origin_eq {P : Type _} [DecidableEq P] [BEq P] [LawfulBEq P]
+    (seen : List P) (origin : P) :
+    rememberOrigin seen origin = (if origin ∈ seen then seen else origin :: seen) := by
+  have h : seen.any (origin == ·) = true ↔ origin ∈ seen := by
+    constructor
+    · intro yes
+      obtain ⟨p,mem,eq⟩ := List.any_eq_true.mp yes
+      exact (beq_iff_eq.mp eq).symm ▸ mem
+    · intro mem
+      exact List.any_eq_true.mpr ⟨origin,mem,by simp⟩
+  simp [rememberOrigin,h]
+
+private theorem mem_remember_origin {P : Type _} [DecidableEq P]
+    (seen : List P) (origin p : P) :
+    p ∈ rememberOrigin seen origin ↔ p ∈ seen ∨ p = origin := by
+  rw [remember_origin_eq]
+  split
+  · rename_i h
+    constructor
+    · exact Or.inl
+    · rintro (mem | rfl)
+      · exact mem
+      · exact h
+  · simp [List.mem_cons,or_comm]
+
+private theorem remember_origin_nodup {P : Type _} [DecidableEq P]
+    (seen : List P) (origin : P) (unique : seen.Nodup) :
+    (rememberOrigin seen origin).Nodup := by
+  rw [remember_origin_eq]
+  split
+  · exact unique
+  · rename_i h
+    exact List.nodup_cons.mpr ⟨h,unique⟩
+
+private def collectSupportingOrigins {S : Type s} {I : Type i} {K : Type k} {A : Type u}
+    [DecidableEq S] [DecidableEq I] [DecidableEq K] [DecidableEq A]
+    (approve : S → I → Bool) (key : K) (value : A)
+    (seen : List (S × I)) : List (FactReport S I K A) → List (S × I)
+  | [] => seen
+  | report :: rest =>
+    let next := if approve report.source report.event && report.key == key &&
+        report.value == some value then rememberOrigin seen (report.source,report.event) else seen
+    collectSupportingOrigins approve key value next rest
+
+/-- Distinct (source,event) labels supporting this exact selected known fact,
+in the order of first supporting occurrence. Repeated reports with the same
+pair are not repeated labels. Neither source nor event labels are authenticated
+here, and different pairs are not a count of independent sources or votes.
+The original reports, including unknown and incompatible evidence, are unchanged.
+This scan does not require the projection of all reports to succeed. -/
+def supportingOrigins {S : Type s} {I : Type i} {K : Type k} {A : Type u}
+    [DecidableEq S] [DecidableEq I] [DecidableEq K] [DecidableEq A]
+    (approve : S → I → Bool) (reports : List (FactReport S I K A)) (key : K) (value : A) :
+    List (S × I) :=
+  (collectSupportingOrigins approve key value [] reports).reverse
+
+private theorem collect_supporting_origins_exact {S : Type s} {I : Type i} {K : Type k} {A : Type u}
+    [DecidableEq S] [DecidableEq I] [DecidableEq K] [DecidableEq A]
+    (approve : S → I → Bool) (reports : List (FactReport S I K A)) (key : K) (value : A)
+    (seen : List (S × I)) :
+    collectSupportingOrigins approve key value seen reports =
+      (supportingReports approve reports key value).foldl
+        (fun acc r => rememberOrigin acc (r.source,r.event)) seen := by
+  induction reports generalizing seen with
+  | nil => rfl
+  | cons r rest ih =>
+    by_cases h : (approve r.source r.event && r.key == key && r.value == some value) = true
+    · simp [collectSupportingOrigins,supportingReports,h,List.foldl_cons,ih]
+    · simp [collectSupportingOrigins,supportingReports,h,ih]
+
+/-- Literal equality with an ordered scan of the filtered supporting reports. -/
+theorem supporting_origins_ordered {S : Type s} {I : Type i} {K : Type k} {A : Type u}
+    [DecidableEq S] [DecidableEq I] [DecidableEq K] [DecidableEq A]
+    (approve : S → I → Bool) (reports : List (FactReport S I K A)) (key : K) (value : A) :
+    supportingOrigins approve reports key value =
+      ((supportingReports approve reports key value).foldl
+        (fun (seen : List (S × I)) r =>
+          if (r.source,r.event) ∈ seen then seen else (r.source,r.event)::seen) []).reverse := by
+  simp only [supportingOrigins,collect_supporting_origins_exact,remember_origin_eq]
+
+
+private theorem fold_erase_origin_pairs {P : Type _} [DecidableEq P] [BEq P] [LawfulBEq P]
+    (pairs seen : List P) :
+    (pairs.foldl rememberOrigin seen).reverse =
+      List.eraseDupsBy.loop (· == ·) pairs seen := by
+  induction pairs generalizing seen with
+  | nil => rfl
+  | cons p rest ih =>
+    by_cases h : p ∈ seen
+    · have eq : seen.any (p == ·) = true := by
+        exact List.any_eq_true.mpr ⟨p,h,by simp⟩
+      simp only [List.foldl_cons,remember_origin_eq,h,ite_true,List.eraseDupsBy.loop,eq]
+      exact ih seen
+    · have eq : seen.any (p == ·) = false := by
+        apply List.any_eq_false.mpr
+        intro a mem same
+        exact h ((beq_iff_eq.mp same).symm ▸ mem)
+      simp only [List.foldl_cons,remember_origin_eq,h,ite_false,List.eraseDupsBy.loop,eq]
+      exact ih (p::seen)
+
+/-- Identical to materializing supporting reports, projecting their labels,
+and keeping the first occurrence of every pair. -/
+theorem supporting_origins_erase_dups {S : Type s} {I : Type i} {K : Type k} {A : Type u}
+    [DecidableEq S] [DecidableEq I] [DecidableEq K] [DecidableEq A]
+    (approve : S → I → Bool) (reports : List (FactReport S I K A)) (key : K) (value : A) :
+    supportingOrigins approve reports key value =
+      ((supportingReports approve reports key value).map
+        (fun r => (r.source,r.event))).eraseDups := by
+  simp only [supportingOrigins,collect_supporting_origins_exact,List.eraseDups,List.eraseDupsBy]
+  rw [← fold_erase_origin_pairs]
+  simp only [List.foldl_map]
+
+private theorem mem_fold_origins {S : Type s} {I : Type i} {K : Type k} {A : Type u}
+    [DecidableEq S] [DecidableEq I]
+    (reports : List (FactReport S I K A)) (seen : List (S × I)) (origin : S × I) :
+    origin ∈ reports.foldl (fun acc r => rememberOrigin acc (r.source,r.event)) seen ↔
+      origin ∈ seen ∨ ∃ r ∈ reports, origin = (r.source,r.event) := by
+  induction reports generalizing seen with
+  | nil => simp
+  | cons r rest ih =>
+    rw [List.foldl_cons,ih,mem_remember_origin]
+    simp only [List.mem_cons]
+    constructor
+    · rintro ((already | head) | ⟨p,mem,eq⟩)
+      · exact Or.inl already
+      · exact Or.inr ⟨r,Or.inl rfl,head⟩
+      · exact Or.inr ⟨p,Or.inr mem,eq⟩
+    · rintro (already | ⟨p,mem,eq⟩)
+      · exact Or.inl (Or.inl already)
+      · rcases mem with rfl | mem
+        · exact Or.inl (Or.inr eq)
+        · exact Or.inr ⟨p,mem,eq⟩
+
+private theorem fold_origins_nodup {S : Type s} {I : Type i} {K : Type k} {A : Type u}
+    [DecidableEq S] [DecidableEq I]
+    (reports : List (FactReport S I K A)) (seen : List (S × I)) (unique : seen.Nodup) :
+    (reports.foldl (fun acc r => rememberOrigin acc (r.source,r.event)) seen).Nodup := by
+  induction reports generalizing seen with
+  | nil => exact unique
+  | cons r rest ih =>
+    exact ih _ (remember_origin_nodup seen (r.source,r.event) unique)
+
+/-- A pair is returned exactly when an approved report with this pair
+supports the requested whole key and known value. -/
+theorem supporting_origins_exact {S : Type s} {I : Type i} {K : Type k} {A : Type u}
+    [DecidableEq S] [DecidableEq I] [DecidableEq K] [DecidableEq A]
+    (approve : S → I → Bool) (reports : List (FactReport S I K A)) (key : K) (value : A)
+    (origin : S × I) :
+    origin ∈ supportingOrigins approve reports key value ↔
+      ∃ r ∈ reports, approve r.source r.event = true ∧ r.key = key ∧
+        r.value = some value ∧ origin = (r.source,r.event) := by
+  simp only [supportingOrigins,List.mem_reverse,collect_supporting_origins_exact,mem_fold_origins,
+    List.not_mem_nil,false_or,supporting_reports_exact]
+  constructor
+  · rintro ⟨r,⟨mem,approved,k,v⟩,eq⟩
+    exact ⟨r,mem,approved,k,v,eq⟩
+  · rintro ⟨r,mem,approved,k,v,eq⟩
+    exact ⟨r,⟨mem,approved,k,v⟩,eq⟩
+
+theorem supporting_origins_nodup {S : Type s} {I : Type i} {K : Type k} {A : Type u}
+    [DecidableEq S] [DecidableEq I] [DecidableEq K] [DecidableEq A]
+    (approve : S → I → Bool) (reports : List (FactReport S I K A)) (key : K) (value : A) :
+    (supportingOrigins approve reports key value).Nodup := by
+  simp only [supportingOrigins,collect_supporting_origins_exact,List.Nodup,List.pairwise_reverse]
+  exact (fold_origins_nodup _ [] List.nodup_nil).imp (fun h eq => h eq.symm)
+
+/-- Empty label support means exactly no selected supporting report. -/
+theorem supporting_origins_nonempty_iff {S : Type s} {I : Type i} {K : Type k} {A : Type u}
+    [DecidableEq S] [DecidableEq I] [DecidableEq K] [DecidableEq A]
+    (approve : S → I → Bool) (reports : List (FactReport S I K A)) (key : K) (value : A) :
+    supportingOrigins approve reports key value ≠ [] ↔ supports approve reports key value := by
+  constructor
+  · intro nonempty
+    cases h : supportingOrigins approve reports key value with
+    | nil => exact False.elim (nonempty h)
+    | cons origin rest =>
+      have mem : origin ∈ supportingOrigins approve reports key value := by simp [h]
+      obtain ⟨r,mem,approved,k,v,_⟩ := (supporting_origins_exact _ _ _ _ _).mp mem
+      exact ⟨r,mem,approved,k,v⟩
+  · rintro ⟨r,mem,approved,k,v⟩ empty
+    have found := (supporting_origins_exact approve reports key value (r.source,r.event)).mpr
+      ⟨r,mem,approved,k,v,rfl⟩
+    rw [empty] at found
+    exact List.not_mem_nil found
+
+/-- For an accepted projection, at least one supporting label exists iff
+the fact is known. Without acceptance the support list is evidence only. -/
+theorem projected_fact_has_origin_iff {S : Type s} {I : Type i} {K : Type k} {A : Type u}
+    [DecidableEq S] [DecidableEq I] [DecidableEq K] [DecidableEq A]
+    (approve : S → I → Bool) (reports : List (FactReport S I K A)) (facts : CheckedFacts K A)
+    (ok : projectReports approve reports = .ok facts) (key : K) (value : A) :
+    facts.read key = some value ↔ supportingOrigins approve reports key value ≠ [] :=
+  (project_reports_exact approve reports facts ok key value).trans
+    (supporting_origins_nonempty_iff approve reports key value).symm
+
+private def originReports : List (FactReport Nat Nat Nat Nat) :=
+  [0,1].flatMap fun src => [0,1].flatMap fun event =>
+    [none,some 0,some 1].map fun value => ⟨src,event,0,value⟩
+
+private def originCheck (approve : Nat → Nat → Bool)
+    (reports : List (FactReport Nat Nat Nat Nat)) (key value : Nat) : Bool :=
+  let expected := ((supportingReports approve reports key value).map
+    (fun r => (r.source,r.event))).eraseDups
+  supportingOrigins approve reports key value == expected
+
+#guard originReports.all (fun a => originReports.all (fun b => originReports.all (fun c =>
+  [fun _ _ => true,fun src _ => src == 0,fun _ event => event == 1,fun _ _ => false].all
+    (fun approve => [0,1].all (originCheck approve [a,b,c] 0)))))
+
+-- Repeat the same pair; preserve distinct events from the same source, and
+-- the same event label from another source. Unknown, wrong key and different
+-- values are not supporting occurrences.
+#guard
+  let reports : List (FactReport Nat Nat Nat Nat) :=
+    [⟨1,2,0,some 7⟩,⟨1,2,0,some 7⟩,⟨1,3,0,some 7⟩,
+     ⟨2,2,0,some 7⟩,⟨3,2,1,some 7⟩,⟨3,4,0,none⟩,⟨4,6,0,some 8⟩]
+  supportingOrigins (fun _ _ => true) reports 0 7 == [(1,2),(1,3),(2,2)] &&
+  supportingOrigins (fun src _ => src != 1) reports 0 7 == [(2,2)] &&
+  supportingOrigins (fun _ _ => true) reports 0 8 == [(4,6)] &&
+  (supportingReports (fun _ _ => true) reports 0 7).length == 4 &&
+  originCheck (fun _ _ => true) reports 1 7 &&
+  originCheck (fun _ _ => true) reports 2 7
+
+-- The same label can support incompatible values: neither list is proof
+-- of acceptance or independence. Both selected values still refuse projection.
+#guard
+  let reports : List (FactReport Nat Nat Nat Nat) := [⟨1,2,0,some 7⟩,⟨1,2,0,some 8⟩]
+  supportingOrigins (fun _ _ => true) reports 0 7 == [(1,2)] &&
+  supportingOrigins (fun _ _ => true) reports 0 8 == [(1,2)] &&
+  (match projectReports (fun _ _ => true) reports with
+    | .error 0 => true
+    | _ => false)
+
 end Laiu.OriginQuantification.Dependent

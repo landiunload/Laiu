@@ -942,4 +942,147 @@ private def narrowMasks : List (Nat → Nat → Bool) :=
 #guard narrowingCheck (makeReports 0 0 (some 0,some [],some false))
   (fun _ _ => true) (fun _ _ => false)
 
+
+/-- The selected row list carries exactly the same membership test as
+the direct, potentially short-circuiting scan of the original evidence. -/
+theorem has_report_support_selected_rows {S : Type s} {I : Type i} {K : Type k} {A : Type u}
+    [DecidableEq K] [DecidableEq A] (approve : S → I → Bool)
+    (reports : List (FactReport S I K A)) (key : K) (value : A) :
+    hasReportSupport approve reports key value = decide ((key,value) ∈ selectedRows approve reports) := by
+  cases h : hasReportSupport approve reports key value with
+  | true =>
+    have inside := (selected_rows_exact approve reports key value).2
+      ((has_report_support_iff approve reports key value).1 h)
+    simp [inside]
+  | false =>
+    have absent : (key,value) ∉ selectedRows approve reports := by
+      intro inside
+      have present := (has_report_support_iff approve reports key value).2
+        ((selected_rows_exact approve reports key value).1 inside)
+      simp [h] at present
+    simp [absent]
+
+/-- Alternative stable-order restriction: select the known report rows
+once, then filter the old certified rows by membership. This avoids
+repeated evaluation of the selection predicate on rejected reports.
+Duplicates in selected rows do not affect retained membership. It does
+allocate an intermediate list and may be slower for early support. -/
+def CheckedFacts.retainSupportedMaterialized {S : Type s} {I : Type i} {K : Type k} {A : Type u}
+    [DecidableEq K] [DecidableEq A] (facts : CheckedFacts K A)
+    (approve : S → I → Bool) (reports : List (FactReport S I K A)) : CheckedFacts K A :=
+  let selected := selectedRows approve reports
+  ⟨facts.rows.filter (fun row => decide (row ∈ selected)),
+    List.Pairwise.sublist List.filter_sublist facts.unique⟩
+
+theorem retain_supported_materialized_eq {S : Type s} {I : Type i} {K : Type k} {A : Type u}
+    [DecidableEq K] [DecidableEq A] (facts : CheckedFacts K A)
+    (approve : S → I → Bool) (reports : List (FactReport S I K A)) :
+    facts.retainSupportedMaterialized approve reports = facts.retainSupported approve reports := by
+  have predicateEq :
+      (fun row : K × A => hasReportSupport approve reports row.1 row.2) =
+      (fun row : K × A => decide (row ∈ selectedRows approve reports)) := by
+    funext row
+    rcases row with ⟨key,value⟩
+    exact has_report_support_selected_rows approve reports key value
+  simp only [CheckedFacts.retainSupportedMaterialized,CheckedFacts.retainSupported,predicateEq]
+
+section MaterializedRestriction
+
+variable {S : Type s} {I : Type i} {E : Type u} {V : Type v}
+  {R : Type w} {F : Type z} {D : Type d}
+variable [DecidableEq E] [DecidableEq V] [DecidableEq R] [DecidableEq F] [DecidableEq D]
+
+/-- Use materialized selection for all three stores. The caller chooses
+this path explicitly; no heuristic or change to restrictSelection or
+project. Same proof requirements and exact old retained row order. -/
+def ReportedKnowledge.restrictSelectionMaterialized
+    (reports : ReportedKnowledge S I E V R F D)
+    (prior revised : S → I → Bool) (facts : FiniteKnowledge E V R F D)
+    (_matched : reports.selectionMatches prior facts = true)
+    (_narrow : SelectionNarrows prior revised) : FiniteKnowledge E V R F D :=
+  ⟨facts.free.retainSupportedMaterialized revised reports.free,
+   facts.domains.retainSupportedMaterialized revised reports.domains,
+   facts.atoms.retainSupportedMaterialized revised reports.atoms⟩
+
+/-- Literal equality of the certified result, including row order.
+This is stronger than equality of their semantic read functions. -/
+theorem reported_restrict_selection_materialized_eq
+    (reports : ReportedKnowledge S I E V R F D)
+    (prior revised : S → I → Bool) (facts : FiniteKnowledge E V R F D)
+    (matched : reports.selectionMatches prior facts = true)
+    (narrow : SelectionNarrows prior revised) :
+    reports.restrictSelectionMaterialized prior revised facts matched narrow =
+      reports.restrictSelection prior revised facts matched narrow := by
+  simp only [ReportedKnowledge.restrictSelectionMaterialized,ReportedKnowledge.restrictSelection,
+    retain_supported_materialized_eq]
+
+theorem reported_materialized_restriction_matches
+    (reports : ReportedKnowledge S I E V R F D)
+    (prior revised : S → I → Bool) (facts : FiniteKnowledge E V R F D)
+    (matched : reports.selectionMatches prior facts = true)
+    (narrow : SelectionNarrows prior revised) :
+    reports.selectionMatches revised (reports.restrictSelectionMaterialized prior revised facts matched narrow) = true := by
+  rw [reported_restrict_selection_materialized_eq]
+  exact reported_restrict_selection_matches reports prior revised facts matched narrow
+
+theorem reported_materialized_restriction_replay
+    (reports : ReportedKnowledge S I E V R F D)
+    (prior revised : S → I → Bool) (facts : FiniteKnowledge E V R F D)
+    (matched : reports.selectionMatches prior facts = true)
+    (narrow : SelectionNarrows prior revised) :
+    ∃ replay, reports.project revised = .ok replay ∧
+      (reports.restrictSelectionMaterialized prior revised facts matched narrow).state = replay.state := by
+  rw [reported_restrict_selection_materialized_eq]
+  exact reported_restrict_selection_replay reports prior revised facts matched narrow
+
+end MaterializedRestriction
+
+private def materializedRestrictionCheck (reports : TestReports) (prior mask : Nat → Nat → Bool) : Bool :=
+  let revised := fun src event => prior src event && mask src event
+  match oldOk : reports.project prior with
+  | .error _ => true
+  | .ok facts =>
+    let matched := (reported_selection_matches_iff reports prior facts).2 ⟨facts,oldOk,rfl⟩
+    have narrow : SelectionNarrows prior revised := by
+      intro src event h
+      have both : prior src event = true ∧ mask src event = true := by
+        simpa only [revised,Bool.and_eq_true] using h
+      exact both.1
+    let direct := reports.restrictSelection prior revised facts matched narrow
+    let materialized := reports.restrictSelectionMaterialized prior revised facts matched narrow
+    direct.free.rows == materialized.free.rows &&
+      direct.domains.rows == materialized.domains.rows &&
+      decide (direct.atoms.rows = materialized.atoms.rows) &&
+      reports.selectionMatches revised materialized
+
+#guard reportConfigs.all fun a => reportConfigs.all fun b =>
+  let reports := (makeReports 0 0 a).append (makeReports 1 1 b)
+  revisionPolicies.all fun prior => narrowMasks.all (materializedRestrictionCheck reports prior)
+
+#guard reportConfigs.all fun a => reportConfigs.all fun b => reportConfigs.all fun c =>
+  let reports := ((makeReports 0 0 a).append (makeReports 1 1 b)).append (makeReports 0 2 c)
+  materializedRestrictionCheck reports (fun _ _ => true) (fun _ e => e != 0)
+
+-- Multi-key ordering, surviving duplicates, absence and mismatching
+-- known reports. This local filter has no authority to import new facts,
+-- even when called independently of the narrowed full-view operation.
+#guard
+  let evidence : List (FactReport Nat Nat Nat Nat) :=
+    [⟨0,0,0,some 7⟩,⟨0,1,1,some 8⟩,⟨0,2,0,some 7⟩,⟨0,3,1,none⟩]
+  match projectReports (fun _ _ => true) evidence,
+      projectReports (fun _ e => e != 0) evidence with
+  | .ok old,.ok fresh =>
+    let retained := old.retainSupportedMaterialized (fun _ e => e != 0) evidence
+    retained.rows == (old.retainSupported (fun _ e => e != 0) evidence).rows &&
+      retained.rows == old.rows && retained.rows != fresh.rows &&
+      (old.retainSupportedMaterialized (fun _ _ => false) evidence).rows.isEmpty &&
+      (old.retainSupportedMaterialized (fun _ _ => true) [⟨0,4,0,some 9⟩,⟨0,5,2,some 3⟩]).rows.isEmpty
+  | _,_ => false
+
+#guard materializedRestrictionCheck
+  ((makeReports 0 0 (some 0,some [],some false)).append (makeReports 1 1 (none,some [],some false)))
+  (fun _ _ => true) (fun _ e => e == 1)
+#guard materializedRestrictionCheck (makeReports 0 0 (some 0,some [],some false))
+  (fun _ _ => true) (fun _ _ => false)
+
 end Laiu.OriginQuantification.Dependent

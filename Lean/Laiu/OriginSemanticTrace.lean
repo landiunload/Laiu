@@ -554,11 +554,52 @@ theorem collect_decision_results_exact {A : Type u} {T : Type v} (decisive : Boo
       simp only [h,↓reduceIte,hb,ih]
       cases rest.find? (fun e => (run e).1 == some decisive) <;> rfl
 
+/-- Tail-recursive traversal of member results. The reversed prefix is
+only materialized in original order if no decisive witness is found.
+A late witness discards the prefix without unwinding one recursive
+member frame at a time. -/
+def collectDecisionResultsFrom {A : Type u} {T : Type v} (decisive : Bool)
+    (run : A → Option Bool × List T) (rev : List (Option Bool × List T)) :
+    List A → Sum (Option Bool × List T) (List (Option Bool × List T))
+  | [] => .inr rev.reverse
+  | e::rest =>
+    let head := run e
+    if head.1 = some decisive then .inl head
+    else collectDecisionResultsFrom decisive run (head::rev) rest
+
+theorem collect_decision_results_from_exact {A : Type u} {T : Type v} (decisive : Bool)
+    (run : A → Option Bool × List T) (rev : List (Option Bool × List T)) (members : List A) :
+    collectDecisionResultsFrom decisive run rev members =
+      match collectDecisionResults decisive run members with
+      | .inl result => .inl result
+      | .inr values => .inr (rev.reverse ++ values) := by
+  induction members generalizing rev with
+  | nil => simp [collectDecisionResultsFrom,collectDecisionResults]
+  | cons e rest ih =>
+    simp only [collectDecisionResultsFrom,collectDecisionResults]
+    split
+    · simp_all
+    · rename_i h
+      rw [ih]
+      cases collected : collectDecisionResults decisive run rest <;>
+        simp [List.reverse_cons,List.append_assoc]
+
+def collectDecisionResultsTail {A : Type u} {T : Type v} (decisive : Bool)
+    (run : A → Option Bool × List T) (members : List A) :
+    Sum (Option Bool × List T) (List (Option Bool × List T)) :=
+  collectDecisionResultsFrom decisive run [] members
+
+theorem collect_decision_results_tail_exact {A : Type u} {T : Type v} (decisive : Bool)
+    (run : A → Option Bool × List T) (members : List A) :
+    collectDecisionResultsTail decisive run members = collectDecisionResults decisive run members := by
+  rw [collectDecisionResultsTail,collect_decision_results_from_exact]
+  cases collected : collectDecisionResults decisive run members <;> simp
+
 /-- Produce the quantifier result and sufficient certificate from the
 same member computations, without a separate search and re-traversal. -/
 def summarizeDecision {A : Type u} {T : Type v} (decisive : Bool)
     (run : A → Option Bool × List T) (members : List A) : Option Bool × List T :=
-  match collectDecisionResults decisive run members with
+  match collectDecisionResultsTail decisive run members with
   | .inl result => result
   | .inr values =>
     (decisionTruth decisive (values.map Prod.fst),(values.map Prod.snd).flatten)
@@ -569,7 +610,7 @@ theorem summarize_decision_exact {A : Type u} {T : Type v} (decisive : Bool)
       (decisionTruth decisive (members.map fun e => (run e).1),
         ((decisionMembers decisive members fun e => (run e).1).map fun e => (run e).2).flatten) := by
   unfold summarizeDecision decisionMembers
-  rw [collect_decision_results_exact]
+  rw [collect_decision_results_tail_exact,collect_decision_results_exact]
   cases found : members.find? (fun e => (run e).1 == some decisive) with
   | none => simp [List.map_map,Function.comp_def]
   | some e =>
@@ -690,5 +731,24 @@ private def fusedSequenceCase (target : Bool) (values : List (Option Bool)) : Bo
 private def fusedAllSequences := (List.range 7).flatMap fusedSequences
 #guard fusedAllSequences.length == 1093
 #guard fusedAllSequences.all (fun values => fusedSequenceCase true values && fusedSequenceCase false values)
+
+
+-- Compare the exact ordered pair list (including duplicates) rather than
+-- only the final truth or a checksum. The old collector stays available.
+private def tailCollectorCase (target : Bool) (values : List (Option Bool)) : Bool :=
+  let keys := List.range values.length
+  let run := fun k => (values[k]!,[k,k+1,k])
+  decide (collectDecisionResultsTail target run keys = collectDecisionResults target run keys)
+#guard fusedAllSequences.all (fun values => tailCollectorCase true values && tailCollectorCase false values)
+-- A nonempty prefix must be reversed before retained suffix results.
+#guard decide (collectDecisionResultsFrom true (fun k : Nat => (some false,[k]))
+  [(none,[1]),(some false,[0])] [2,3] = .inr
+  [(some false,[0]),(none,[1]),(some false,[2]),(some false,[3])])
+-- A decisive suffix discards the accumulated prefix entirely.
+#guard decide (collectDecisionResultsFrom true (fun k : Nat => (some (k == 2),[k]))
+  [(none,[1]),(some false,[0])] [2,3] = .inl (some true,[2]))
+-- The first decisive member is returned alone, even when later ones agree.
+#guard decide (collectDecisionResultsTail false (fun k : Nat => (some (k == 0),[k])) [0,1,2] =
+  .inl (some false,[1]))
 
 end Laiu.OriginQuantification.Dependent

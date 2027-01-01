@@ -111,6 +111,7 @@ import Laiu.OriginKnowledgeJoin
 import Laiu.OriginFiniteKnowledge
 import Laiu.OriginAlternatives
 import Laiu.OriginReportedKnowledge
+import Laiu.OriginEvidenceHistory
 import Laiu.OriginSelectionRevision
 import Laiu.OriginScopedCompletions
 import Laiu.OriginConstrainedCompletions

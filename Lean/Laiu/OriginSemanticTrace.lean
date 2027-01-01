@@ -524,4 +524,171 @@ private def decisionAfter := decisionState none none (some true) (some true)
 private def decisionUnknown := decisionState none none none (some false)
 #guard (decisionAny.decisionTrace Fin.elim0 decisionUnknown).length == 2
 
+/-- Traverse member computations once, stopping at the first decisive result.
+When there is no witness, keep all results in their original order. This
+is a pure computation; a discarded dependency is not a side-effect log. -/
+def collectDecisionResults {A : Type u} {T : Type v} (decisive : Bool)
+    (run : A → Option Bool × List T) :
+    List A → Sum (Option Bool × List T) (List (Option Bool × List T))
+  | [] => .inr []
+  | e::rest =>
+    let head := run e
+    if head.1 = some decisive then .inl head else
+    match collectDecisionResults decisive run rest with
+    | .inl value => .inl value
+    | .inr values => .inr (head::values)
+
+theorem collect_decision_results_exact {A : Type u} {T : Type v} (decisive : Bool)
+    (run : A → Option Bool × List T) (members : List A) :
+    collectDecisionResults decisive run members =
+      match members.find? (fun e => (run e).1 == some decisive) with
+      | some e => .inl (run e)
+      | none => .inr (members.map run) := by
+  induction members with
+  | nil => rfl
+  | cons e rest ih =>
+    simp only [collectDecisionResults,List.find?_cons,List.map_cons]
+    by_cases h : (run e).1 = some decisive
+    · simp [h]
+    · have hb : ((run e).1 == some decisive) = false := beq_eq_false_iff_ne.mpr h
+      simp only [h,↓reduceIte,hb,ih]
+      cases rest.find? (fun e => (run e).1 == some decisive) <;> rfl
+
+/-- Produce the quantifier result and sufficient certificate from the
+same member computations, without a separate search and re-traversal. -/
+def summarizeDecision {A : Type u} {T : Type v} (decisive : Bool)
+    (run : A → Option Bool × List T) (members : List A) : Option Bool × List T :=
+  match collectDecisionResults decisive run members with
+  | .inl result => result
+  | .inr values =>
+    (decisionTruth decisive (values.map Prod.fst),(values.map Prod.snd).flatten)
+
+theorem summarize_decision_exact {A : Type u} {T : Type v} (decisive : Bool)
+    (run : A → Option Bool × List T) (members : List A) :
+    summarizeDecision decisive run members =
+      (decisionTruth decisive (members.map fun e => (run e).1),
+        ((decisionMembers decisive members fun e => (run e).1).map fun e => (run e).2).flatten) := by
+  unfold summarizeDecision decisionMembers
+  rw [collect_decision_results_exact]
+  cases found : members.find? (fun e => (run e).1 == some decisive) with
+  | none => simp [List.map_map,Function.comp_def]
+  | some e =>
+    have mem := List.mem_of_find?_eq_some found
+    have witness : (run e).1 = some decisive := by simpa using List.find?_some found
+    rw [decision_truth_witness decisive _ (List.mem_map.mpr ⟨e,mem,witness⟩)]
+    simp
+    exact Prod.ext witness rfl
+
+/-- Fused evaluation and certificate construction. Connective children
+and quantifier members are evaluated at most once by this recursion.
+If a decisive result is discovered later, previously collected nondecisive
+traces are discarded. The eager semantic evaluator and old certificate
+builder remain available as independent specifications. -/
+def Formula.evalWithDecisionTrace {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    {n : Nat} (formula : Formula E V R F D n) (bound : Fin n → E)
+    (state : KnowledgeState E V R F D) : Option Bool × List (SemanticRead E V R F D) :=
+  match formula with
+  | .claim c =>
+    let reads := (argumentFreeTrace bound state.free c.atom.arguments).map SemanticRead.free
+    match c.ground (environment bound state.free) with
+    | none => (none,reads)
+    | some g => (g.truth state.model,reads ++ [.atom g.atom])
+  | .negated body =>
+    let child := body.evalWithDecisionTrace bound state
+    (negTruth child.1,child.2)
+  | .andAlso left right =>
+    let a := left.evalWithDecisionTrace bound state
+    if a.1 = some false then a else
+    let b := right.evalWithDecisionTrace bound state
+    if b.1 = some false then b else (conjTruth a.1 b.1,a.2 ++ b.2)
+  | .orElse left right =>
+    let a := left.evalWithDecisionTrace bound state
+    if a.1 = some true then a else
+    let b := right.evalWithDecisionTrace bound state
+    if b.1 = some true then b else (disjTruth a.1 b.1,a.2 ++ b.2)
+  | .any domain body =>
+    let reads := domainSemanticTrace domain bound state.free
+    match domain.resolve (environment bound state.free) state.domains with
+    | none => (none,reads)
+    | some members =>
+      let child := summarizeDecision true (fun e => body.evalWithDecisionTrace (Fin.cases e bound) state) members
+      (child.1,reads ++ child.2)
+  | .every domain body =>
+    let reads := domainSemanticTrace domain bound state.free
+    match domain.resolve (environment bound state.free) state.domains with
+    | none => (none,reads)
+    | some members =>
+      let child := summarizeDecision false (fun e => body.evalWithDecisionTrace (Fin.cases e bound) state) members
+      (child.1,reads ++ child.2)
+
+/-- The fused pair is literally equal to the existing evaluation and
+decision trace together, including unknown values, member order, and
+which witness is selected. No weaker semantic equivalence is substituted. -/
+theorem eval_with_decision_trace_exact {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    {n : Nat} (formula : Formula E V R F D n) (bound : Fin n → E)
+    (state : KnowledgeState E V R F D) :
+    formula.evalWithDecisionTrace bound state =
+      (formula.eval bound state.free state.domains state.model,formula.decisionTrace bound state) := by
+  induction formula with
+  | claim c =>
+    simp only [Formula.evalWithDecisionTrace,Formula.eval,Formula.decisionTrace,Formula.semanticTrace]
+    split <;> simp_all
+  | negated body ih => simp [Formula.evalWithDecisionTrace,Formula.eval,Formula.decisionTrace,ih bound]
+  | andAlso left right ihl ihr =>
+    simp only [Formula.evalWithDecisionTrace,Formula.eval,Formula.decisionTrace,ihl bound,ihr bound]
+    split
+    · rename_i h
+      simp [h,conj_false_left]
+    · split
+      · rename_i h
+        simp [h,conj_false_right]
+      · rfl
+  | orElse left right ihl ihr =>
+    simp only [Formula.evalWithDecisionTrace,Formula.eval,Formula.decisionTrace,ihl bound,ihr bound]
+    split
+    · rename_i h
+      simp [h,disj_true_left]
+    · split
+      · rename_i h
+        simp [h,disj_true_right]
+      · rfl
+  | any domain body ih | every domain body ih =>
+    simp only [Formula.evalWithDecisionTrace,Formula.eval,Formula.decisionTrace]
+    cases resolved : domain.resolve (environment bound state.free) state.domains with
+    | none => simp
+    | some members =>
+      simp only [Option.bind_some,summarize_decision_exact,ih,decisionTruth]
+      rfl
+
+theorem fused_decision_agreement {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    {n : Nat} (formula : Formula E V R F D n) (bound : Fin n → E)
+    (old new : KnowledgeState E V R F D)
+    (agree : SemanticAgreement (formula.evalWithDecisionTrace bound old).2 old new) :
+    (formula.evalWithDecisionTrace bound old).1 = formula.eval bound new.free new.domains new.model := by
+  rw [eval_with_decision_trace_exact] at agree ⊢
+  exact decision_trace_agreement formula bound old new agree
+
+private def fusedDecisionCase (formula : DecisionFm 0) (old : DecisionState) : Bool :=
+  let fused := formula.evalWithDecisionTrace Fin.elim0 old
+  fused.1 == formula.eval Fin.elim0 old.free old.domains old.model &&
+    decide (fused.2 = formula.decisionTrace Fin.elim0 old)
+#guard decisionFormulas.all (fun formula => decisionStates.all (fusedDecisionCase formula))
+#guard (decisionAny.evalWithDecisionTrace Fin.elim0 decisionBefore).2.length == 1
+#guard (decisionAny.evalWithDecisionTrace Fin.elim0 decisionUnknown).2.length == 2
+
+-- Independent small ordered sequences include empty, repeated and missing
+-- truth values. Compare both value and exact list of retained keys.
+private def fusedSequences : Nat → List (List (Option Bool))
+  | 0 => [[]]
+  | length+1 => (fusedSequences length).flatMap fun tail =>
+    decisionOpts.map fun value => value::tail
+private def fusedSequenceCase (target : Bool) (values : List (Option Bool)) : Bool :=
+  let keys := List.range values.length
+  let run := fun k => (values[k]!.map id,[k])
+  let expected := (decisionTruth target values,decisionMembers target keys (fun k => values[k]!))
+  decide (summarizeDecision target run keys = expected)
+private def fusedAllSequences := (List.range 7).flatMap fusedSequences
+#guard fusedAllSequences.length == 1093
+#guard fusedAllSequences.all (fun values => fusedSequenceCase true values && fusedSequenceCase false values)
+
 end Laiu.OriginQuantification.Dependent

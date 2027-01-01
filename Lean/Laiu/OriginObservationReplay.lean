@@ -486,6 +486,120 @@ private def cacheRebuilt := cacheRetained.refresh cacheLost
 #guard cacheRebuilt.result == some true
 #guard (cacheRebuilt.refresh cacheNone).result == some false
 
+/-- Scan a prefix with at most the supplied number of equality tests.
+`none` means the answer was not established within the remaining budget,
+not that the key was absent. The second component is unused fuel. -/
+private def budgetContains {A : Type u} [DecidableEq A] (key : A) :
+    List A → Nat → Option Bool × Nat
+  | [], fuel => (some false,fuel)
+  | _::_, 0 => (none,0)
+  | other::rest, fuel+1 =>
+    if key = other then (some true,fuel) else budgetContains key rest fuel
+
+private theorem budget_contains_spec {A : Type u} [DecidableEq A]
+    (key : A) (seen : List A) (fuel : Nat) :
+    (budgetContains key seen fuel).2 ≤ fuel ∧
+    ((budgetContains key seen fuel).1 = some true → key ∈ seen) ∧
+    ((budgetContains key seen fuel).1 = some false → key ∉ seen) := by
+  induction seen generalizing fuel with
+  | nil => simp [budgetContains]
+  | cons other rest ih =>
+    cases fuel with
+    | zero => simp [budgetContains]
+    | succ fuel =>
+      by_cases same : key = other
+      · simp [budgetContains,same]
+      · simp [budgetContains,same]
+        have h := ih fuel
+        exact ⟨Nat.le_trans h.1 (Nat.le_succ fuel),h.2⟩
+
+/-- Eliminate only established duplicate reads. If a scan exhausts its
+budget, retain the entire unprocessed suffix in original order.
+The retained prefix is accumulated in reverse order. -/
+private def boundedCompactFrom {A : Type u} [DecidableEq A]
+    (seen : List A) (fuel : Nat) : List A → List A × Nat
+  | [] => (seen.reverse,fuel)
+  | key::rest =>
+    let scan := budgetContains key seen fuel
+    match scan.1 with
+    | none => (seen.reverse ++ key::rest,scan.2)
+    | some true => boundedCompactFrom seen scan.2 rest
+    | some false => boundedCompactFrom (key::seen) scan.2 rest
+
+private theorem bounded_compact_from_spec {A : Type u} [DecidableEq A]
+    (seen rest : List A) (fuel : Nat) (token : A) :
+    (boundedCompactFrom seen fuel rest).2 ≤ fuel ∧
+    (token ∈ (boundedCompactFrom seen fuel rest).1 ↔ token ∈ seen ∨ token ∈ rest) := by
+  induction rest generalizing seen fuel with
+  | nil => simp [boundedCompactFrom]
+  | cons key rest ih =>
+    cases h : budgetContains key seen fuel with
+    | mk choice remaining =>
+      have scan := budget_contains_spec key seen fuel
+      rw [h] at scan
+      rcases scan with ⟨le,yes,no⟩
+      cases choice with
+      | none =>
+        simp [boundedCompactFrom,h,le]
+      | some found =>
+        cases found with
+        | false =>
+          have restProof := ih (key::seen) remaining
+          refine ⟨?_,?_⟩
+          · simpa [boundedCompactFrom,h] using Nat.le_trans restProof.1 le
+          · rw [boundedCompactFrom,h]
+            simp only [restProof.2,List.mem_cons]
+            constructor
+            · intro member
+              rcases member with head | last
+              · rcases head with equal | within
+                · exact Or.inr (Or.inl equal)
+                · exact Or.inl within
+              · exact Or.inr (Or.inr last)
+            · intro member
+              rcases member with within | remainingMember
+              · exact Or.inl (Or.inr within)
+              · rcases remainingMember with equal | last
+                · exact Or.inl (Or.inl equal)
+                · exact Or.inr last
+        | true =>
+          have restProof := ih seen remaining
+          have inside := yes rfl
+          refine ⟨?_,?_⟩
+          · simpa [boundedCompactFrom,h] using Nat.le_trans restProof.1 le
+          · rw [boundedCompactFrom,h]
+            simp only [restProof.2,List.mem_cons]
+            constructor
+            · intro member
+              rcases member with within | last
+              · exact Or.inl within
+              · exact Or.inr (Or.inr last)
+            · intro member
+              rcases member with within | remainingMember
+              · exact Or.inl within
+              · rcases remainingMember with equal | last
+                · subst token
+                  exact Or.inl inside
+                · exact Or.inr last
+
+/-- Caller-selected equality-test budget for duplicate elimination.
+The output retains every distinct key; the second component reports
+unused comparison fuel (not elapsed time or a memory bound). -/
+def compactReadsBounded {A : Type u} [DecidableEq A]
+    (budget : Nat) (trace : List A) : List A × Nat :=
+  boundedCompactFrom [] budget trace
+
+theorem bounded_compact_mem {A : Type u} [DecidableEq A]
+    (budget : Nat) (trace : List A) (token : A) :
+    token ∈ (compactReadsBounded budget trace).1 ↔ token ∈ trace := by
+  simpa [compactReadsBounded] using (bounded_compact_from_spec [] trace budget token).2
+
+theorem bounded_compact_remaining_le {A : Type u} [DecidableEq A]
+    (budget : Nat) (trace : List A) : (compactReadsBounded budget trace).2 ≤ budget := by
+  cases trace with
+  | nil => simp [compactReadsBounded,boundedCompactFrom]
+  | cons token rest => exact (bounded_compact_from_spec [] (token::rest) budget token).1
+
 /-- Choice of representation for a sufficient observation certificate.
 Raw capture avoids duplicate search during preparation. Compact capture
 omits duplicate reads, which may save repeated validation work. The
@@ -493,6 +607,7 @@ semantic contract is identical; no automatic size threshold is assumed. -/
 inductive ObservationCapturePolicy where
   | raw
   | compact
+  | bounded (budget : Nat)
   deriving DecidableEq, Repr
 
 def captureObservationsWith {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
@@ -502,6 +617,7 @@ def captureObservationsWith {E : Type u} {V : Type v} {R : Type w} {F : Type z} 
   match policy with
   | .raw => captureObservations trace source
   | .compact => captureCompactObservations trace source
+  | .bounded budget => captureObservations (compactReadsBounded budget trace).1 source
 
 theorem capture_policy_matches_iff {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
     [DecidableEq E] [DecidableEq V] [DecidableEq R] [DecidableEq F] [DecidableEq D]
@@ -512,6 +628,9 @@ theorem capture_policy_matches_iff {E : Type u} {V : Type v} {R : Type w} {F : T
   cases policy with
   | raw => exact captured_matches_state_iff trace source current
   | compact => exact compact_matches_state_iff trace source current
+  | bounded budget =>
+    rw [captureObservationsWith,captured_matches_state_iff]
+    simp [SemanticAgreement,bounded_compact_mem]
 
 /-- Different physical row lists do not change acceptance of a revision. -/
 theorem capture_policies_same_acceptance {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
@@ -637,5 +756,47 @@ private def policyFalse := cacheState none none (some false) (some true)
 #guard !policyRaw.rows.matchesState policyFalse
 #guard (policyRaw.refreshWith .compact policyFalse).rows.atoms.length == 1
 #guard (policyRaw.refreshWith .compact policyFalse).result == some false
+
+
+-- Independent reference: determine the scan length and its answer using
+-- ordinary whole-prefix list operations, not the budgeted scanner.
+private def budgetReference (seen : List Nat) (fuel : Nat) :
+    List Nat → List Nat × Nat
+  | [] => (seen.reverse,fuel)
+  | key::rest =>
+    let used := min seen.length ((seen.takeWhile (· != key)).length+1)
+    if fuel < used then (seen.reverse ++ key::rest,0)
+    else if seen.contains key then budgetReference seen (fuel-used) rest
+    else budgetReference (key::seen) (fuel-used) rest
+
+private def budgetLists : Nat → List (List Nat)
+  | 0 => [[]]
+  | n+1 => [] :: (([0,1,2] : List Nat).flatMap fun key =>
+    (budgetLists n).map (key::·))
+
+#guard (budgetLists 6).length == 1093
+#guard (budgetLists 6).all (fun trace => (List.range 17).all fun fuel =>
+  compactReadsBounded fuel trace == budgetReference [] fuel trace)
+#guard compactReadsBounded 0 ([0,0,1,0] : List Nat) == ([0,0,1,0],0)
+#guard compactReadsBounded 1 ([0,0,1,0] : List Nat) == ([0,1,0],0)
+#guard compactReadsBounded 6 ([0,0,1,0] : List Nat) == ([0,1],2)
+#guard compactReadsBounded 4 ([0,1,2,3,4] : List Nat) == ([0,1,2,3,4],0)
+
+private def boundedPolicyCase (formula : CacheFm 0) (old : RevisionState) : Bool :=
+  let raw := formula.prepareDecisionCacheWith Fin.elim0 .raw old
+  ([0,2,16] : List Nat).all fun budget =>
+    let policy := ObservationCapturePolicy.bounded budget
+    let bounded := formula.prepareDecisionCacheWith Fin.elim0 policy old
+    bounded.rows.matchesState old && cacheStates.all (fun current =>
+      let next := bounded.refreshWith policy current
+      (raw.rows.matchesState current == bounded.rows.matchesState current) &&
+      next.rows.matchesState current &&
+      (next.result == formula.eval Fin.elim0 current.free current.domains current.model))
+#guard cacheFormulas.all (fun f => cacheStates.all (boundedPolicyCase f))
+#guard (policyRepeat.prepareDecisionCacheWith Fin.elim0 (.bounded 0) policyUnknown).rows.atoms.length == 8
+#guard (policyRepeat.prepareDecisionCacheWith Fin.elim0 (.bounded 7) policyUnknown).rows.atoms.length == 1
+-- A retained cache does not recapture when someone changes the budget.
+#guard (policyRaw.refreshWith (.bounded 7) policyUnknown).rows.atoms.length == 8
+#guard (policyRaw.refreshWith (.bounded 7) policyFalse).rows.atoms.length == 1
 
 end Laiu.OriginQuantification.Dependent

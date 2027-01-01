@@ -226,6 +226,137 @@ def ObservationRows.matchesState {E : Type u} {V : Type v} {R : Type w} {F : Typ
   rows.domains.all (fun row => decide (row.2 = current.domains row.1.1 row.1.2)) &&
   rows.atoms.all (fun row => decide (row.2 = current.model row.1))
 
+/-- The first recorded observation whose optional answer differs from
+the revised state. Both answers are retained, so observed unknown,
+withdrawal, and replacement are distinguishable. This explains a cache
+miss, not a contradiction in the revised state or a changed truth. -/
+inductive ObservationChange (E : Type u) (V : Type v) (R : Type w) (F : Type z) (D : Type d) where
+  | free (key : V) (previous current : Option E)
+  | domain (key : D) (args : List E) (previous current : Option (List E))
+  | atom (key : Atom E R F) (previous current : Option Bool)
+  deriving DecidableEq
+
+private def firstChangedRow {K : Type k} {A : Type u} [DecidableEq A]
+    (read : K → A) : List (K × A) → Option (K × A × A)
+  | [] => none
+  | (key,previous)::rest =>
+    let current := read key
+    if previous = current then firstChangedRow read rest
+    else some (key,previous,current)
+
+private theorem first_changed_row_none_iff {K : Type k} {A : Type u} [DecidableEq A]
+    (read : K → A) (rows : List (K × A)) :
+    firstChangedRow read rows = none ↔
+      rows.all (fun row => decide (row.2 = read row.1)) = true := by
+  induction rows with
+  | nil => simp [firstChangedRow]
+  | cons row rest ih =>
+    rcases row with ⟨key,value⟩
+    by_cases h : value = read key <;> simp [firstChangedRow,h,ih]
+
+/-- Exact first mismatch in the supplied row ordering, not a minimum
+explanation or a claim that omitted reads have no value. -/
+def FirstChangedObservation {K : Type k} {A : Type u} [DecidableEq A]
+    (read : K → A) (rows : List (K × A)) (key : K) (previous current : A) : Prop :=
+  ∃ before after, rows = before ++ (key,previous)::after ∧
+    before.all (fun row => decide (row.2 = read row.1)) = true ∧
+    current = read key ∧ previous ≠ current
+
+private theorem first_changed_row_sound {K : Type k} {A : Type u} [DecidableEq A]
+    (read : K → A) (rows : List (K × A)) (key : K) (previous current : A)
+    (found : firstChangedRow read rows = some (key,previous,current)) :
+    FirstChangedObservation read rows key previous current := by
+  induction rows with
+  | nil => simp [firstChangedRow] at found
+  | cons row rest ih =>
+    rcases row with ⟨other,value⟩
+    by_cases h : value = read other
+    · simp [firstChangedRow,h] at found
+      obtain ⟨before,after,eq,agrees,now,neq⟩ := ih found
+      exact ⟨(other,value)::before,after,by simp [eq],by simp [h,agrees],now,neq⟩
+    · simp [firstChangedRow,h] at found
+      rcases found with ⟨rfl,rfl,rfl⟩
+      exact ⟨[],rest,rfl,by simp,rfl,h⟩
+
+/-- Check recorded observations without retaining or calling an old
+interpreter. The first changed row is selected in free/domain/atom
+store order, then in the actual order within that store. -/
+def ObservationRows.firstChange {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] (rows : ObservationRows E V R F D)
+    (state : KnowledgeState E V R F D) : Option (ObservationChange E V R F D) :=
+  match firstChangedRow state.free rows.free with
+  | some (key,old,new) => some (.free key old new)
+  | none =>
+    match firstChangedRow (fun key => state.domains key.1 key.2) rows.domains with
+    | some ((key,args),old,new) => some (.domain key args old new)
+    | none =>
+      match firstChangedRow state.model rows.atoms with
+      | some (key,old,new) => some (.atom key old new)
+      | none => none
+
+theorem first_observation_change_none_iff {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] (rows : ObservationRows E V R F D) (state : KnowledgeState E V R F D) :
+    rows.firstChange state = none ↔ rows.matchesState state = true := by
+  have domIff : firstChangedRow (fun key : D × List E => state.domains key.1 key.2) rows.domains = none ↔
+      rows.domains.all (fun row => decide (row.2 = state.domains row.1.1 row.1.2)) = true :=
+    first_changed_row_none_iff _ _
+  simp only [ObservationRows.matchesState,Bool.and_eq_true,← domIff,← first_changed_row_none_iff]
+  cases free : firstChangedRow state.free rows.free with
+  | some row =>
+    rcases row with ⟨key,old,new⟩
+    simp [ObservationRows.firstChange,free]
+  | none =>
+    cases dom : firstChangedRow (fun key => state.domains key.1 key.2) rows.domains with
+    | some row =>
+      rcases row with ⟨⟨key,args⟩,old,new⟩
+      simp [ObservationRows.firstChange,free,dom]
+    | none =>
+      cases atom : firstChangedRow state.model rows.atoms with
+      | some row =>
+        rcases row with ⟨key,old,new⟩
+        simp [ObservationRows.firstChange,free,dom,atom]
+      | none => simp [ObservationRows.firstChange,free,dom,atom]
+
+def ObservationChange.isFirst {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] (rows : ObservationRows E V R F D) (state : KnowledgeState E V R F D) :
+    ObservationChange E V R F D → Prop
+  | .free key old new => FirstChangedObservation state.free rows.free key old new
+  | .domain key args old new =>
+    rows.free.all (fun row => decide (row.2 = state.free row.1)) = true ∧
+    FirstChangedObservation (fun key => state.domains key.1 key.2) rows.domains (key,args) old new
+  | .atom key old new =>
+    rows.free.all (fun row => decide (row.2 = state.free row.1)) = true ∧
+    rows.domains.all (fun row => decide (row.2 = state.domains row.1.1 row.1.2)) = true ∧
+    FirstChangedObservation state.model rows.atoms key old new
+
+theorem first_observation_change_sound {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] (rows : ObservationRows E V R F D) (state : KnowledgeState E V R F D)
+    (reason : ObservationChange E V R F D) (found : rows.firstChange state = some reason) :
+    ObservationChange.isFirst rows state reason := by
+  cases free : firstChangedRow state.free rows.free with
+  | some row =>
+    rcases row with ⟨key,old,new⟩
+    simp only [ObservationRows.firstChange,free,Option.some.injEq] at found
+    subst reason
+    exact first_changed_row_sound _ _ _ _ _ free
+  | none =>
+    have freeOK := (first_changed_row_none_iff _ _).1 free
+    cases dom : firstChangedRow (fun key => state.domains key.1 key.2) rows.domains with
+    | some row =>
+      rcases row with ⟨⟨key,args⟩,old,new⟩
+      simp only [ObservationRows.firstChange,free,dom,Option.some.injEq] at found
+      subst reason
+      exact ⟨freeOK,first_changed_row_sound _ _ _ _ _ dom⟩
+    | none =>
+      have domainOK := (first_changed_row_none_iff _ _).1 dom
+      cases atom : firstChangedRow state.model rows.atoms with
+      | none => simp [ObservationRows.firstChange,free,dom,atom] at found
+      | some row =>
+        rcases row with ⟨key,old,new⟩
+        simp only [ObservationRows.firstChange,free,dom,atom,Option.some.injEq] at found
+        subst reason
+        exact ⟨freeOK,domainOK,first_changed_row_sound _ _ _ _ _ atom⟩
+
 private theorem capture_matches {K : Type k} {A : Type u} [DecidableEq A]
     (keys : List K) (old new : K → A) :
     (captureRows keys old).all (fun row => decide (row.2 = new row.1)) = true ↔
@@ -798,5 +929,57 @@ private def boundedPolicyCase (formula : CacheFm 0) (old : RevisionState) : Bool
 -- A retained cache does not recapture when someone changes the budget.
 #guard (policyRaw.refreshWith (.bounded 7) policyUnknown).rows.atoms.length == 8
 #guard (policyRaw.refreshWith (.bounded 7) policyFalse).rows.atoms.length == 1
+
+
+-- Independent reference uses find? over each physical row sequence and
+-- then rereads the found key, rather than the direct single-pass helper.
+private def firstChangeReference (rows : ObservationRows Bool Nat Nat Nat Nat)
+    (state : RevisionState) : Option (ObservationChange Bool Nat Nat Nat Nat) :=
+  match rows.free.find? (fun row => decide (row.2 ≠ state.free row.1)) with
+  | some (key,old) => some (.free key old (state.free key))
+  | none =>
+    match rows.domains.find? (fun row => decide (row.2 ≠ state.domains row.1.1 row.1.2)) with
+    | some ((key,args),old) => some (.domain key args old (state.domains key args))
+    | none =>
+      match rows.atoms.find? (fun row => decide (row.2 ≠ state.model row.1)) with
+      | some (key,old) => some (.atom key old (state.model key))
+      | none => none
+
+private def firstChangeCase (formula : CacheFm 0) (old : RevisionState) : Bool :=
+  ([ObservationCapturePolicy.raw,.compact,.bounded 2]).all fun policy =>
+    let rows := (formula.prepareDecisionCacheWith Fin.elim0 policy old).rows
+    cacheStates.all (fun current =>
+      decide (rows.firstChange current = firstChangeReference rows current) &&
+      (rows.firstChange current).isNone == rows.matchesState current)
+#guard cacheFormulas.all (fun f => cacheStates.all (firstChangeCase f))
+
+private def changedFreeRows : ObservationRows Bool Nat Nat Nat Nat :=
+  ⟨[(1,none),(0,some false),(1,some true)], [((0,[true]),none)], []⟩
+private def changedAll := cacheState (some true) (some []) none none
+-- Preserve recorded unknown rather than treating it as an omitted row.
+#guard decide (changedFreeRows.firstChange changedAll = some (.free 1 none (some true)))
+#guard decide ((⟨[(0,some true)],[],[]⟩ : ObservationRows Bool Nat Nat Nat Nat).firstChange
+  (cacheState none none none none) = some (.free 0 (some true) none))
+-- Domain argument lists are part of the key, even with a shared domain ID.
+private def domainChangeState : RevisionState :=
+  ⟨fun _ => none,fun _ args => if args = [true] then some [false] else none,fun _ => none⟩
+#guard decide ((⟨[],[((0,[false]),none),((0,[true]),none)],[]⟩ :
+    ObservationRows Bool Nat Nat Nat Nat).firstChange domainChangeState =
+  some (.domain 0 [true] none (some [false])))
+-- Changes outside the observed keys do not invalidate this certificate.
+#guard (captureCompactObservations (revisionFixture.semanticTrace Fin.elim0 revisionOld)
+  revisionOld).firstChange revisionNew |>.isNone
+
+
+private def changeAtom : Atom Bool Nat Nat := ⟨⟨0,1⟩,[false],0,rfl⟩
+#guard decide ((⟨[],[],[(changeAtom,some false)]⟩ : ObservationRows Bool Nat Nat Nat Nat).firstChange
+  (cacheState none none (some true) none) = some (.atom changeAtom (some false) (some true)))
+#guard decide ((⟨[],[((0,[true]),none)],[(changeAtom,some true)]⟩ :
+    ObservationRows Bool Nat Nat Nat Nat).firstChange domainChangeState =
+  some (.domain 0 [true] none (some [false])))
+-- A selected witness changes, but a different member preserves the same
+-- truth. A reason for a cache miss is not a reason for truth to change.
+#guard !(cacheRetained.rows.firstChange cacheLost).isNone
+#guard cacheRetained.result == cacheRebuilt.result
 
 end Laiu.OriginQuantification.Dependent

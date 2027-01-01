@@ -486,4 +486,156 @@ private def cacheRebuilt := cacheRetained.refresh cacheLost
 #guard cacheRebuilt.result == some true
 #guard (cacheRebuilt.refresh cacheNone).result == some false
 
+/-- Choice of representation for a sufficient observation certificate.
+Raw capture avoids duplicate search during preparation. Compact capture
+omits duplicate reads, which may save repeated validation work. The
+semantic contract is identical; no automatic size threshold is assumed. -/
+inductive ObservationCapturePolicy where
+  | raw
+  | compact
+  deriving DecidableEq, Repr
+
+def captureObservationsWith {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] [DecidableEq V] [DecidableEq R] [DecidableEq F] [DecidableEq D]
+    (policy : ObservationCapturePolicy) (trace : List (SemanticRead E V R F D))
+    (source : KnowledgeState E V R F D) : ObservationRows E V R F D :=
+  match policy with
+  | .raw => captureObservations trace source
+  | .compact => captureCompactObservations trace source
+
+theorem capture_policy_matches_iff {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] [DecidableEq V] [DecidableEq R] [DecidableEq F] [DecidableEq D]
+    (policy : ObservationCapturePolicy) (trace : List (SemanticRead E V R F D))
+    (source current : KnowledgeState E V R F D) :
+    (captureObservationsWith policy trace source).matchesState current = true ↔
+      SemanticAgreement trace source current := by
+  cases policy with
+  | raw => exact captured_matches_state_iff trace source current
+  | compact => exact compact_matches_state_iff trace source current
+
+/-- Different physical row lists do not change acceptance of a revision. -/
+theorem capture_policies_same_acceptance {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] [DecidableEq V] [DecidableEq R] [DecidableEq F] [DecidableEq D]
+    (trace : List (SemanticRead E V R F D)) (source current : KnowledgeState E V R F D) :
+    (captureObservationsWith .raw trace source).matchesState current =
+      (captureObservationsWith .compact trace source).matchesState current := by
+  have a := capture_policy_matches_iff .raw trace source current
+  have b := capture_policy_matches_iff .compact trace source current
+  cases x : (captureObservationsWith .raw trace source).matchesState current <;>
+    cases y : (captureObservationsWith .compact trace source).matchesState current <;> simp_all
+
+def Formula.prepareDecisionCacheWith {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] [DecidableEq V] [DecidableEq R] [DecidableEq F] [DecidableEq D]
+    {n : Nat} (formula : Formula E V R F D n) (bound : Fin n → E)
+    (policy : ObservationCapturePolicy) (source : KnowledgeState E V R F D) : DecisionCache formula bound :=
+  let pair := formula.evalWithDecisionTrace bound source
+  let rows := captureObservationsWith policy pair.2 source
+  ⟨rows,pair.1,fun current h => fused_decision_agreement formula bound source current
+    ((capture_policy_matches_iff policy pair.2 source current).1 h)⟩
+
+theorem prepare_compact_policy_default {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] [DecidableEq V] [DecidableEq R] [DecidableEq F] [DecidableEq D]
+    {n : Nat} (formula : Formula E V R F D n) (bound : Fin n → E)
+    (source : KnowledgeState E V R F D) :
+    formula.prepareDecisionCacheWith bound .compact source =
+      formula.prepareDecisionCache bound source := rfl
+
+theorem prepare_policy_matches {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] [DecidableEq V] [DecidableEq R] [DecidableEq F] [DecidableEq D]
+    {n : Nat} (formula : Formula E V R F D n) (bound : Fin n → E)
+    (policy : ObservationCapturePolicy) (source : KnowledgeState E V R F D) :
+    (formula.prepareDecisionCacheWith bound policy source).rows.matchesState source = true := by
+  apply (capture_policy_matches_iff policy _ source source).2
+  intro token mem
+  cases token <;> rfl
+
+theorem prepare_policy_exact {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] [DecidableEq V] [DecidableEq R] [DecidableEq F] [DecidableEq D]
+    {n : Nat} (formula : Formula E V R F D n) (bound : Fin n → E)
+    (policy : ObservationCapturePolicy) (source : KnowledgeState E V R F D) :
+    (formula.prepareDecisionCacheWith bound policy source).result =
+      formula.eval bound source.free source.domains source.model :=
+  (formula.prepareDecisionCacheWith bound policy source).sound source
+    (prepare_policy_matches formula bound policy source)
+
+/-- The policy selects representation on a rebuild. A matching existing
+certificate is retained without recapturing or changing its representation.
+Use explicit preparation to change representation even on a hit. -/
+def DecisionCache.refreshWith {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] [DecidableEq V] [DecidableEq R] [DecidableEq F] [DecidableEq D]
+    {n : Nat} {formula : Formula E V R F D n} {bound : Fin n → E}
+    (cache : DecisionCache formula bound) (policy : ObservationCapturePolicy)
+    (current : KnowledgeState E V R F D) : DecisionCache formula bound :=
+  if cache.rows.matchesState current then cache
+  else formula.prepareDecisionCacheWith bound policy current
+
+theorem refresh_compact_policy_default {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] [DecidableEq V] [DecidableEq R] [DecidableEq F] [DecidableEq D]
+    {n : Nat} {formula : Formula E V R F D n} {bound : Fin n → E}
+    (cache : DecisionCache formula bound) (current : KnowledgeState E V R F D) :
+    cache.refreshWith .compact current = cache.refresh current := rfl
+
+theorem refresh_policy_matches {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] [DecidableEq V] [DecidableEq R] [DecidableEq F] [DecidableEq D]
+    {n : Nat} {formula : Formula E V R F D n} {bound : Fin n → E}
+    (cache : DecisionCache formula bound) (policy : ObservationCapturePolicy)
+    (current : KnowledgeState E V R F D) :
+    (cache.refreshWith policy current).rows.matchesState current = true := by
+  unfold DecisionCache.refreshWith
+  split
+  · assumption
+  · exact prepare_policy_matches formula bound policy current
+
+theorem refresh_policy_exact {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] [DecidableEq V] [DecidableEq R] [DecidableEq F] [DecidableEq D]
+    {n : Nat} {formula : Formula E V R F D n} {bound : Fin n → E}
+    (cache : DecisionCache formula bound) (policy : ObservationCapturePolicy)
+    (current : KnowledgeState E V R F D) :
+    (cache.refreshWith policy current).result = formula.eval bound current.free current.domains current.model :=
+  (cache.refreshWith policy current).sound current (refresh_policy_matches cache policy current)
+
+theorem refresh_policy_retained {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] [DecidableEq V] [DecidableEq R] [DecidableEq F] [DecidableEq D]
+    {n : Nat} {formula : Formula E V R F D n} {bound : Fin n → E}
+    (cache : DecisionCache formula bound) (policy : ObservationCapturePolicy)
+    (current : KnowledgeState E V R F D) (valid : cache.rows.matchesState current = true) :
+    cache.refreshWith policy current = cache := by
+  simp [DecisionCache.refreshWith,valid]
+
+theorem refresh_policy_rebuilt {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] [DecidableEq V] [DecidableEq R] [DecidableEq F] [DecidableEq D]
+    {n : Nat} {formula : Formula E V R F D n} {bound : Fin n → E}
+    (cache : DecisionCache formula bound) (policy : ObservationCapturePolicy)
+    (current : KnowledgeState E V R F D) (invalid : cache.rows.matchesState current = false) :
+    cache.refreshWith policy current = formula.prepareDecisionCacheWith bound policy current := by
+  simp [DecisionCache.refreshWith,invalid]
+
+private def policyCases (formula : CacheFm 0) (old : RevisionState) : Bool :=
+  let raw := formula.prepareDecisionCacheWith Fin.elim0 .raw old
+  let compact := formula.prepareDecisionCacheWith Fin.elim0 .compact old
+  cacheStates.all (fun current =>
+    let nextRaw := raw.refreshWith .raw current
+    let nextCompact := compact.refreshWith .compact current
+    (raw.rows.matchesState current == compact.rows.matchesState current) &&
+    nextRaw.rows.matchesState current && nextCompact.rows.matchesState current &&
+    (nextRaw.result == nextCompact.result) &&
+    (nextRaw.result == formula.eval Fin.elim0 current.free current.domains current.model))
+#guard cacheFormulas.all (fun f => cacheStates.all (policyCases f))
+
+private def policyRepeat : CacheFm 0 :=
+  .any (.fixed (List.replicate 8 false)) (cacheAtom (.variable (.inl 0)))
+private def policyUnknown := cacheState none none none (some true)
+private def policyRaw := policyRepeat.prepareDecisionCacheWith Fin.elim0 .raw policyUnknown
+private def policyCompact := policyRepeat.prepareDecisionCacheWith Fin.elim0 .compact policyUnknown
+#guard policyRaw.rows.atoms.length == 8
+#guard policyCompact.rows.atoms.length == 1
+#guard policyRaw.result == none && policyCompact.result == none
+-- Changing policy on a hit does not silently rebuild representation.
+#guard (policyRaw.refreshWith .compact policyUnknown).rows.atoms.length == 8
+-- Unknown to false is a real miss; then rebuild using selected policy.
+private def policyFalse := cacheState none none (some false) (some true)
+#guard !policyRaw.rows.matchesState policyFalse
+#guard (policyRaw.refreshWith .compact policyFalse).rows.atoms.length == 1
+#guard (policyRaw.refreshWith .compact policyFalse).result == some false
+
 end Laiu.OriginQuantification.Dependent

@@ -982,4 +982,201 @@ private def changeAtom : Atom Bool Nat Nat := ⟨⟨0,1⟩,[false],0,rfl⟩
 #guard !(cacheRetained.rows.firstChange cacheLost).isNone
 #guard cacheRetained.result == cacheRebuilt.result
 
+/-- Refresh and explain a miss together, using the same single change
+scan. None denotes reuse of the exact old certificate; a change triggers
+a certified rebuild, even if the resulting truth happens to be equal. -/
+def DecisionCache.refreshDiagnosed {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] [DecidableEq V] [DecidableEq R] [DecidableEq F] [DecidableEq D]
+    {n : Nat} {formula : Formula E V R F D n} {bound : Fin n → E}
+    (cache : DecisionCache formula bound) (policy : ObservationCapturePolicy)
+    (current : KnowledgeState E V R F D) :
+    DecisionCache formula bound × Option (ObservationChange E V R F D) :=
+  match cache.rows.firstChange current with
+  | none => (cache,none)
+  | some reason => (formula.prepareDecisionCacheWith bound policy current,some reason)
+
+theorem diagnosed_refresh_cache_exact {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] [DecidableEq V] [DecidableEq R] [DecidableEq F] [DecidableEq D]
+    {n : Nat} {formula : Formula E V R F D n} {bound : Fin n → E}
+    (cache : DecisionCache formula bound) (policy : ObservationCapturePolicy)
+    (current : KnowledgeState E V R F D) :
+    (cache.refreshDiagnosed policy current).1 = cache.refreshWith policy current := by
+  cases h : cache.rows.firstChange current with
+  | none =>
+    have valid := (first_observation_change_none_iff _ _).1 h
+    simp [DecisionCache.refreshDiagnosed,DecisionCache.refreshWith,h,valid]
+  | some reason =>
+    have invalid : cache.rows.matchesState current = false := by
+      cases valid : cache.rows.matchesState current with
+      | false => rfl
+      | true =>
+        have noChange := (first_observation_change_none_iff _ _).2 valid
+        simp [h] at noChange
+    simp [DecisionCache.refreshDiagnosed,DecisionCache.refreshWith,h,invalid]
+
+theorem diagnosed_refresh_reason_exact {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] [DecidableEq V] [DecidableEq R] [DecidableEq F] [DecidableEq D]
+    {n : Nat} {formula : Formula E V R F D n} {bound : Fin n → E}
+    (cache : DecisionCache formula bound) (policy : ObservationCapturePolicy)
+    (current : KnowledgeState E V R F D) :
+    (cache.refreshDiagnosed policy current).2 = cache.rows.firstChange current := by
+  cases h : cache.rows.firstChange current <;> simp [DecisionCache.refreshDiagnosed,h]
+
+/-- Queries can have different binder depths and environments. A typed
+batch is indexed by the exact ordered query list, including repeats;
+no result can be relabelled as belonging to another query. -/
+structure DecisionQuery (E : Type u) (V : Type v) (R : Type w) (F : Type z) (D : Type d) where
+  depth : Nat
+  formula : Formula E V R F D depth
+  bound : Fin depth → E
+
+def DecisionQuery.evaluate {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    (query : DecisionQuery E V R F D) (state : KnowledgeState E V R F D) : Option Bool :=
+  query.formula.eval query.bound state.free state.domains state.model
+
+inductive DecisionBatch {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] : List (DecisionQuery E V R F D) → Type (max u v w z d) where
+  | nil : DecisionBatch []
+  | cons {query : DecisionQuery E V R F D} {rest : List (DecisionQuery E V R F D)} :
+    DecisionCache query.formula query.bound → DecisionBatch rest → DecisionBatch (query::rest)
+
+def DecisionBatch.prepare {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] [DecidableEq V] [DecidableEq R] [DecidableEq F] [DecidableEq D]
+    (policy : ObservationCapturePolicy) (state : KnowledgeState E V R F D) :
+    (queries : List (DecisionQuery E V R F D)) → DecisionBatch queries
+  | [] => .nil
+  | query::rest => .cons (query.formula.prepareDecisionCacheWith query.bound policy state)
+    (DecisionBatch.prepare policy state rest)
+
+def DecisionBatch.results {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] {queries : List (DecisionQuery E V R F D)} (batch : DecisionBatch queries) :
+    List (Option Bool) :=
+  match batch with
+  | .nil => []
+  | .cons head rest => head.result::rest.results
+
+def DecisionBatch.matchesAll {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] {queries : List (DecisionQuery E V R F D)} (batch : DecisionBatch queries)
+    (current : KnowledgeState E V R F D) : Bool :=
+  match batch with
+  | .nil => true
+  | .cons head rest => head.rows.matchesState current && rest.matchesAll current
+
+def DecisionBatch.firstChanges {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] {queries : List (DecisionQuery E V R F D)} (batch : DecisionBatch queries)
+    (current : KnowledgeState E V R F D) : List (Option (ObservationChange E V R F D)) :=
+  match batch with
+  | .nil => []
+  | .cons head rest => head.rows.firstChange current::rest.firstChanges current
+
+/-- Revise a heterogeneous batch, retaining each matching certificate
+and rebuilding only the mismatching ones. The query index is unchanged.
+The accompanying list has one explanation slot at each original query. -/
+def DecisionBatch.refreshDiagnosed {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] [DecidableEq V] [DecidableEq R] [DecidableEq F] [DecidableEq D]
+    {queries : List (DecisionQuery E V R F D)} (batch : DecisionBatch queries)
+    (policy : ObservationCapturePolicy) (current : KnowledgeState E V R F D) :
+    DecisionBatch queries × List (Option (ObservationChange E V R F D)) :=
+  match batch with
+  | .nil => (.nil,[])
+  | .cons head rest =>
+    let next := head.refreshDiagnosed policy current
+    let tail := rest.refreshDiagnosed policy current
+    (.cons next.1 tail.1,next.2::tail.2)
+
+theorem batch_prepare_results_exact {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] [DecidableEq V] [DecidableEq R] [DecidableEq F] [DecidableEq D]
+    (queries : List (DecisionQuery E V R F D)) (policy : ObservationCapturePolicy)
+    (state : KnowledgeState E V R F D) :
+    (DecisionBatch.prepare policy state queries).results = queries.map (·.evaluate state) := by
+  induction queries with
+  | nil => rfl
+  | cons query rest ih =>
+    simp [DecisionBatch.prepare,DecisionBatch.results,DecisionQuery.evaluate,prepare_policy_exact,ih]
+
+theorem batch_results_length {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] {queries : List (DecisionQuery E V R F D)} (batch : DecisionBatch queries) :
+    batch.results.length = queries.length := by
+  induction batch with
+  | nil => rfl
+  | cons head rest ih => simp [DecisionBatch.results,ih]
+
+theorem batch_refresh_results_exact {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] [DecidableEq V] [DecidableEq R] [DecidableEq F] [DecidableEq D]
+    {queries : List (DecisionQuery E V R F D)} (batch : DecisionBatch queries)
+    (policy : ObservationCapturePolicy) (current : KnowledgeState E V R F D) :
+    (batch.refreshDiagnosed policy current).1.results = queries.map (·.evaluate current) := by
+  induction batch with
+  | nil => rfl
+  | cons head rest ih =>
+    simp [DecisionBatch.refreshDiagnosed,DecisionBatch.results,diagnosed_refresh_cache_exact,
+      refresh_policy_exact,DecisionQuery.evaluate,ih]
+
+theorem batch_refresh_matches_all {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] [DecidableEq V] [DecidableEq R] [DecidableEq F] [DecidableEq D]
+    {queries : List (DecisionQuery E V R F D)} (batch : DecisionBatch queries)
+    (policy : ObservationCapturePolicy) (current : KnowledgeState E V R F D) :
+    (batch.refreshDiagnosed policy current).1.matchesAll current = true := by
+  induction batch with
+  | nil => rfl
+  | cons head rest ih =>
+    simp [DecisionBatch.refreshDiagnosed,DecisionBatch.matchesAll,diagnosed_refresh_cache_exact,
+      refresh_policy_matches,ih]
+
+theorem batch_refresh_reasons_exact {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] [DecidableEq V] [DecidableEq R] [DecidableEq F] [DecidableEq D]
+    {queries : List (DecisionQuery E V R F D)} (batch : DecisionBatch queries)
+    (policy : ObservationCapturePolicy) (current : KnowledgeState E V R F D) :
+    (batch.refreshDiagnosed policy current).2 = batch.firstChanges current := by
+  induction batch with
+  | nil => rfl
+  | cons head rest ih =>
+    simp [DecisionBatch.refreshDiagnosed,DecisionBatch.firstChanges,diagnosed_refresh_reason_exact,ih]
+
+theorem batch_refresh_reasons_length {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] [DecidableEq V] [DecidableEq R] [DecidableEq F] [DecidableEq D]
+    {queries : List (DecisionQuery E V R F D)} (batch : DecisionBatch queries)
+    (policy : ObservationCapturePolicy) (current : KnowledgeState E V R F D) :
+    (batch.refreshDiagnosed policy current).2.length = queries.length := by
+  rw [batch_refresh_reasons_exact]
+  induction batch with
+  | nil => rfl
+  | cons head rest ih => simp [DecisionBatch.firstChanges,ih]
+
+private abbrev BatchQuery := DecisionQuery Bool Nat Nat Nat Nat
+private def batchQueries : List BatchQuery :=
+  [⟨0,cacheAny,Fin.elim0⟩,
+   ⟨1,cacheAtom (.variable (.inl 0)),fun _ => false⟩,
+   ⟨1,cacheAtom (.variable (.inl 0)),fun _ => true⟩,
+   ⟨0,cacheAny,Fin.elim0⟩]
+
+private def batchReferenceChanges {queries : List BatchQuery} (batch : DecisionBatch queries)
+    (current : RevisionState) : List (Option (ObservationChange Bool Nat Nat Nat Nat)) :=
+  match batch with
+  | .nil => []
+  | .cons head rest => firstChangeReference head.rows current::batchReferenceChanges rest current
+
+private def batchCase (old : RevisionState) : Bool :=
+  ([ObservationCapturePolicy.raw,.compact,.bounded 2]).all fun policy =>
+    let batch := DecisionBatch.prepare policy old batchQueries
+    batch.results == batchQueries.map (·.evaluate old) &&
+    cacheStates.all (fun current =>
+      let next := batch.refreshDiagnosed policy current
+      next.1.results == batchQueries.map (·.evaluate current) &&
+      next.1.matchesAll current &&
+      next.2.length == batchQueries.length &&
+      decide (next.2 = batchReferenceChanges batch current))
+#guard cacheStates.all batchCase
+
+private def batchStart := DecisionBatch.prepare .raw cacheStart batchQueries
+private def batchStep := batchStart.refreshDiagnosed .compact cacheEarlier
+#guard batchStep.1.results == [some true,some true,some true,some true]
+#guard batchStep.2.map Option.isSome == [false,true,false,false]
+private def batchNext := batchStep.1.refreshDiagnosed (.bounded 2) cacheLost
+#guard batchNext.1.results == [some true,some true,some false,some true]
+#guard batchNext.2.map Option.isSome == [true,false,true,true]
+#guard (DecisionBatch.prepare .raw cacheStart ([] : List BatchQuery)).results == []
+#guard decide (((DecisionBatch.prepare .raw cacheStart ([] : List BatchQuery)).refreshDiagnosed
+  .compact cacheLost).2 = [])
+
 end Laiu.OriginQuantification.Dependent

@@ -357,4 +357,133 @@ private def revisionNew := revisionState (some true) (some [true,true]) none non
 #guard !(captureCompactObservations (revisionFixture.semanticTrace Fin.elim0 revisionOld)
   revisionOld).matchesState (revisionState none (some [true,true]) none none)
 
+/-- Detached sufficient observations with a certified result for one
+formula and binding. There is no retained old interpreter or proof index
+for a particular old state: the certificate applies to every matching
+state, including non-refining revisions. -/
+structure DecisionCache {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] {n : Nat} (formula : Formula E V R F D n) (bound : Fin n → E) where
+  rows : ObservationRows E V R F D
+  result : Option Bool
+  sound : ∀ current : KnowledgeState E V R F D, rows.matchesState current = true →
+    result = formula.eval bound current.free current.domains current.model
+
+/-- Prepare one certified cache from the fused value and sufficient trace.
+Only the compact observed keys and their optional answers are retained. -/
+def Formula.prepareDecisionCache {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] [DecidableEq V] [DecidableEq R] [DecidableEq F] [DecidableEq D]
+    {n : Nat} (formula : Formula E V R F D n) (bound : Fin n → E)
+    (source : KnowledgeState E V R F D) : DecisionCache formula bound :=
+  let pair := formula.evalWithDecisionTrace bound source
+  let rows := captureCompactObservations pair.2 source
+  ⟨rows,pair.1,fun current h => fused_decision_agreement formula bound source current
+    ((compact_matches_state_iff pair.2 source current).1 h)⟩
+
+theorem prepared_decision_cache_matches {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] [DecidableEq V] [DecidableEq R] [DecidableEq F] [DecidableEq D]
+    {n : Nat} (formula : Formula E V R F D n) (bound : Fin n → E)
+    (source : KnowledgeState E V R F D) :
+    (formula.prepareDecisionCache bound source).rows.matchesState source = true := by
+  apply (compact_matches_state_iff _ source source).2
+  intro token mem
+  cases token <;> rfl
+
+theorem prepared_decision_cache_exact {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] [DecidableEq V] [DecidableEq R] [DecidableEq F] [DecidableEq D]
+    {n : Nat} (formula : Formula E V R F D n) (bound : Fin n → E)
+    (source : KnowledgeState E V R F D) :
+    (formula.prepareDecisionCache bound source).result =
+      formula.eval bound source.free source.domains source.model :=
+  (formula.prepareDecisionCache bound source).sound source
+    (prepared_decision_cache_matches formula bound source)
+
+/-- On a matching revision preserve the actual existing cache, not a
+newly ordered witness chosen under that revision. Otherwise compute a
+fresh certified cache. Both cases can be refreshed again without the
+historical source, even if a different decisive member now comes first. -/
+def DecisionCache.refresh {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] [DecidableEq V] [DecidableEq R] [DecidableEq F] [DecidableEq D]
+    {n : Nat} {formula : Formula E V R F D n} {bound : Fin n → E}
+    (cache : DecisionCache formula bound) (current : KnowledgeState E V R F D) :
+    DecisionCache formula bound :=
+  if cache.rows.matchesState current then cache else formula.prepareDecisionCache bound current
+
+theorem refreshed_decision_cache_matches {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] [DecidableEq V] [DecidableEq R] [DecidableEq F] [DecidableEq D]
+    {n : Nat} {formula : Formula E V R F D n} {bound : Fin n → E}
+    (cache : DecisionCache formula bound) (current : KnowledgeState E V R F D) :
+    (cache.refresh current).rows.matchesState current = true := by
+  unfold DecisionCache.refresh
+  split
+  · assumption
+  · exact prepared_decision_cache_matches formula bound current
+
+theorem refreshed_decision_cache_exact {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] [DecidableEq V] [DecidableEq R] [DecidableEq F] [DecidableEq D]
+    {n : Nat} {formula : Formula E V R F D n} {bound : Fin n → E}
+    (cache : DecisionCache formula bound) (current : KnowledgeState E V R F D) :
+    (cache.refresh current).result = formula.eval bound current.free current.domains current.model :=
+  (cache.refresh current).sound current (refreshed_decision_cache_matches cache current)
+
+theorem refreshed_decision_cache_retained {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] [DecidableEq V] [DecidableEq R] [DecidableEq F] [DecidableEq D]
+    {n : Nat} {formula : Formula E V R F D n} {bound : Fin n → E}
+    (cache : DecisionCache formula bound) (current : KnowledgeState E V R F D)
+    (valid : cache.rows.matchesState current = true) : cache.refresh current = cache := by
+  simp [DecisionCache.refresh,valid]
+
+theorem refreshed_decision_cache_rebuilt {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] [DecidableEq V] [DecidableEq R] [DecidableEq F] [DecidableEq D]
+    {n : Nat} {formula : Formula E V R F D n} {bound : Fin n → E}
+    (cache : DecisionCache formula bound) (current : KnowledgeState E V R F D)
+    (invalid : cache.rows.matchesState current = false) :
+    cache.refresh current = formula.prepareDecisionCache bound current := by
+  simp [DecisionCache.refresh,invalid]
+
+private abbrev CacheFm := Formula Bool Nat Nat Nat Nat
+private def cacheAtom {n : Nat} (arg : OriginBinding.Argument Bool (Sum (Fin n) Nat)) : CacheFm n :=
+  .claim ⟨⟨⟨0,1⟩,[arg],0,rfl⟩,false⟩
+private def cacheState (free : Option Bool) (domain : Option (List Bool))
+    (no yes : Option Bool) : RevisionState :=
+  ⟨fun _ => free,fun _ _ => domain,
+   fun atom => if atom.arguments.head? = some false then no else yes⟩
+private def cacheStates : List RevisionState :=
+  revisionOptions.flatMap fun free =>
+  ([none,some [],some [false],some [true,false,true]] : List (Option (List Bool))).flatMap fun domain =>
+  revisionOptions.flatMap fun no => revisionOptions.map fun yes => cacheState free domain no yes
+private def cacheFormulas : List (CacheFm 0) :=
+  let no : CacheFm 0 := cacheAtom (.entity false)
+  let yes : CacheFm 0 := cacheAtom (.entity true)
+  let body : CacheFm 1 := cacheAtom (.variable (.inl 0))
+  let request := Domain.request 0 [.variable (.inr 0)]
+  [.andAlso no yes,.orElse no yes,.any (.fixed [false,true]) body,.every (.fixed [false,true]) body,
+   .any request body,.every request body]
+private def cacheCases (formula : CacheFm 0) (old : RevisionState) : Bool :=
+  let prepared := formula.prepareDecisionCache Fin.elim0 old
+  prepared.rows.matchesState old && cacheStates.all fun current =>
+    let refreshed := prepared.refresh current
+    refreshed.rows.matchesState current &&
+    (refreshed.result == formula.eval Fin.elim0 current.free current.domains current.model)
+#guard cacheStates.length == 108
+#guard cacheFormulas.length == 6
+#guard cacheFormulas.all (fun f => cacheStates.all (cacheCases f))
+
+private def cacheAny : CacheFm 0 :=
+  .any (.fixed [false,true]) (cacheAtom (.variable (.inl 0)))
+private def cacheStart := cacheState none none none (some true)
+private def cacheEarlier := cacheState none none (some true) (some true)
+private def cacheLost := cacheState none none (some true) (some false)
+private def cacheNone := cacheState none none (some false) (some false)
+private def cachePrepared := cacheAny.prepareDecisionCache Fin.elim0 cacheStart
+private def cacheRetained := cachePrepared.refresh cacheEarlier
+private def cacheRebuilt := cacheRetained.refresh cacheLost
+-- A still-valid witness may differ from the first witness of the new state.
+#guard decide (cacheRetained.rows.atoms = cachePrepared.rows.atoms)
+#guard decide (cacheRetained.rows.atoms ≠ (cacheAny.prepareDecisionCache Fin.elim0 cacheEarlier).rows.atoms)
+-- Then remove the old witness, retain the newly certified one, and remove it.
+#guard !cacheRetained.rows.matchesState cacheLost
+#guard cacheRebuilt.rows.matchesState cacheLost
+#guard cacheRebuilt.result == some true
+#guard (cacheRebuilt.refresh cacheNone).result == some false
+
 end Laiu.OriginQuantification.Dependent

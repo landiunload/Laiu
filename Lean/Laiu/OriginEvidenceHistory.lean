@@ -274,4 +274,153 @@ private def historyCheck (origin : Nat × Nat) (before after : List TestReport) 
     | .error 0,.ok new => new.read 0 == some 7
     | _,_ => false)
 
+
+/-! Global comparison modulo interleaving of distinct supplied origin pairs.
+Order and multiplicity *within* each pair remain significant. This is not
+a global report-order comparison, authentication, or an independence claim. -/
+section Interleaving
+variable {S : Type s} {I : Type i} {K : Type k} {A : Type u}
+variable [DecidableEq S] [DecidableEq I] [DecidableEq K] [DecidableEq A]
+
+private def originInventory (before after : List (FactReport S I K A)) : List (S × I) :=
+  ((before ++ after).map fun r => (r.source,r.event)).eraseDups
+
+/-- Decide exact ordered pair-local history equality for every origin,
+not merely for an externally supplied inventory. Distinct-pair interleaving
+is ignored; unknown payloads, repetitions and within-pair order are kept.
+The explicit inventory avoids comparing the same pair on every occurrence. -/
+def originInterleavingEquivalent (before after : List (FactReport S I K A)) : Bool :=
+  (originInventory before after).all fun origin =>
+    (firstOriginHistoryChange origin before after).isNone
+
+omit [DecidableEq K] [DecidableEq A] in
+private theorem origin_inventory_covers (before after : List (FactReport S I K A))
+    (r : FactReport S I K A) (h : r ∈ before ∨ r ∈ after) :
+    (r.source,r.event) ∈ originInventory before after := by
+  simp only [originInventory,List.mem_eraseDups,List.mem_map,List.mem_append]
+  exact ⟨r,h,rfl⟩
+
+omit [DecidableEq K] [DecidableEq A] in
+private theorem origin_payloads_empty_of_absent (before after : List (FactReport S I K A))
+    (origin : S × I) (absent : origin ∉ originInventory before after) :
+    originHistoryPayloads origin before = [] ∧ originHistoryPayloads origin after = [] := by
+  constructor
+  · apply List.eq_nil_iff_forall_not_mem.mpr
+    intro payload mem
+    obtain ⟨r,hr,hs,he,_⟩ := (origin_history_payloads_exact origin before payload).1 mem
+    have eq : (r.source,r.event) = origin := Prod.ext hs he
+    exact absent (eq ▸ origin_inventory_covers before after r (Or.inl hr))
+  · apply List.eq_nil_iff_forall_not_mem.mpr
+    intro payload mem
+    obtain ⟨r,hr,hs,he,_⟩ := (origin_history_payloads_exact origin after payload).1 mem
+    have eq : (r.source,r.event) = origin := Prod.ext hs he
+    exact absent (eq ▸ origin_inventory_covers before after r (Or.inr hr))
+
+theorem origin_interleaving_equivalent_iff (before after : List (FactReport S I K A)) :
+    originInterleavingEquivalent before after = true ↔
+      ∀ origin, originHistoryPayloads origin before = originHistoryPayloads origin after := by
+  simp only [originInterleavingEquivalent,List.all_eq_true]
+  constructor
+  · intro h origin
+    by_cases mem : origin ∈ originInventory before after
+    · have eq : firstOriginHistoryChange origin before after = none := by
+        simpa using h origin mem
+      exact (origin_history_change_none_iff origin before after).1 eq
+    · obtain ⟨old,new⟩ := origin_payloads_empty_of_absent before after origin mem
+      exact old.trans new.symm
+  · intro h origin _
+    have eq := (origin_history_change_none_iff origin before after).2 (h origin)
+    simp [eq]
+
+/-- Every selected known support is invariant under distinct-pair
+interleaving, even though its position in the global evidence is not. -/
+theorem origin_interleaving_preserves_supports
+    (before after : List (FactReport S I K A)) (approve : S → I → Bool)
+    (same : originInterleavingEquivalent before after = true) (key : K) (value : A) :
+    supports approve before key value ↔ supports approve after key value := by
+  have eq := (origin_interleaving_equivalent_iff before after).1 same
+  constructor
+  · rintro ⟨r,mem,allowed,k,v⟩
+    have payload : (key,some value) ∈ originHistoryPayloads (r.source,r.event) before :=
+      (origin_history_payloads_exact _ _ _).2 ⟨r,mem,rfl,rfl,by simp [k,v]⟩
+    rw [eq] at payload
+    obtain ⟨q,hq,hs,he,hp⟩ := (origin_history_payloads_exact _ _ _).1 payload
+    exact ⟨q,hq,by simpa [hs,he] using allowed,congrArg Prod.fst hp,congrArg Prod.snd hp⟩
+  · rintro ⟨r,mem,allowed,k,v⟩
+    have payload : (key,some value) ∈ originHistoryPayloads (r.source,r.event) after :=
+      (origin_history_payloads_exact _ _ _).2 ⟨r,mem,rfl,rfl,by simp [k,v]⟩
+    rw [← eq] at payload
+    obtain ⟨q,hq,hs,he,hp⟩ := (origin_history_payloads_exact _ _ _).1 payload
+    exact ⟨q,hq,by simpa [hs,he] using allowed,congrArg Prod.fst hp,congrArg Prod.snd hp⟩
+
+/-- The same selection accepts both interleavings or refuses both, without
+claiming identical first-conflict keys or identical physical table order. -/
+theorem origin_interleaving_preserves_acceptance
+    (before after : List (FactReport S I K A)) (approve : S → I → Bool)
+    (same : originInterleavingEquivalent before after = true) :
+    (∃ facts, projectReports approve before = .ok facts) ↔
+      (∃ facts, projectReports approve after = .ok facts) := by
+  rw [project_reports_acceptance_iff,project_reports_acceptance_iff]
+  simp only [origin_interleaving_preserves_supports before after approve same]
+
+theorem origin_interleaving_preserves_read
+    (before after : List (FactReport S I K A)) (approve : S → I → Bool)
+    (same : originInterleavingEquivalent before after = true)
+    (old new : CheckedFacts K A)
+    (oldOK : projectReports approve before = .ok old)
+    (newOK : projectReports approve after = .ok new) (key : K) :
+    old.read key = new.read key := by
+  have eq : ∀ value, old.read key = some value ↔ new.read key = some value := by
+    intro value
+    rw [project_reports_exact approve before old oldOK,
+      project_reports_exact approve after new newOK]
+    exact origin_interleaving_preserves_supports before after approve same key value
+  cases h : old.read key with
+  | none =>
+    cases h' : new.read key with
+    | none => rfl
+    | some value =>
+      have bad := (eq value).2 h'
+      simp [h] at bad
+  | some value => exact ((eq value).1 h).symm
+
+end Interleaving
+
+
+private def interleavingBasis : List TestReport :=
+  historyReportChoices.filter fun r => r.key == 0
+
+private def interleavingSamples : List (List TestReport) :=
+  [[]] ++ interleavingBasis.map (fun x => [x]) ++
+    interleavingBasis.flatMap fun x => interleavingBasis.map fun y => [x,y]
+
+private def interleavingReference (before after : List TestReport) : Bool :=
+  [(0,0),(0,1),(1,0),(1,1)].all fun pair =>
+    let project := fun xs : List TestReport =>
+      (xs.filter fun r => r.source == pair.1 && r.event == pair.2).map
+        fun r => (r.key,r.value)
+    decide (project before = project after)
+
+#guard interleavingSamples.all (fun before => interleavingSamples.all fun after =>
+  originInterleavingEquivalent before after == interleavingReference before after)
+
+#guard historyReportChoices.all (fun a => historyReportChoices.all (fun b =>
+  historyReportChoices.all fun c =>
+    originInterleavingEquivalent [a,b,c] [b,a,c] == interleavingReference [a,b,c] [b,a,c] &&
+    originInterleavingEquivalent [a,b,c] [c,b,a] == interleavingReference [a,b,c] [c,b,a]))
+
+-- Different interleavings can preserve the local histories while changing
+-- which incompatible selected key is encountered first.
+#guard
+  let a : TestReport := ⟨0,0,0,some 1⟩
+  let a2 : TestReport := ⟨0,0,0,some 3⟩
+  let b : TestReport := ⟨1,0,1,some 2⟩
+  let b2 : TestReport := ⟨1,0,1,some 4⟩
+  let left := [a,a2,b,b2]
+  let right := [b,b2,a,a2]
+  originInterleavingEquivalent left right &&
+  (match projectReports (fun _ _ => true) left, projectReports (fun _ _ => true) right with
+    | .error 0,.error 1 => true
+    | _,_ => false)
+
 end Laiu.OriginQuantification.Dependent

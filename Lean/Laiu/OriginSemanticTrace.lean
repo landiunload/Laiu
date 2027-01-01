@@ -258,4 +258,270 @@ theorem eval_after_trace_exact {E : Type u} {V : Type v} {R : Type w} {F : Type 
     exact resultChecked.trans (semantic_trace_agreement formula bound old new agree).2
   · rfl
 
+/-- For a partial quantifier, a single decisive witness (existential true,
+universal false) suffices. Otherwise retain all members, including unknowns.
+This is a sufficient certificate, not a minimum-cardinality dependency set. -/
+def decisionMembers {A : Type u} (decisive : Bool)
+    (members : List A) (answer : A → Option Bool) : List A :=
+  match members.find? (fun e => answer e == some decisive) with
+  | some e => [e]
+  | none => members
+
+theorem decision_member_subset {A : Type u} (decisive : Bool)
+    (members : List A) (answer : A → Option Bool) (x : A)
+    (mem : x ∈ decisionMembers decisive members answer) : x ∈ members := by
+  unfold decisionMembers at mem
+  split at mem
+  · rename_i e found
+    have same : x = e := by simpa using mem
+    subst x
+    exact List.mem_of_find?_eq_some found
+  · exact mem
+
+private def decisionTruth (decisive : Bool) (values : List (Option Bool)) : Option Bool :=
+  if decisive then someTruth values else allTruth values
+
+private theorem decision_truth_witness (decisive : Bool) (values : List (Option Bool))
+    (h : some decisive ∈ values) : decisionTruth decisive values = some decisive := by
+  cases decisive with
+  | false => exact (OriginQuantification.all_false_iff values).2 h
+  | true => exact (OriginQuantification.some_true_iff values).2 h
+
+private theorem decision_members_agreement {A : Type u} (decisive : Bool)
+    (members : List A) (old new : A → Option Bool)
+    (agree : ∀ e ∈ decisionMembers decisive members old, old e = new e) :
+    decisionTruth decisive (members.map old) = decisionTruth decisive (members.map new) := by
+  unfold decisionMembers at agree
+  split at agree
+  · rename_i e found
+    have mem := List.mem_of_find?_eq_some found
+    have witness : old e = some decisive := by
+      simpa using List.find?_some found
+    have current : new e = some decisive := (agree e (by simp)).symm.trans witness
+    rw [decision_truth_witness decisive _ (List.mem_map.mpr ⟨e,mem,witness⟩),
+      decision_truth_witness decisive _ (List.mem_map.mpr ⟨e,mem,current⟩)]
+  · exact congrArg (decisionTruth decisive) (List.map_congr_left agree)
+
+/-- Unlike the eager semantic trace, this certificate may omit branches
+whose truth cannot affect an already decisive result. Domain responses
+remain dependencies, even when only one member is retained. The trace is
+constructed under the old state and is not claimed to be the new trace. -/
+def Formula.decisionTrace {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    {n : Nat} (formula : Formula E V R F D n) (bound : Fin n → E)
+    (state : KnowledgeState E V R F D) : List (SemanticRead E V R F D) :=
+  match formula with
+  | .claim c => (Formula.claim c).semanticTrace bound state
+  | .negated body => body.decisionTrace bound state
+  | .andAlso left right =>
+    if left.eval bound state.free state.domains state.model = some false then
+      left.decisionTrace bound state
+    else if right.eval bound state.free state.domains state.model = some false then
+      right.decisionTrace bound state
+    else left.decisionTrace bound state ++ right.decisionTrace bound state
+  | .orElse left right =>
+    if left.eval bound state.free state.domains state.model = some true then
+      left.decisionTrace bound state
+    else if right.eval bound state.free state.domains state.model = some true then
+      right.decisionTrace bound state
+    else left.decisionTrace bound state ++ right.decisionTrace bound state
+  | .any domain body => domainSemanticTrace domain bound state.free ++
+    match domain.resolve (environment bound state.free) state.domains with
+    | none => []
+    | some members =>
+      ((decisionMembers true members (fun e => body.eval (Fin.cases e bound)
+        state.free state.domains state.model)).map fun e => body.decisionTrace (Fin.cases e bound) state).flatten
+  | .every domain body => domainSemanticTrace domain bound state.free ++
+    match domain.resolve (environment bound state.free) state.domains with
+    | none => []
+    | some members =>
+      ((decisionMembers false members (fun e => body.eval (Fin.cases e bound)
+        state.free state.domains state.model)).map fun e => body.decisionTrace (Fin.cases e bound) state).flatten
+
+private theorem conj_false_left (x : Option Bool) : conjTruth (some false) x = some false := by
+  cases x with
+  | none => rfl
+  | some b => cases b <;> rfl
+private theorem disj_true_left (x : Option Bool) : disjTruth (some true) x = some true := by
+  cases x with
+  | none => rfl
+  | some b => cases b <;> rfl
+
+private theorem conj_false_right (x : Option Bool) : conjTruth x (some false) = some false := by
+  cases x with
+  | none => rfl
+  | some b => cases b <;> rfl
+private theorem disj_true_right (x : Option Bool) : disjTruth x (some true) = some true := by
+  cases x with
+  | none => rfl
+  | some b => cases b <;> rfl
+
+theorem decision_trace_agreement {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    {n : Nat} (formula : Formula E V R F D n) (bound : Fin n → E)
+    (old new : KnowledgeState E V R F D)
+    (agree : SemanticAgreement (formula.decisionTrace bound old) old new) :
+    formula.eval bound old.free old.domains old.model = formula.eval bound new.free new.domains new.model := by
+  induction formula with
+  | claim c => exact (semantic_trace_agreement (.claim c) bound old new agree).2
+  | negated body ih => exact congrArg negTruth (ih bound agree)
+  | andAlso left right ihl ihr =>
+    simp only [Formula.decisionTrace] at agree
+    simp only [Formula.eval]
+    split at agree
+    · rename_i h
+      rw [h,← ihl bound agree,h,conj_false_left,conj_false_left]
+    · split at agree
+      · rename_i h
+        rw [h,← ihr bound agree,h,conj_false_right,conj_false_right]
+      · rw [ihl bound (agrees_left agree),ihr bound (agrees_right agree)]
+  | orElse left right ihl ihr =>
+    simp only [Formula.decisionTrace] at agree
+    simp only [Formula.eval]
+    split at agree
+    · rename_i h
+      rw [h,← ihl bound agree,h,disj_true_left,disj_true_left]
+    · split at agree
+      · rename_i h
+        rw [h,← ihr bound agree,h,disj_true_right,disj_true_right]
+      · rw [ihl bound (agrees_left agree),ihr bound (agrees_right agree)]
+  | any domain body ih =>
+    simp only [Formula.decisionTrace] at agree
+    simp only [Formula.eval]
+    have same := domain_semantic_agreement domain bound old new (agrees_left agree)
+    rw [← same.2]
+    cases resolved : domain.resolve (environment bound old.free) old.domains with
+    | none => rfl
+    | some members =>
+      rw [resolved] at agree
+      simp only [Option.bind_some]
+      apply decision_members_agreement true members
+      intro e mem
+      exact ih (Fin.cases e bound) (agrees_flatten_member _ _ old new (agrees_right agree) e mem)
+  | every domain body ih =>
+    simp only [Formula.decisionTrace] at agree
+    simp only [Formula.eval]
+    have same := domain_semantic_agreement domain bound old new (agrees_left agree)
+    rw [← same.2]
+    cases resolved : domain.resolve (environment bound old.free) old.domains with
+    | none => rfl
+    | some members =>
+      rw [resolved] at agree
+      simp only [Option.bind_some]
+      apply decision_members_agreement false members
+      intro e mem
+      exact ih (Fin.cases e bound) (agrees_flatten_member _ _ old new (agrees_right agree) e mem)
+
+/-- A certified decision footprint permits reuse after arbitrary revision
+when the selected reads agree. It may preserve a truth whose eager trace
+changed. No assumption of refinement, stable witness identity or minimum
+footprint is needed. -/
+def Formula.evalAfterDecisionTrace {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] {n : Nat} (formula : Formula E V R F D n) (bound : Fin n → E)
+    (old new : KnowledgeState E V R F D) (trace : List (SemanticRead E V R F D))
+    (previous : Option Bool)
+    (_traceChecked : trace = formula.decisionTrace bound old)
+    (_resultChecked : previous = formula.eval bound old.free old.domains old.model) : Option Bool :=
+  if checkSemanticTrace trace old new then previous
+  else formula.eval bound new.free new.domains new.model
+
+theorem eval_after_decision_trace_exact {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] {n : Nat} (formula : Formula E V R F D n) (bound : Fin n → E)
+    (old new : KnowledgeState E V R F D) (trace : List (SemanticRead E V R F D))
+    (previous : Option Bool) (traceChecked : trace = formula.decisionTrace bound old)
+    (resultChecked : previous = formula.eval bound old.free old.domains old.model) :
+    formula.evalAfterDecisionTrace bound old new trace previous traceChecked resultChecked =
+      formula.eval bound new.free new.domains new.model := by
+  unfold Formula.evalAfterDecisionTrace
+  split
+  · rename_i h
+    have agree := (check_semantic_trace_iff trace old new).1 h
+    rw [traceChecked] at agree
+    exact resultChecked.trans (decision_trace_agreement formula bound old new agree)
+  · rfl
+
+/-- Each retained dependency was visited by the eager interpretation of the
+same old state; pruning cannot create a new read. No order equality is
+claimed for the two traces. -/
+theorem decision_trace_subset {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    {n : Nat} (formula : Formula E V R F D n) (bound : Fin n → E)
+    (old : KnowledgeState E V R F D) (token : SemanticRead E V R F D)
+    (mem : token ∈ formula.decisionTrace bound old) :
+    token ∈ formula.semanticTrace bound old := by
+  induction formula with
+  | claim c => exact mem
+  | negated body ih => exact ih bound mem
+  | andAlso left right ihl ihr | orElse left right ihl ihr =>
+    simp only [Formula.decisionTrace] at mem
+    simp only [Formula.semanticTrace,List.mem_append]
+    split at mem
+    · exact Or.inl (ihl bound mem)
+    · split at mem
+      · exact Or.inr (ihr bound mem)
+      · rcases List.mem_append.mp mem with l | r
+        · exact Or.inl (ihl bound l)
+        · exact Or.inr (ihr bound r)
+  | any domain body ih | every domain body ih =>
+    simp only [Formula.decisionTrace] at mem
+    simp only [Formula.semanticTrace,List.mem_append]
+    rcases List.mem_append.mp mem with h | h
+    · exact Or.inl h
+    · right
+      cases eq : domain.resolve (environment bound old.free) old.domains with
+      | none => simp [eq] at h
+      | some members =>
+        rw [eq] at h
+        obtain ⟨child,inside,used⟩ := List.mem_flatten.mp h
+        obtain ⟨e,chosen,rfl⟩ := List.mem_map.mp inside
+        exact List.mem_flatten.mpr ⟨_,List.mem_map.mpr
+          ⟨e,decision_member_subset _ _ _ e chosen,rfl⟩,ih (Fin.cases e bound) used⟩
+
+private abbrev DecisionFm := Formula Bool Nat Nat Nat Nat
+private abbrev DecisionState := KnowledgeState Bool Nat Nat Nat Nat
+private def decisionAtom {n : Nat} (arg : Argument Bool (Sum (Fin n) Nat)) : DecisionFm n :=
+  .claim ⟨⟨⟨0,1⟩,[arg],0,rfl⟩,false⟩
+private def decisionState (free : Option Bool) (domain : Option (List Bool))
+    (no yes : Option Bool) : DecisionState :=
+  ⟨fun _ => free,fun _ _ => domain,
+    fun atom => if atom.arguments.head? = some false then no else yes⟩
+private def decisionOpts : List (Option Bool) := [none,some false,some true]
+private def decisionStates : List DecisionState :=
+  decisionOpts.flatMap fun free =>
+  ([none,some [],some [false],some [true,false,true]] : List (Option (List Bool))).flatMap fun domain =>
+  decisionOpts.flatMap fun f => decisionOpts.map fun t => decisionState free domain f t
+
+private def decisionFormulas : List (DecisionFm 0) :=
+  let no : DecisionFm 0 := decisionAtom (.entity false)
+  let yes : DecisionFm 0 := decisionAtom (.entity true)
+  let body : DecisionFm 1 := decisionAtom (.variable (.inl 0))
+  let requested := Domain.request 0 [.variable (.inr 0)]
+  [no,.andAlso no yes,.orElse no yes,.negated (.andAlso no yes),
+   .any (.fixed [false,true]) body,.every (.fixed [false,true]) body,
+   .any requested body,.every requested body,
+   .every (.fixed [false,true]) (.orElse body (decisionAtom (.entity true)))]
+
+private def decisionCase (formula : DecisionFm 0) (old new : DecisionState) : Bool :=
+  let trace := formula.decisionTrace Fin.elim0 old
+  let full := formula.semanticTrace Fin.elim0 old
+  let previous := formula.eval Fin.elim0 old.free old.domains old.model
+  trace.all (fun token => decide (token ∈ full)) &&
+    (formula.evalAfterDecisionTrace Fin.elim0 old new trace previous rfl rfl ==
+      formula.eval Fin.elim0 new.free new.domains new.model)
+#guard decisionStates.length == 108
+#guard decisionFormulas.length == 9
+#guard decisionFormulas.all (fun f => decisionStates.all (fun old =>
+  decisionStates.all (decisionCase f old)))
+
+private def decisionAny : DecisionFm 0 :=
+  .any (.fixed [false,true]) (decisionAtom (.variable (.inl 0)))
+private def decisionBefore := decisionState none none none (some true)
+private def decisionAfter := decisionState none none (some true) (some true)
+-- The selected witness stays true, but an earlier unknown becomes true.
+-- The old certificate still suffices even though the newly chosen witness differs.
+#guard checkSemanticTrace (decisionAny.decisionTrace Fin.elim0 decisionBefore) decisionBefore decisionAfter
+#guard !(checkSemanticTrace (decisionAny.semanticTrace Fin.elim0 decisionBefore) decisionBefore decisionAfter)
+#guard decide (decisionAny.decisionTrace Fin.elim0 decisionBefore ≠
+  decisionAny.decisionTrace Fin.elim0 decisionAfter)
+-- Without a decisive witness, unknown and false are both dependencies.
+private def decisionUnknown := decisionState none none none (some false)
+#guard (decisionAny.decisionTrace Fin.elim0 decisionUnknown).length == 2
+
 end Laiu.OriginQuantification.Dependent

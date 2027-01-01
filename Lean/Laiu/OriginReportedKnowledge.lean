@@ -539,4 +539,238 @@ private def revisionPolicies : List (Nat → Nat → Bool) :=
       !((reports.append (makeReports 0 1 (some 1,none,none))).selectionMatches (fun _ _ => true) old) &&
       (reports.append (makeReports 1 1 (some 0,none,none))).selectionMatches (fun src _ => src == 1) old
 
+/-- Explain a mismatch against an existing table, not a conflict of
+the new selection with itself. Row order is not semantic information. -/
+inductive SelectionMismatch (K : Type k) (A : Type u) where
+  | newKnown (key : K) (value : A)
+  | differentKnown (key : K) (previous admitted : A)
+  | unsupported (key : K) (previous : A)
+  deriving DecidableEq, Repr
+
+/-- Prefer the first admitted record inconsistent with the cached table
+in supplied order; otherwise report the first cached record with no selected
+support. This is one witness, not a complete list or a minimum repair. -/
+def diagnoseRows {K : Type k} {A : Type u} [DecidableEq K] [DecidableEq A]
+    (facts : CheckedFacts K A) (rows : List (K × A)) : Option (SelectionMismatch K A) :=
+  match rows.find? (fun row => decide (facts.read row.1 ≠ some row.2)) with
+  | some (key,value) =>
+    match facts.read key with
+    | none => some (.newKnown key value)
+    | some old => some (.differentKnown key old value)
+  | none =>
+    match facts.rows.find? (fun row => decide (row ∉ rows)) with
+    | none => none
+    | some (key,old) => some (.unsupported key old)
+
+theorem diagnose_rows_none_iff {K : Type k} {A : Type u} [DecidableEq K] [DecidableEq A]
+    (facts : CheckedFacts K A) (rows : List (K × A)) :
+    diagnoseRows facts rows = none ↔ factsMatchRows facts rows = true := by
+  have added : (rows.find? (fun row => decide (facts.read row.1 ≠ some row.2)) = none) ↔
+      ∀ row ∈ rows, facts.read row.1 = some row.2 := by
+    simp [List.find?_eq_none]
+  have lost : (facts.rows.find? (fun row => decide (row ∉ rows)) = none) ↔
+      ∀ row ∈ facts.rows, row ∈ rows := by
+    simp [List.find?_eq_none]
+  simp only [factsMatchRows,Bool.and_eq_true,List.all_eq_true,decide_eq_true_eq,← added,← lost]
+  cases h : rows.find? (fun row => decide (facts.read row.1 ≠ some row.2)) with
+  | none =>
+    cases t : facts.rows.find? (fun row => decide (row ∉ rows)) with
+    | none => simp only [diagnoseRows,h,t] <;> simp
+    | some row =>
+      rcases row with ⟨key,value⟩
+      simp only [diagnoseRows,h,t] <;> simp
+  | some row =>
+    rcases row with ⟨key,value⟩
+    cases known : facts.read key <;> simp only [diagnoseRows,h,known] <;> simp
+
+def rowMismatchWitness {K : Type k} {A : Type u} [DecidableEq K]
+    (facts : CheckedFacts K A) (rows : List (K × A)) : SelectionMismatch K A → Prop
+  | .newKnown key value => (key,value) ∈ rows ∧ facts.read key = none
+  | .differentKnown key previous admitted =>
+    (key,admitted) ∈ rows ∧ facts.read key = some previous ∧ previous ≠ admitted
+  | .unsupported key previous => facts.read key = some previous ∧ (key,previous) ∉ rows
+
+theorem diagnose_rows_sound {K : Type k} {A : Type u} [DecidableEq K] [DecidableEq A]
+    (facts : CheckedFacts K A) (rows : List (K × A)) (reason : SelectionMismatch K A)
+    (found : diagnoseRows facts rows = some reason) : rowMismatchWitness facts rows reason := by
+  cases h : rows.find? (fun row => decide (facts.read row.1 ≠ some row.2)) with
+  | some row =>
+    rcases row with ⟨key,value⟩
+    have mem := List.mem_of_find?_eq_some h
+    have neq : facts.read key ≠ some value := by simpa using List.find?_some h
+    cases known : facts.read key with
+    | none =>
+      simp only [diagnoseRows,h,known,Option.some.injEq] at found
+      subst reason
+      exact ⟨mem,known⟩
+    | some old =>
+      simp only [diagnoseRows,h,known,Option.some.injEq] at found
+      subst reason
+      exact ⟨mem,known,fun eq => neq (known.trans (congrArg some eq))⟩
+  | none =>
+    cases t : facts.rows.find? (fun row => decide (row ∉ rows)) with
+    | none =>
+      simp only [diagnoseRows,h,t] at found
+      contradiction
+    | some row =>
+      rcases row with ⟨key,value⟩
+      simp only [diagnoseRows,h,t,Option.some.injEq] at found
+      subst reason
+      exact ⟨(checked_facts_read_iff facts key value).2 (List.mem_of_find?_eq_some t),
+        by simpa using List.find?_some t⟩
+
+def diagnoseReportProjection {S : Type s} {I : Type i} {K : Type k} {A : Type u}
+    [DecidableEq K] [DecidableEq A] (approve : S → I → Bool)
+    (reports : List (FactReport S I K A)) (facts : CheckedFacts K A) :
+    Option (SelectionMismatch K A) :=
+  diagnoseRows facts (selectedRows approve reports)
+
+def reportMismatchWitness {S : Type s} {I : Type i} {K : Type k} {A : Type u}
+    [DecidableEq K] (approve : S → I → Bool)
+    (reports : List (FactReport S I K A)) (facts : CheckedFacts K A) :
+    SelectionMismatch K A → Prop
+  | .newKnown key value => supports approve reports key value ∧ facts.read key = none
+  | .differentKnown key previous admitted =>
+    supports approve reports key admitted ∧ facts.read key = some previous ∧ previous ≠ admitted
+  | .unsupported key previous => facts.read key = some previous ∧ ¬ supports approve reports key previous
+
+theorem diagnose_report_projection_none_iff {S : Type s} {I : Type i} {K : Type k} {A : Type u}
+    [DecidableEq K] [DecidableEq A] (approve : S → I → Bool)
+    (reports : List (FactReport S I K A)) (facts : CheckedFacts K A) :
+    diagnoseReportProjection approve reports facts = none ↔
+      reportProjectionMatches approve reports facts = true :=
+  diagnose_rows_none_iff facts (selectedRows approve reports)
+
+theorem diagnose_report_projection_sound {S : Type s} {I : Type i} {K : Type k} {A : Type u}
+    [DecidableEq K] [DecidableEq A] (approve : S → I → Bool)
+    (reports : List (FactReport S I K A)) (facts : CheckedFacts K A)
+    (reason : SelectionMismatch K A) (found : diagnoseReportProjection approve reports facts = some reason) :
+    reportMismatchWitness approve reports facts reason := by
+  have h := diagnose_rows_sound facts (selectedRows approve reports) reason found
+  cases reason <;> simpa only [rowMismatchWitness,reportMismatchWitness,selected_rows_exact] using h
+
+/-- Preserve the store and full key in a selection mismatch. A previous
+known value is not a second newly admitted report; it may lack all current
+support, even when the new projection is consistent. -/
+inductive KnowledgeSelectionMismatch (E : Type u) (V : Type v) (R : Type w) (F : Type z) (D : Type d) where
+  | free (reason : SelectionMismatch V E)
+  | domain (reason : SelectionMismatch (D × List E) (List E))
+  | atom (reason : SelectionMismatch (Atom E R F) Bool)
+
+section SelectionDiagnostics
+
+variable {S : Type s} {I : Type i} {E : Type u} {V : Type v}
+  {R : Type w} {F : Type z} {D : Type d}
+variable [DecidableEq E] [DecidableEq V] [DecidableEq R] [DecidableEq F] [DecidableEq D]
+
+def ReportedKnowledge.diagnoseSelection (reports : ReportedKnowledge S I E V R F D)
+    (approve : S → I → Bool) (facts : FiniteKnowledge E V R F D) :
+    Option (KnowledgeSelectionMismatch E V R F D) :=
+  match diagnoseReportProjection approve reports.free facts.free with
+  | some reason => some (.free reason)
+  | none =>
+    match diagnoseReportProjection approve reports.domains facts.domains with
+    | some reason => some (.domain reason)
+    | none =>
+      match diagnoseReportProjection approve reports.atoms facts.atoms with
+      | some reason => some (.atom reason)
+      | none => none
+
+theorem reported_diagnose_selection_none_iff (reports : ReportedKnowledge S I E V R F D)
+    (approve : S → I → Bool) (facts : FiniteKnowledge E V R F D) :
+    reports.diagnoseSelection approve facts = none ↔ reports.selectionMatches approve facts = true := by
+  simp only [ReportedKnowledge.selectionMatches,Bool.and_eq_true,← diagnose_report_projection_none_iff]
+  cases hf : diagnoseReportProjection approve reports.free facts.free <;>
+    cases hd : diagnoseReportProjection approve reports.domains facts.domains <;>
+    cases ha : diagnoseReportProjection approve reports.atoms facts.atoms <;>
+    simp [ReportedKnowledge.diagnoseSelection,hf,hd,ha]
+
+theorem reported_diagnose_selection_sound (reports : ReportedKnowledge S I E V R F D)
+    (approve : S → I → Bool) (facts : FiniteKnowledge E V R F D)
+    (reason : KnowledgeSelectionMismatch E V R F D)
+    (found : reports.diagnoseSelection approve facts = some reason) :
+    match reason with
+    | .free r => reportMismatchWitness approve reports.free facts.free r
+    | .domain r => reportMismatchWitness approve reports.domains facts.domains r
+    | .atom r => reportMismatchWitness approve reports.atoms facts.atoms r := by
+  cases hf : diagnoseReportProjection approve reports.free facts.free with
+  | some r =>
+    simp [ReportedKnowledge.diagnoseSelection,hf] at found
+    subst reason
+    exact diagnose_report_projection_sound approve reports.free facts.free r hf
+  | none =>
+    cases hd : diagnoseReportProjection approve reports.domains facts.domains with
+    | some r =>
+      simp [ReportedKnowledge.diagnoseSelection,hf,hd] at found
+      subst reason
+      exact diagnose_report_projection_sound approve reports.domains facts.domains r hd
+    | none =>
+      cases ha : diagnoseReportProjection approve reports.atoms facts.atoms with
+      | some r =>
+        simp [ReportedKnowledge.diagnoseSelection,hf,hd,ha] at found
+        subst reason
+        exact diagnose_report_projection_sound approve reports.atoms facts.atoms r ha
+      | none => simp [ReportedKnowledge.diagnoseSelection,hf,hd,ha] at found
+
+theorem reported_diagnose_selection_no_equal_state (reports : ReportedKnowledge S I E V R F D)
+    (approve : S → I → Bool) (facts : FiniteKnowledge E V R F D)
+    (reason : KnowledgeSelectionMismatch E V R F D)
+    (found : reports.diagnoseSelection approve facts = some reason) :
+    ¬ ∃ result, reports.project approve = .ok result ∧ facts.state = result.state := by
+  intro h
+  have matched := (reported_selection_matches_iff reports approve facts).2 h
+  have absent := (reported_diagnose_selection_none_iff reports approve facts).2 matched
+  rw [found] at absent
+  contradiction
+
+end SelectionDiagnostics
+
+private def diagnosticRevisionCheck (reports : TestReports) (old new : Nat → Nat → Bool) : Bool :=
+  match reports.project old with
+  | .error _ => true
+  | .ok facts =>
+    (reports.diagnoseSelection new facts).isNone == reports.selectionMatches new facts
+
+#guard reportConfigs.all (fun a => reportConfigs.all (fun b =>
+  let reports := (makeReports 0 0 a).append (makeReports 1 1 b)
+  revisionPolicies.all (fun old => revisionPolicies.all (diagnosticRevisionCheck reports old))))
+
+#guard reportConfigs.all (fun a => reportConfigs.all (fun b =>
+  reportConfigs.all (fun c =>
+    let reports := ((makeReports 0 0 a).append (makeReports 1 1 b)).append (makeReports 0 2 c)
+    diagnosticRevisionCheck reports (fun _ event => event != 2) (fun _ event => event != 0))))
+
+-- Old value 7 and newly accepted value 8 may disagree while the new
+-- projection is accepted without conflict. Removing support is different.
+#guard
+  let reports : List (FactReport Nat Nat Nat Nat) :=
+    [⟨0,0,0,some 7⟩,⟨1,1,0,some 8⟩,⟨1,1,1,some 3⟩]
+  match projectReports (fun src _ => src == 0) reports,
+      projectReports (fun src _ => src == 1) reports with
+  | .ok old,.ok changed =>
+    decide (diagnoseReportProjection (fun src _ => src == 1) reports old = some (.differentKnown 0 7 8)) &&
+      changed.read 0 == some 8 &&
+      decide (diagnoseReportProjection (fun _ _ => false) reports old = some (.unsupported 0 7)) &&
+      decide (diagnoseReportProjection (fun src _ => src == 1) [⟨1,1,1,some 3⟩] old = some (.newKnown 1 3))
+  | _,_ => false
+
+-- Changed supporting event and changed row order, but same semantic facts:
+-- no diagnosis is returned.
+#guard
+  let reports : List (FactReport Nat Nat Nat Nat) :=
+    [⟨0,0,0,some 7⟩,⟨0,1,1,some 8⟩,⟨0,2,0,some 7⟩]
+  match projectReports (fun _ event => event != 2) reports with
+  | .ok facts => (diagnoseReportProjection (fun _ event => event != 0) reports facts).isNone
+  | .error _ => false
+
+-- Store-specific witness, including known false distinct from unknown.
+#guard
+  let reports := (makeReports 0 0 (none,none,some false)).append (makeReports 1 1 (none,none,some true))
+  match reports.project (fun src _ => src == 0) with
+  | .error _ => false
+  | .ok facts =>
+    match reports.diagnoseSelection (fun src _ => src == 1) facts with
+    | some (.atom (.differentKnown k false true)) => decide (k = reportAtom)
+    | _ => false
+
 end Laiu.OriginQuantification.Dependent

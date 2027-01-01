@@ -354,4 +354,228 @@ private def consensusShortSequences := (List.range 4).flatMap consensusSequences
 #guard commonTestDisj.evalFiniteAlternativesStreaming Fin.elim0
   [commonTestLeft,commonTestRight] == .agreed true
 
+
+/-- First reason an ordered family fails consensus. Indices are zero-based
+positions in the supplied family, not identifiers or distinct members.
+Failure is local to the evaluated prefix, not an exhaustive diagnosis. -/
+inductive ConsensusDiagnosis where
+  | empty
+  | agreed (value : Bool)
+  | unknown (index : Nat)
+  | disagreement (index : Nat) (expected observed : Bool)
+  deriving DecidableEq, Repr
+
+def ConsensusDiagnosis.result : ConsensusDiagnosis → Consensus
+  | .empty => .empty
+  | .agreed b => .agreed b
+  | .unknown _ | .disagreement _ _ _ => .unresolved
+
+private def diagnoseConsensusTail {A : Type u} (evaluate : A → Option Bool)
+    (expected : Bool) (index : Nat) : List A → ConsensusDiagnosis
+  | [] => .agreed expected
+  | source::rest =>
+    match evaluate source with
+    | none => .unknown index
+    | some observed =>
+      if observed = expected then diagnoseConsensusTail evaluate expected (index+1) rest
+      else .disagreement index expected observed
+
+/-- Stop at the first missing result or first known result different
+from the first member's known result. Unknown encountered earlier
+does not assert that later members cannot disagree. -/
+def diagnoseConsensusBy {A : Type u} (evaluate : A → Option Bool) : List A → ConsensusDiagnosis
+  | [] => .empty
+  | first::rest =>
+    match evaluate first with
+    | none => .unknown 0
+    | some value => diagnoseConsensusTail evaluate value 1 rest
+
+private theorem diagnose_tail_result {A : Type u} (evaluate : A → Option Bool)
+    (expected : Bool) (index : Nat) (sources : List A) :
+    (diagnoseConsensusTail evaluate expected index sources).result =
+      if sources.all (fun source => evaluate source == some expected) then .agreed expected
+      else .unresolved := by
+  induction sources generalizing index with
+  | nil => rfl
+  | cons source rest ih =>
+    cases h : evaluate source with
+    | none => simp [diagnoseConsensusTail,h,ConsensusDiagnosis.result]
+    | some observed =>
+      by_cases eq : observed = expected
+      · subst observed
+        simpa [diagnoseConsensusTail,h] using ih (index+1)
+      · simp [diagnoseConsensusTail,h,eq,ConsensusDiagnosis.result]
+
+theorem diagnose_consensus_by_result {A : Type u} (evaluate : A → Option Bool)
+    (sources : List A) :
+    (diagnoseConsensusBy evaluate sources).result = consensusBy evaluate sources := by
+  cases sources with
+  | nil => rfl
+  | cons first rest =>
+    cases h : evaluate first with
+    | none => simp [diagnoseConsensusBy,consensusBy,h,ConsensusDiagnosis.result]
+    | some b => simp [diagnoseConsensusBy,consensusBy,h,diagnose_tail_result]
+
+/-- Every returned failure has exactly the reported position, preceded
+only by evaluations equal to the initial known result. An unknown
+at position zero needs no initial known result. -/
+def ConsensusDiagnosis.validFor {A : Type u} (evaluate : A → Option Bool)
+    (sources : List A) : ConsensusDiagnosis → Prop
+  | .empty => sources = []
+  | .agreed value => sources ≠ [] ∧ ∀ x ∈ sources, evaluate x = some value
+  | .unknown index => ∃ pre source post, sources = pre ++ source::post ∧
+      pre.length = index ∧ evaluate source = none ∧
+      ∃ value : Bool, ∀ x ∈ pre, evaluate x = some value
+  | .disagreement index expected observed =>
+      ∃ pre source post, sources = pre ++ source::post ∧ pre.length = index ∧
+        pre ≠ [] ∧ (∀ x ∈ pre, evaluate x = some expected) ∧
+        evaluate source = some observed ∧ observed ≠ expected
+
+private def validTail {A : Type u} (evaluate : A → Option Bool)
+    (expected : Bool) (offset : Nat) (sources : List A) : ConsensusDiagnosis → Prop
+  | .empty => False
+  | .agreed value => value = expected ∧ ∀ x ∈ sources, evaluate x = some expected
+  | .unknown index => ∃ pre source post, sources = pre ++ source::post ∧
+      index = offset + pre.length ∧ evaluate source = none ∧
+      ∀ x ∈ pre, evaluate x = some expected
+  | .disagreement index wanted observed =>
+      ∃ pre source post, sources = pre ++ source::post ∧ index = offset + pre.length ∧
+        wanted = expected ∧ evaluate source = some observed ∧ observed ≠ expected ∧
+        ∀ x ∈ pre, evaluate x = some expected
+
+private theorem diagnose_tail_valid {A : Type u} (evaluate : A → Option Bool)
+    (expected : Bool) (offset : Nat) (sources : List A) :
+    validTail evaluate expected offset sources
+      (diagnoseConsensusTail evaluate expected offset sources) := by
+  induction sources generalizing offset with
+  | nil => simp [diagnoseConsensusTail,validTail]
+  | cons source rest ih =>
+    cases h : evaluate source with
+    | none =>
+      simpa [diagnoseConsensusTail,h,validTail] using
+        (show ∃ (pre : List A) (s : A) (post : List A),
+          source::rest = pre ++ s::post ∧ offset = offset + pre.length ∧
+          evaluate s = none ∧ ∀ x ∈ pre, evaluate x = some expected from
+          ⟨[],source,rest,rfl,by simp,h,by simp⟩)
+    | some observed =>
+      by_cases eq : observed = expected
+      · subst observed
+        simp only [diagnoseConsensusTail,h]
+        have next := ih (offset+1)
+        cases hd : diagnoseConsensusTail evaluate expected (offset+1) rest with
+        | empty => simp [hd,validTail] at next
+        | agreed value =>
+          simp only [hd,validTail] at next
+          exact ⟨next.1,by simpa [h] using next.2⟩
+        | unknown index =>
+          simp only [hd,validTail] at next
+          obtain ⟨pre,s,post,shape,idx,missing,all⟩ := next
+          exact ⟨source::pre,s,post,by simp [shape],by simp [idx,Nat.add_comm,Nat.add_left_comm],
+            missing,by simpa [h] using all⟩
+        | disagreement index wanted actual =>
+          simp only [hd,validTail] at next
+          obtain ⟨pre,s,post,shape,idx,wantedEq,seen,different,all⟩ := next
+          exact ⟨source::pre,s,post,by simp [shape],by simp [idx,Nat.add_comm,Nat.add_left_comm],
+            wantedEq,seen,different,by simpa [h] using all⟩
+      · simp only [diagnoseConsensusTail,h,eq,↓reduceIte,validTail]
+        exact ⟨[],source,rest,rfl,by simp,by trivial,h,eq,by simp⟩
+
+theorem diagnose_consensus_by_valid {A : Type u} (evaluate : A → Option Bool)
+    (sources : List A) :
+    (diagnoseConsensusBy evaluate sources).validFor evaluate sources := by
+  cases sources with
+  | nil => rfl
+  | cons first rest =>
+    cases h : evaluate first with
+    | none =>
+      simp only [diagnoseConsensusBy,h,ConsensusDiagnosis.validFor]
+      exact ⟨[],first,rest,rfl,rfl,h,false,by simp⟩
+    | some b =>
+      simp only [diagnoseConsensusBy,h]
+      have tail := diagnose_tail_valid evaluate b 1 rest
+      cases hd : diagnoseConsensusTail evaluate b 1 rest with
+      | empty => simp [hd,validTail] at tail
+      | agreed value =>
+        simp only [hd,validTail] at tail
+        obtain ⟨valueEq,all⟩ := tail
+        subst value
+        exact ⟨by simp,by simpa [h] using all⟩
+      | unknown index =>
+        simp only [hd,validTail] at tail
+        obtain ⟨pre,s,post,shape,idx,missing,all⟩ := tail
+        exact ⟨first::pre,s,post,by simp [shape],by simp [idx,Nat.add_comm],
+          missing,b,by simpa [h] using all⟩
+      | disagreement index wanted observed =>
+        simp only [hd,validTail] at tail
+        obtain ⟨pre,s,post,shape,idx,wantedEq,seen,different,all⟩ := tail
+        subst wanted
+        exact ⟨first::pre,s,post,by simp [shape],by simp [idx,Nat.add_comm],by simp,
+          by simpa [h] using all,seen,different⟩
+
+/-- Diagnostic counterpart of streaming evaluation, preserving source
+position and distinguishing first unknown from first disagreement. -/
+def Formula.diagnoseAlternatives {E : Type u} {V : Type v} {R : Type w} {F : Type z}
+    {D : Type d} {n : Nat} (formula : Formula E V R F D n) (bound : Fin n → E)
+    {free₀ : V → Option E} {domains₀ : Domains E D} {model₀ : Atom E R F → Option Bool}
+    (family : List (Alternative free₀ domains₀ model₀)) : ConsensusDiagnosis :=
+  diagnoseConsensusBy (fun a => formula.eval bound a.free a.domains a.model) family
+
+theorem diagnose_alternatives_result {E : Type u} {V : Type v} {R : Type w} {F : Type z}
+    {D : Type d} {n : Nat} (formula : Formula E V R F D n) (bound : Fin n → E)
+    {free₀ : V → Option E} {domains₀ : Domains E D} {model₀ : Atom E R F → Option Bool}
+    (family : List (Alternative free₀ domains₀ model₀)) :
+    (formula.diagnoseAlternatives bound family).result = formula.evalAlternatives bound family := by
+  unfold Formula.diagnoseAlternatives Formula.evalAlternatives
+  rw [diagnose_consensus_by_result,consensus_by_exact]
+
+/-- Diagnostic finite-family path; no preparation or family enumeration
+beyond the supplied ordered members is required. -/
+def Formula.diagnoseFiniteAlternatives {E : Type u} {V : Type v} {R : Type w} {F : Type z}
+    {D : Type d} [DecidableEq E] [DecidableEq V] [DecidableEq R] [DecidableEq F] [DecidableEq D]
+    {n : Nat} (formula : Formula E V R F D n) (bound : Fin n → E)
+    (family : List (FiniteKnowledge E V R F D)) : ConsensusDiagnosis :=
+  diagnoseConsensusBy (fun src => formula.eval bound src.state.free src.state.domains src.state.model) family
+
+theorem diagnose_finite_alternatives_result {E : Type u} {V : Type v} {R : Type w} {F : Type z}
+    {D : Type d} [DecidableEq E] [DecidableEq V] [DecidableEq R] [DecidableEq F] [DecidableEq D]
+    {n : Nat} (formula : Formula E V R F D n) (bound : Fin n → E)
+    (family : List (FiniteKnowledge E V R F D)) :
+    (formula.diagnoseFiniteAlternatives bound family).result =
+      formula.evalFiniteAlternativesStreaming bound family := by
+  unfold Formula.diagnoseFiniteAlternatives Formula.evalFiniteAlternativesStreaming
+  exact diagnose_consensus_by_result _ _
+
+-- Independent list reference: enumerate the positions and find the
+-- first result different from the first known value.
+private def consensusDiagnosisReference (values : List (Option Bool)) : ConsensusDiagnosis :=
+  match values with
+  | [] => .empty
+  | none::_ => .unknown 0
+  | some b::rest =>
+    match (rest.zipIdx 1).find? (fun pair => pair.1 != some b) with
+    | none => .agreed b
+    | some (none,i) => .unknown i
+    | some (some observed,i) => .disagreement i b observed
+
+#guard (List.range 8).all fun n => (consensusSequences n).all fun values =>
+  diagnoseConsensusBy id values == consensusDiagnosisReference values &&
+  (diagnoseConsensusBy id values).result == consensus values &&
+  diagnoseConsensusBy (fun v => v.map (!·)) values ==
+    consensusDiagnosisReference (values.map (fun v => v.map (!·)))
+
+#guard commonTestStates.all fun a => commonTestStates.all fun b =>
+  commonTestStates.all fun c =>
+    let prepared := a.prepareAlternatives [b,c]
+    commonTestFormulas.all fun f =>
+      let expected := consensusDiagnosisReference ([a,b,c].map (commonTestResult f))
+      f.diagnoseFiniteAlternatives Fin.elim0 [a,b,c] == expected &&
+      f.diagnoseAlternatives Fin.elim0 prepared.members == expected
+
+#guard diagnoseConsensusBy id [] == .empty
+#guard diagnoseConsensusBy id [none,some true,some false] == .unknown 0
+#guard diagnoseConsensusBy id [some true,none,some false] == .unknown 1
+#guard diagnoseConsensusBy id [some true,some true,some false,none] == .disagreement 2 true false
+#guard diagnoseConsensusBy id [some false,some true] == .disagreement 1 false true
+#guard diagnoseConsensusBy id [some true,some true] == .agreed true
+
 end Laiu.OriginQuantification.Dependent

@@ -1075,4 +1075,147 @@ private def storeFamilyCheck (cs : List FamilyConfig) : Bool :=
   | .error (.atom k),.error (.free _) => decide (k = familyAtom)
   | _,_ => false
 
+/-- Retain only identical known facts in both inputs, preserving the
+left record order. Different known values and missing data both become
+unknown in this common view; the original states remain untouched.
+Unlike merge, this operation never reports an incompatibility. -/
+def CheckedFacts.common {K : Type k} {A : Type u} [DecidableEq K] [DecidableEq A]
+    (left right : CheckedFacts K A) : CheckedFacts K A :=
+  ⟨left.rows.filter (fun row => decide (right.read row.1 = some row.2)),
+    List.Pairwise.sublist List.filter_sublist left.unique⟩
+
+theorem common_facts_exact {K : Type k} {A : Type u} [DecidableEq K] [DecidableEq A]
+    (left right : CheckedFacts K A) (key : K) (value : A) :
+    (left.common right).read key = some value ↔
+      left.read key = some value ∧ right.read key = some value := by
+  rw [checked_facts_read_iff,checked_facts_read_iff left]
+  simp [CheckedFacts.common]
+
+theorem common_facts_lower {K : Type k} {A : Type u} [DecidableEq K] [DecidableEq A]
+    (left right : CheckedFacts K A) (key : K) :
+    InfoRefines ((left.common right).read key) (left.read key) ∧
+      InfoRefines ((left.common right).read key) (right.read key) :=
+  ⟨fun value h => ((common_facts_exact left right key value).1 h).1,
+   fun value h => ((common_facts_exact left right key value).1 h).2⟩
+
+theorem common_facts_greatest {K : Type k} {A : Type u} [DecidableEq K] [DecidableEq A]
+    (left right : CheckedFacts K A) (key : K) (lower : Option A)
+    (l : InfoRefines lower (left.read key)) (r : InfoRefines lower (right.read key)) :
+    InfoRefines lower ((left.common right).read key) :=
+  fun value h => (common_facts_exact left right key value).2 ⟨l value h,r value h⟩
+
+/-- Finite greatest common lower bound in the semantic information order.
+This is the knowledge shared by the supplied states, not the knowledge
+obtainable from reasoning about their disjunction. Complete ordered
+domain replies must coincide exactly, not merely overlap as sets. -/
+def FiniteKnowledge.common {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] [DecidableEq V] [DecidableEq R] [DecidableEq F] [DecidableEq D]
+    (left right : FiniteKnowledge E V R F D) : FiniteKnowledge E V R F D :=
+  ⟨left.free.common right.free,left.domains.common right.domains,left.atoms.common right.atoms⟩
+
+theorem finite_common_exact {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] [DecidableEq V] [DecidableEq R] [DecidableEq F] [DecidableEq D]
+    (left right : FiniteKnowledge E V R F D) :
+    (∀ key value, (left.common right).state.free key = some value ↔
+        left.state.free key = some value ∧ right.state.free key = some value) ∧
+    (∀ key args value, (left.common right).state.domains key args = some value ↔
+        left.state.domains key args = some value ∧ right.state.domains key args = some value) ∧
+    (∀ key value, (left.common right).state.model key = some value ↔
+        left.state.model key = some value ∧ right.state.model key = some value) :=
+  ⟨common_facts_exact left.free right.free,
+   fun key args => common_facts_exact left.domains right.domains (key,args),
+   common_facts_exact left.atoms right.atoms⟩
+
+theorem finite_common_lower {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] [DecidableEq V] [DecidableEq R] [DecidableEq F] [DecidableEq D]
+    (left right : FiniteKnowledge E V R F D) :
+    SemanticRefines (left.common right).state.free left.state.free
+      (left.common right).state.domains left.state.domains
+      (left.common right).state.model left.state.model ∧
+    SemanticRefines (left.common right).state.free right.state.free
+      (left.common right).state.domains right.state.domains
+      (left.common right).state.model right.state.model := by
+  have f := common_facts_lower left.free right.free
+  have d := common_facts_lower left.domains right.domains
+  have a := common_facts_lower left.atoms right.atoms
+  exact ⟨⟨fun key => (f key).1,fun key args => (d (key,args)).1,fun key => (a key).1⟩,
+    ⟨fun key => (f key).2,fun key args => (d (key,args)).2,fun key => (a key).2⟩⟩
+
+theorem finite_common_greatest {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] [DecidableEq V] [DecidableEq R] [DecidableEq F] [DecidableEq D]
+    (left right : FiniteKnowledge E V R F D) (lower : KnowledgeState E V R F D)
+    (l : SemanticRefines lower.free left.state.free lower.domains left.state.domains lower.model left.state.model)
+    (r : SemanticRefines lower.free right.state.free lower.domains right.state.domains lower.model right.state.model) :
+    SemanticRefines lower.free (left.common right).state.free
+      lower.domains (left.common right).state.domains lower.model (left.common right).state.model :=
+  ⟨fun key => common_facts_greatest left.free right.free key (lower.free key) (l.free key) (r.free key),
+    fun key args => common_facts_greatest left.domains right.domains (key,args)
+      (lower.domains key args) (l.domains key args) (r.domains key args),
+    fun key => common_facts_greatest left.atoms right.atoms key (lower.model key) (l.model key) (r.model key)⟩
+
+/-- A known decision on the common view is sound in both supplied states.
+The converse is not claimed: different witnesses/branches may decide
+the same formula, even when the shared view cannot decide it. -/
+theorem finite_common_preserves_decisions {E : Type u} {V : Type v} {R : Type w} {F : Type z} {D : Type d}
+    [DecidableEq E] [DecidableEq V] [DecidableEq R] [DecidableEq F] [DecidableEq D]
+    {n : Nat} (formula : Formula E V R F D n) (bound : Fin n → E)
+    (left right : FiniteKnowledge E V R F D) :
+    InfoRefines
+      (formula.eval bound (left.common right).state.free (left.common right).state.domains
+        (left.common right).state.model)
+      (formula.eval bound left.state.free left.state.domains left.state.model) ∧
+    InfoRefines
+      (formula.eval bound (left.common right).state.free (left.common right).state.domains
+        (left.common right).state.model)
+      (formula.eval bound right.state.free right.state.domains right.state.model) :=
+  ⟨eval_refines formula bound (finite_common_lower left right).1,
+    eval_refines formula bound (finite_common_lower left right).2⟩
+
+private def commonExpected {A : Type} [DecidableEq A] (a b : Option A) : Option A :=
+  if a = b then a else none
+
+private def finiteCommonCheck (a b : FamilyConfig) : Bool :=
+  let left := finiteSource a
+  let right := finiteSource b
+  let out := left.common right
+  out.state.free () == commonExpected a.1 b.1 &&
+  out.state.domains () [] == commonExpected a.2.1 b.2.1 &&
+  out.state.domains () [0] == none &&
+  out.state.model familyAtom == commonExpected a.2.2 b.2.2
+
+#guard finiteFamilyConfig.all fun a => finiteFamilyConfig.all (finiteCommonCheck a)
+
+-- Empty known domain is not unknown; complete ordered domain replies
+-- are compared as lists, not intersected as subsets.
+#guard ((finiteSource (none,some [],none)).common (finiteSource (none,some [],none))).state.domains () [] == some []
+#guard ((finiteSource (none,some [],none)).common (finiteSource (none,none,none))).state.domains () [] == none
+private def commonDomainLeft : FamilyFinite :=
+  ⟨.empty,singleFact ((),[0]) (some [0,1]),.empty⟩
+private def commonDomainRight : FamilyFinite :=
+  ⟨.empty,singleFact ((),[0]) (some [1,0]),.empty⟩
+#guard (commonDomainLeft.common commonDomainRight).state.domains () [0] == none
+
+private def commonAtomA : Atom Nat Unit Unit := familyAtom
+private def commonAtomB : Atom Nat Unit Unit := ⟨⟨(),1⟩,[0],(),rfl⟩
+private def commonLeft : FamilyFinite := ⟨.empty,.empty,singleFact commonAtomA (some true)⟩
+private def commonRight : FamilyFinite := ⟨.empty,.empty,singleFact commonAtomB (some true)⟩
+private def commonDisjunction : Formula Nat Unit Unit Unit Unit 0 :=
+  .orElse (.claim ⟨⟨⟨(),0⟩,[],(),rfl⟩,false⟩)
+          (.claim ⟨⟨⟨(),1⟩,[.entity 0],(),rfl⟩,false⟩)
+private def commonEval (f : FamilyFinite) : Option Bool :=
+  commonDisjunction.eval Fin.elim0 f.state.free f.state.domains f.state.model
+#guard commonEval commonLeft == some true
+#guard commonEval commonRight == some true
+#guard commonEval (commonLeft.common commonRight) == none
+
+private def commonRecordsCheck (a b : List (Nat × Nat)) : Bool :=
+  match CheckedFacts.fromRecords a, CheckedFacts.fromRecords b with
+  | .ok left,.ok right =>
+    let rows := left.rows.filter (fun entry => right.rows.contains entry)
+    let out := left.common right
+    out.rows == rows &&
+    [0,1,2].all (fun key => out.read key == commonExpected (left.read key) (right.read key))
+  | _,_ => true
+#guard recordConfigs.all fun a => recordConfigs.all (commonRecordsCheck a)
+
 end Laiu.OriginQuantification.Dependent

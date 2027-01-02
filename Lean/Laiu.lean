@@ -222,3 +222,4 @@ import Laiu.YesNoQuestions
 import Laiu.OriginOuterContext
 import Laiu.OriginTemporalPerspectives
 import Laiu.OriginPairedContexts
+import Laiu.OriginJointContexts

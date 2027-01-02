@@ -264,4 +264,248 @@ private def rightContext (value : Option Bool) : (Fin 0 → Bool) × KState :=
 #guard (leftAtom.evalPairedContexts rightAtom (some [(leftContext false none,rightContext none)]))
   |>.any (fun rel => rel.contains none none)
 
+
+/-! Composition through an *explicit intermediate identity*. A truth
+response is not an identity: two distinct intermediates may have the
+same known or unknown response. Left and right observations share a
+caller-supplied identity space. All combinations within a matched
+identity are admitted; this is existential relational composition,
+not an inferred one-to-one pairing or evidence of causality. -/
+
+structure IdentityTruthObservation (K : Type k) where
+  identity : K
+  value : Option Bool
+  deriving DecidableEq, Repr
+
+private abbrev IdentitySupportRows (K : Type k) := List (K × PartialTruthSupport)
+
+private def identitySupport {K : Type k} [BEq K] (key : K) :
+    IdentitySupportRows K → PartialTruthSupport
+  | [] => .empty
+  | (id,support)::rest => if id == key then support else identitySupport key rest
+
+private def insertIdentitySupport {K : Type k} [BEq K] (key : K) (value : Option Bool) :
+    IdentitySupportRows K → IdentitySupportRows K
+  | [] => [(key,PartialTruthSupport.empty.insert value)]
+  | (id,support)::rest =>
+    if id == key then (id,support.insert value)::rest
+    else (id,support)::insertIdentitySupport key value rest
+
+private theorem empty_support_contains (value : Option Bool) :
+    PartialTruthSupport.empty.contains value = false := by
+  rcases value with _ | b
+  · rfl
+  · cases b <;> rfl
+
+private theorem identity_support_insert_exact {K : Type k} [BEq K] [LawfulBEq K]
+    (key query : K) (value x : Option Bool) (rows : IdentitySupportRows K) :
+    (identitySupport query (insertIdentitySupport key value rows)).contains x =
+      ((identitySupport query rows).contains x || (key == query && value == x)) := by
+  induction rows with
+  | nil =>
+    by_cases h : key = query
+    · simp [insertIdentitySupport,identitySupport,h,support_insert]
+    · simp [insertIdentitySupport,identitySupport,h]
+  | cons row rest ih =>
+    rcases row with ⟨id,support⟩
+    by_cases hk : id = key
+    · subst id
+      by_cases hq : key = query
+      · simp [insertIdentitySupport,identitySupport,hq,support_insert]
+      · simp [insertIdentitySupport,identitySupport,hq]
+    · by_cases hq : id = query
+      · subst query
+        have hne : key ≠ id := Ne.symm hk
+        simp [insertIdentitySupport,identitySupport,hk,hne]
+      · simp [insertIdentitySupport,identitySupport,hk,hq,ih]
+
+private def buildIdentitySupportFrom {K : Type k} [BEq K]
+    (prior : IdentitySupportRows K) : List (IdentityTruthObservation K) → IdentitySupportRows K
+  | [] => prior
+  | row::rest => buildIdentitySupportFrom (insertIdentitySupport row.identity row.value prior) rest
+
+private theorem build_identity_support_exact {K : Type k} [BEq K] [LawfulBEq K]
+    (prior : IdentitySupportRows K) (rows : List (IdentityTruthObservation K))
+    (key : K) (value : Option Bool) :
+    (identitySupport key (buildIdentitySupportFrom prior rows)).contains value =
+      ((identitySupport key prior).contains value ||
+        rows.any (fun o => o.identity == key && o.value == value)) := by
+  induction rows generalizing prior with
+  | nil => simp [buildIdentitySupportFrom]
+  | cons row rest ih =>
+    simp only [buildIdentitySupportFrom,ih,identity_support_insert_exact,List.any_cons,Bool.or_assoc]
+
+/-- Cached right observations, indexed by the exact source list. The
+certificate constrains each key/value query, not source authenticity.
+Distinct identities never share a support row. -/
+structure PreparedIdentityTruthRight {K : Type k} [BEq K]
+    (source : List (IdentityTruthObservation K)) where
+  table : IdentitySupportRows K
+  exactRead : ∀ key value, (identitySupport key table).contains value =
+    source.any (fun o => o.identity == key && o.value == value)
+
+def prepareIdentityTruthRight {K : Type k} [BEq K] [LawfulBEq K]
+    (source : List (IdentityTruthObservation K)) : PreparedIdentityTruthRight source :=
+  ⟨buildIdentitySupportFrom [] source,by
+    intro key value
+    simp [build_identity_support_exact,identitySupport,empty_support_contains]⟩
+
+/-- Attach the right support for this identity to an observed left
+value, without materializing the individual matching pairs. -/
+private def addIdentitySupport (prior : PairedTruthRelation) (value : Option Bool)
+    (support : PartialTruthSupport) : PairedTruthRelation :=
+  match value with
+  | none => {prior with unknownLeft := prior.unknownLeft.union support}
+  | some false => {prior with falseLeft := prior.falseLeft.union support}
+  | some true => {prior with trueLeft := prior.trueLeft.union support}
+
+private theorem added_identity_support_contains (prior : PairedTruthRelation)
+    (value x y : Option Bool) (support : PartialTruthSupport) :
+    (addIdentitySupport prior value support).contains x y =
+      (prior.contains x y || (value == x && support.contains y)) := by
+  rcases value with _ | v
+  all_goals rcases x with _ | x
+  all_goals try cases v
+  all_goals try cases x
+  all_goals simp [addIdentitySupport,PairedTruthRelation.contains,support_union]
+
+private def composeIdentityRowsFrom {K : Type k} [BEq K]
+    (table : IdentitySupportRows K) (prior : PairedTruthRelation) :
+    List (IdentityTruthObservation K) → PairedTruthRelation
+  | [] => prior
+  | row::rest => composeIdentityRowsFrom table
+      (addIdentitySupport prior row.value (identitySupport row.identity table)) rest
+
+private theorem compose_identity_rows_exact {K : Type k} [BEq K]
+    (table : IdentitySupportRows K) (prior : PairedTruthRelation)
+    (rows : List (IdentityTruthObservation K)) (x y : Option Bool) :
+    (composeIdentityRowsFrom table prior rows).contains x y =
+      (prior.contains x y || rows.any (fun row =>
+        row.value == x && (identitySupport row.identity table).contains y)) := by
+  induction rows generalizing prior with
+  | nil => simp [composeIdentityRowsFrom]
+  | cons row rest ih =>
+    simp only [composeIdentityRowsFrom,ih,added_identity_support_contains,List.any_cons,Bool.or_assoc]
+
+/-- Query the same certified right observations for a newly supplied
+left relation. The right preparation is not repeated. The finite
+support deliberately forgets multiplicity and order at the endpoint. -/
+def composePreparedIdentityTruth {K : Type k} [BEq K]
+    {right : List (IdentityTruthObservation K)}
+    (prepared : PreparedIdentityTruthRight right) (left : List (IdentityTruthObservation K)) :
+    PairedTruthRelation :=
+  composeIdentityRowsFrom prepared.table .empty left
+
+theorem compose_prepared_identity_truth_contains {K : Type k} [BEq K]
+    {right : List (IdentityTruthObservation K)} (prepared : PreparedIdentityTruthRight right)
+    (left : List (IdentityTruthObservation K)) (x y : Option Bool) :
+    (composePreparedIdentityTruth prepared left).contains x y =
+      left.any (fun a => a.value == x && right.any (fun b =>
+        b.identity == a.identity && b.value == y)) := by
+  simp [composePreparedIdentityTruth,compose_identity_rows_exact,paired_truth_empty_contains,
+    prepared.exactRead]
+
+/-- One-shot exact composition, with an explicit finite key table.
+This is not a join on the previous nine-cell marginal summaries. -/
+def composeIdentityTruth {K : Type k} [BEq K] [LawfulBEq K]
+    (left right : List (IdentityTruthObservation K)) : PairedTruthRelation :=
+  composePreparedIdentityTruth (prepareIdentityTruthRight right) left
+
+theorem compose_identity_truth_contains {K : Type k} [BEq K] [LawfulBEq K]
+    (left right : List (IdentityTruthObservation K)) (x y : Option Bool) :
+    (composeIdentityTruth left right).contains x y =
+      left.any (fun a => a.value == x && right.any (fun b =>
+        b.identity == a.identity && b.value == y)) :=
+  compose_prepared_identity_truth_contains _ _ _ _
+
+theorem compose_identity_truth_witness {K : Type k} [BEq K] [LawfulBEq K]
+    (left right : List (IdentityTruthObservation K)) (x y : Option Bool) :
+    (composeIdentityTruth left right).contains x y = true ↔
+      ∃ a ∈ left, ∃ b ∈ right, b.identity = a.identity ∧ a.value = x ∧ b.value = y := by
+  rw [compose_identity_truth_contains,List.any_eq_true]
+  simp only [Bool.and_eq_true,beq_iff_eq,List.any_eq_true]
+  constructor
+  · rintro ⟨a,ma,ax,b,mb,key,byy⟩
+    exact ⟨a,ma,b,mb,key,ax,byy⟩
+  · rintro ⟨a,ma,b,mb,key,ax,byy⟩
+    exact ⟨a,ma,ax,b,mb,key,byy⟩
+
+/-- Independent direct reference: for each cell test whether a witness
+exists in both supplied relations. No preparation or pair list needed. -/
+def composeIdentityTruthReference {K : Type k} [BEq K]
+    (left right : List (IdentityTruthObservation K)) : PairedTruthRelation :=
+  let hasPair := fun x y => left.any (fun a => a.value == x && right.any (fun b =>
+    b.identity == a.identity && b.value == y))
+  let row := fun x => (⟨hasPair x none,hasPair x (some false),hasPair x (some true)⟩ :
+    PartialTruthSupport)
+  ⟨row none,row (some false),row (some true)⟩
+
+private theorem compose_reference_contains {K : Type k} [BEq K]
+    (left right : List (IdentityTruthObservation K)) (x y : Option Bool) :
+    (composeIdentityTruthReference left right).contains x y =
+      left.any (fun a => a.value == x && right.any (fun b =>
+        b.identity == a.identity && b.value == y)) := by
+  rcases x with _ | x
+  all_goals rcases y with _ | y
+  all_goals try cases x
+  all_goals try cases y
+  all_goals rfl
+
+theorem compose_identity_truth_exact {K : Type k} [BEq K] [LawfulBEq K]
+    (left right : List (IdentityTruthObservation K)) :
+    composeIdentityTruth left right = composeIdentityTruthReference left right := by
+  apply paired_truth_relation_ext
+  intro x y
+  rw [compose_identity_truth_contains,compose_reference_contains]
+
+theorem compose_identity_truth_left_append {K : Type k} [BEq K] [LawfulBEq K]
+    (before after right : List (IdentityTruthObservation K)) :
+    composeIdentityTruth (before ++ after) right =
+      (composeIdentityTruth before right).union (composeIdentityTruth after right) := by
+  apply paired_truth_relation_ext
+  intro x y
+  simp [compose_identity_truth_contains,paired_truth_contains_union,List.any_append]
+
+-- Independent materialized equijoin, then the original nine-cell
+-- reference of the aligned *endpoint* pairs (not the keyed algorithm).
+private def joinedPairs (left right : List (IdentityTruthObservation Nat)) :
+    List (Option Bool × Option Bool) :=
+  left.flatMap fun a => (right.filter (fun b => a.identity == b.identity)).map
+    (fun b => (a.value,b.value))
+
+private def observations : List (IdentityTruthObservation Nat) :=
+  [0,1].flatMap fun key => partialTruthValues.map (fun v => ⟨key,v⟩)
+
+private def observationLists : Nat → List (List (IdentityTruthObservation Nat))
+  | 0 => [[]]
+  | n+1 => observations.flatMap fun o => (observationLists n).map (o::·)
+
+private def compositionCheck (left right : List (IdentityTruthObservation Nat)) : Bool :=
+  let expected := reference (joinedPairs left right)
+  let result := composeIdentityTruth left right
+  decide (result = expected) &&
+  decide (composeIdentityTruthReference left right = expected) &&
+  decide (composePreparedIdentityTruth (prepareIdentityTruthRight right) left = expected) &&
+  pairs.all (fun p => result.contains p.1 p.2 == (joinedPairs left right).contains p)
+
+#guard (List.range 3).all fun n => (observationLists n).all fun left =>
+  (List.range 4).all fun m => (observationLists m).all (compositionCheck left)
+
+-- False join: the two intermediate identities differ, even if a
+-- hypothetical intermediate answer would have been identical.
+#guard decide (composeIdentityTruth ([⟨0,some true⟩] : List (IdentityTruthObservation Nat))
+  [⟨1,some false⟩] = .empty)
+#guard (composeIdentityTruth ([⟨0,some true⟩] : List (IdentityTruthObservation Nat))
+  [⟨0,some false⟩]).contains (some true) (some false)
+-- Duplicate identity, intentionally many-to-many; unknown remains an
+-- observed endpoint response, not an absence or an inferred equality.
+#guard decide (composeIdentityTruth ([⟨0,some true⟩,⟨0,none⟩] :
+    List (IdentityTruthObservation Nat)) [⟨0,some false⟩,⟨0,none⟩,⟨1,some true⟩] =
+  reference [(some true,some false),(some true,none),(none,some false),(none,none)])
+#guard decide (composeIdentityTruth ([⟨0,some true⟩,⟨0,some true⟩] :
+    List (IdentityTruthObservation Nat)) [⟨0,some false⟩] =
+  reference [(some true,some false)])
+#guard decide (composeIdentityTruth ([⟨0,none⟩] : List (IdentityTruthObservation Nat)) [] = .empty)
+#guard decide (composeIdentityTruth ([] : List (IdentityTruthObservation Nat)) [⟨0,none⟩] = .empty)
+
 end Laiu.OriginQuantification.Dependent

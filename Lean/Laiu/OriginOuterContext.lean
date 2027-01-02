@@ -340,4 +340,268 @@ private def untilContext (value : Bool) (l r : Option Bool) : UntilContext :=
 #guard (untilAtom 0).evalOrderedUntil (untilAtom 1) none == none
 #guard (untilAtom 0).evalOrderedUntil (untilAtom 1) (some []) == some false
 
+
+/-! Composable temporal summaries. A decidable finite result by itself is
+not sufficient for extension: an unwitnessed but still-open prefix is
+different from one which already contains a known left failure. -/
+
+/-- Two partial truth values sufficient to compose ordered finite
+strong-until horizons. prefixTruth is the conjunction over *all* left
+values in the chunk, and witnessTruth is its strong-until result.
+An arbitrary value of this type is not proof of provenance. -/
+structure OrderedUntilSummary where
+  prefixTruth : Option Bool
+  witnessTruth : Option Bool
+  deriving DecidableEq, Repr
+
+def OrderedUntilSummary.empty : OrderedUntilSummary := ⟨some true,some false⟩
+
+/-- Concatenation is ordered, not commutative. A witness in the right
+chunk is feasible only through the complete left-prefix conjunction. -/
+def OrderedUntilSummary.append (before after : OrderedUntilSummary) : OrderedUntilSummary :=
+  ⟨conjTruth before.prefixTruth after.prefixTruth,
+    disjTruth before.witnessTruth (conjTruth before.prefixTruth after.witnessTruth)⟩
+
+private theorem summary_conj_assoc (a b c : Option Bool) :
+    conjTruth (conjTruth a b) c = conjTruth a (conjTruth b c) := by
+  rcases a with _ | a
+  all_goals rcases b with _ | b
+  all_goals rcases c with _ | c
+  all_goals try cases a
+  all_goals try cases b
+  all_goals try cases c
+  all_goals rfl
+
+private theorem summary_disj_assoc (a b c : Option Bool) :
+    disjTruth (disjTruth a b) c = disjTruth a (disjTruth b c) := by
+  rcases a with _ | a
+  all_goals rcases b with _ | b
+  all_goals rcases c with _ | c
+  all_goals try cases a
+  all_goals try cases b
+  all_goals try cases c
+  all_goals rfl
+
+private theorem summary_conj_distrib (a b c : Option Bool) :
+    conjTruth a (disjTruth b c) = disjTruth (conjTruth a b) (conjTruth a c) := by
+  rcases a with _ | a
+  all_goals rcases b with _ | b
+  all_goals rcases c with _ | c
+  all_goals try cases a
+  all_goals try cases b
+  all_goals try cases c
+  all_goals rfl
+
+theorem ordered_until_summary_append_assoc (a b c : OrderedUntilSummary) :
+    (a.append b).append c = a.append (b.append c) := by
+  cases a; cases b; cases c
+  simp only [OrderedUntilSummary.append]
+  congr 1
+  · exact summary_conj_assoc _ _ _
+  · rw [summary_conj_assoc,summary_conj_distrib,summary_disj_assoc]
+
+theorem ordered_until_summary_append_empty (a : OrderedUntilSummary) :
+    a.append OrderedUntilSummary.empty = a ∧ OrderedUntilSummary.empty.append a = a := by
+  rcases a with ⟨p,w⟩
+  rcases p with _ | p
+  all_goals rcases w with _ | w
+  all_goals try cases p
+  all_goals try cases w
+  all_goals exact ⟨rfl,rfl⟩
+
+/-- A known failed left prefix blocks all later witnesses, so appending
+any finite suffix cannot change either component of this summary. -/
+theorem ordered_until_summary_failed_prefix (a b : OrderedUntilSummary)
+    (failed : a.prefixTruth = some false) : a.append b = a := by
+  rcases a with ⟨p,w⟩
+  simp only at failed
+  subst p
+  rcases w with _ | w
+  · rfl
+  · cases w <;> rfl
+
+def orderedUntilSummaryReference (values : List (Option Bool × Option Bool)) :
+    OrderedUntilSummary :=
+  ⟨allTruth (values.map Prod.fst),orderedUntilReference values⟩
+
+private theorem summary_all_truth_cons (v : Option Bool) (rest : List (Option Bool)) :
+    allTruth (v::rest) = conjTruth v (allTruth rest) := by
+  rcases v with _ | v
+  · by_cases h : some false ∈ rest <;>
+      by_cases u : none ∈ rest <;> simp [allTruth,conjTruth,h,u]
+  · cases v <;> by_cases h : some false ∈ rest <;>
+      by_cases u : none ∈ rest <;> simp [allTruth,conjTruth,h,u]
+
+private theorem summary_reference_cons (p : Option Bool × Option Bool)
+    (rest : List (Option Bool × Option Bool)) :
+    orderedUntilSummaryReference (p::rest) =
+      (⟨p.1,p.2⟩ : OrderedUntilSummary).append (orderedUntilSummaryReference rest) := by
+  simp [orderedUntilSummaryReference,OrderedUntilSummary.append,summary_all_truth_cons,
+    orderedUntilReference]
+
+theorem ordered_until_summary_reference_append (before after : List (Option Bool × Option Bool)) :
+    orderedUntilSummaryReference (before ++ after) =
+      (orderedUntilSummaryReference before).append (orderedUntilSummaryReference after) := by
+  induction before with
+  | nil => exact ((ordered_until_summary_append_empty _).2).symm
+  | cons p rest ih =>
+    simp only [List.cons_append,summary_reference_cons,ih]
+    rw [ordered_until_summary_append_assoc]
+
+/-- Extend a supplied previous summary through newly admitted contexts.
+If a true witness already exists, only left evaluations are needed.
+If the prefix has a known failure, even the remaining contexts may be
+skipped. A known true witness alone must NOT skip future left values:
+they determine the summary's behavior under later concatenation. -/
+def OrderedUntilSummary.extendBy {C : Type _} (prior : OrderedUntilSummary)
+    (left right : C → Option Bool) : List C → OrderedUntilSummary
+  | [] => prior
+  | c::rest =>
+    if prior.prefixTruth == some false then prior else
+      let next := if prior.witnessTruth == some true then
+        ⟨conjTruth prior.prefixTruth (left c),some true⟩
+      else prior.append ⟨left c,right c⟩
+      next.extendBy left right rest
+
+theorem ordered_until_summary_extend_exact {C : Type _} (prior : OrderedUntilSummary)
+    (left right : C → Option Bool) (contexts : List C) :
+    prior.extendBy left right contexts =
+      prior.append (orderedUntilSummaryReference (contexts.map fun c => (left c,right c))) := by
+  induction contexts generalizing prior with
+  | nil => exact ((ordered_until_summary_append_empty prior).1).symm
+  | cons c rest ih =>
+    simp only [OrderedUntilSummary.extendBy,List.map_cons,summary_reference_cons,beq_iff_eq]
+    by_cases failed : prior.prefixTruth = some false
+    · simp [failed,ordered_until_summary_failed_prefix prior _ failed]
+    · simp only [failed,ite_false]
+      by_cases known : prior.witnessTruth = some true
+      · simp only [known,ite_true,ih]
+        rw [← ordered_until_summary_append_assoc]
+        simp [OrderedUntilSummary.append,known,disjTruth]
+      · simp only [known,ite_false,ih,ordered_until_summary_append_assoc]
+
+/-- Summarize an entire known finite horizon. Retain the full left-prefix
+truth even when the ordinary strong-until result is already determined. -/
+def orderedUntilSummaryBy {C : Type _} (left right : C → Option Bool) (contexts : List C) :
+    OrderedUntilSummary :=
+  OrderedUntilSummary.empty.extendBy left right contexts
+
+theorem ordered_until_summary_by_exact {C : Type _}
+    (left right : C → Option Bool) (contexts : List C) :
+    orderedUntilSummaryBy left right contexts =
+      orderedUntilSummaryReference (contexts.map fun c => (left c,right c)) := by
+  rw [orderedUntilSummaryBy,ordered_until_summary_extend_exact,
+    (ordered_until_summary_append_empty _).2]
+
+theorem ordered_until_summary_prefix_exact {C : Type _}
+    (left right : C → Option Bool) (contexts : List C) :
+    (orderedUntilSummaryBy left right contexts).prefixTruth = allTruth (contexts.map left) := by
+  rw [ordered_until_summary_by_exact]
+  simp [orderedUntilSummaryReference,List.map_map,Function.comp_def]
+
+theorem ordered_until_summary_witness_exact {C : Type _}
+    (left right : C → Option Bool) (contexts : List C) :
+    (orderedUntilSummaryBy left right contexts).witnessTruth = orderedUntilBy left right contexts := by
+  rw [ordered_until_summary_by_exact,ordered_until_by_exact]
+  rfl
+
+theorem ordered_until_summary_append_exact {C : Type _}
+    (left right : C → Option Bool) (before after : List C) :
+    orderedUntilSummaryBy left right (before ++ after) =
+      (orderedUntilSummaryBy left right before).append (orderedUntilSummaryBy left right after) := by
+  simp only [ordered_until_summary_by_exact,List.map_append,ordered_until_summary_reference_append]
+
+/-- A correctly summarized earlier chunk can be extended with only the
+new suffix. This proof assumes the same actual earlier contexts and
+predicates. It is not a cache validity claim for revisions of old facts. -/
+theorem ordered_until_summary_cached_extend {C : Type _}
+    (left right : C → Option Bool) (before after : List C) :
+    (orderedUntilSummaryBy left right before).extendBy left right after =
+      orderedUntilSummaryBy left right (before ++ after) := by
+  rw [ordered_until_summary_extend_exact,ordered_until_summary_append_exact,
+    ordered_until_summary_by_exact left right after]
+
+/-- Actual origin formula adapter. A missing horizon stays absent even
+though the known empty summary has two explicit values. -/
+def Formula.summarizeOrderedUntil {E : Type u} {V : Type v} {R : Type w} {F : Type z}
+    {D : Type d} {n : Nat}
+    (left right : Formula E V R F D n)
+    (contexts : Option (List ((Fin n → E) × KnowledgeState E V R F D))) :
+    Option OrderedUntilSummary :=
+  contexts.map fun snapshots =>
+    orderedUntilSummaryBy
+      (fun c => left.eval c.1 c.2.free c.2.domains c.2.model)
+      (fun c => right.eval c.1 c.2.free c.2.domains c.2.model)
+      snapshots
+
+theorem summarize_ordered_until_witness {E : Type u} {V : Type v} {R : Type w} {F : Type z}
+    {D : Type d} {n : Nat}
+    (left right : Formula E V R F D n)
+    (contexts : Option (List ((Fin n → E) × KnowledgeState E V R F D))) :
+    (left.summarizeOrderedUntil right contexts).bind (·.witnessTruth) =
+      left.evalOrderedUntil right contexts := by
+  cases contexts with
+  | none => rfl
+  | some snapshots =>
+    exact ordered_until_summary_witness_exact _ _ _
+
+theorem summarize_ordered_until_missing_not_empty {E : Type u} {V : Type v} {R : Type w}
+    {F : Type z} {D : Type d} {n : Nat}
+    (left right : Formula E V R F D n) :
+    left.summarizeOrderedUntil right none = none ∧
+      left.summarizeOrderedUntil right (some []) = some OrderedUntilSummary.empty := ⟨rfl,rfl⟩
+
+
+private def summaryReferenceIndexed (values : List UntilPair) : OrderedUntilSummary :=
+  ⟨allTruth (values.map Prod.fst),
+    someTruth ((List.range values.length).map (untilIndexedWitness values))⟩
+
+private def summarySplitCheck (values : List UntilPair) : Bool :=
+  let expected := summaryReferenceIndexed values
+  decide (orderedUntilSummaryBy Prod.fst Prod.snd values = expected) &&
+  (List.range (values.length+1)).all fun i =>
+    let before := values.take i
+    let after := values.drop i
+    let first := orderedUntilSummaryBy Prod.fst Prod.snd before
+    let second := orderedUntilSummaryBy Prod.fst Prod.snd after
+    decide (first = summaryReferenceIndexed before) &&
+    decide (second = summaryReferenceIndexed after) &&
+    decide (first.append second = expected) &&
+    decide (first.extendBy Prod.fst Prod.snd after = expected)
+
+#guard (List.range 5).all fun n => (untilLists n).all summarySplitCheck
+
+-- Same finite result does not imply the same extension behavior.
+#guard
+  let openPrefix := orderedUntilSummaryBy Prod.fst Prod.snd [(some true,some false)]
+  let blocked := orderedUntilSummaryBy Prod.fst Prod.snd [(some false,some false)]
+  let suffix := [(some false,some true)]
+  openPrefix.witnessTruth == blocked.witnessTruth &&
+  (openPrefix.extendBy Prod.fst Prod.snd suffix).witnessTruth == some true &&
+  (blocked.extendBy Prod.fst Prod.snd suffix).witnessTruth == some false
+
+#guard
+  let unknownPrefix := orderedUntilSummaryBy Prod.fst Prod.snd [(none,some false)]
+  (unknownPrefix.extendBy Prod.fst Prod.snd [(some false,some true)]).witnessTruth == none
+
+-- A previously found witness does not make the full prefix conjunction true.
+#guard
+  let witness := orderedUntilSummaryBy Prod.fst Prod.snd [(some true,some true)]
+  let next := witness.extendBy Prod.fst Prod.snd [(some false,none)]
+  decide (next = ⟨some false,some true⟩)
+
+-- Order cannot be swapped; the first false-left position blocks the later witness.
+#guard
+  let a := orderedUntilSummaryBy Prod.fst Prod.snd [(some false,some false)]
+  let b := orderedUntilSummaryBy Prod.fst Prod.snd [(some false,some true)]
+  (a.append b).witnessTruth == some false && (b.append a).witnessTruth == some true
+
+#guard decide ((untilAtom 0).summarizeOrderedUntil (untilAtom 1)
+    (some [untilContext false (some true) (some false),
+      untilContext true none (some true)]) = some ⟨none,some true⟩)
+
+#guard decide ((untilAtom 0).summarizeOrderedUntil (untilAtom 1) none = none) &&
+  decide ((untilAtom 0).summarizeOrderedUntil (untilAtom 1) (some []) =
+    some OrderedUntilSummary.empty)
+
 end Laiu.OriginQuantification.Dependent

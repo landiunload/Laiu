@@ -704,4 +704,198 @@ private def forwardCheck (tree : TemporalPerspective TP) : Bool :=
 #guard decide ((patom 0).evalTemporalPerspectivesForward (patom 1) (some (.finish none)) =
   some ⟨none,none⟩)
 
+
+/-! Explicit pending perspectives. The termination measure is used only
+for proof; neither tree sizes nor whole path lists are computed by the
+evaluator. Pending branches carry their own immutable prefix. -/
+private abbrev PerspectiveTask (C : Type u) := OrderedUntilSummary × TemporalPerspective C
+
+private def perspectiveCost {C : Type u} : TemporalPerspective C → Nat
+  | .finish _ => 1
+  | .step _ rest => perspectiveCost rest + 1
+  | .choice first second => perspectiveCost first + perspectiveCost second + 1
+
+private def pendingCost {C : Type u} : List (PerspectiveTask C) → Nat
+  | [] => 0
+  | task :: rest => perspectiveCost task.2 + pendingCost rest
+
+private def pendingReference {C : Type u} (left right : C → Option Bool) :
+    List (PerspectiveTask C) → TemporalTruthRange
+  | [] => rangeUnit
+  | (prior,tree) :: rest =>
+    (tree.evalRangeForwardFrom prior left right).combine (pendingReference left right rest)
+
+private theorem range_unit_right (a : TemporalTruthRange) : a.combine rangeUnit = a := by
+  rcases a with ⟨l,r⟩
+  rcases l with _ | l
+  all_goals rcases r with _ | r
+  all_goals try cases l
+  all_goals try cases r
+  all_goals rfl
+
+private theorem perspective_cost_positive {C : Type u} (tree : TemporalPerspective C) :
+    0 < perspectiveCost tree := by
+  cases tree <;> simp [perspectiveCost]
+
+private theorem forward_settled {C : Type u} (prior : OrderedUntilSummary)
+    (left right : C → Option Bool) (tree : TemporalPerspective C)
+    (value : Option Bool) (h : prior.settledBoundary = some value) :
+    tree.evalRangeForwardFrom prior left right = TemporalTruthRange.single value := by
+  rw [temporal_perspective_forward_from_exact]
+  exact range_after_summary_settled _ prior value h
+
+private theorem forward_step_full {C : Type u} (prior : OrderedUntilSummary)
+    (left right : C → Option Bool) (context : C) (rest : TemporalPerspective C) :
+    (TemporalPerspective.step context rest).evalRangeForwardFrom prior left right =
+      rest.evalRangeForwardFrom (prior.append ⟨left context,right context⟩) left right := by
+  rw [temporal_perspective_forward_from_exact,temporal_perspective_forward_from_exact,
+    perspective_step_full,range_after_summary_append]
+
+private theorem forward_choice_full {C : Type u} (prior : OrderedUntilSummary)
+    (left right : C → Option Bool) (first second : TemporalPerspective C) :
+    (TemporalPerspective.choice first second).evalRangeForwardFrom prior left right =
+      (first.evalRangeForwardFrom prior left right).combine
+        (second.evalRangeForwardFrom prior left right) := by
+  simp only [temporal_perspective_forward_from_exact,perspective_choice_full,
+    TemporalTruthRange.afterSummary,temporal_range_prepend_combine]
+
+private def evaluatePending {C : Type u} (left right : C → Option Bool)
+    (acc : TemporalTruthRange) (tasks : List (PerspectiveTask C)) : TemporalTruthRange :=
+  if acc.allPaths == some false && acc.somePath == some true then acc
+  else
+    match tasks with
+    | [] => acc
+    | (prior,tree) :: rest =>
+      match prior.settledBoundary with
+      | some value => evaluatePending left right (acc.combine (.single value)) rest
+      | none =>
+        match tree with
+        | .finish terminal =>
+          evaluatePending left right (acc.combine (.single (prior.atBoundary terminal))) rest
+        | .step context tail =>
+          let found := prior.atBoundary (right context)
+          if found == some true then
+            evaluatePending left right (acc.combine (.single (some true))) rest
+          else
+            evaluatePending left right acc
+              ((⟨conjTruth prior.prefixTruth (left context),found⟩,tail)::rest)
+        | .choice first second =>
+          evaluatePending left right acc ((prior,first)::(prior,second)::rest)
+termination_by pendingCost tasks
+decreasing_by
+  all_goals simp_wf
+  all_goals simp only [pendingCost, perspectiveCost]
+  all_goals try have hp := perspective_cost_positive tree
+  all_goals try omega
+
+private theorem evaluate_pending_exact {C : Type u} (left right : C → Option Bool)
+    (acc : TemporalTruthRange) (tasks : List (PerspectiveTask C)) :
+    evaluatePending left right acc tasks = acc.combine (pendingReference left right tasks) := by
+  rw [evaluatePending.eq_def]
+  by_cases extremes : acc.allPaths = some false ∧ acc.somePath = some true
+  · have eq : acc = ⟨some false,some true⟩ := by cases acc; simp_all
+    simp [eq,range_extremes_absorb]
+  · have notExtreme : (acc.allPaths == some false && acc.somePath == some true) = false := by
+      simpa using extremes
+    simp only [notExtreme, Bool.false_eq_true, ite_false]
+    cases tasks with
+    | nil => exact (range_unit_right acc).symm
+    | cons task rest =>
+      rcases task with ⟨prior,tree⟩
+      cases h : prior.settledBoundary with
+      | some value =>
+        simp only [h,pendingReference]
+        rw [evaluate_pending_exact left right (acc.combine (.single value)) rest,
+          forward_settled prior left right tree value h,range_combine_assoc]
+      | none =>
+        simp only [h,pendingReference]
+        cases tree with
+        | finish terminal =>
+          simp only
+          rw [evaluate_pending_exact left right (acc.combine (.single (prior.atBoundary terminal))) rest]
+          simp only [TemporalPerspective.evalRangeForwardFrom,range_combine_assoc]
+        | step context tail =>
+          rw [forward_step_full]
+          by_cases found : prior.atBoundary (right context) = some true
+          · simp only [beq_iff_eq,found,ite_true]
+            rw [evaluate_pending_exact left right (acc.combine (.single (some true))) rest,
+              range_combine_assoc]
+            have w : (prior.append ⟨left context,right context⟩).witnessTruth = some true := found
+            rw [temporal_perspective_forward_from_exact]
+            simp [TemporalTruthRange.afterSummary,w,range_prepend_true]
+          · simp only [beq_iff_eq,found,ite_false]
+            rw [evaluate_pending_exact left right acc
+              ((⟨conjTruth prior.prefixTruth (left context),prior.atBoundary (right context)⟩,tail)::rest)]
+            rfl
+        | choice first second =>
+          simp only
+          rw [evaluate_pending_exact left right acc ((prior,first)::(prior,second)::rest),
+            pendingReference,pendingReference,forward_choice_full,range_combine_assoc]
+termination_by pendingCost tasks
+decreasing_by
+  all_goals simp_wf
+  all_goals simp only [pendingCost, perspectiveCost]
+  all_goals try have hp := perspective_cost_positive tree
+  all_goals try omega
+
+/-- Explicit stack of pending branches; equivalent to forward evaluation.
+The worklist may require heap space proportional to pending branches.
+Caller-owned tree construction and destruction are separate. -/
+def TemporalPerspective.evalRangeWorklistFrom {C : Type u} (prior : OrderedUntilSummary)
+    (left right : C → Option Bool) (tree : TemporalPerspective C) : TemporalTruthRange :=
+  evaluatePending left right rangeUnit [(prior,tree)]
+
+theorem temporal_perspective_worklist_from_exact {C : Type u} (prior : OrderedUntilSummary)
+    (left right : C → Option Bool) (tree : TemporalPerspective C) :
+    tree.evalRangeWorklistFrom prior left right = tree.evalRangeForwardFrom prior left right := by
+  rw [TemporalPerspective.evalRangeWorklistFrom,evaluate_pending_exact]
+  simp [pendingReference,range_unit_left,range_unit_right]
+
+def TemporalPerspective.evalRangeWorklist {C : Type u}
+    (left right : C → Option Bool) (tree : TemporalPerspective C) : TemporalTruthRange :=
+  tree.evalRangeWorklistFrom OrderedUntilSummary.empty left right
+
+theorem temporal_perspective_worklist_exact {C : Type u}
+    (left right : C → Option Bool) (tree : TemporalPerspective C) :
+    tree.evalRangeWorklist left right = tree.evalRange left right := by
+  rw [TemporalPerspective.evalRangeWorklist,temporal_perspective_worklist_from_exact]
+  exact temporal_perspective_forward_exact left right tree
+
+def Formula.evalTemporalPerspectivesWorklist {E : Type u} {V : Type v} {R : Type w} {F : Type z}
+    {D : Type d} {n : Nat}
+    (left right : Formula E V R F D n)
+    (tree : Option (TemporalPerspective ((Fin n → E) × KnowledgeState E V R F D))) :
+    Option TemporalTruthRange :=
+  tree.map (TemporalPerspective.evalRangeWorklist
+    (fun c => left.eval c.1 c.2.free c.2.domains c.2.model)
+    (fun c => right.eval c.1 c.2.free c.2.domains c.2.model))
+
+theorem eval_temporal_perspectives_worklist_exact {E : Type u} {V : Type v} {R : Type w} {F : Type z}
+    {D : Type d} {n : Nat}
+    (left right : Formula E V R F D n)
+    (tree : Option (TemporalPerspective ((Fin n → E) × KnowledgeState E V R F D))) :
+    left.evalTemporalPerspectivesWorklist right tree = left.evalTemporalPerspectives right tree := by
+  cases tree with
+  | none => rfl
+  | some snapshots => exact congrArg some (temporal_perspective_worklist_exact _ _ _)
+
+private def worklistCheck (tree : TemporalPerspective TP) : Bool :=
+  let answers := tree.paths.map perspectiveIndexed
+  decide (tree.evalRangeWorklist Prod.fst Prod.snd = ⟨allTruth answers,someTruth answers⟩) &&
+  tpairs.all (fun (p,w) =>
+    let prior : OrderedUntilSummary := ⟨p,w⟩
+    let transformed := answers.map fun v => disjTruth w (conjTruth p v)
+    decide (tree.evalRangeWorklistFrom prior Prod.fst Prod.snd =
+      ⟨allTruth transformed,someTruth transformed⟩))
+
+#guard (List.range 3).all fun n => (perspectiveTrees n).all worklistCheck
+#guard decide ((patom 0).evalTemporalPerspectivesWorklist (patom 1)
+  (some (.step (pcontext false (some true) (some false))
+    (.choice (.step (pcontext true none (some true)) (.finish none))
+      (.step (pcontext true (some false) (some false)) (.finish (some true)))))) =
+        some ⟨some false,some true⟩)
+#guard decide ((patom 0).evalTemporalPerspectivesWorklist (patom 1) none = none)
+#guard decide ((patom 0).evalTemporalPerspectivesWorklist (patom 1) (some (.finish none)) =
+  some ⟨none,none⟩)
+
 end Laiu.OriginQuantification.Dependent

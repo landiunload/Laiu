@@ -466,4 +466,242 @@ private def pcontext (value : Bool) (l r : Option Bool) : PC :=
 #guard decide ((patom 0).evalTemporalPerspectives (patom 1) (some (.finish none)) =
   some ⟨none,none⟩)
 
+
+/-! Forward accumulation across shared observed steps. The semantic
+accumulator is the same ordered summary (P,W) as in single horizons.
+It is copied at branches; no old context is reinterpreted. A long
+linear prefix need not leave one pending return frame per context.
+Branch recursion is still present. -/
+
+/-- Some result (including some none) precisely when applying this
+summary to either Boolean terminal gives the same answer. -/
+def OrderedUntilSummary.settledBoundary (prior : OrderedUntilSummary) :
+    Option (Option Bool) :=
+  if prior.witnessTruth == some true || prior.prefixTruth == some false ||
+      (prior.prefixTruth.isNone && prior.witnessTruth.isNone)
+    then some prior.witnessTruth else none
+
+theorem ordered_until_settled_boundary_exact (prior : OrderedUntilSummary) :
+    prior.settledBoundary.isSome =
+      (prior.atBoundary (some true) == prior.atBoundary (some false)) := by
+  rcases prior with ⟨p,w⟩
+  rcases p with _ | p
+  all_goals rcases w with _ | w
+  all_goals try cases p
+  all_goals try cases w
+  all_goals rfl
+
+theorem ordered_until_settled_boundary_sound (prior : OrderedUntilSummary)
+    (value boundary : Option Bool) (settled : prior.settledBoundary = some value) :
+    prior.atBoundary boundary = value := by
+  rcases prior with ⟨p,w⟩
+  rcases p with _ | p
+  all_goals rcases w with _ | w
+  all_goals rcases boundary with _ | b
+  all_goals try cases p
+  all_goals try cases w
+  all_goals try cases b
+  all_goals simp [OrderedUntilSummary.settledBoundary,OrderedUntilSummary.atBoundary,
+    disjTruth,conjTruth] at settled ⊢
+  all_goals exact settled
+
+def TemporalTruthRange.afterSummary (bounds : TemporalTruthRange)
+    (prior : OrderedUntilSummary) : TemporalTruthRange :=
+  bounds.prepend prior.prefixTruth prior.witnessTruth
+
+private theorem range_after_summary_settled (a : TemporalTruthRange)
+    (prior : OrderedUntilSummary) (value : Option Bool)
+    (settled : prior.settledBoundary = some value) :
+    a.afterSummary prior = TemporalTruthRange.single value := by
+  cases a
+  change ⟨prior.atBoundary _,prior.atBoundary _⟩ = TemporalTruthRange.single value
+  rw [ordered_until_settled_boundary_sound prior value _ settled,
+    ordered_until_settled_boundary_sound prior value _ settled]
+  rfl
+
+private theorem range_after_summary_append (a : TemporalTruthRange)
+    (prior : OrderedUntilSummary) (left right : Option Bool) :
+    (a.prepend left right).afterSummary prior =
+      a.afterSummary (prior.append ⟨left,right⟩) := by
+  cases a with
+  | mk lo hi =>
+    change (⟨prior.atBoundary ((⟨left,right⟩ : OrderedUntilSummary).atBoundary lo),
+        prior.atBoundary ((⟨left,right⟩ : OrderedUntilSummary).atBoundary hi)⟩ : TemporalTruthRange) =
+      ⟨(prior.append ⟨left,right⟩).atBoundary lo,(prior.append ⟨left,right⟩).atBoundary hi⟩
+    rw [ordered_until_summary_boundary_append,ordered_until_summary_boundary_append]
+
+private theorem perspective_step_full {C : Type u} (left right : C → Option Bool)
+    (context : C) (rest : TemporalPerspective C) :
+    (TemporalPerspective.step context rest).evalRange left right =
+      (rest.evalRange left right).prepend (left context) (right context) := by
+  by_cases hr : right context = some true
+  · simp [TemporalPerspective.evalRange,hr,range_prepend_true]
+  · by_cases hl : left context = some false
+    · simp [TemporalPerspective.evalRange,hr,hl,range_prepend_false]
+    · simp [TemporalPerspective.evalRange,hr,hl]
+
+private theorem perspective_choice_full {C : Type u} (left right : C → Option Bool)
+    (first second : TemporalPerspective C) :
+    (TemporalPerspective.choice first second).evalRange left right =
+      (first.evalRange left right).combine (second.evalRange left right) := by
+  simp only [TemporalPerspective.evalRange]
+  generalize first.evalRange left right = a
+  generalize second.evalRange left right = b
+  rcases a with ⟨al,au⟩
+  simp only
+  by_cases hl : al = some false
+  · subst al
+    by_cases hu : au = some true
+    · subst au
+      simp [range_extremes_absorb]
+    · simp [hu]
+  · simp [hl]
+
+/-- At each step carry the actual prior summary, rather than computing a
+suffix range and then unwinding the whole linear prefix. At each choice
+the same accumulator is supplied to both admitted branches. Extrema in
+the first processed branch can still skip the second. A settled unknown
+is a valid early result, not a missing value. -/
+def TemporalPerspective.evalRangeForwardFrom {C : Type u}
+    (prior : OrderedUntilSummary) (left right : C → Option Bool) :
+    TemporalPerspective C → TemporalTruthRange
+  | .finish terminal => TemporalTruthRange.single (prior.atBoundary terminal)
+  | .step context rest =>
+    match prior.settledBoundary with
+    | some value => TemporalTruthRange.single value
+    | none =>
+      let found := prior.atBoundary (right context)
+      if found == some true then TemporalTruthRange.single (some true)
+      else evalRangeForwardFrom
+        ⟨conjTruth prior.prefixTruth (left context),found⟩ left right rest
+  | .choice first second =>
+    match prior.settledBoundary with
+    | some value => TemporalTruthRange.single value
+    | none =>
+      let a := evalRangeForwardFrom prior left right first
+      if a.allPaths == some false && a.somePath == some true then a
+      else a.combine (evalRangeForwardFrom prior left right second)
+
+theorem temporal_perspective_forward_from_exact {C : Type u}
+    (prior : OrderedUntilSummary) (left right : C → Option Bool) (tree : TemporalPerspective C) :
+    tree.evalRangeForwardFrom prior left right =
+      (tree.evalRange left right).afterSummary prior := by
+  induction tree generalizing prior with
+  | finish terminal => rfl
+  | step context rest ih =>
+    rw [perspective_step_full]
+    cases h : prior.settledBoundary with
+    | some value =>
+      simp only [TemporalPerspective.evalRangeForwardFrom,h]
+      exact (range_after_summary_settled _ prior value h).symm
+    | none =>
+      simp only [TemporalPerspective.evalRangeForwardFrom,h]
+      rw [range_after_summary_append]
+      by_cases found : prior.atBoundary (right context) = some true
+      · simp only [beq_iff_eq,found,ite_true]
+        have w : (prior.append ⟨left context,right context⟩).witnessTruth = some true := found
+        simp [TemporalTruthRange.afterSummary,w,range_prepend_true]
+      · simp only [beq_iff_eq,found,ite_false,ih]
+        rfl
+  | choice first second ih1 ih2 =>
+    rw [perspective_choice_full]
+    cases h : prior.settledBoundary with
+    | some value =>
+      simp only [TemporalPerspective.evalRangeForwardFrom,h]
+      exact (range_after_summary_settled _ prior value h).symm
+    | none =>
+      simp only [TemporalPerspective.evalRangeForwardFrom,h,ih1,ih2,
+        TemporalTruthRange.afterSummary,temporal_range_prepend_combine]
+      generalize (first.evalRange left right).prepend prior.prefixTruth prior.witnessTruth = a
+      generalize (second.evalRange left right).prepend prior.prefixTruth prior.witnessTruth = b
+      rcases a with ⟨al,au⟩
+      simp only
+      by_cases hl : al = some false
+      · subst al
+        by_cases hu : au = some true
+        · subst au
+          simp [range_extremes_absorb]
+        · simp [hu]
+      · simp [hl]
+
+/-- Explicit forward alternative; it does not replace the original
+structural API. Deep choice recursion remains a separate concern. -/
+def TemporalPerspective.evalRangeForward {C : Type u}
+    (left right : C → Option Bool) (tree : TemporalPerspective C) : TemporalTruthRange :=
+  tree.evalRangeForwardFrom OrderedUntilSummary.empty left right
+
+theorem temporal_perspective_forward_exact {C : Type u}
+    (left right : C → Option Bool) (tree : TemporalPerspective C) :
+    tree.evalRangeForward left right = tree.evalRange left right := by
+  rw [TemporalPerspective.evalRangeForward,temporal_perspective_forward_from_exact]
+  generalize tree.evalRange left right = bounds
+  rcases bounds with ⟨lo,hi⟩
+  rcases lo with _ | lo
+  all_goals rcases hi with _ | hi
+  all_goals try cases lo
+  all_goals try cases hi
+  all_goals rfl
+
+theorem temporal_perspective_forward_quantifiers {C : Type u}
+    (left right : C → Option Bool) (tree : TemporalPerspective C) :
+    tree.evalRangeForward left right =
+      ⟨allTruth (tree.pathAnswers left right),someTruth (tree.pathAnswers left right)⟩ := by
+  rw [temporal_perspective_forward_exact,temporal_perspective_range_quantifiers]
+
+def Formula.evalTemporalPerspectivesForward {E : Type u} {V : Type v} {R : Type w} {F : Type z}
+    {D : Type d} {n : Nat}
+    (left right : Formula E V R F D n)
+    (tree : Option (TemporalPerspective ((Fin n → E) × KnowledgeState E V R F D))) :
+    Option TemporalTruthRange :=
+  tree.map (TemporalPerspective.evalRangeForward
+    (fun c => left.eval c.1 c.2.free c.2.domains c.2.model)
+    (fun c => right.eval c.1 c.2.free c.2.domains c.2.model))
+
+theorem eval_temporal_perspectives_forward_exact {E : Type u} {V : Type v} {R : Type w} {F : Type z}
+    {D : Type d} {n : Nat}
+    (left right : Formula E V R F D n)
+    (tree : Option (TemporalPerspective ((Fin n → E) × KnowledgeState E V R F D))) :
+    left.evalTemporalPerspectivesForward right tree =
+      left.evalTemporalPerspectives right tree := by
+  cases tree with
+  | none => rfl
+  | some snapshots => exact congrArg some (temporal_perspective_forward_exact _ _ _)
+
+-- Independent oracle: each earlier summary transforms each explicit
+-- indexed path answer individually, not only its two aggregate extrema.
+private def forwardCheck (tree : TemporalPerspective TP) : Bool :=
+  let answers := tree.paths.map perspectiveIndexed
+  decide (tree.evalRangeForward Prod.fst Prod.snd = ⟨allTruth answers,someTruth answers⟩) &&
+  tpairs.all (fun (p,w) =>
+    let prior : OrderedUntilSummary := ⟨p,w⟩
+    let transformed := answers.map fun v => disjTruth w (conjTruth p v)
+    decide (tree.evalRangeForwardFrom prior Prod.fst Prod.snd =
+      ⟨allTruth transformed,someTruth transformed⟩))
+
+#guard (List.range 3).all fun n => (perspectiveTrees n).all forwardCheck
+#guard tpairs.all (fun (p,w) =>
+  let prior : OrderedUntilSummary := ⟨p,w⟩
+  prior.settledBoundary.isSome ==
+    (tv.all fun b => prior.atBoundary b == prior.atBoundary (some false)))
+
+-- Earlier unknown left plus later nonfalse witness: all future choices
+-- yield unknown, so a settled unknown can skip the remaining tree.
+#guard (⟨none,none⟩ : OrderedUntilSummary).settledBoundary == some none
+#guard (⟨none,some false⟩ : OrderedUntilSummary).settledBoundary == none
+#guard decide ((TemporalPerspective.step (none,some false)
+    (.step (some true,none)
+      (.choice (.finish (some true)) (.finish (some false))))).evalRangeForward Prod.fst Prod.snd =
+        ⟨none,none⟩)
+#guard decide ((TemporalPerspective.step (none,some false)
+    (.choice (.finish (some true)) (.finish (some false)))).evalRangeForward Prod.fst Prod.snd =
+      ⟨some false,none⟩)
+#guard decide ((patom 0).evalTemporalPerspectivesForward (patom 1)
+  (some (.step (pcontext false (some true) (some false))
+    (.choice (.step (pcontext true none (some true)) (.finish none))
+      (.step (pcontext true (some false) (some false)) (.finish (some true)))))) =
+        some ⟨some false,some true⟩)
+#guard decide ((patom 0).evalTemporalPerspectivesForward (patom 1) none = none)
+#guard decide ((patom 0).evalTemporalPerspectivesForward (patom 1) (some (.finish none)) =
+  some ⟨none,none⟩)
+
 end Laiu.OriginQuantification.Dependent

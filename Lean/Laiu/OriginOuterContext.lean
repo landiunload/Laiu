@@ -604,4 +604,263 @@ private def summarySplitCheck (values : List UntilPair) : Bool :=
   decide ((untilAtom 0).summarizeOrderedUntil (untilAtom 1) (some []) =
     some OrderedUntilSummary.empty)
 
+
+/-! Locate a finite temporal witness without confusing the first known
+witness with the first witness which has not been disproved. The latter
+is only a partial-truth boundary, not a possible-world existence claim. -/
+structure OrderedUntilWitnessIndices where
+  firstNonFalse : Option Nat
+  firstKnown : Option Nat
+  deriving DecidableEq, Repr
+
+def OrderedUntilWitnessIndices.truth (indices : OrderedUntilWitnessIndices) : Option Bool :=
+  if indices.firstKnown.isSome then some true
+  else if indices.firstNonFalse.isSome then none else some false
+
+private def witnessIndices (values : List (Option Bool)) : OrderedUntilWitnessIndices :=
+  ⟨values.findIdx? (· != some false),values.findIdx? (· == some true)⟩
+
+private def witnessCandidatesFrom (hold : Option Bool) :
+    List (Option Bool × Option Bool) → List (Option Bool)
+  | [] => []
+  | (left,right)::rest =>
+    conjTruth hold right :: witnessCandidatesFrom (conjTruth hold left) rest
+
+private theorem witness_candidates_from_exact (hold : Option Bool)
+    (values : List (Option Bool × Option Bool)) :
+    witnessCandidatesFrom hold values = (orderedUntilWitnesses values).map (conjTruth hold) := by
+  induction values generalizing hold with
+  | nil => rfl
+  | cons p rest ih =>
+    rcases p with ⟨left,right⟩
+    simp only [witnessCandidatesFrom,orderedUntilWitnesses,List.map_cons,ih,List.map_map]
+    congr 1
+    apply List.map_congr_left
+    intro x _
+    exact summary_conj_assoc hold left x
+
+private theorem witness_candidates_initial (values : List (Option Bool × Option Bool)) :
+    witnessCandidatesFrom (some true) values = orderedUntilWitnesses values := by
+  rw [witness_candidates_from_exact]
+  have neutral : ∀ x : Option Bool, conjTruth (some true) x = x := by
+    intro x
+    rcases x with _ | b <;> (try cases b) <;> rfl
+  generalize orderedUntilWitnesses values = ws
+  induction ws with
+  | nil => rfl
+  | cons x rest ih => simp [neutral,ih]
+
+/-- Linear materialized witness candidates, then two ordinary first-index
+searches. This reference includes every supplied position. -/
+def orderedUntilIndicesReference (values : List (Option Bool × Option Bool)) :
+    OrderedUntilWitnessIndices :=
+  witnessIndices (witnessCandidatesFrom (some true) values)
+
+private def scanWitnessIndices (index : Nat) (first : Option Nat) :
+    List (Option Bool) → OrderedUntilWitnessIndices
+  | [] => ⟨first,none⟩
+  | some true::_ => ⟨first.or (some index),some index⟩
+  | some false::rest => scanWitnessIndices (index+1) first rest
+  | none::rest => scanWitnessIndices (index+1) (first.or (some index)) rest
+
+private theorem scan_witness_indices_exact (index : Nat) (first : Option Nat)
+    (values : List (Option Bool)) :
+    scanWitnessIndices index first values =
+      ⟨first.or ((values.findIdx? (· != some false)).map (index+·)),
+        (values.findIdx? (· == some true)).map (index+·)⟩ := by
+  induction values generalizing index first with
+  | nil => cases first <;> rfl
+  | cons v rest ih =>
+    rcases v with _ | b
+    · simp [scanWitnessIndices,List.findIdx?_cons,ih,Option.or,Function.comp_def,
+        Nat.add_left_comm,Nat.add_comm]
+      cases first <;> simp
+    · cases b
+      · simp [scanWitnessIndices,List.findIdx?_cons,ih,Function.comp_def,
+          Nat.add_left_comm,Nat.add_comm]
+      · simp [scanWitnessIndices,List.findIdx?_cons,Nat.add_zero]
+
+private theorem scan_false_candidates (index : Nat) (first : Option Nat)
+    (values : List (Option Bool × Option Bool)) :
+    scanWitnessIndices index first (witnessCandidatesFrom (some false) values) =
+      ⟨first,none⟩ := by
+  induction values generalizing index with
+  | nil => rfl
+  | cons p rest ih =>
+    rcases p with ⟨l,r⟩
+    simp [witnessCandidatesFrom,conjTruth,scanWitnessIndices,ih]
+
+private def orderedUntilIndicesFrom {C : Type _} (left right : C → Option Bool)
+    (hold : Option Bool) (index : Nat) (first : Option Nat) :
+    List C → OrderedUntilWitnessIndices
+  | [] => ⟨first,none⟩
+  | c::rest =>
+    if hold == some false then ⟨first,none⟩ else
+      match conjTruth hold (right c) with
+      | some true => ⟨first.or (some index),some index⟩
+      | some false => orderedUntilIndicesFrom left right (conjTruth hold (left c)) (index+1) first rest
+      | none => orderedUntilIndicesFrom left right (conjTruth hold (left c)) (index+1)
+          (first.or (some index)) rest
+
+/-- Single forward traversal. firstNonFalse can precede firstKnown if an
+earlier candidate has unknown truth. Stop on the first known witness or
+when a known failed left prefix blocks all later candidates. Indices are
+zero-based positions of the supplied finite context sequence. -/
+def orderedUntilIndicesBy {C : Type _} (left right : C → Option Bool) (contexts : List C) :
+    OrderedUntilWitnessIndices :=
+  orderedUntilIndicesFrom left right (some true) 0 none contexts
+
+private theorem until_indices_from_exact {C : Type _} (left right : C → Option Bool)
+    (hold : Option Bool) (index : Nat) (first : Option Nat) (contexts : List C) :
+    orderedUntilIndicesFrom left right hold index first contexts =
+      scanWitnessIndices index first
+        (witnessCandidatesFrom hold (contexts.map fun c => (left c,right c))) := by
+  induction contexts generalizing hold index first with
+  | nil => rfl
+  | cons c rest ih =>
+    by_cases stopped : hold = some false
+    · subst hold
+      simp only [orderedUntilIndicesFrom,beq_self_eq_true,ite_true]
+      exact (scan_false_candidates index first _).symm
+    · simp only [orderedUntilIndicesFrom,beq_iff_eq,stopped,ite_false,List.map_cons,
+        witnessCandidatesFrom]
+      cases h : conjTruth hold (right c) with
+      | none => simp [scanWitnessIndices,ih]
+      | some v => cases v <;> simp [scanWitnessIndices,ih]
+
+theorem ordered_until_indices_by_exact {C : Type _} (left right : C → Option Bool) (contexts : List C) :
+    orderedUntilIndicesBy left right contexts =
+      orderedUntilIndicesReference (contexts.map fun c => (left c,right c)) := by
+  rw [orderedUntilIndicesBy,until_indices_from_exact,scan_witness_indices_exact]
+  simp [orderedUntilIndicesReference,witnessIndices,Option.or]
+
+theorem ordered_until_indices_first_matches {C : Type _}
+    (left right : C → Option Bool) (contexts : List C) :
+    orderedUntilIndicesBy left right contexts =
+      ⟨(orderedUntilWitnesses (contexts.map fun c => (left c,right c))).findIdx? (· != some false),
+        (orderedUntilWitnesses (contexts.map fun c => (left c,right c))).findIdx? (· == some true)⟩ := by
+  rw [ordered_until_indices_by_exact,orderedUntilIndicesReference,witness_candidates_initial]
+  rfl
+
+theorem ordered_until_known_index_sound {C : Type _} (left right : C → Option Bool)
+    (contexts : List C) (i : Nat)
+    (found : (orderedUntilIndicesBy left right contexts).firstKnown = some i) :
+    let values := orderedUntilWitnesses (contexts.map fun c => (left c,right c))
+    ∃ hi : i < values.length, values[i] = some true ∧
+      ∀ j (hj : j < i), values[j]'(Nat.lt_trans hj hi) ≠ some true := by
+  rw [ordered_until_indices_first_matches] at found
+  simpa using List.findIdx?_eq_some_iff_getElem.mp found
+
+theorem ordered_until_nonfalse_index_sound {C : Type _} (left right : C → Option Bool)
+    (contexts : List C) (i : Nat)
+    (found : (orderedUntilIndicesBy left right contexts).firstNonFalse = some i) :
+    let values := orderedUntilWitnesses (contexts.map fun c => (left c,right c))
+    ∃ hi : i < values.length, values[i] ≠ some false ∧
+      ∀ j (hj : j < i), values[j]'(Nat.lt_trans hj hi) = some false := by
+  rw [ordered_until_indices_first_matches] at found
+  have h := List.findIdx?_eq_some_iff_getElem.mp (by simpa using found)
+  simpa using h
+
+theorem ordered_until_known_has_candidate {C : Type _} (left right : C → Option Bool)
+    (contexts : List C) (i : Nat)
+    (found : (orderedUntilIndicesBy left right contexts).firstKnown = some i) :
+    ∃ j, j ≤ i ∧ (orderedUntilIndicesBy left right contexts).firstNonFalse = some j := by
+  rw [ordered_until_indices_first_matches] at found ⊢
+  apply List.findIdx?_eq_some_le_of_findIdx?_eq_some _ found
+  intro x mem h
+  have eq : x = some true := by simpa using h
+  simp [eq]
+
+private theorem witness_indices_truth (values : List (Option Bool)) :
+    (witnessIndices values).truth = someTruth values := by
+  have known : values.any (· == some true) = true ↔ some true ∈ values := by
+    simp
+  have candidate : values.any (· != some false) = true ↔
+      none ∈ values ∨ some true ∈ values := by
+    simp only [List.any_eq_true]
+    constructor
+    · rintro ⟨x,mem,ne⟩
+      cases x with
+      | none => exact Or.inl mem
+      | some b =>
+        cases b
+        · simp at ne
+        · exact Or.inr mem
+    · rintro (mem | mem)
+      · exact ⟨none,mem,rfl⟩
+      · exact ⟨some true,mem,rfl⟩
+  simp only [witnessIndices,OrderedUntilWitnessIndices.truth,List.findIdx?_isSome]
+  by_cases k : values.any (· == some true) = true
+  · simp [k,someTruth,known.mp k]
+  · have noKnown : some true ∉ values := fun h => k (known.mpr h)
+    by_cases c : values.any (· != some false) = true
+    · have unknown : none ∈ values := (candidate.mp c).resolve_right noKnown
+      simp [k,c,someTruth,noKnown,unknown]
+    · have noUnknown : none ∉ values := fun h => c (candidate.mpr (Or.inl h))
+      simp [k,c,someTruth,noKnown,noUnknown]
+
+theorem ordered_until_indices_truth_exact {C : Type _} (left right : C → Option Bool)
+    (contexts : List C) :
+    (orderedUntilIndicesBy left right contexts).truth = orderedUntilBy left right contexts := by
+  rw [ordered_until_indices_by_exact,orderedUntilIndicesReference,witness_candidates_initial,
+    witness_indices_truth,ordered_until_by_witness_values]
+
+/-- Witness-position result for actual ordered formula contexts. Outer
+none is missing horizon; some indices with absent positions means no
+candidate inside a known finite horizon. -/
+def Formula.locateOrderedUntil {E : Type u} {V : Type v} {R : Type w} {F : Type z}
+    {D : Type d} {n : Nat}
+    (left right : Formula E V R F D n)
+    (contexts : Option (List ((Fin n → E) × KnowledgeState E V R F D))) :
+    Option OrderedUntilWitnessIndices :=
+  contexts.map fun snapshots =>
+    orderedUntilIndicesBy
+      (fun c => left.eval c.1 c.2.free c.2.domains c.2.model)
+      (fun c => right.eval c.1 c.2.free c.2.domains c.2.model)
+      snapshots
+
+theorem locate_ordered_until_truth {E : Type u} {V : Type v} {R : Type w} {F : Type z}
+    {D : Type d} {n : Nat}
+    (left right : Formula E V R F D n)
+    (contexts : Option (List ((Fin n → E) × KnowledgeState E V R F D))) :
+    (left.locateOrderedUntil right contexts).bind (·.truth) =
+      left.evalOrderedUntil right contexts := by
+  cases contexts with
+  | none => rfl
+  | some snapshots => exact ordered_until_indices_truth_exact _ _ _
+
+theorem locate_ordered_until_missing_not_empty {E : Type u} {V : Type v} {R : Type w}
+    {F : Type z} {D : Type d} {n : Nat}
+    (left right : Formula E V R F D n) :
+    left.locateOrderedUntil right none = none ∧
+      left.locateOrderedUntil right (some []) = some ⟨none,none⟩ := ⟨rfl,rfl⟩
+
+
+private def indicesCheck (values : List UntilPair) : Bool :=
+  let slots := List.range values.length
+  let expected : OrderedUntilWitnessIndices :=
+    ⟨slots.find? (fun i => untilIndexedWitness values i != some false),
+      slots.find? (fun i => untilIndexedWitness values i == some true)⟩
+  let actual := orderedUntilIndicesBy Prod.fst Prod.snd values
+  decide (actual = expected) &&
+  decide (orderedUntilIndicesReference values = expected) &&
+  actual.truth == someTruth (slots.map (untilIndexedWitness values))
+
+#guard (List.range 6).all fun n => (untilLists n).all indicesCheck
+
+-- First known witness does not imply the earliest actual occurrence.
+#guard decide (orderedUntilIndicesBy Prod.fst Prod.snd
+  [(some true,none),(some false,some true)] = ⟨some 0,some 1⟩)
+#guard decide (orderedUntilIndicesBy Prod.fst Prod.snd
+  [(none,some false),(some false,some true)] = ⟨some 1,none⟩)
+#guard decide (orderedUntilIndicesBy Prod.fst Prod.snd
+  [(some false,some false),(some true,some true)] = ⟨none,none⟩)
+#guard decide (orderedUntilIndicesBy Prod.fst Prod.snd
+  [(some false,none),(some true,some true)] = ⟨some 0,none⟩)
+#guard decide ((untilAtom 0).locateOrderedUntil (untilAtom 1)
+  (some [untilContext false (some true) none,untilContext true none (some true)]) =
+    some ⟨some 0,some 1⟩)
+#guard decide ((untilAtom 0).locateOrderedUntil (untilAtom 1) none = none) &&
+  decide ((untilAtom 0).locateOrderedUntil (untilAtom 1) (some []) = some ⟨none,none⟩)
+
 end Laiu.OriginQuantification.Dependent

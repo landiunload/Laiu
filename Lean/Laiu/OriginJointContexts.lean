@@ -424,4 +424,128 @@ private def checkPatterns (rows : List (JointTruthTuple 3)) : Bool :=
   |>.any (fun rel => rel.existsPattern (.cons .any (.cons (.exact none) (.cons .any .nil))) &&
     !(rel.existsPattern (.cons (.exact (some false)) (.cons (.exact none) (.cons .any .nil)))))
 
+/-- Enumerate exactly the observed full tuples, once per supported tuple.
+This order is trie order, not original occurrence order or frequency. -/
+def JointTruthRelation.observedRows : {n : Nat} → JointTruthRelation n → List (JointTruthTuple n)
+  | _, .empty => []
+  | _, .present => [.nil]
+  | _, .branch u f t =>
+      u.observedRows.map (.cons none) ++
+      f.observedRows.map (.cons (some false)) ++
+      t.observedRows.map (.cons (some true))
+
+theorem joint_truth_observed_rows_exact {n : Nat} (relation : JointTruthRelation n)
+    (row : JointTruthTuple n) : row ∈ relation.observedRows ↔ relation.contains row = true := by
+  induction relation with
+  | empty => simp [JointTruthRelation.observedRows,JointTruthRelation.contains]
+  | present => cases row; simp [JointTruthRelation.observedRows,JointTruthRelation.contains]
+  | branch u f t ihu ihf iht =>
+    cases row with
+    | cons value tail =>
+      rcases value with _ | b
+      · simp [JointTruthRelation.observedRows,JointTruthRelation.contains,ihu]
+      · cases b
+        all_goals simp [JointTruthRelation.observedRows,JointTruthRelation.contains,ihf,iht]
+
+/-- Consume supported full rows without allocating the intermediate list.
+The traversal order agrees exactly with observedRows. It is not a
+claim of constant total memory or arbitrary-depth stack safety. -/
+def JointTruthRelation.foldObserved {A : Type k} : {n : Nat} → JointTruthRelation n →
+    (A → JointTruthTuple n → A) → A → A
+  | _, .empty, _, acc => acc
+  | _, .present, emit, acc => emit acc .nil
+  | _, .branch u f t, emit, acc =>
+    let next := u.foldObserved (fun a rest => emit a (.cons none rest)) acc
+    let next := f.foldObserved (fun a rest => emit a (.cons (some false) rest)) next
+    t.foldObserved (fun a rest => emit a (.cons (some true) rest)) next
+
+theorem joint_truth_fold_observed_exact {A : Type k} {n : Nat}
+    (relation : JointTruthRelation n) (emit : A → JointTruthTuple n → A) (acc : A) :
+    relation.foldObserved emit acc = relation.observedRows.foldl emit acc := by
+  induction relation generalizing acc with
+  | empty => rfl
+  | present => rfl
+  | branch u f t ihu ihf iht =>
+    simp [JointTruthRelation.foldObserved,JointTruthRelation.observedRows,
+      ihu,ihf,iht,List.foldl_append,List.foldl_map]
+
+/-- Select/reorder coordinates from one full row. Repeated indices are
+allowed and must preserve equality of the repeated observations. -/
+def JointTruthTuple.select {n : Nat} (row : JointTruthTuple n) (m : Nat) (columns : Fin m → Fin n) :
+    JointTruthTuple m :=
+  JointTruthTuple.ofFn m (fun i => row.get (columns i))
+
+theorem joint_truth_select_get {n : Nat} (row : JointTruthTuple n) (m : Nat)
+    (columns : Fin m → Fin n) (i : Fin m) :
+    (row.select m columns).get i = row.get (columns i) := by
+  simp [JointTruthTuple.select,joint_truth_get_of_fn]
+
+/-- Joint projection of the supplied support onto an explicit typed
+coordinate map. It does not reconstruct missing rows from marginals.
+Projecting to no coordinates yields the singleton empty tuple exactly
+when at least one original full row was observed. -/
+def JointTruthRelation.projectColumns {n : Nat} (relation : JointTruthRelation n)
+    (m : Nat) (columns : Fin m → Fin n) : JointTruthRelation m :=
+  relation.foldObserved (fun acc row => acc.insert (row.select m columns)) .empty
+
+private theorem joint_truth_collect_foldl {C : Type k} {n : Nat}
+    (observe : C → JointTruthTuple n) (rows : List C) (prior : JointTruthRelation n) :
+    JointTruthRelation.collectFrom observe prior rows =
+      rows.foldl (fun acc row => acc.insert (observe row)) prior := by
+  induction rows generalizing prior with
+  | nil => rfl
+  | cons row rest ih => simp [JointTruthRelation.collectFrom,ih]
+
+theorem joint_truth_project_columns_exact {n : Nat} (relation : JointTruthRelation n)
+    (m : Nat) (columns : Fin m → Fin n) :
+    relation.projectColumns m columns =
+      JointTruthRelation.collectBy (fun row => row.select m columns) relation.observedRows := by
+  simp [JointTruthRelation.projectColumns,joint_truth_fold_observed_exact,
+    JointTruthRelation.collectBy,joint_truth_collect_foldl]
+
+theorem joint_truth_project_columns_witness {n : Nat} (relation : JointTruthRelation n)
+    (m : Nat) (columns : Fin m → Fin n) (key : JointTruthTuple m) :
+    (relation.projectColumns m columns).contains key = true ↔
+      ∃ row, relation.contains row = true ∧ row.select m columns = key := by
+  rw [joint_truth_project_columns_exact,joint_truth_collect_witness]
+  simp only [joint_truth_observed_rows_exact]
+
+theorem joint_truth_project_columns_collect {C : Type k} {n : Nat} (observe : C → JointTruthTuple n)
+    (rows : List C) (m : Nat) (columns : Fin m → Fin n) (key : JointTruthTuple m) :
+    (JointTruthRelation.collectBy observe rows |>.projectColumns m columns).contains key =
+      rows.any (fun c => decide ((observe c).select m columns = key)) := by
+  apply Bool.eq_iff_iff.mpr
+  rw [joint_truth_project_columns_witness,List.any_eq_true]
+  simp only [joint_truth_collect_witness,decide_eq_true_eq]
+  constructor
+  · rintro ⟨row,⟨c,hc,he⟩,hp⟩
+    exact ⟨c,hc,by simpa only [he] using hp⟩
+  · rintro ⟨c,hc,hp⟩
+    exact ⟨observe c,⟨c,hc,rfl⟩,hp⟩
+
+theorem joint_truth_project_empty_columns {n : Nat} (relation : JointTruthRelation n)
+    (columns : Fin 0 → Fin n) :
+    (relation.projectColumns 0 columns).contains .nil = relation.existsMatching (fun _ => true) := by
+  apply Bool.eq_iff_iff.mpr
+  rw [joint_truth_project_columns_witness,joint_truth_exists_witness]
+  simp [JointTruthTuple.select,JointTruthTuple.ofFn]
+
+private def checkColumns (rows : List (JointTruthTuple 3)) : Bool :=
+  let relation := JointTruthRelation.collectBy id rows
+  (allTuples 3).all (fun key => (decide (key ∈ relation.observedRows)) == relation.contains key) &&
+  (List.finRange 3).all (fun i => (List.finRange 3).all fun j =>
+    let columns : Fin 2 → Fin 3 := Fin.cases i (fun _ => j)
+    let projected := relation.projectColumns 2 columns
+    (allTuples 2).all fun key =>
+      projected.contains key == rows.any (fun row => key.get 0 == row.get i && key.get 1 == row.get j))
+
+#guard (List.range 3).all fun n => (rowLists (allTuples 3) n).all checkColumns
+#guard !((JointTruthRelation.empty : JointTruthRelation 3).projectColumns 0 Fin.elim0).contains .nil
+#guard ((JointTruthRelation.singleton (tuple3 none none none)).projectColumns 0 Fin.elim0).contains .nil
+#guard (evenRel.projectColumns 3 id).contains (tuple3 (some false) (some true) (some true))
+#guard !(evenRel.projectColumns 3 id).contains (tuple3 (some false) (some false) (some true))
+#guard !(evenRel.projectColumns 2 (fun _ => 0)).contains (.cons none (.cons (some false) .nil))
+#guard !(evenRel.projectColumns 2 (fun _ => 0)).contains (.cons (some true) (.cons (some false) .nil))
+#guard (evenRel.projectColumns 2 (fun _ => 0)).contains (.cons (some true) (.cons (some true) .nil))
+
 end Laiu.OriginQuantification.Dependent

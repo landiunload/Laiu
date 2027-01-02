@@ -863,4 +863,190 @@ private def indicesCheck (values : List UntilPair) : Bool :=
 #guard decide ((untilAtom 0).locateOrderedUntil (untilAtom 1) none = none) &&
   decide ((untilAtom 0).locateOrderedUntil (untilAtom 1) (some []) = some ⟨none,none⟩)
 
+
+/-! Explicit terminal continuation. A finite observed prefix need not be
+a closed horizon. The caller supplies the partial truth of the suffix
+query at its boundary, not a claim that the suffix is actually empty.
+False recovers strong finite until; true permits the all-left path;
+unknown leaves that path unresolved. -/
+
+def orderedUntilBoundaryReference (boundary : Option Bool)
+    (values : List (Option Bool × Option Bool)) : Option Bool :=
+  values.foldr (fun p tail => disjTruth p.2 (conjTruth p.1 tail)) boundary
+
+/-- Apply a summary to an explicit continuation without rescanning the
+same certified prefix. An arbitrary summary is not a cache validity proof. -/
+def OrderedUntilSummary.atBoundary (summary : OrderedUntilSummary)
+    (boundary : Option Bool) : Option Bool :=
+  disjTruth summary.witnessTruth (conjTruth summary.prefixTruth boundary)
+
+theorem ordered_until_summary_boundary_append (a b : OrderedUntilSummary)
+    (boundary : Option Bool) :
+    (a.append b).atBoundary boundary = a.atBoundary (b.atBoundary boundary) := by
+  cases a; cases b
+  simp only [OrderedUntilSummary.append,OrderedUntilSummary.atBoundary]
+  rw [summary_conj_assoc,summary_conj_distrib,summary_disj_assoc]
+
+theorem ordered_until_summary_boundary_reference (values : List UntilPair)
+    (boundary : Option Bool) :
+    (orderedUntilSummaryReference values).atBoundary boundary =
+      orderedUntilBoundaryReference boundary values := by
+  induction values with
+  | nil =>
+    rcases boundary with _ | b <;> (try cases b) <;> rfl
+  | cons p rest ih =>
+    rw [summary_reference_cons,ordered_until_summary_boundary_append,ih]
+    simp only [OrderedUntilSummary.atBoundary,orderedUntilBoundaryReference,List.foldr_cons]
+
+private def orderedUntilBoundaryFrom {C : Type _} (left right : C → Option Bool)
+    (boundary hold found : Option Bool) : List C → Option Bool
+  | [] => disjTruth found (conjTruth hold boundary)
+  | c::rest =>
+    let nextFound := disjTruth found (conjTruth hold (right c))
+    if nextFound == some true then some true else
+      let nextHold := conjTruth hold (left c)
+      if nextHold == some false then nextFound
+      else orderedUntilBoundaryFrom left right boundary nextHold nextFound rest
+
+/-- Single ordered scan: boundary is examined only if a witness has not
+already succeeded and the left prefix has not already failed. -/
+def orderedUntilBoundaryBy {C : Type _} (left right : C → Option Bool)
+    (boundary : Option Bool) (contexts : List C) : Option Bool :=
+  orderedUntilBoundaryFrom left right boundary (some true) (some false) contexts
+
+private theorem ordered_until_boundary_from_exact {C : Type _}
+    (left right : C → Option Bool) (boundary hold found : Option Bool) (contexts : List C) :
+    orderedUntilBoundaryFrom left right boundary hold found contexts =
+      disjTruth found (conjTruth hold
+        (orderedUntilBoundaryReference boundary (contexts.map fun c => (left c,right c)))) := by
+  induction contexts generalizing hold found with
+  | nil => rfl
+  | cons c rest ih =>
+    simp only [orderedUntilBoundaryFrom,List.map_cons,orderedUntilBoundaryReference,List.foldr_cons,ih]
+    exact until_acc_step hold found (left c) (right c) _
+
+theorem ordered_until_boundary_exact {C : Type _} (left right : C → Option Bool)
+    (boundary : Option Bool) (contexts : List C) :
+    orderedUntilBoundaryBy left right boundary contexts =
+      orderedUntilBoundaryReference boundary (contexts.map fun c => (left c,right c)) := by
+  rw [orderedUntilBoundaryBy,ordered_until_boundary_from_exact]
+  generalize orderedUntilBoundaryReference boundary (contexts.map fun c => (left c,right c)) = t
+  rcases t with _ | t <;> (try cases t) <;> rfl
+
+theorem ordered_until_boundary_cached {C : Type _} (left right : C → Option Bool)
+    (boundary : Option Bool) (contexts : List C) :
+    (orderedUntilSummaryBy left right contexts).atBoundary boundary =
+      orderedUntilBoundaryBy left right boundary contexts := by
+  rw [ordered_until_summary_by_exact,ordered_until_summary_boundary_reference,
+    ordered_until_boundary_exact]
+
+theorem ordered_until_boundary_split {C : Type _} (left right : C → Option Bool)
+    (boundary : Option Bool) (before after : List C) :
+    orderedUntilBoundaryBy left right boundary (before ++ after) =
+      orderedUntilBoundaryBy left right
+        (orderedUntilBoundaryBy left right boundary after) before := by
+  simp only [ordered_until_boundary_exact,List.map_append,orderedUntilBoundaryReference,List.foldr_append]
+
+theorem ordered_until_boundary_closed {C : Type _} (left right : C → Option Bool)
+    (contexts : List C) :
+    orderedUntilBoundaryBy left right (some false) contexts =
+      orderedUntilBy left right contexts := by
+  rw [ordered_until_boundary_exact,ordered_until_by_exact]
+  rfl
+
+/-- In this algebra, an unknown terminal answer can be evaluated by
+retaining a known result shared by both Boolean terminal substitutions.
+The earlier partial values are held fixed; this is NOT a completion
+theorem over arbitrary correlated unknown observations. -/
+theorem ordered_until_boundary_unknown_agreement (summary : OrderedUntilSummary) :
+    summary.atBoundary none =
+      (if summary.atBoundary (some false) == summary.atBoundary (some true)
+        then summary.atBoundary (some false) else none) := by
+  rcases summary with ⟨p,w⟩
+  rcases p with _ | p
+  all_goals rcases w with _ | w
+  all_goals try cases p
+  all_goals try cases w
+  all_goals rfl
+
+/-- Actual formula adapter. A missing sequence cannot be inferred merely
+from the supplied terminal answer. Each observed binding/state is used
+at its own position; the terminal answer is explicitly separate. -/
+def Formula.evalOrderedUntilBoundary {E : Type u} {V : Type v} {R : Type w} {F : Type z}
+    {D : Type d} {n : Nat}
+    (left right : Formula E V R F D n) (boundary : Option Bool)
+    (contexts : Option (List ((Fin n → E) × KnowledgeState E V R F D))) : Option Bool :=
+  contexts.bind fun snapshots =>
+    orderedUntilBoundaryBy
+      (fun c => left.eval c.1 c.2.free c.2.domains c.2.model)
+      (fun c => right.eval c.1 c.2.free c.2.domains c.2.model)
+      boundary snapshots
+
+theorem eval_ordered_until_boundary_cached {E : Type u} {V : Type v} {R : Type w}
+    {F : Type z} {D : Type d} {n : Nat}
+    (left right : Formula E V R F D n) (boundary : Option Bool)
+    (contexts : Option (List ((Fin n → E) × KnowledgeState E V R F D))) :
+    (left.summarizeOrderedUntil right contexts).bind (·.atBoundary boundary) =
+      left.evalOrderedUntilBoundary right boundary contexts := by
+  cases contexts with
+  | none => rfl
+  | some snapshots => exact ordered_until_boundary_cached _ _ _ _
+
+theorem eval_ordered_until_boundary_closed {E : Type u} {V : Type v} {R : Type w}
+    {F : Type z} {D : Type d} {n : Nat}
+    (left right : Formula E V R F D n)
+    (contexts : Option (List ((Fin n → E) × KnowledgeState E V R F D))) :
+    left.evalOrderedUntilBoundary right (some false) contexts =
+      left.evalOrderedUntil right contexts := by
+  cases contexts with
+  | none => rfl
+  | some snapshots => exact ordered_until_boundary_closed _ _ _
+
+theorem eval_ordered_until_boundary_empty {E : Type u} {V : Type v} {R : Type w}
+    {F : Type z} {D : Type d} {n : Nat}
+    (left right : Formula E V R F D n) (boundary : Option Bool) :
+    left.evalOrderedUntilBoundary right boundary none = none ∧
+      left.evalOrderedUntilBoundary right boundary (some []) = boundary := by
+  rcases boundary with _ | b <;> (try cases b) <;> exact ⟨rfl,rfl⟩
+
+-- Independent indexed witness oracle: the terminal value is one extra
+-- candidate behind the conjunction of every observed left value.
+private def boundaryIndexed (values : List UntilPair) (boundary : Option Bool) : Option Bool :=
+  someTruth (((List.range values.length).map (untilIndexedWitness values)) ++
+    [conjTruth (allTruth (values.map Prod.fst)) boundary])
+
+private def boundaryCheck (values : List UntilPair) : Bool :=
+  untilValues.all fun terminal =>
+    let expected := boundaryIndexed values terminal
+    orderedUntilBoundaryReference terminal values == expected &&
+      orderedUntilBoundaryBy Prod.fst Prod.snd terminal values == expected &&
+      (orderedUntilSummaryBy Prod.fst Prod.snd values).atBoundary terminal == expected &&
+      (List.range (values.length+1)).all fun i =>
+        orderedUntilBoundaryBy Prod.fst Prod.snd
+          (orderedUntilBoundaryBy Prod.fst Prod.snd terminal (values.drop i)) (values.take i)
+          == expected
+
+#guard (List.range 5).all fun n => (untilLists n).all boundaryCheck
+
+-- Same observed facts, three distinct terminal policies.
+#guard untilValues.map (fun b =>
+  orderedUntilBoundaryBy Prod.fst Prod.snd b [(some true,some false)]) ==
+    [none,some false,some true]
+-- Known failure excludes a later witness but cannot negate a prior unknown.
+#guard untilValues.all (fun b =>
+  orderedUntilBoundaryBy Prod.fst Prod.snd b [(some false,none),(some true,some true)] == none)
+#guard untilValues.all (fun b =>
+  orderedUntilBoundaryBy Prod.fst Prod.snd b [(some false,some false)] == some false)
+#guard orderedUntilBoundaryBy Prod.fst Prod.snd (some true) [(none,some false)] == none
+#guard orderedUntilBoundaryBy Prod.fst Prod.snd none [(none,some true)] == some true
+
+#guard (untilAtom 0).evalOrderedUntilBoundary (untilAtom 1) (some true) none == none
+#guard (untilAtom 0).evalOrderedUntilBoundary (untilAtom 1) (some true) (some []) == some true
+#guard (untilAtom 0).evalOrderedUntilBoundary (untilAtom 1) none
+  (some [untilContext false (some true) (some false),
+    untilContext true (some true) (some false)]) == none
+#guard (untilAtom 0).evalOrderedUntilBoundary (untilAtom 1) (some true)
+  (some [untilContext false (some true) (some false),
+    untilContext true (some true) (some false)]) == some true
+
 end Laiu.OriginQuantification.Dependent

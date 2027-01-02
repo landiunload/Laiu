@@ -316,4 +316,112 @@ private def sampleRow (a b c : Option Bool) (i : Fin 3) :
 #guard (evalJointContexts sampleDepth sampleFormulas (some [sampleRow none none none])).any
     (fun rel => rel.contains (tuple3 none none none))
 
+/-- Wildcard means any recorded partial value, including unknown.
+Exact none selects only a recorded unknown, never an omitted slot. -/
+inductive JointTruthSelector where
+  | any
+  | exact (value : Option Bool)
+  deriving DecidableEq, Repr
+
+def JointTruthSelector.accepts : JointTruthSelector → Option Bool → Bool
+  | .any, _ => true
+  | .exact expected, value => expected == value
+
+inductive JointTruthPattern : Nat → Type where
+  | nil : JointTruthPattern 0
+  | cons {n : Nat} (head : JointTruthSelector) (rest : JointTruthPattern n) :
+      JointTruthPattern (n+1)
+  deriving DecidableEq, Repr
+
+def JointTruthPattern.matches : {n : Nat} → JointTruthPattern n → JointTruthTuple n → Bool
+  | _, .nil, .nil => true
+  | _, .cons selector rest, .cons value tail => selector.accepts value && rest.matches tail
+
+/-- Prune every incompatible subtree before inspecting its descendants.
+Wildcard explores only actually present branches. -/
+def JointTruthRelation.existsPattern : {n : Nat} → JointTruthRelation n →
+    JointTruthPattern n → Bool
+  | _, .empty, _ => false
+  | _, .present, .nil => true
+  | _, .branch u f t, .cons selector rest =>
+    match selector with
+    | .any => u.existsPattern rest || f.existsPattern rest || t.existsPattern rest
+    | .exact none => u.existsPattern rest
+    | .exact (some false) => f.existsPattern rest
+    | .exact (some true) => t.existsPattern rest
+
+private theorem joint_truth_exists_false {n : Nat} (relation : JointTruthRelation n) :
+    relation.existsMatching (fun _ => false) = false := by
+  induction relation with
+  | empty => rfl
+  | present => rfl
+  | branch u f t ihu ihf iht =>
+    simp [JointTruthRelation.existsMatching,ihu,ihf,iht]
+
+theorem joint_truth_pattern_exact {n : Nat} (relation : JointTruthRelation n)
+    (pattern : JointTruthPattern n) :
+    relation.existsPattern pattern = relation.existsMatching pattern.matches := by
+  induction relation with
+  | empty => rfl
+  | present => cases pattern; rfl
+  | branch u f t ihu ihf iht =>
+    cases pattern with
+    | cons selector rest =>
+      cases selector with
+      | any =>
+        simp [JointTruthRelation.existsPattern,JointTruthRelation.existsMatching,
+          JointTruthPattern.matches,JointTruthSelector.accepts,ihu,ihf,iht]
+      | exact v =>
+        rcases v with _ | b
+        · simp [JointTruthRelation.existsPattern,JointTruthRelation.existsMatching,
+            JointTruthPattern.matches,JointTruthSelector.accepts,ihu,joint_truth_exists_false]
+        · cases b
+          all_goals simp [JointTruthRelation.existsPattern,JointTruthRelation.existsMatching,
+            JointTruthPattern.matches,JointTruthSelector.accepts,ihf,iht,joint_truth_exists_false]
+
+theorem joint_truth_pattern_witness {n : Nat} (relation : JointTruthRelation n)
+    (pattern : JointTruthPattern n) :
+    relation.existsPattern pattern = true ↔
+      ∃ row, relation.contains row = true ∧ pattern.matches row = true := by
+  rw [joint_truth_pattern_exact,joint_truth_exists_witness]
+
+theorem joint_truth_pattern_collect_exact {C : Type k} {n : Nat}
+    (observe : C → JointTruthTuple n) (rows : List C) (pattern : JointTruthPattern n) :
+    (JointTruthRelation.collectBy observe rows).existsPattern pattern =
+      rows.any (fun c => pattern.matches (observe c)) := by
+  rw [joint_truth_pattern_exact,joint_truth_exists_exact]
+
+theorem eval_joint_contexts_pattern_exact {E : Type u} {V : Type v} {R : Type w} {F : Type z}
+    {D : Type d} {n : Nat}
+    (depth : Fin n → Nat) (formulas : (i : Fin n) → Formula E V R F D (depth i))
+    (rows : List ((i : Fin n) → (Fin (depth i) → E) × KnowledgeState E V R F D))
+    (pattern : JointTruthPattern n) :
+    (evalJointContexts depth formulas (some rows)).map (fun r => r.existsPattern pattern) =
+      some (rows.any (fun row => pattern.matches (JointTruthTuple.ofFn n (fun i =>
+        (formulas i).eval (row i).1 (row i).2.free (row i).2.domains (row i).2.model)))) := by
+  simp only [evalJointContexts,Option.map_some,joint_truth_pattern_collect_exact]
+
+private def selectors : List JointTruthSelector := [.any,.exact none,.exact (some false),.exact (some true)]
+private def allPatterns : (n : Nat) → List (JointTruthPattern n)
+  | 0 => [.nil]
+  | n+1 => selectors.flatMap fun s => (allPatterns n).map (.cons s)
+private def checkPatterns (rows : List (JointTruthTuple 3)) : Bool :=
+  let relation := JointTruthRelation.collectBy id rows
+  (allPatterns 3).all fun p => relation.existsPattern p == relation.existsMatching p.matches &&
+    relation.existsPattern p == rows.any p.matches
+
+#guard (List.range 3).all fun n => (rowLists (allTuples 3) n).all checkPatterns
+#guard !(JointTruthRelation.empty : JointTruthRelation 0).existsPattern .nil
+#guard JointTruthRelation.present.existsPattern .nil
+#guard (JointTruthRelation.singleton (.cons (some true) .nil)).existsPattern (.cons .any .nil)
+#guard !(JointTruthRelation.singleton (.cons (some true) .nil)).existsPattern (.cons (.exact none) .nil)
+#guard (JointTruthRelation.singleton (.cons none .nil)).existsPattern (.cons (.exact none) .nil)
+#guard !(JointTruthRelation.collectBy id
+  [tuple3 (some true) (some false) none,tuple3 (some false) (some true) none]).existsPattern
+    (.cons (.exact (some true)) (.cons (.exact (some true)) (.cons .any .nil)))
+#guard (evalJointContexts sampleDepth sampleFormulas
+    (some [sampleRow (some true) none (some false),sampleRow (some false) (some true) none]))
+  |>.any (fun rel => rel.existsPattern (.cons .any (.cons (.exact none) (.cons .any .nil))) &&
+    !(rel.existsPattern (.cons (.exact (some false)) (.cons (.exact none) (.cons .any .nil)))))
+
 end Laiu.OriginQuantification.Dependent
